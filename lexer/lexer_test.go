@@ -1,0 +1,37 @@
+package lexer
+
+import (
+	"testing"
+
+	"github.com/sero-lang/lm/tokens"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestNextToken(t *testing.T) {
+	input := `
+def add
+	fn (a b)
+		+ a b
+	`
+
+	expected := []*tokens.Token{
+		{Type: tokens.SYMBOL, Line: 2, Col: 1, Literal: "def"},
+		{Type: tokens.SYMBOL, Line: 2, Col: 5, Literal: "add"},
+		{Type: tokens.INDENT, Line: 3, Col: 1, Literal: "\t"},
+		{Type: tokens.SYMBOL, Line: 3, Col: 2, Literal: "fn"},
+		{Type: tokens.LPAREN, Line: 3, Col: 5, Literal: "("},
+		{Type: tokens.SYMBOL, Line: 3, Col: 6, Literal: "a"},
+		{Type: tokens.SYMBOL, Line: 3, Col: 8, Literal: "b"},
+		{Type: tokens.RPAREN, Line: 3, Col: 9, Literal: ")"},
+		{Type: tokens.INDENT, Line: 4, Col: 1, Literal: "\t\t"},
+		{Type: tokens.SYMBOL, Line: 4, Col: 3, Literal: "+"},
+		{Type: tokens.SYMBOL, Line: 4, Col: 5, Literal: "a"},
+		{Type: tokens.SYMBOL, Line: 4, Col: 7, Literal: "b"},
+	}
+	l := NewLexer(input)
+
+	for _, toTest := range expected {
+		got := l.NextToken()
+		assert.Equal(t, toTest, got)
+	}
+}

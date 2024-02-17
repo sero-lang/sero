@@ -26,5 +26,4 @@ type Token struct {
 	Line    int
 	Col     int
 	Literal string
-	// IndentLevel int
 }

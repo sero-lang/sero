@@ -1,12 +1,8 @@
 package lexer
 
 import (
-	"errors"
-
 	"github.com/sero-lang/lm/tokens"
 )
-
-var ErrEOF = errors.New("EOF")
 
 type Lexer interface {
 	NextToken() *tokens.Token
@@ -33,8 +29,12 @@ type lexer struct {
 
 func NewLexer(input string) Lexer {
 	l := &lexer{
-		input:       input,
-		inputLength: len(input),
+		input:        input,
+		line:         1,
+		col:          1,
+		position:     0,
+		readPosition: 0,
+		inputLength:  len(input),
 	}
 	l.readChar()
 	return l
@@ -53,6 +53,7 @@ func (l *lexer) skipWhitespace() {
 func (l *lexer) readChar() {
 	if l.readPosition >= l.inputLength {
 		l.ch = 0
+		return
 	}
 	l.ch = l.input[l.readPosition]
 	if l.ch == '\n' {
@@ -65,58 +66,67 @@ func (l *lexer) readChar() {
 	l.readPosition += 1
 }
 
-func (l *lexer) createToken(tokenType string, literal string) *tokens.Token {
-	return &tokens.Token{
-		Type:    tokenType,
-		Line:    l.line,
-		Col:     l.col,
-		Literal: literal,
-	}
-}
-
 func (l *lexer) read(checker Checker) string {
 	position := l.position
 	for checker(l.ch) {
 		l.readChar()
 	}
-	return l.input[position:l.readPosition]
+	return l.input[position:l.position]
 }
 
 func (l *lexer) NextToken() *tokens.Token {
 	l.skipWhitespace()
 
+	token := tokens.Token{
+		Line: l.line,
+		Col:  l.col,
+	}
+
 	if l.ch == '(' {
-		return l.createToken(tokens.LPAREN, tokens.LPAREN)
+		token.Type = tokens.LPAREN
+		token.Literal = tokens.LPAREN
 	} else if l.ch == ')' {
-		return l.createToken(tokens.RPAREN, tokens.RPAREN)
+		token.Type = tokens.RPAREN
+		token.Literal = tokens.RPAREN
 	} else if l.ch == '[' {
-		return l.createToken(tokens.LBRACKET, tokens.LBRACKET)
+		token.Type = tokens.LBRACKET
+		token.Literal = tokens.LBRACKET
 	} else if l.ch == ']' {
-		return l.createToken(tokens.RBRACKET, tokens.RBRACKET)
+		token.Type = tokens.RBRACKET
+		token.Literal = tokens.RBRACKET
 	} else if l.ch == '{' {
-		return l.createToken(tokens.LBRACE, tokens.LBRACE)
+		token.Type = tokens.LBRACE
+		token.Literal = tokens.LBRACE
 	} else if l.ch == '}' {
-		return l.createToken(tokens.RBRACE, tokens.RBRACE)
+		token.Type = tokens.RBRACE
+		token.Literal = tokens.RBRACE
 	} else if isDigit(l.ch) {
-		return l.createToken(tokens.INT, l.read(isDigit))
+		token.Type = tokens.INT
+		token.Literal = l.read(isDigit)
 	} else if l.ch == '"' {
-		return l.createToken(tokens.STRING, l.read(notStringEnd))
+		token.Type = tokens.STRING
+		token.Literal = l.read(notStringEnd)
 	} else if l.ch == ':' {
-		return l.createToken(tokens.KEYWORD, l.read(notWhitespace))
+		token.Type = tokens.KEYWORD
+		token.Literal = l.read(isSymbol)
 	} else if l.ch == 't' {
-		if l.input[l.position:l.position+4] == "true" {
-			return l.createToken(tokens.TRUE, l.read(notWhitespace))
+		if l.input[l.position:l.position+3] == "true" {
+			token.Type = tokens.TRUE
+			token.Literal = l.read(isSymbol)
 		} else {
-			return l.createToken(tokens.SYMBOL, l.read(notWhitespace))
+			token.Type = tokens.SYMBOL
+			token.Literal = l.read(isSymbol)
 		}
 	} else if l.ch == 'f' {
 		if l.input[l.position:l.position+5] == "false" {
-			return l.createToken(tokens.FALSE, l.read(notWhitespace))
+			token.Type = tokens.FALSE
+			token.Literal = l.read(isSymbol)
 		} else {
-			return l.createToken(tokens.SYMBOL, l.read(notWhitespace))
+			token.Type = tokens.SYMBOL
+			token.Literal = l.read(isSymbol)
 		}
 	} else if l.ch == '\t' {
-		if l.col != 0 {
+		if l.col != 1 {
 			l.addError("Invalid indent. Indent must not mix with other constructs.")
 			return nil
 		}
@@ -134,12 +144,20 @@ func (l *lexer) NextToken() *tokens.Token {
 		} else {
 			l.indentLevel += indentLevelDiff
 		}
-		return l.createToken(tokens.INDENT, indents)
+		token.Type = tokens.INDENT
+		token.Literal = indents
+		return &token
 	} else if l.ch == '0' {
-		return l.createToken(tokens.EOF, tokens.EOF)
+		token.Type = tokens.EOF
+		token.Literal = tokens.EOF
+	} else {
+		token.Type = tokens.SYMBOL
+		token.Literal = l.read(isSymbol)
+		return &token
 	}
 
-	return l.createToken(tokens.SYMBOL, l.read(notWhitespace))
+	l.readChar()
+	return &token
 }
 
 type Checker = func(byte) bool
@@ -148,8 +166,8 @@ func isWhitespace(ch byte) bool {
 	return ch == ' ' || ch == ',' || ch == '\n'
 }
 
-func notWhitespace(ch byte) bool {
-	return !isWhitespace(ch)
+func isSymbol(ch byte) bool {
+	return !isWhitespace(ch) && ch != ')' && ch != ']' && ch != '}'
 }
 
 func notStringEnd(ch byte) bool {
