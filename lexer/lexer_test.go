@@ -34,7 +34,7 @@ add 1 3
 		{Type: tokens.SYMBOL, Line: 7, Col: 1, Literal: "add"},
 		{Type: tokens.INT, Line: 7, Col: 5, Literal: "1"},
 		{Type: tokens.INT, Line: 7, Col: 7, Literal: "3"},
-		// {Type: tokens.EOF, Line: 5, Col: 0, Literal: "EOF"},
+		{Type: tokens.EOF, Line: 8, Col: 0, Literal: "EOF"},
 	}
 	l := NewLexer(input)
 
