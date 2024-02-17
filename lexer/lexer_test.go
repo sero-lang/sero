@@ -12,7 +12,7 @@ func TestNextToken(t *testing.T) {
 def add
 	fn (a b)
 		+ a b
-	`
+`
 
 	expected := []*tokens.Token{
 		{Type: tokens.SYMBOL, Line: 2, Col: 1, Literal: "def"},
@@ -27,6 +27,7 @@ def add
 		{Type: tokens.SYMBOL, Line: 4, Col: 3, Literal: "+"},
 		{Type: tokens.SYMBOL, Line: 4, Col: 5, Literal: "a"},
 		{Type: tokens.SYMBOL, Line: 4, Col: 7, Literal: "b"},
+		{Type: tokens.EOF, Line: 5, Col: 0, Literal: "EOF"},
 	}
 	l := NewLexer(input)
 

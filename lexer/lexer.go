@@ -147,7 +147,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.INDENT
 		token.Literal = indents
 		return &token
-	} else if l.ch == '0' {
+	} else if l.ch == 0 {
 		token.Type = tokens.EOF
 		token.Literal = tokens.EOF
 	} else {
