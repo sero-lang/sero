@@ -7,6 +7,20 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestNextTokenSimple(t *testing.T) {
+	input := "+ 1 2"
+	expected := []*tokens.Token{
+		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "+"},
+		{Type: tokens.INT, Line: 1, Col: 3, Literal: "1"},
+		{Type: tokens.INT, Line: 1, Col: 5, Literal: "2"},
+	}
+	l := NewLexer(input)
+	for _, toTest := range expected {
+		got := l.NextToken()
+		assert.Equal(t, toTest, got)
+	}
+}
+
 func TestNextToken(t *testing.T) {
 	input := `
 def add
@@ -34,7 +48,7 @@ add 1 3
 		{Type: tokens.SYMBOL, Line: 7, Col: 1, Literal: "add"},
 		{Type: tokens.INT, Line: 7, Col: 5, Literal: "1"},
 		{Type: tokens.INT, Line: 7, Col: 7, Literal: "3"},
-		{Type: tokens.EOF, Line: 8, Col: 0, Literal: "EOF"},
+		{Type: tokens.EOF, Line: 9, Col: 0, Literal: "EOF"},
 	}
 	l := NewLexer(input)
 

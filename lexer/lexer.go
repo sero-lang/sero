@@ -1,6 +1,8 @@
 package lexer
 
 import (
+	"fmt"
+
 	"github.com/sero-lang/lm/tokens"
 )
 
@@ -28,13 +30,14 @@ type lexer struct {
 }
 
 func NewLexer(input string) Lexer {
+	normalizedInput := fmt.Sprintf("%s\n", input)
 	l := &lexer{
-		input:        input,
+		input:        normalizedInput,
 		line:         1,
-		col:          1,
+		col:          0,
 		position:     0,
 		readPosition: 0,
-		inputLength:  len(input),
+		inputLength:  len(normalizedInput),
 	}
 	l.readChar()
 	return l
@@ -151,6 +154,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.EOF
 		token.Literal = tokens.EOF
 	} else {
+		//todo: add support for known symbol e.g. car, cdk, con, cond, if, let, fn
 		token.Type = tokens.SYMBOL
 		token.Literal = l.read(isSymbol)
 		return &token
