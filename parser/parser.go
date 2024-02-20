@@ -31,48 +31,44 @@ func NewParser(input string) *Parser {
 func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
-		node := p.parseList()
+		node := p.parseIndentList(getIndentLevel(p.token))
 		p.AST = append(p.AST, node)
-		p.NextToken()
 	}
 }
 
-// start a list if token.col == 0
-// or current indent level < len(indent.idenfier)
-// close a list if indent level > len(indent.idenfier)
-func (p *Parser) parseList() ast.Node {
-	currentToken := p.token
-	list := ast.List{}
+func isIndent(token *tokens.Token) bool {
+	return token.Type == tokens.INDENT
+}
 
-	if p.token.Type == tokens.INDENT {
-		p.NextToken()
-	}
+func getIndentLevel(token *tokens.Token) int {
+	return len(token.Literal)
+}
 
-	for p.token.Type != tokens.RPAREN && p.token.Type != tokens.EOF {
+func (p *Parser) parseIndentList(indentLevel int) ast.Node {
+	p.NextToken()
+	var list ast.List
+	for p.token.Type != tokens.EOF {
 		var node ast.Node
-		if p.token.Type == tokens.INDENT && currentToken != p.token {
-			if currentToken.Col == 0 || len(p.token.Literal) > len(currentToken.Literal) {
-				node = p.parseList()
+		if isIndent(p.token) {
+			if getIndentLevel(p.token) > indentLevel {
+				node = p.parseIndentList(getIndentLevel(p.token))
 			} else {
 				break
 			}
 		} else {
-			// if p.token.Col == 0 && p.token != currentToken {
-			// 	break
-			// }
 			node = p.parseNode()
 		}
 
 		list.Value = append(list.Value, node)
-		p.NextToken()
+		// when a list closes we don't want to remain in current indent token
+		if !isIndent(p.token) {
+			p.NextToken()
+		}
 	}
-
-	if p.token.Type == tokens.RPAREN {
-		p.NextToken()
-	}
-
 	return list
 }
+
+// func (p *Parser) parseClassicList() ast.Node {}
 
 func (p *Parser) parseNode() ast.Node {
 	if p.token.Type == tokens.STRING {
@@ -99,7 +95,8 @@ func (p *Parser) NextToken() {
 	if p.realToken == nil {
 		token := p.lexer.NextToken()
 
-		if token.Col == 1 {
+		// insert a phony indent to make sour life easier while parsing lists
+		if token.Col == 1 && !isIndent(token) {
 			p.token = &tokens.Token{Type: tokens.INDENT, Literal: ""}
 			p.realToken = token
 			return
