@@ -24,7 +24,7 @@ func TestNextToken(t *testing.T) {
 func TestParser(t *testing.T) {
 	input := `
 def add
-	fn a b
+	fn (a b)
 		+ a b
 
 add 1 3

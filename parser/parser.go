@@ -49,7 +49,9 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 	var list ast.List
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
-		if isIndent(p.token) {
+		if p.token.Type == tokens.LPAREN {
+			node = p.parseClassicList()
+		} else if isIndent(p.token) {
 			if getIndentLevel(p.token) > indentLevel {
 				node = p.parseIndentList(getIndentLevel(p.token))
 			} else {
@@ -60,7 +62,7 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 		}
 
 		list.Value = append(list.Value, node)
-		// when a list closes we don't want to remain in current indent token
+		// when a list closes we want to remain in current indent token
 		if !isIndent(p.token) {
 			p.NextToken()
 		}
@@ -68,7 +70,25 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 	return list
 }
 
-// func (p *Parser) parseClassicList() ast.Node {}
+func (p *Parser) parseClassicList() ast.Node {
+	p.NextToken()
+	var list ast.List
+	for p.token.Type != tokens.RPAREN {
+		var node ast.Node
+		if p.token.Type == tokens.EOF || isIndent(p.token) {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected )."})
+			return nil
+		}
+		if p.token.Type == tokens.LPAREN {
+			node = p.parseClassicList()
+		} else {
+			node = p.parseNode()
+		}
+		list.Value = append(list.Value, node)
+		p.NextToken()
+	}
+	return list
+}
 
 func (p *Parser) parseNode() ast.Node {
 	if p.token.Type == tokens.STRING {
