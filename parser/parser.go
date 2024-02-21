@@ -67,7 +67,7 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 			p.NextToken()
 		}
 	}
-	return list
+	return &list
 }
 
 func (p *Parser) parseClassicList() ast.Node {
@@ -87,7 +87,7 @@ func (p *Parser) parseClassicList() ast.Node {
 		list.Value = append(list.Value, node)
 		p.NextToken()
 	}
-	return list
+	return &list
 }
 
 func (p *Parser) parseNode() ast.Node {

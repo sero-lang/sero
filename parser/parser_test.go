@@ -34,8 +34,37 @@ add 1 3
 	parser.Parse()
 
 	expectedAST := []ast.Node{
-		ast.List{},
-		ast.List{},
+		&ast.List{
+			Value: []ast.Node{
+				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 2, Col: 1, Literal: "def"}, Value: "def"},
+				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 2, Col: 5, Literal: "add"}, Value: "add"},
+				&ast.List{
+					Value: []ast.Node{
+						&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 2, Literal: "fn"}, Value: "fn"},
+						&ast.List{
+							Value: []ast.Node{
+								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 6, Literal: "a"}, Value: "a"},
+								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 8, Literal: "b"}, Value: "b"},
+							},
+						},
+						&ast.List{
+							Value: []ast.Node{
+								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 3, Literal: "+"}, Value: "+"},
+								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 5, Literal: "a"}, Value: "a"},
+								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 7, Literal: "b"}, Value: "b"},
+							},
+						},
+					},
+				},
+			},
+		},
+		&ast.List{
+			Value: []ast.Node{
+				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 6, Col: 1, Literal: "add"}, Value: "add"},
+				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 6, Col: 5, Literal: "1"}, Value: 1},
+				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 6, Col: 7, Literal: "3"}, Value: 3},
+			},
+		},
 	}
 	for i, test := range expectedAST {
 		assert.Equal(t, test, parser.AST[i])
