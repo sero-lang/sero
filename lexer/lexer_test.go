@@ -57,3 +57,19 @@ add 1 3
 		assert.Equal(t, toTest, got)
 	}
 }
+
+func TestString(t *testing.T) {
+	input := `concat "hello" " " "world"`
+	expected := []*tokens.Token{
+		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "concat"},
+		{Type: tokens.STRING, Line: 1, Col: 8, Literal: "hello"},
+		{Type: tokens.STRING, Line: 1, Col: 16, Literal: " "},
+		{Type: tokens.STRING, Line: 1, Col: 20, Literal: "world"},
+	}
+	l := NewLexer(input)
+
+	for _, toTest := range expected {
+		got := l.NextToken()
+		assert.Equal(t, toTest, got)
+	}
+}

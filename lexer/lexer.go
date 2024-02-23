@@ -107,8 +107,10 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.INT
 		token.Literal = l.read(isDigit)
 	} else if l.ch == '"' {
+		l.readChar()
 		token.Type = tokens.STRING
 		token.Literal = l.read(notStringEnd)
+		l.readChar()
 	} else if l.ch == ':' {
 		token.Type = tokens.KEYWORD
 		token.Literal = l.read(isSymbol)

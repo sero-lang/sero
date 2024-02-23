@@ -67,6 +67,6 @@ add 1 3
 		},
 	}
 	for i, test := range expectedAST {
-		assert.Equal(t, test, parser.AST[i])
+		assert.Equal(t, test, parser.Program.Value[i])
 	}
 }
