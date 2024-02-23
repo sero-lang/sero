@@ -12,5 +12,5 @@ func (i *List) Type() string {
 }
 
 func (i *List) Inspect() string {
-	return i.Token.Literal
+	return "()"
 }

@@ -16,7 +16,7 @@ func (i *String) Type() string {
 }
 
 func (i *String) Inspect() string {
-	return i.Value
+	return fmt.Sprintf("\"%s\"", i.Value)
 }
 
 func Concat(a Object, b Object) Object {

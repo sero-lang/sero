@@ -1,0 +1,5 @@
+todo
+- nil, empty list, falsy values
+- truthy values
+- quote, unquote
+- macro
