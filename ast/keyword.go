@@ -1,0 +1,16 @@
+package ast
+
+import "github.com/sero-lang/lm/tokens"
+
+type Keyword struct {
+	Token *tokens.Token
+	Value string
+}
+
+func (k *Keyword) TokenLiteral() string {
+	return k.Token.Literal
+}
+
+func (k *Keyword) String() string {
+	return k.Token.Literal
+}

@@ -13,11 +13,15 @@ type ParserError struct {
 	Error string
 }
 
+func (p *ParserError) String() string {
+	return p.Error
+}
+
 type Parser struct {
 	realToken *tokens.Token
 	token     *tokens.Token
 	lexer     lexer.Lexer
-	AST       []ast.Node
+	Program   ast.Program
 	Errors    []*ParserError
 }
 
@@ -32,7 +36,7 @@ func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
 		node := p.parseIndentList(getIndentLevel(p.token))
-		p.AST = append(p.AST, node)
+		p.Program.Value = append(p.Program.Value, node)
 	}
 }
 
@@ -67,6 +71,7 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 			p.NextToken()
 		}
 	}
+	// validate known symbols
 	return &list
 }
 
@@ -77,6 +82,7 @@ func (p *Parser) parseClassicList() ast.Node {
 		var node ast.Node
 		if p.token.Type == tokens.EOF || isIndent(p.token) {
 			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected )."})
+			// break may be ?
 			return nil
 		}
 		if p.token.Type == tokens.LPAREN {
@@ -87,6 +93,7 @@ func (p *Parser) parseClassicList() ast.Node {
 		list.Value = append(list.Value, node)
 		p.NextToken()
 	}
+	// validate known symbols
 	return &list
 }
 
@@ -108,6 +115,7 @@ func (p *Parser) parseNode() ast.Node {
 		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Unknown token."})
 	}
 
+	// return unknown node for every error?
 	return nil
 }
 
