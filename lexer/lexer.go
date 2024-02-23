@@ -106,6 +106,7 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if isDigit(l.ch) {
 		token.Type = tokens.INT
 		token.Literal = l.read(isDigit)
+		return &token
 	} else if l.ch == '"' {
 		l.readChar()
 		token.Type = tokens.STRING
@@ -156,7 +157,6 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.EOF
 		token.Literal = tokens.EOF
 	} else {
-		//todo: add support for known symbol e.g. car, cdk, con, cond, if, let, fn
 		token.Type = tokens.SYMBOL
 		token.Literal = l.read(isSymbol)
 		return &token

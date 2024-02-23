@@ -3,3 +3,5 @@ todo
 - truthy values
 - quote, unquote
 - macro
+
+- for support of fn imagine `let add (fn ...)`, `add ...` `((fn ...))` scenarios

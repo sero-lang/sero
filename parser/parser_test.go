@@ -70,3 +70,31 @@ add 1 3
 		assert.Equal(t, test, parser.Program.Value[i])
 	}
 }
+
+func TestClassicList(t *testing.T) {
+	input := "+ 1 1 (+ 1 1)"
+
+	parser := NewParser(input)
+	parser.Parse()
+
+	expected := []ast.Node{
+		&ast.List{
+			Value: []ast.Node{
+				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 1, Col: 1, Literal: "+"}, Value: "+"},
+				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 3, Literal: "1"}, Value: 1},
+				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 5, Literal: "1"}, Value: 1},
+				&ast.List{
+					Value: []ast.Node{
+						&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 1, Col: 8, Literal: "+"}, Value: "+"},
+						&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 10, Literal: "1"}, Value: 1},
+						&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 12, Literal: "1"}, Value: 1},
+					},
+				},
+			},
+		},
+	}
+
+	for i, test := range expected {
+		assert.Equal(t, test, parser.Program.Value[i])
+	}
+}

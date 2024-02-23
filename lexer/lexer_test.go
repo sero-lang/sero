@@ -73,3 +73,24 @@ func TestString(t *testing.T) {
 		assert.Equal(t, toTest, got)
 	}
 }
+
+func TestClassicList(t *testing.T) {
+	input := `+ 1 1 (+ 1 1)`
+	expected := []*tokens.Token{
+		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "+"},
+		{Type: tokens.INT, Line: 1, Col: 3, Literal: "1"},
+		{Type: tokens.INT, Line: 1, Col: 5, Literal: "1"},
+		{Type: tokens.LPAREN, Line: 1, Col: 7, Literal: "("},
+		{Type: tokens.SYMBOL, Line: 1, Col: 8, Literal: "+"},
+		{Type: tokens.INT, Line: 1, Col: 10, Literal: "1"},
+		{Type: tokens.INT, Line: 1, Col: 12, Literal: "1"},
+		{Type: tokens.RPAREN, Line: 1, Col: 13, Literal: ")"},
+		{Type: tokens.EOF, Line: 1, Col: 0, Literal: "EOF"},
+	}
+	l := NewLexer(input)
+
+	for _, toTest := range expected {
+		got := l.NextToken()
+		assert.Equal(t, toTest, got)
+	}
+}
