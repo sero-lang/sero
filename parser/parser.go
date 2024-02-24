@@ -48,6 +48,36 @@ func getIndentLevel(token *tokens.Token) int {
 	return len(token.Literal)
 }
 
+func (p *Parser) classifyList(node ast.Node) ast.Node {
+	list, ok := node.(*ast.List)
+	if !ok {
+		panic("Expected a list")
+	}
+	first := ast.Car(list)
+	symbol, ok := first.(*ast.Symbol)
+	if !ok {
+		panic("Expected a symbol")
+	}
+	switch symbol.Token.Literal {
+	case "let":
+		return &ast.Let{
+			Token: symbol.Token,
+			Value: ast.Cdr(list),
+		}
+	case "fn":
+		return &ast.Fn{
+			Token: symbol.Token,
+			// list here is a ast.Call
+			Value: ast.Cdr(list),
+		}
+	default:
+		return &ast.Call{
+			Token: symbol.Token,
+			Value: ast.Cdr(list),
+		}
+	}
+}
+
 func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 	p.NextToken()
 	var list ast.List
@@ -72,7 +102,7 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 		}
 	}
 	// validate known symbols
-	return &list
+	return p.classifyList(&list)
 }
 
 func (p *Parser) parseClassicList() ast.Node {
@@ -94,7 +124,7 @@ func (p *Parser) parseClassicList() ast.Node {
 		p.NextToken()
 	}
 	// validate known symbols
-	return &list
+	return p.classifyList(&list)
 }
 
 func (p *Parser) parseNode() ast.Node {

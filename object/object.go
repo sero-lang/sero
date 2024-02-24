@@ -14,6 +14,7 @@ func NewEnvironment() *Environment {
 
 type Environment struct {
 	store map[string]Object
+	outer *Environment
 }
 
 func (e *Environment) Get(name string) (Object, bool) {
@@ -24,4 +25,10 @@ func (e *Environment) Get(name string) (Object, bool) {
 func (e *Environment) Set(name string, val Object) Object {
 	e.store[name] = val
 	return val
+}
+
+func ExtendEnvironment(env *Environment) *Environment {
+	newEnv := NewEnvironment()
+	newEnv.outer = env
+	return newEnv
 }
