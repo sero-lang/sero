@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/sero-lang/lm/ast"
@@ -35,8 +36,7 @@ func NewParser(input string) *Parser {
 func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
-		node := p.parseIndentList(getIndentLevel(p.token))
-		p.Program.Value = append(p.Program.Value, node)
+		p.Program.Value = append(p.Program.Value, p.parseFirst(p.parseIndentList(0)))
 	}
 }
 
@@ -48,37 +48,79 @@ func getIndentLevel(token *tokens.Token) int {
 	return len(token.Literal)
 }
 
-func (p *Parser) classifyList(node ast.Node) ast.Node {
-	list, ok := node.(*ast.List)
-	if !ok {
-		panic("Expected a list")
-	}
-	first := ast.Car(list)
-	symbol, ok := first.(*ast.Symbol)
-	if !ok {
-		panic("Expected a symbol")
-	}
-	switch symbol.Token.Literal {
-	case "let":
-		return &ast.Let{
-			Token: symbol.Token,
-			Value: ast.Cdr(list),
-		}
-	case "fn":
-		return &ast.Fn{
-			Token: symbol.Token,
-			// list here is a ast.Call
-			Value: ast.Cdr(list),
-		}
-	default:
-		return &ast.Call{
-			Token: symbol.Token,
-			Value: ast.Cdr(list),
+// (x 1)
+// give meaning to forms, e.g. call, list, let, fn
+func (p *Parser) parseRest(list *ast.List) *ast.List {
+	newList := &ast.List{}
+	for _, node := range list.Value {
+		switch node.(type) {
+		case *ast.List:
+			newList = ast.Cons(p.parseFirst(node.(*ast.List)), newList)
+		default:
+			newList = ast.Cons(node, newList)
+
 		}
 	}
+	return newList
 }
 
-func (p *Parser) parseIndentList(indentLevel int) ast.Node {
+// (+ x 1)
+// parseFirst ?
+func (p *Parser) parseFirst(list *ast.List) ast.Node {
+	first := ast.Car(list)
+	rest := ast.Cdr(list)
+	switch first.(type) {
+	case *ast.Symbol:
+		symbol := first.(*ast.Symbol)
+		switch symbol.Token.Literal {
+		case "let":
+			value := ast.Car(ast.Cdr(rest))
+			fnList, ok := value.(*ast.List)
+			// for non (fn)
+			if !ok {
+				return &ast.Let{
+					Token:  symbol.Token,
+					Symbol: ast.Car(rest),
+					Value:  value,
+				}
+			}
+			// for fn
+			return &ast.Let{
+				Token:  symbol.Token,
+				Symbol: ast.Car(rest),
+				Value:  p.parseFirst(fnList),
+			}
+		case "fn":
+			return &ast.Fn{
+				Token: symbol.Token,
+				Args:  ast.Car(rest),
+				Body:  p.parseRest(ast.Cdr(rest)),
+			}
+		case "quote":
+			return list
+		case "do":
+			//
+		default:
+			return &ast.Call{
+				Token:  symbol.Token,
+				Caller: first,
+				Params: p.parseRest(rest),
+			}
+		}
+		// ((fn [x] x) 1)
+	case *ast.List:
+		caller := first.(*ast.List)
+		return &ast.Call{
+			Caller: p.parseFirst(caller), // might be a non symbol
+			Params: p.parseRest(rest),
+		}
+	}
+
+	panic(fmt.Sprintf("expected callable entity, got %s", first))
+}
+
+// indent form
+func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 	p.NextToken()
 	var list ast.List
 	for p.token.Type != tokens.EOF {
@@ -101,11 +143,11 @@ func (p *Parser) parseIndentList(indentLevel int) ast.Node {
 			p.NextToken()
 		}
 	}
-	// validate known symbols
-	return p.classifyList(&list)
+	return &list
 }
 
-func (p *Parser) parseClassicList() ast.Node {
+// classic form
+func (p *Parser) parseClassicList() *ast.List {
 	p.NextToken()
 	var list ast.List
 	for p.token.Type != tokens.RPAREN {
@@ -123,10 +165,10 @@ func (p *Parser) parseClassicList() ast.Node {
 		list.Value = append(list.Value, node)
 		p.NextToken()
 	}
-	// validate known symbols
-	return p.classifyList(&list)
+	return &list
 }
 
+// atom
 func (p *Parser) parseNode() ast.Node {
 	if p.token.Type == tokens.STRING {
 		return &ast.String{Token: p.token, Value: p.token.Literal}
@@ -149,7 +191,9 @@ func (p *Parser) parseNode() ast.Node {
 	return nil
 }
 
-func (p *Parser) NextToken() {
+// todo:
+// parse -> parse form -> parse atom
+func (p *Parser) NextToken() *tokens.Token {
 	if p.realToken == nil {
 		token := p.lexer.NextToken()
 
@@ -157,13 +201,14 @@ func (p *Parser) NextToken() {
 		if token.Col == 1 && !isIndent(token) {
 			p.token = &tokens.Token{Type: tokens.INDENT, Literal: ""}
 			p.realToken = token
-			return
+			return p.token
 		}
 
 		p.token = token
 		p.realToken = nil
-		return
+		return p.token
 	}
 	p.token = p.realToken
 	p.realToken = nil
+	return p.token
 }

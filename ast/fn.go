@@ -4,7 +4,8 @@ import "github.com/sero-lang/lm/tokens"
 
 type Fn struct {
 	Token *tokens.Token
-	Value *List
+	Args  Node
+	Body  *List
 }
 
 func (f *Fn) TokenLiteral() string {

@@ -3,8 +3,9 @@ package ast
 import "github.com/sero-lang/lm/tokens"
 
 type Let struct {
-	Token *tokens.Token
-	Value *List
+	Token  *tokens.Token
+	Symbol Node
+	Value  Node
 }
 
 func (l *Let) TokenLiteral() string {

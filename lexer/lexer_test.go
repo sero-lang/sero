@@ -85,7 +85,7 @@ func TestClassicList(t *testing.T) {
 		{Type: tokens.INT, Line: 1, Col: 10, Literal: "1"},
 		{Type: tokens.INT, Line: 1, Col: 12, Literal: "1"},
 		{Type: tokens.RPAREN, Line: 1, Col: 13, Literal: ")"},
-		{Type: tokens.EOF, Line: 1, Col: 0, Literal: "EOF"},
+		{Type: tokens.EOF, Line: 2, Col: 0, Literal: "EOF"},
 	}
 	l := NewLexer(input)
 

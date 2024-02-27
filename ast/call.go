@@ -3,8 +3,9 @@ package ast
 import "github.com/sero-lang/lm/tokens"
 
 type Call struct {
-	Token *tokens.Token
-	Value *List
+	Token  *tokens.Token
+	Caller Node
+	Params *List
 }
 
 func (c *Call) TokenLiteral() string {

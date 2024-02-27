@@ -27,3 +27,7 @@ func Cdr(list *List) *List {
 	}
 	return &List{Value: list.Value[1:]}
 }
+
+func Cons(el Node, list *List) *List {
+	return &List{Value: append([]Node{el}, list.Value...)}
+}
