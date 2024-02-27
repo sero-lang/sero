@@ -23,7 +23,7 @@ func TestNextToken(t *testing.T) {
 
 func TestParser(t *testing.T) {
 	input := `
-def add
+let add
 	fn (a b)
 		+ a b
 
@@ -34,35 +34,46 @@ add 1 3
 	parser.Parse()
 
 	expectedAST := []ast.Node{
-		&ast.List{
-			Value: []ast.Node{
-				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 2, Col: 1, Literal: "def"}, Value: "def"},
-				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 2, Col: 5, Literal: "add"}, Value: "add"},
-				&ast.List{
+		&ast.Let{
+			Token:  &tokens.Token{Type: "SYMBOL", Line: 2, Col: 1, Literal: "let"},
+			Symbol: &ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 2, Col: 5, Literal: "add"}, Value: "add"},
+
+			Value: &ast.Fn{
+				Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 2, Literal: "fn"},
+				Args: &ast.List{
 					Value: []ast.Node{
-						&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 2, Literal: "fn"}, Value: "fn"},
-						&ast.List{
-							Value: []ast.Node{
-								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 6, Literal: "a"}, Value: "a"},
-								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 8, Literal: "b"}, Value: "b"},
-							},
-						},
-						&ast.List{
-							Value: []ast.Node{
-								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 3, Literal: "+"}, Value: "+"},
-								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 5, Literal: "a"}, Value: "a"},
-								&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 7, Literal: "b"}, Value: "b"},
+
+						&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 6, Literal: "a"}, Value: "a"},
+						&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 3, Col: 8, Literal: "b"}, Value: "b"},
+					},
+				},
+				Body: &ast.List{
+					Value: []ast.Node{
+						&ast.Call{
+							Token:  &tokens.Token{Type: "SYMBOL", Line: 4, Col: 3, Literal: "+"},
+							Caller: &ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 3, Literal: "+"}, Value: "+"},
+
+							Params: &ast.List{
+								Value: []ast.Node{
+
+									&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 5, Literal: "a"}, Value: "a"},
+									&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 4, Col: 7, Literal: "b"}, Value: "b"},
+								},
 							},
 						},
 					},
 				},
 			},
 		},
-		&ast.List{
-			Value: []ast.Node{
-				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 6, Col: 1, Literal: "add"}, Value: "add"},
-				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 6, Col: 5, Literal: "1"}, Value: 1},
-				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 6, Col: 7, Literal: "3"}, Value: 3},
+		&ast.Call{
+			Token:  &tokens.Token{Type: "SYMBOL", Line: 6, Col: 1, Literal: "add"},
+			Caller: &ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 6, Col: 1, Literal: "add"}, Value: "add"},
+			Params: &ast.List{
+				Value: []ast.Node{
+
+					&ast.Number{Token: &tokens.Token{Type: "INT", Line: 6, Col: 5, Literal: "1"}, Value: 1},
+					&ast.Number{Token: &tokens.Token{Type: "INT", Line: 6, Col: 7, Literal: "3"}, Value: 3},
+				},
 			},
 		},
 	}
@@ -73,21 +84,28 @@ add 1 3
 
 func TestClassicList(t *testing.T) {
 	input := "+ 1 1 (+ 1 1)"
+	// input := "+ 1 1"
 
 	parser := NewParser(input)
 	parser.Parse()
 
 	expected := []ast.Node{
-		&ast.List{
-			Value: []ast.Node{
-				&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 1, Col: 1, Literal: "+"}, Value: "+"},
-				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 3, Literal: "1"}, Value: 1},
-				&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 5, Literal: "1"}, Value: 1},
-				&ast.List{
-					Value: []ast.Node{
-						&ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 1, Col: 8, Literal: "+"}, Value: "+"},
-						&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 10, Literal: "1"}, Value: 1},
-						&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 12, Literal: "1"}, Value: 1},
+		&ast.Call{
+			Token:  &tokens.Token{Type: "SYMBOL", Line: 1, Col: 1, Literal: "+"},
+			Caller: &ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 1, Col: 1, Literal: "+"}, Value: "+"},
+			Params: &ast.List{
+				Value: []ast.Node{
+					&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 3, Literal: "1"}, Value: 1},
+					&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 5, Literal: "1"}, Value: 1},
+					&ast.Call{
+						Token:  &tokens.Token{Type: "SYMBOL", Line: 1, Col: 8, Literal: "+"},
+						Caller: &ast.Symbol{Token: &tokens.Token{Type: "SYMBOL", Line: 1, Col: 8, Literal: "+"}, Value: "+"},
+						Params: &ast.List{
+							Value: []ast.Node{
+								&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 10, Literal: "1"}, Value: 1},
+								&ast.Number{Token: &tokens.Token{Type: "INT", Line: 1, Col: 12, Literal: "1"}, Value: 1},
+							},
+						},
 					},
 				},
 			},

@@ -55,9 +55,9 @@ func (p *Parser) parseRest(list *ast.List) *ast.List {
 	for _, node := range list.Value {
 		switch node.(type) {
 		case *ast.List:
-			newList = ast.Cons(p.parseFirst(node.(*ast.List)), newList)
+			newList.Value = append(newList.Value, p.parseFirst(node.(*ast.List)))
 		default:
-			newList = ast.Cons(node, newList)
+			newList.Value = append(newList.Value, node)
 
 		}
 	}
@@ -65,7 +65,7 @@ func (p *Parser) parseRest(list *ast.List) *ast.List {
 }
 
 // (+ x 1)
-// parseFirst ?
+// parseForm ?
 func (p *Parser) parseFirst(list *ast.List) ast.Node {
 	first := ast.Car(list)
 	rest := ast.Cdr(list)
