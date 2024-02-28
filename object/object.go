@@ -19,6 +19,11 @@ type Environment struct {
 
 func (e *Environment) Get(name string) (Object, bool) {
 	obj, ok := e.store[name]
+	if !ok {
+		if e.outer != nil {
+			return e.outer.Get(name)
+		}
+	}
 	return obj, ok
 }
 

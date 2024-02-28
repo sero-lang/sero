@@ -7,7 +7,8 @@ import (
 
 type Fn struct {
 	Token *tokens.Token
-	Value *ast.List
+	Args  *ast.List
+	Body  *ast.List
 	Env   *Environment
 }
 

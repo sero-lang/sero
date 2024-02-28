@@ -76,7 +76,7 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 		case "let":
 			value := ast.Car(ast.Cdr(rest))
 			fnList, ok := value.(*ast.List)
-			// for non (fn)
+			// let x 1
 			if !ok {
 				return &ast.Let{
 					Token:  symbol.Token,
@@ -84,7 +84,7 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 					Value:  value,
 				}
 			}
-			// for fn
+			// let x (fn ...)
 			return &ast.Let{
 				Token:  symbol.Token,
 				Symbol: ast.Car(rest),
@@ -107,12 +107,25 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 				Params: p.parseRest(rest),
 			}
 		}
-		// ((fn [x] x) 1)
+	// calls
 	case *ast.List:
-		caller := first.(*ast.List)
-		return &ast.Call{
-			Caller: p.parseFirst(caller), // might be a non symbol
-			Params: p.parseRest(rest),
+		caller := p.parseFirst(first.(*ast.List))
+		switch caller.(type) {
+		// ((fn [x] x) 1)
+		case *ast.Fn:
+			fnAst := caller.(*ast.Fn)
+			return &ast.Call{
+				Token:  fnAst.Token,
+				Caller: caller, // might be a non symbol
+				Params: p.parseRest(rest),
+			}
+		// ((partial 1) 1)
+		case *ast.Call:
+			return &ast.Call{
+				Token:  nil,
+				Caller: caller, // might be a non symbol
+				Params: p.parseRest(rest),
+			}
 		}
 	}
 

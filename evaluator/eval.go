@@ -93,37 +93,8 @@ func evalSymbol(node ast.Node, env *object.Environment) object.Object {
 	return val
 }
 
-// 1
-// prelude loads built in functions to env
-// callable := eval(ast.Car(list))
-
-// 2
-// make basic constructs dedicated ast e.g. let, fn, +, concat so that they can be evaluated outside evalList
-
-// 3
-// eval takes care of turning ast to object
-// evalList takes care of applying ast to object (function call)
-
-// 4
-// @parser level, separate between function call and normal list value and symbol
-// quote and macros should not exist at eval level but only at parser level
 func evalList(node ast.Node, env *object.Environment) object.Object {
-	list, ok := node.(*ast.List)
-	if !ok {
-		panic("expected a list")
-	}
-	first := ast.Car(list)
-	rest := ast.Cdr(list)
-	switch first.TokenLiteral() {
-	case "identity":
-		return evalIdentity(rest, env)
-	case "+":
-		return evalAdd(rest, env)
-	case "concat":
-		return evalConcat(rest, env)
-	default:
-		panic(fmt.Sprintf("Symbol %s is not bound to any form", first.TokenLiteral()))
-	}
+	return nil
 }
 
 func evalCall(node ast.Node, env *object.Environment) object.Object {
@@ -131,35 +102,43 @@ func evalCall(node ast.Node, env *object.Environment) object.Object {
 	if !ok {
 		panic("expected a call ast")
 	}
-	fnLiteral := callAst.TokenLiteral()
-	fn, ok := env.Get(fnLiteral)
-	if !ok {
-		panic(fmt.Sprintf("%s is not a function", fnLiteral))
+
+	var fn object.Object
+	switch callAst.Caller.(type) {
+	case *ast.Symbol:
+		switch callAst.Caller.TokenLiteral() {
+		case "identity":
+			return evalIdentity(callAst.Params, env)
+		case "+":
+			return evalAdd(callAst.Params, env)
+		case "concat":
+			return evalConcat(callAst.Params, env)
+		default:
+			symbol := callAst.Caller.(*ast.Symbol)
+			fn, ok = env.Get(symbol.TokenLiteral())
+			if !ok {
+				panic(fmt.Sprintf("%s is not a function", symbol.TokenLiteral()))
+			}
+		}
+	default:
+		fn = Eval(callAst.Caller, env)
 	}
 	fnObject, ok := fn.(*object.Fn)
 	if !ok {
 		panic("Expected a fn object")
 	}
-	newEnv := object.ExtendEnvironment(env)
-	fnObject.Env = newEnv
+	newEnv := object.ExtendEnvironment(fnObject.Env)
 
-	argsNode := ast.Car(fnObject.Value)
-	args, ok := argsNode.(*ast.List)
-	if !ok {
-		panic("expected arg list")
-	}
-
-	bodyNode := ast.Cdr(fnObject.Value)
-	for i, arg := range args.Value {
+	for i, arg := range fnObject.Args.Value {
 		argSymbol, ok := arg.(*ast.Symbol)
 		if !ok {
 			panic("expected arg symbol")
 		}
-		newEnv.Set(argSymbol.TokenLiteral(), Eval(callAst.Value.Value[i], env))
+		newEnv.Set(argSymbol.TokenLiteral(), Eval(callAst.Params.Value[i], fnObject.Env))
 	}
 
 	var val object.Object
-	for _, exp := range bodyNode.Value {
+	for _, exp := range fnObject.Body.Value {
 		val = Eval(exp, newEnv)
 	}
 	return val
@@ -170,7 +149,7 @@ func evalFn(node ast.Node, env *object.Environment) *object.Fn {
 	if !ok {
 		panic("Expected fn")
 	}
-	return &object.Fn{Token: fnAst.Token, Value: fnAst.Value}
+	return &object.Fn{Token: fnAst.Token, Args: fnAst.Args.(*ast.List), Body: fnAst.Body, Env: env}
 }
 
 func evalLet(node ast.Node, env *object.Environment) object.Object {
@@ -178,21 +157,7 @@ func evalLet(node ast.Node, env *object.Environment) object.Object {
 	if !ok {
 		panic("expected let")
 	}
-	var symbol ast.Node
-	var val ast.Node
-	for _, node := range letAst.Value.Value {
-		if symbol == nil {
-			symbol = node
-		} else if val == nil {
-			val = node
-		}
-
-		if symbol != nil && val != nil {
-			env.Set(symbol.TokenLiteral(), Eval(val, env))
-			symbol = nil
-			val = nil
-		}
-	}
+	env.Set(letAst.Symbol.TokenLiteral(), Eval(letAst.Value, env))
 
 	return &object.List{}
 }
