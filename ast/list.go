@@ -14,6 +14,7 @@ func (l *List) String() string {
 	return "()"
 }
 
+// first
 func Car(list *List) Node {
 	if len(list.Value) == 0 {
 		return nil
@@ -21,6 +22,10 @@ func Car(list *List) Node {
 	return list.Value[0]
 }
 
+// second
+// third
+
+// rest
 func Cdr(list *List) *List {
 	if len(list.Value) == 0 {
 		return &List{}

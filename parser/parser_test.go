@@ -116,3 +116,25 @@ func TestClassicList(t *testing.T) {
 		assert.Equal(t, test, parser.Program.Value[i])
 	}
 }
+
+func TestIf(t *testing.T) {
+	input := "if true :true :false"
+	// input := "+ 1 1"
+
+	parser := NewParser(input)
+	parser.Parse()
+
+	expected := []ast.Node{
+		&ast.If{
+			Token:     &tokens.Token{Type: "SYMBOL", Line: 1, Col: 1, Literal: "if"},
+			Predicate: &ast.Boolean{Token: &tokens.Token{Type: "true", Line: 1, Col: 4, Literal: "true"}, Value: true},
+
+			IfTrue: &ast.Keyword{Token: &tokens.Token{Type: "KEYWORD", Line: 1, Col: 9, Literal: ":true"}, Value: ":true"},
+			Else:   &ast.Keyword{Token: &tokens.Token{Type: "KEYWORD", Line: 1, Col: 15, Literal: ":false"}, Value: ":false"},
+		},
+	}
+
+	for i, test := range expected {
+		assert.Equal(t, test, parser.Program.Value[i])
+	}
+}

@@ -30,3 +30,15 @@ func Add(a Object, b Object) Object {
 	}
 	return &Int{Value: intA.Value + intB.Value}
 }
+
+func Sub(a Object, b Object) Object {
+	intA, ok := a.(*Int)
+	if !ok {
+		panic("expected int")
+	}
+	intB, ok := b.(*Int)
+	if !ok {
+		panic("expected int")
+	}
+	return &Int{Value: intA.Value - intB.Value}
+}

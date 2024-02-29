@@ -116,7 +116,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.KEYWORD
 		token.Literal = l.read(isSymbol)
 	} else if l.ch == 't' {
-		if l.input[l.position:l.position+3] == "true" {
+		if l.input[l.position:l.position+4] == "true" {
 			token.Type = tokens.TRUE
 			token.Literal = l.read(isSymbol)
 		} else {

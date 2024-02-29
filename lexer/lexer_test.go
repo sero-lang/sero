@@ -94,3 +94,21 @@ func TestClassicList(t *testing.T) {
 		assert.Equal(t, toTest, got)
 	}
 }
+
+func TestTrueFalse(t *testing.T) {
+	t.Run("atomic predicate", func(t *testing.T) {
+		input := `if true :true false`
+		expected := []*tokens.Token{
+			{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "if"},
+			{Type: tokens.TRUE, Line: 1, Col: 4, Literal: "true"},
+			{Type: tokens.KEYWORD, Line: 1, Col: 9, Literal: ":true"},
+			{Type: tokens.FALSE, Line: 1, Col: 15, Literal: "false"},
+		}
+		l := NewLexer(input)
+
+		for _, toTest := range expected {
+			got := l.NextToken()
+			assert.Equal(t, toTest, got)
+		}
+	})
+}

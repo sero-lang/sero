@@ -19,6 +19,8 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return evalLet(node, env)
 	case *ast.Fn:
 		return evalFn(node, env)
+	case *ast.If:
+		return evalIf(node, env)
 	case *ast.Call:
 		return evalCall(node, env)
 	case *ast.Number:
@@ -111,6 +113,8 @@ func evalCall(node ast.Node, env *object.Environment) object.Object {
 			return evalIdentity(callAst.Params, env)
 		case "+":
 			return evalAdd(callAst.Params, env)
+		case "-":
+			return evalSub(callAst.Params, env)
 		case "concat":
 			return evalConcat(callAst.Params, env)
 		default:
@@ -152,6 +156,31 @@ func evalFn(node ast.Node, env *object.Environment) *object.Fn {
 	return &object.Fn{Token: fnAst.Token, Args: fnAst.Args.(*ast.List), Body: fnAst.Body, Env: env}
 }
 
+func isTruthy(val object.Object) bool {
+	switch val.(type) {
+	case *object.Boolean:
+		boolValue := val.(*object.Boolean)
+		return boolValue.Value
+	case *object.Nil:
+		return false
+	default:
+		return false
+	}
+}
+
+func evalIf(node ast.Node, env *object.Environment) object.Object {
+	ifAst := node.(*ast.If)
+
+	if isTruthy(Eval(ifAst.Predicate, env)) {
+		return Eval(ifAst.IfTrue, env)
+	} else {
+		if ifAst.Else != nil {
+			return Eval(ifAst.Else, env)
+		}
+	}
+	return &object.Nil{}
+}
+
 func evalLet(node ast.Node, env *object.Environment) object.Object {
 	letAst, ok := node.(*ast.Let)
 	if !ok {
@@ -168,6 +197,10 @@ func evalIdentity(params *ast.List, env *object.Environment) object.Object {
 
 func evalAdd(params *ast.List, env *object.Environment) object.Object {
 	return evalReduce(object.Add, params, &object.Int{Value: 0}, env)
+}
+
+func evalSub(params *ast.List, env *object.Environment) object.Object {
+	return evalReduce(object.Sub, ast.Cdr(params), Eval(ast.Car(params), env), env)
 }
 
 func evalConcat(params *ast.List, env *object.Environment) object.Object {

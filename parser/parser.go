@@ -48,8 +48,6 @@ func getIndentLevel(token *tokens.Token) int {
 	return len(token.Literal)
 }
 
-// (x 1)
-// give meaning to forms, e.g. call, list, let, fn
 func (p *Parser) parseRest(list *ast.List) *ast.List {
 	newList := &ast.List{}
 	for _, node := range list.Value {
@@ -95,6 +93,14 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 				Token: symbol.Token,
 				Args:  ast.Car(rest),
 				Body:  p.parseRest(ast.Cdr(rest)),
+			}
+		case "if":
+			parsedRest := p.parseRest(rest)
+			return &ast.If{
+				Token:     symbol.Token,
+				Predicate: ast.Car(parsedRest),
+				IfTrue:    ast.Car(ast.Cdr(parsedRest)),
+				Else:      ast.Car(ast.Cdr(ast.Cdr(parsedRest))),
 			}
 		case "quote":
 			return list
