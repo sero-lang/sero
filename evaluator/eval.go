@@ -33,8 +33,11 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return evalKeyword(node)
 	case *ast.Symbol:
 		return evalSymbol(node, env)
+	case *ast.Nil:
+		return evalNil(node, env)
 	case *ast.List:
 		return evalList(node, env)
+		// case quote
 	}
 	return nil
 }
@@ -97,6 +100,10 @@ func evalSymbol(node ast.Node, env *object.Environment) object.Object {
 
 func evalList(node ast.Node, env *object.Environment) object.Object {
 	return nil
+}
+
+func evalNil(node ast.Node, env *object.Environment) object.Object {
+	return &object.Nil{}
 }
 
 func evalCall(node ast.Node, env *object.Environment) object.Object {
@@ -164,7 +171,7 @@ func isTruthy(val object.Object) bool {
 	case *object.Nil:
 		return false
 	default:
-		return false
+		return true
 	}
 }
 
@@ -186,9 +193,9 @@ func evalLet(node ast.Node, env *object.Environment) object.Object {
 	if !ok {
 		panic("expected let")
 	}
-	env.Set(letAst.Symbol.TokenLiteral(), Eval(letAst.Value, env))
-
-	return &object.List{}
+	value := Eval(letAst.Value, env)
+	env.Set(letAst.Symbol.TokenLiteral(), value)
+	return value
 }
 
 func evalIdentity(params *ast.List, env *object.Environment) object.Object {

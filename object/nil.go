@@ -7,9 +7,9 @@ type Nil struct {
 }
 
 func (n *Nil) Type() string {
-	return "BOOLEAN"
+	return n.Token.Type
 }
 
 func (n *Nil) Inspect() string {
-	return "nil"
+	return n.Token.Literal
 }

@@ -103,7 +103,12 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 				Else:      ast.Car(ast.Cdr(ast.Cdr(parsedRest))),
 			}
 		case "quote":
-			return list
+		case "'":
+			// todo: check if len(rest.Value) == 0
+			return &ast.Quote{
+				Token: symbol.Token,
+				Value: ast.Car(ast.Cdr(rest)),
+			}
 		case "do":
 			//
 		default:
@@ -202,6 +207,8 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.KEYWORD {
 		return &ast.Keyword{Token: p.token, Value: p.token.Literal}
+	} else if p.token.Type == tokens.NIL {
+		return &ast.Nil{Token: p.token}
 	} else {
 		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Unknown token."})
 	}

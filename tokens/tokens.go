@@ -17,6 +17,8 @@ const (
 	LBRACKET = "["
 	RBRACKET = "]"
 	SLASH    = "\\"
+	QUOTE    = "'"
+	NIL      = "nil"
 	EOF      = "EOF"
 	ILLEGAL  = "ILLEGAL"
 )

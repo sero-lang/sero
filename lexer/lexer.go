@@ -103,6 +103,9 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if l.ch == '}' {
 		token.Type = tokens.RBRACE
 		token.Literal = tokens.RBRACE
+	} else if l.ch == '\'' {
+		token.Type = tokens.SYMBOL
+		token.Literal = tokens.QUOTE
 	} else if isDigit(l.ch) {
 		token.Type = tokens.INT
 		token.Literal = l.read(isDigit)
@@ -115,22 +118,6 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if l.ch == ':' {
 		token.Type = tokens.KEYWORD
 		token.Literal = l.read(isSymbol)
-	} else if l.ch == 't' {
-		if l.input[l.position:l.position+4] == "true" {
-			token.Type = tokens.TRUE
-			token.Literal = l.read(isSymbol)
-		} else {
-			token.Type = tokens.SYMBOL
-			token.Literal = l.read(isSymbol)
-		}
-	} else if l.ch == 'f' {
-		if l.input[l.position:l.position+5] == "false" {
-			token.Type = tokens.FALSE
-			token.Literal = l.read(isSymbol)
-		} else {
-			token.Type = tokens.SYMBOL
-			token.Literal = l.read(isSymbol)
-		}
 	} else if l.ch == '\t' {
 		if l.col != 1 {
 			l.addError("Invalid indent. Indent must not mix with other constructs.")
@@ -157,8 +144,19 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.EOF
 		token.Literal = tokens.EOF
 	} else {
-		token.Type = tokens.SYMBOL
-		token.Literal = l.read(isSymbol)
+		if l.ch == 'n' && l.input[l.position:l.position+3] == "nil" {
+			token.Type = tokens.NIL
+			token.Literal = l.read(isSymbol)
+		} else if l.ch == 't' && l.input[l.position:l.position+4] == "true" {
+			token.Type = tokens.TRUE
+			token.Literal = l.read(isSymbol)
+		} else if l.ch == 'f' && l.input[l.position:l.position+5] == "false" {
+			token.Type = tokens.FALSE
+			token.Literal = l.read(isSymbol)
+		} else {
+			token.Type = tokens.SYMBOL
+			token.Literal = l.read(isSymbol)
+		}
 		return &token
 	}
 
