@@ -114,7 +114,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		l.readChar()
 		token.Type = tokens.STRING
 		token.Literal = l.read(notStringEnd)
-		l.readChar()
+		// even though we stoped at " and didn't capture it, we do want to move past it
 	} else if l.ch == ':' {
 		token.Type = tokens.KEYWORD
 		token.Literal = l.read(isSymbol)

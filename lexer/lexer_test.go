@@ -59,19 +59,40 @@ add 1 3
 }
 
 func TestString(t *testing.T) {
-	input := `concat "hello" " " "world"`
-	expected := []*tokens.Token{
-		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "concat"},
-		{Type: tokens.STRING, Line: 1, Col: 8, Literal: "hello"},
-		{Type: tokens.STRING, Line: 1, Col: 16, Literal: " "},
-		{Type: tokens.STRING, Line: 1, Col: 20, Literal: "world"},
-	}
-	l := NewLexer(input)
+	t.Run("simple", func(t *testing.T) {
+		input := `concat "hello" " " "world"`
+		expected := []*tokens.Token{
+			{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "concat"},
+			{Type: tokens.STRING, Line: 1, Col: 8, Literal: "hello"},
+			{Type: tokens.STRING, Line: 1, Col: 16, Literal: " "},
+			{Type: tokens.STRING, Line: 1, Col: 20, Literal: "world"},
+		}
+		l := NewLexer(input)
 
-	for _, toTest := range expected {
-		got := l.NextToken()
-		assert.Equal(t, toTest, got)
-	}
+		for _, toTest := range expected {
+			got := l.NextToken()
+			assert.Equal(t, toTest, got)
+		}
+	})
+
+	t.Run("complex", func(t *testing.T) {
+		input := `let a (if true "true" "false")`
+		expected := []*tokens.Token{
+			{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "let"},
+			{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "a"},
+			{Type: tokens.LPAREN, Line: 1, Col: 7, Literal: "("},
+			{Type: tokens.SYMBOL, Line: 1, Col: 8, Literal: "if"},
+			{Type: tokens.TRUE, Line: 1, Col: 11, Literal: "true"},
+			{Type: tokens.STRING, Line: 1, Col: 16, Literal: "true"},
+			{Type: tokens.STRING, Line: 1, Col: 23, Literal: "false"},
+		}
+		l := NewLexer(input)
+
+		for _, toTest := range expected {
+			got := l.NextToken()
+			assert.Equal(t, toTest, got)
+		}
+	})
 }
 
 func TestClassicList(t *testing.T) {

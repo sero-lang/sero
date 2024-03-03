@@ -93,7 +93,7 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 				letAst.Value = value
 				return letAst
 			}
-			// let x (fn ...)
+			// let x (...)
 			letAst.Value = p.parseFirst(fnList)
 			return letAst
 		case "fn":
