@@ -118,6 +118,7 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if l.ch == ':' {
 		token.Type = tokens.KEYWORD
 		token.Literal = l.read(isSymbol)
+		return &token
 	} else if l.ch == '\t' {
 		if l.col != 1 {
 			l.addError("Invalid indent. Indent must not mix with other constructs.")

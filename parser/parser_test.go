@@ -138,3 +138,28 @@ func TestIf(t *testing.T) {
 		assert.Equal(t, test, parser.Program.Value[i])
 	}
 }
+
+func TestLet(t *testing.T) {
+	input := `let val (if true :true :false)`
+
+	parser := NewParser(input)
+	parser.Parse()
+
+	expected := []ast.Node{
+		&ast.Let{
+			Token:  &tokens.Token{Type: "SYMBOL", Line: 1, Col: 1, Literal: "let"},
+			Symbol: &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "val"}, Value: "val"},
+			Value: &ast.If{
+				Token:     &tokens.Token{Type: "SYMBOL", Line: 1, Col: 10, Literal: "if"},
+				Predicate: &ast.Boolean{Token: &tokens.Token{Type: "true", Line: 1, Col: 13, Literal: "true"}, Value: true},
+
+				IfTrue: &ast.Keyword{Token: &tokens.Token{Type: "KEYWORD", Line: 1, Col: 18, Literal: ":true"}, Value: ":true"},
+				Else:   &ast.Keyword{Token: &tokens.Token{Type: "KEYWORD", Line: 1, Col: 24, Literal: ":false"}, Value: ":false"},
+			},
+		},
+	}
+
+	for i, test := range expected {
+		assert.Equal(t, test, parser.Program.Value[i])
+	}
+}

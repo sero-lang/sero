@@ -1,10 +1,20 @@
+decisions
+- take baby steps first, lisp and smalltalk had several versions before got to the final one
+
 todo
 - read compiler portion to better understand the difference between ast and compiler responsibilities, specially round syntax checks and error handling 
 - nil, empty list, falsy values
   - nil == ()
     (car nil) -> nil
     (cdr nil) -> ()
-- truthy values
+- equility
+  - at the end of the day every data is derieved from basic data so equility should be easy to impliment for them
+    - int, float, string, char, list, vector, hashmap, set, struct
+    - once we implement equility for above data structures, we can check equility for any kind of data derieved from them, we don't need to worry about new data types
+    - i know i am eager to explore message based approach, but we can explore it later, why not first explore the simple one first?
+    - first try macro in list(simple data structure) then explore it in message based design
+  - is? -> same reference
+  - = -> same data
 - quote, unquote
 - print
 - format
@@ -22,14 +32,11 @@ todo
       - todo, read about compiler and compile step and compile responsibility first
 
 language design
-- dynamic or staic?
-  - static is better for reasoning code
-- type system?
-  - type definition like Haskell/Ocamel
-  - type system like Rust/ocamel
-  - algebric type vs structural type (duck type)
-- mutable by default or immutable by default ?
-  - follow clojure ?
+- static
+- type system
+  - Ocamel like type inference
+- immutable by default
+- everything is done via core data structures, no custom data type
 
 
 

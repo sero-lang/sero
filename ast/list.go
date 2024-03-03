@@ -1,8 +1,13 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"strings"
+
+	"github.com/sero-lang/lm/tokens"
+)
 
 type List struct {
+	// add token? useful for classic list?
 	Value []Node
 }
 
@@ -11,7 +16,12 @@ func (l *List) TokenLiteral() string {
 }
 
 func (l *List) String() string {
-	return "()"
+	output := []string{"("}
+	for _, el := range l.Value {
+		output = append(output, el.String())
+	}
+	output = append(output, ")")
+	return strings.Join(output, " ")
 }
 
 // first

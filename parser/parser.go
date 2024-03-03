@@ -72,22 +72,30 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 		symbol := first.(*ast.Symbol)
 		switch symbol.Token.Literal {
 		case "let":
+			variable := ast.Car(rest)
+			letAst := &ast.Let{
+				Token: symbol.Token,
+			}
+			if variable == nil {
+				p.Errors = append(p.Errors, &ParserError{Error: "Expected a symbol.", Token: symbol.Token})
+				return letAst
+			}
+			letAst.Symbol = variable
+
 			value := ast.Car(ast.Cdr(rest))
+			if value == nil {
+				p.Errors = append(p.Errors, &ParserError{Error: "Expected expression.", Token: symbol.Token})
+				return letAst
+			}
 			fnList, ok := value.(*ast.List)
 			// let x 1
 			if !ok {
-				return &ast.Let{
-					Token:  symbol.Token,
-					Symbol: ast.Car(rest),
-					Value:  value,
-				}
+				letAst.Value = value
+				return letAst
 			}
 			// let x (fn ...)
-			return &ast.Let{
-				Token:  symbol.Token,
-				Symbol: ast.Car(rest),
-				Value:  p.parseFirst(fnList),
-			}
+			letAst.Value = p.parseFirst(fnList)
+			return letAst
 		case "fn":
 			return &ast.Fn{
 				Token: symbol.Token,
@@ -173,7 +181,7 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 // classic form
 func (p *Parser) parseClassicList() *ast.List {
 	p.NextToken()
-	var list ast.List
+	list := &ast.List{}
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
 		if p.token.Type == tokens.EOF || isIndent(p.token) {
@@ -189,7 +197,7 @@ func (p *Parser) parseClassicList() *ast.List {
 		list.Value = append(list.Value, node)
 		p.NextToken()
 	}
-	return &list
+	return list
 }
 
 // atom

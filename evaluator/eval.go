@@ -118,6 +118,8 @@ func evalCall(node ast.Node, env *object.Environment) object.Object {
 		switch callAst.Caller.TokenLiteral() {
 		case "identity":
 			return evalIdentity(callAst.Params, env)
+		case "=":
+			return evalEqual(callAst.Params, env)
 		case "+":
 			return evalAdd(callAst.Params, env)
 		case "-":
@@ -200,6 +202,51 @@ func evalLet(node ast.Node, env *object.Environment) object.Object {
 
 func evalIdentity(params *ast.List, env *object.Environment) object.Object {
 	return Eval(ast.Car(params), env)
+}
+
+func evalEqual(params *ast.List, env *object.Environment) object.Object {
+	val := &object.Boolean{Value: false}
+	first := Eval(ast.Car(params), env)
+	second := Eval(ast.Car(ast.Cdr(params)), env)
+
+	switch first.(type) {
+	case *object.Int:
+		a, ok := first.(*object.Int)
+		b, ok := second.(*object.Int)
+		if !ok {
+			return val
+		}
+		return &object.Boolean{Value: a.Value == b.Value}
+	case *object.String:
+		a, ok := first.(*object.String)
+		b, ok := second.(*object.String)
+		if !ok {
+			return val
+		}
+		return &object.Boolean{Value: a.Value == b.Value}
+	case *object.Nil:
+		_, ok := first.(*object.Nil)
+		_, ok = second.(*object.Nil)
+		if !ok {
+			return val
+		}
+		return &object.Boolean{Value: true}
+	case *object.Keyword:
+		a, ok := first.(*object.Keyword)
+		b, ok := second.(*object.Keyword)
+		if !ok {
+			return val
+		}
+		return &object.Boolean{Value: a.Value == b.Value}
+	case *object.Symbol:
+		a, ok := first.(*object.Symbol)
+		b, ok := second.(*object.Symbol)
+		if !ok {
+			return val
+		}
+		return &object.Boolean{Value: a.Value == b.Value}
+	}
+	return val
 }
 
 func evalAdd(params *ast.List, env *object.Environment) object.Object {

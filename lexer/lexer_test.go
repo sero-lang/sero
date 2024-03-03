@@ -111,4 +111,30 @@ func TestTrueFalse(t *testing.T) {
 			assert.Equal(t, toTest, got)
 		}
 	})
+
+	// t.Run("with let", func(t *testing.T) {
+	// 	input := "let a (if true :true :false)"
+	// 	expected := []*tokens.Token{
+	// 		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "let"},
+	// 		{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "a"},
+	// 		{Type: tokens.LPAREN, Line: 1, Col: 7, Literal: "("},
+	// 		{Type: tokens.SYMBOL, Line: 1, Col: 8, Literal: "if"},
+	// 		{Type: tokens.TRUE, Line: 1, Col: 10, Literal: "true"},
+	// 		{Type: tokens.KEYWORD, Line: 1, Col: 14, Literal: ":true"},
+	// 		{Type: tokens.FALSE, Line: 1, Col: 20, Literal: ":false"},
+	// 		{Type: tokens.RPAREN, Line: 1, Col: 28, Literal: ")"},
+	// 	}
+	// 	l := NewLexer(input)
+
+	// 	for _, toTest := range expected {
+	// 		got := l.NextToken()
+	// 		assert.Equal(t, toTest, got)
+	// 	}
+	// })
+}
+
+func TestKeyword(t *testing.T) {
+	input := ":akeyword"
+	l := NewLexer(input)
+	assert.Equal(t, l.NextToken(), &tokens.Token{Type: tokens.KEYWORD, Line: 1, Col: 1, Literal: ":akeyword"})
 }
