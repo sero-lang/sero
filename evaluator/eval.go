@@ -13,8 +13,8 @@ type Env struct {
 
 func Eval(node ast.Node, env *object.Environment) object.Object {
 	switch node.(type) {
-	case *ast.Program:
-		return evalProgram(node, env)
+	case *ast.Do:
+		return evalDo(node, env)
 	case *ast.Let:
 		return evalLet(node, env)
 	case *ast.Fn:
@@ -42,13 +42,13 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 	return nil
 }
 
-func evalProgram(node ast.Node, env *object.Environment) object.Object {
+func evalDo(node ast.Node, env *object.Environment) object.Object {
 	var val object.Object
-	exps, ok := node.(*ast.Program)
+	exps, ok := node.(*ast.Do)
 	if !ok {
 		panic("expected a program")
 	}
-	for _, exp := range exps.Value {
+	for _, exp := range exps.Body {
 		val = Eval(exp, env)
 	}
 	return val

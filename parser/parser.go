@@ -22,7 +22,7 @@ type Parser struct {
 	realToken *tokens.Token
 	token     *tokens.Token
 	lexer     lexer.Lexer
-	Program   ast.Program
+	Program   ast.Do
 	Errors    []*ParserError
 }
 
@@ -36,7 +36,7 @@ func NewParser(input string) *Parser {
 func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
-		p.Program.Value = append(p.Program.Value, p.parseFirst(p.parseIndentList(0)))
+		p.Program.Body = append(p.Program.Body, p.parseFirst(p.parseIndentList(0)))
 	}
 }
 
@@ -111,7 +111,6 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 				Else:      ast.Car(ast.Cdr(ast.Cdr(parsedRest))),
 			}
 		case "quote":
-		case "'":
 			// todo: check if len(rest.Value) == 0
 			return &ast.Quote{
 				Token: symbol.Token,
