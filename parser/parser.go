@@ -114,7 +114,13 @@ func (p *Parser) parseFirst(list *ast.List) ast.Node {
 			// todo: check if len(rest.Value) == 0
 			return &ast.Quote{
 				Token: symbol.Token,
-				Value: ast.Car(ast.Cdr(rest)),
+				Value: ast.Car(rest),
+			}
+		case "unquote":
+			// todo: check if len(rest.Value) == 0
+			return &ast.Unquote{
+				Token: symbol.Token,
+				Value: ast.Car(rest),
 			}
 		case "do":
 			//

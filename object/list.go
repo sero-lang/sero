@@ -1,42 +1,51 @@
 package object
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"strings"
+
+	"github.com/sero-lang/lm/tokens"
+)
 
 type List struct {
 	Token *tokens.Token
 	Value []Object
 }
 
-func (i *List) Type() string {
+func (l *List) Type() string {
 	return "LIST"
 }
 
-func (i *List) Inspect() string {
-	return "()"
+func (l *List) Inspect() string {
+	output := []string{"("}
+	for _, el := range l.Value {
+		output = append(output, el.Inspect())
+	}
+	output = append(output, ")")
+	return strings.Join(output, " ")
 }
 
-func first(list *List) Object {
+func First(list *List) Object {
 	if len(list.Value) == 0 {
 		return nil
 	}
 	return list.Value[0]
 }
 
-func second(list *List) Object {
-	return first(rest(list))
+func Second(list *List) Object {
+	return First(Rest(list))
 }
 
-func third(list *List) Object {
-	return first(rest(rest(list)))
+func Third(list *List) Object {
+	return First(Rest(Rest(list)))
 }
 
-func rest(list *List) *List {
+func Rest(list *List) *List {
 	if len(list.Value) == 0 {
 		return &List{}
 	}
 	return &List{Value: list.Value[1:]}
 }
 
-func cons(el Object, list *List) *List {
+func Cons(el Object, list *List) *List {
 	return &List{Value: append([]Object{el}, list.Value...)}
 }

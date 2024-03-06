@@ -160,6 +160,6 @@ func TestLet(t *testing.T) {
 	}
 
 	for i, test := range expected {
-		assert.Equal(t, test, parser.Program.Value[i])
+		assert.Equal(t, test, parser.Program.Body[i])
 	}
 }

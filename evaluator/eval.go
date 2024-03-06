@@ -11,6 +11,33 @@ type Env struct {
 	Outer *Env
 }
 
+func EvalData(node ast.Node) object.Object {
+	switch node.(type) {
+	case *ast.Number:
+		return evalInt(node)
+	case *ast.String:
+		return evalString(node)
+	case *ast.Boolean:
+		return evalBoolean(node)
+	case *ast.Keyword:
+		return evalKeyword(node)
+	case *ast.Symbol:
+		ast, ok := node.(*ast.Symbol)
+		if !ok {
+			panic("expected a symbol")
+		}
+		return &object.Symbol{
+			Token: ast.Token,
+			Value: ast.Value,
+		}
+	case *ast.Nil:
+		return evalNil(node)
+	case *ast.List:
+		return evalList(node)
+	}
+	panic("this should not happen")
+}
+
 func Eval(node ast.Node, env *object.Environment) object.Object {
 	switch node.(type) {
 	case *ast.Do:
@@ -23,23 +50,15 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return evalIf(node, env)
 	case *ast.Call:
 		return evalCall(node, env)
-	case *ast.Number:
-		return evalInt(node)
-	case *ast.String:
-		return evalString(node)
-	case *ast.Boolean:
-		return evalBoolean(node)
-	case *ast.Keyword:
-		return evalKeyword(node)
 	case *ast.Symbol:
 		return evalSymbol(node, env)
-	case *ast.Nil:
-		return evalNil(node, env)
-	case *ast.List:
-		return evalList(node, env)
-		// case quote
+	case *ast.Quote:
+		return evalQuote(node, env)
+	case *ast.Unquote:
+		return evalUnquote(node, env)
+	default:
+		return EvalData(node)
 	}
-	return nil
 }
 
 func evalDo(node ast.Node, env *object.Environment) object.Object {
@@ -98,11 +117,36 @@ func evalSymbol(node ast.Node, env *object.Environment) object.Object {
 	return val
 }
 
-func evalList(node ast.Node, env *object.Environment) object.Object {
-	return nil
+func evalQuote(node ast.Node, env *object.Environment) object.Object {
+	ast, ok := node.(*ast.Quote)
+	if !ok {
+		panic("expected ast.Quote ")
+	}
+	return EvalData(ast.Value)
 }
 
-func evalNil(node ast.Node, env *object.Environment) object.Object {
+func evalUnquote(node ast.Node, env *object.Environment) object.Object {
+	ast, ok := node.(*ast.Unquote)
+	if !ok {
+		panic("expected ast.Unquote ")
+	}
+	return Eval(ast.Value, env)
+}
+
+// we get here only if (quote (1 2 3 (a b))) or (list 1 2 3)
+func evalList(node ast.Node) *object.List {
+	astList, ok := node.(*ast.List)
+	if !ok {
+		panic("expected ast.List ")
+	}
+	first := ast.Car(astList)
+	if first == nil {
+		return &object.List{}
+	}
+	return object.Cons(EvalData(first), evalList(ast.Cdr(astList)))
+}
+
+func evalNil(node ast.Node) object.Object {
 	return &object.Nil{}
 }
 
