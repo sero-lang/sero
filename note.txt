@@ -29,14 +29,20 @@ todo
 	2. when eval comes across the macro symbol call, it evaluates the content in it (macrosexpand) and replaces macro call with what it returns
 	3. eval runs what macro expand returned
     - runs during compile for compiler
-      - todo, read about compiler and compile step and compile responsibility first
+      - defmacro quotes its arguments
+      - runs its body during compile so the arguments are in object form, we can use repl eval for this
+      - returns the quasiquote and body, evaluates unquote body during compile time, converts its return from object to ast
 
 language design
+- explore ast which returns represents code in list
+  - we might not need to convert ast data to object data, that way we can eval ast
+  - which means ast is data too which can be evaluated by expand macro
 - static
 - type system
   - Ocamel like type inference
 - immutable by default
 - everything is done via core data structures, no custom data type
+- stage 2, add oop, just the message passing
 
 
 

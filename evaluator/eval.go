@@ -11,7 +11,7 @@ type Env struct {
 	Outer *Env
 }
 
-func EvalData(node ast.Node) object.Object {
+func EvalData(node ast.Node, env *object.Environment) object.Object {
 	switch node.(type) {
 	case *ast.Number:
 		return evalInt(node)
@@ -33,7 +33,7 @@ func EvalData(node ast.Node) object.Object {
 	case *ast.Nil:
 		return evalNil(node)
 	case *ast.List:
-		return evalList(node)
+		return evalList(node, env)
 	}
 	panic("this should not happen")
 }
@@ -54,10 +54,10 @@ func Eval(node ast.Node, env *object.Environment) object.Object {
 		return evalSymbol(node, env)
 	case *ast.Quote:
 		return evalQuote(node, env)
-	case *ast.Unquote:
-		return evalUnquote(node, env)
+	// case *ast.Unquote:
+	// 	return evalUnquote(node, env)
 	default:
-		return EvalData(node)
+		return EvalData(node, env)
 	}
 }
 
@@ -122,7 +122,7 @@ func evalQuote(node ast.Node, env *object.Environment) object.Object {
 	if !ok {
 		panic("expected ast.Quote ")
 	}
-	return EvalData(ast.Value)
+	return EvalData(ast.Value, env)
 }
 
 func evalUnquote(node ast.Node, env *object.Environment) object.Object {
@@ -134,7 +134,7 @@ func evalUnquote(node ast.Node, env *object.Environment) object.Object {
 }
 
 // we get here only if (quote (1 2 3 (a b))) or (list 1 2 3)
-func evalList(node ast.Node) *object.List {
+func evalList(node ast.Node, env *object.Environment) *object.List {
 	astList, ok := node.(*ast.List)
 	if !ok {
 		panic("expected ast.List ")
@@ -143,7 +143,17 @@ func evalList(node ast.Node) *object.List {
 	if first == nil {
 		return &object.List{}
 	}
-	return object.Cons(EvalData(first), evalList(ast.Cdr(astList)))
+	switch first.(type) {
+	case *ast.Symbol:
+		astSymbol := first.(*ast.Symbol)
+		if astSymbol.TokenLiteral() == "unquote" {
+			// this wil return non list, even if we pass the arg of unquote like (+ 1 2) to eval, it will
+			// treat it as a list, not a call
+			return object.Cons(Eval(ast.Cdr(astList), env), evalList(ast.Cdr(astList), env))
+		}
+	default:
+		return object.Cons(EvalData(first, env), evalList(ast.Cdr(astList), env))
+	}
 }
 
 func evalNil(node ast.Node) object.Object {
