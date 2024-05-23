@@ -1,6 +1,10 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"fmt"
+
+	"github.com/sero-lang/lm/tokens"
+)
 
 type String struct {
 	Token *tokens.Token
@@ -13,4 +17,16 @@ func (s *String) TokenLiteral() string {
 
 func (s *String) String() string {
 	return s.Token.Literal
+}
+
+func Concat(a Node, b Node) Node {
+	strA, ok := a.(*String)
+	if !ok {
+		panic("expected string")
+	}
+	strB, ok := b.(*String)
+	if !ok {
+		panic("expected string")
+	}
+	return &String{Value: fmt.Sprintf("%s%s", strA.Value, strB.Value)}
 }

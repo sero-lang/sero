@@ -1,6 +1,10 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"fmt"
+
+	"github.com/sero-lang/lm/tokens"
+)
 
 type Boolean struct {
 	Token *tokens.Token
@@ -12,5 +16,5 @@ func (b *Boolean) TokenLiteral() string {
 }
 
 func (b *Boolean) String() string {
-	return b.Token.Literal
+	return fmt.Sprintf("%t", b.Value)
 }

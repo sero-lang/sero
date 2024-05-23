@@ -4,7 +4,6 @@ import "github.com/sero-lang/lm/tokens"
 
 type Quote struct {
 	Token *tokens.Token
-	// rename it to Value?
 	Value Node
 }
 

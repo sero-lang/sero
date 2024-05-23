@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/object"
 	"github.com/sero-lang/lm/parser"
 )
 
@@ -23,7 +22,7 @@ func Start() {
 	out := os.Stdout
 	scanner := bufio.NewScanner(bufio.NewReader(os.Stdin))
 
-	env := object.NewEnvironment()
+	env := evaluator.NewEnvironment()
 	for {
 		fmt.Fprintf(out, PROMPT)
 		scanned := scanner.Scan()
@@ -38,9 +37,9 @@ func Start() {
 			printParserError(out, p.Errors)
 			continue
 		}
-		evaluated := evaluator.Eval(&p.Program, env)
+		evaluated := evaluator.Eval(p.Program, env)
 		if evaluated != nil {
-			io.WriteString(out, evaluated.Inspect())
+			io.WriteString(out, evaluated.String())
 			io.WriteString(out, "\n")
 
 		}

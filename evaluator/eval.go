@@ -4,108 +4,146 @@ import (
 	"fmt"
 
 	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/object"
+	"github.com/sero-lang/lm/tokens"
 )
 
-type Env struct {
-	Outer *Env
+type Reducer func(ast.Node, ast.Node) ast.Node
+
+func NewEnvironment() *Environment {
+	s := make(map[string]ast.Node)
+	return &Environment{store: s}
 }
 
-func EvalData(node ast.Node, env *object.Environment) object.Object {
-	switch node.(type) {
-	case *ast.Number:
-		return evalInt(node)
-	case *ast.String:
-		return evalString(node)
-	case *ast.Boolean:
-		return evalBoolean(node)
-	case *ast.Keyword:
-		return evalKeyword(node)
-	case *ast.Symbol:
-		ast, ok := node.(*ast.Symbol)
-		if !ok {
-			panic("expected a symbol")
-		}
-		return &object.Symbol{
-			Token: ast.Token,
-			Value: ast.Value,
-		}
-	case *ast.Nil:
-		return evalNil(node)
-	case *ast.List:
-		return evalList(node, env)
-	}
-	panic("this should not happen")
+type Environment struct {
+	store map[string]ast.Node
+	outer *Environment
 }
 
-func Eval(node ast.Node, env *object.Environment) object.Object {
-	switch node.(type) {
-	case *ast.Do:
-		return evalDo(node, env)
-	case *ast.Let:
-		return evalLet(node, env)
-	case *ast.Fn:
-		return evalFn(node, env)
-	case *ast.If:
-		return evalIf(node, env)
-	case *ast.Call:
-		return evalCall(node, env)
-	case *ast.Symbol:
-		return evalSymbol(node, env)
-	case *ast.Quote:
-		return evalQuote(node, env)
-	// case *ast.Unquote:
-	// 	return evalUnquote(node, env)
-	default:
-		return EvalData(node, env)
-	}
-}
-
-func evalDo(node ast.Node, env *object.Environment) object.Object {
-	var val object.Object
-	exps, ok := node.(*ast.Do)
+func (e *Environment) Get(name string) (ast.Node, bool) {
+	obj, ok := e.store[name]
 	if !ok {
-		panic("expected a program")
+		if e.outer != nil {
+			return e.outer.Get(name)
+		}
 	}
-	for _, exp := range exps.Body {
+	return obj, ok
+}
+
+func (e *Environment) Set(name string, val ast.Node) ast.Node {
+	e.store[name] = val
+	return val
+}
+
+func ExtendEnvironment(env *Environment) *Environment {
+	newEnv := NewEnvironment()
+	newEnv.outer = env
+	return newEnv
+}
+
+func Atom(node ast.Node) bool {
+	switch node.(type) {
+	case *ast.Symbol:
+		return true
+	case *ast.Number:
+		return true
+	case *ast.String:
+		return true
+	case *ast.Nil:
+		return true
+	case *ast.Boolean:
+		return true
+	case *ast.Keyword:
+		return true
+	}
+	return false
+}
+
+// eval takes care of the forms
+func Eval(node ast.Node, env *Environment) ast.Node {
+	form, err := node.(*ast.List)
+	if !err {
+		switch node.(type) {
+		case *ast.Symbol:
+			n, _ := node.(*ast.Symbol)
+			return evalSymbol(n, env)
+		default:
+			return node
+		}
+	}
+
+	first := ast.Car(form)
+	rest := ast.Cdr(form)
+	switch first.TokenLiteral() {
+	case "do":
+		return evalDo(rest, env)
+	case "quote":
+		return rest
+	case "let":
+		return evalLet(rest, env)
+	case "fn":
+		return evalFn(first, rest)
+		// case "if":
+		// 	return evalIf()
+		// }
+		// case *ast.List:
+		// 	return Apply(node, env)
+	default:
+		return Apply(first, rest, env)
+	}
+}
+
+// apply takes care of function calls
+func Apply(fn ast.Node, params *ast.List, env *Environment) ast.Node {
+	switch fn.(type) {
+	case *ast.Symbol:
+		return Apply(Eval(fn, env), params, env)
+	}
+
+	switch fn.TokenLiteral() {
+	// case "eval":
+	// 	return Eval(Eval(ast.Car(rest), env), env)
+	// // case "identity":
+	// // 	return evalIdentity(callAst.Params, env)
+	case "=":
+		return evalEqual(params, env)
+	case "+":
+		return evalAdd(params, env)
+	case "-":
+		return evalSub(params, env)
+	case "concat":
+		return evalConcat(params, env)
+	// user defined are defaults
+	default:
+		fn, _ := fn.(*ast.Fn)
+		args, _ := fn.Args.(*ast.List)
+		newEnv := ExtendEnvironment(env)
+		for i, arg := range args.Value {
+			argSymbol, ok := arg.(*ast.Symbol)
+			if !ok {
+				panic("expected arg symbol")
+			}
+			newEnv.Set(argSymbol.TokenLiteral(), Eval(params.Value[i], env))
+		}
+		return Eval(fn.Body, newEnv)
+	}
+}
+
+func evalFn(node ast.Node, l *ast.List) ast.Node {
+	return &ast.Fn{
+		Args: ast.Car(l),
+		Body: ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
+	}
+}
+
+func evalDo(l *ast.List, env *Environment) ast.Node {
+	var val ast.Node
+	for _, exp := range l.Value {
 		val = Eval(exp, env)
 	}
 	return val
 }
 
-func evalInt(node ast.Node) *object.Int {
-	intAst, ok := node.(*ast.Number)
-	if !ok {
-		panic("expected an integer")
-	}
-	return &object.Int{Token: intAst.Token, Value: intAst.Value}
-}
-
-func evalString(node ast.Node) *object.String {
-	ast, ok := node.(*ast.String)
-	if !ok {
-		panic("expected a string")
-	}
-	return &object.String{Token: ast.Token, Value: ast.Value}
-}
-
-func evalBoolean(node ast.Node) *object.Boolean {
-	ast, ok := node.(*ast.Boolean)
-	if !ok {
-		panic("expected a boolean")
-	}
-	return &object.Boolean{Token: ast.Token, Value: ast.Value}
-}
-
-func evalKeyword(node ast.Node) *object.Keyword {
-	ast, ok := node.(*ast.Keyword)
-	if !ok {
-		panic("expected a keyword")
-	}
-	return &object.Keyword{Token: ast.Token, Value: ast.Value}
-}
-
-func evalSymbol(node ast.Node, env *object.Environment) object.Object {
+func evalSymbol(node ast.Node, env *Environment) ast.Node {
 	ast, ok := node.(*ast.Symbol)
 	if !ok {
 		panic("expected a symbol")
@@ -117,121 +155,19 @@ func evalSymbol(node ast.Node, env *object.Environment) object.Object {
 	return val
 }
 
-func evalQuote(node ast.Node, env *object.Environment) object.Object {
-	ast, ok := node.(*ast.Quote)
-	if !ok {
-		panic("expected ast.Quote ")
-	}
-	return EvalData(ast.Value, env)
-}
-
-func evalUnquote(node ast.Node, env *object.Environment) object.Object {
-	ast, ok := node.(*ast.Unquote)
-	if !ok {
-		panic("expected ast.Unquote ")
-	}
-	return Eval(ast.Value, env)
-}
-
-// we get here only if (quote (1 2 3 (a b))) or (list 1 2 3)
-func evalList(node ast.Node, env *object.Environment) *object.List {
-	astList, ok := node.(*ast.List)
-	if !ok {
-		panic("expected ast.List ")
-	}
-	first := ast.Car(astList)
-	if first == nil {
-		return &object.List{}
-	}
-	switch first.(type) {
-	case *ast.Symbol:
-		astSymbol := first.(*ast.Symbol)
-		if astSymbol.TokenLiteral() == "unquote" {
-			// this wil return non list, even if we pass the arg of unquote like (+ 1 2) to eval, it will
-			// treat it as a list, not a call
-			return object.Cons(Eval(ast.Cdr(astList), env), evalList(ast.Cdr(astList), env))
-		}
-	default:
-		return object.Cons(EvalData(first, env), evalList(ast.Cdr(astList), env))
-	}
-}
-
-func evalNil(node ast.Node) object.Object {
-	return &object.Nil{}
-}
-
-func evalCall(node ast.Node, env *object.Environment) object.Object {
-	callAst, ok := node.(*ast.Call)
-	if !ok {
-		panic("expected a call ast")
-	}
-
-	var fn object.Object
-	switch callAst.Caller.(type) {
-	case *ast.Symbol:
-		switch callAst.Caller.TokenLiteral() {
-		case "identity":
-			return evalIdentity(callAst.Params, env)
-		case "=":
-			return evalEqual(callAst.Params, env)
-		case "+":
-			return evalAdd(callAst.Params, env)
-		case "-":
-			return evalSub(callAst.Params, env)
-		case "concat":
-			return evalConcat(callAst.Params, env)
-		default:
-			symbol := callAst.Caller.(*ast.Symbol)
-			fn, ok = env.Get(symbol.TokenLiteral())
-			if !ok {
-				panic(fmt.Sprintf("%s is not a function", symbol.TokenLiteral()))
-			}
-		}
-	default:
-		fn = Eval(callAst.Caller, env)
-	}
-	fnObject, ok := fn.(*object.Fn)
-	if !ok {
-		panic("Expected a fn object")
-	}
-	newEnv := object.ExtendEnvironment(fnObject.Env)
-
-	for i, arg := range fnObject.Args.Value {
-		argSymbol, ok := arg.(*ast.Symbol)
-		if !ok {
-			panic("expected arg symbol")
-		}
-		newEnv.Set(argSymbol.TokenLiteral(), Eval(callAst.Params.Value[i], fnObject.Env))
-	}
-
-	var val object.Object
-	for _, exp := range fnObject.Body.Value {
-		val = Eval(exp, newEnv)
-	}
-	return val
-}
-
-func evalFn(node ast.Node, env *object.Environment) *object.Fn {
-	fnAst, ok := node.(*ast.Fn)
-	if !ok {
-		panic("Expected fn")
-	}
-	return &object.Fn{Token: fnAst.Token, Args: fnAst.Args.(*ast.List), Body: fnAst.Body, Env: env}
-}
-
-func isTruthy(val object.Object) bool {
+func isTruthy(val ast.Node) bool {
 	switch val.(type) {
-	case *object.Boolean:
-		boolValue := val.(*object.Boolean)
+	case *ast.Boolean:
+		boolValue := val.(*ast.Boolean)
 		return boolValue.Value
-	case *object.Nil:
+	case *ast.Nil:
 		return false
 	default:
 		return true
 	}
 }
 
-func evalIf(node ast.Node, env *object.Environment) object.Object {
+func evalIf(node ast.Node, env *Environment) ast.Node {
 	ifAst := node.(*ast.If)
 
 	if isTruthy(Eval(ifAst.Predicate, env)) {
@@ -241,81 +177,78 @@ func evalIf(node ast.Node, env *object.Environment) object.Object {
 			return Eval(ifAst.Else, env)
 		}
 	}
-	return &object.Nil{}
+	return &ast.Nil{}
 }
 
-func evalLet(node ast.Node, env *object.Environment) object.Object {
-	letAst, ok := node.(*ast.Let)
-	if !ok {
-		panic("expected let")
-	}
-	value := Eval(letAst.Value, env)
-	env.Set(letAst.Symbol.TokenLiteral(), value)
+func evalLet(node *ast.List, env *Environment) ast.Node {
+	symbol := ast.Car(node)
+	value := Eval(ast.Car(ast.Cdr(node)), env)
+	env.Set(symbol.TokenLiteral(), value)
 	return value
 }
 
-func evalIdentity(params *ast.List, env *object.Environment) object.Object {
+func evalIdentity(params *ast.List, env *Environment) ast.Node {
 	return Eval(ast.Car(params), env)
 }
 
-func evalEqual(params *ast.List, env *object.Environment) object.Object {
-	val := &object.Boolean{Value: false}
+func evalEqual(params *ast.List, env *Environment) ast.Node {
+	val := &ast.Boolean{Value: false}
 	first := Eval(ast.Car(params), env)
 	second := Eval(ast.Car(ast.Cdr(params)), env)
 
 	switch first.(type) {
-	case *object.Int:
-		a, ok := first.(*object.Int)
-		b, ok := second.(*object.Int)
+	case *ast.Number:
+		a, ok := first.(*ast.Number)
+		b, ok := second.(*ast.Number)
 		if !ok {
 			return val
 		}
-		return &object.Boolean{Value: a.Value == b.Value}
-	case *object.String:
-		a, ok := first.(*object.String)
-		b, ok := second.(*object.String)
+		return &ast.Boolean{Value: a.Value == b.Value}
+	case *ast.String:
+		a, ok := first.(*ast.String)
+		b, ok := second.(*ast.String)
 		if !ok {
 			return val
 		}
-		return &object.Boolean{Value: a.Value == b.Value}
-	case *object.Nil:
-		_, ok := first.(*object.Nil)
-		_, ok = second.(*object.Nil)
+		return &ast.Boolean{Value: a.Value == b.Value}
+	case *ast.Nil:
+		_, ok := first.(*ast.Nil)
+		_, ok = second.(*ast.Nil)
 		if !ok {
 			return val
 		}
-		return &object.Boolean{Value: true}
-	case *object.Keyword:
-		a, ok := first.(*object.Keyword)
-		b, ok := second.(*object.Keyword)
+		return &ast.Boolean{Value: true}
+	case *ast.Keyword:
+		a, ok := first.(*ast.Keyword)
+		b, ok := second.(*ast.Keyword)
 		if !ok {
 			return val
 		}
-		return &object.Boolean{Value: a.Value == b.Value}
-	case *object.Symbol:
-		a, ok := first.(*object.Symbol)
-		b, ok := second.(*object.Symbol)
+		return &ast.Boolean{Value: a.Value == b.Value}
+	case *ast.Symbol:
+		a, ok := first.(*ast.Symbol)
+		b, ok := second.(*ast.Symbol)
 		if !ok {
 			return val
 		}
-		return &object.Boolean{Value: a.Value == b.Value}
+		return &ast.Boolean{Value: a.Value == b.Value}
 	}
 	return val
 }
 
-func evalAdd(params *ast.List, env *object.Environment) object.Object {
-	return evalReduce(object.Add, params, &object.Int{Value: 0}, env)
+func evalAdd(params *ast.List, env *Environment) ast.Node {
+	return evalReduce(ast.Add, params, &ast.Number{Value: 0}, env)
 }
 
-func evalSub(params *ast.List, env *object.Environment) object.Object {
-	return evalReduce(object.Sub, ast.Cdr(params), Eval(ast.Car(params), env), env)
+func evalSub(params *ast.List, env *Environment) ast.Node {
+	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env), env)
 }
 
-func evalConcat(params *ast.List, env *object.Environment) object.Object {
-	return evalReduce(object.Concat, params, &object.String{Value: ""}, env)
+func evalConcat(params *ast.List, env *Environment) ast.Node {
+	return evalReduce(ast.Concat, params, &ast.String{Value: ""}, env)
 }
 
-func evalReduce(reducer object.Reducer, list *ast.List, start object.Object, env *object.Environment) object.Object {
+func evalReduce(reducer Reducer, list *ast.List, start ast.Node, env *Environment) ast.Node {
 	acc := start
 	for _, node := range list.Value {
 		acc = reducer(acc, Eval(node, env))

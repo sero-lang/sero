@@ -9,9 +9,9 @@ type Fn struct {
 }
 
 func (f *Fn) TokenLiteral() string {
-	return f.Token.Literal
+	return "fn"
 }
 
 func (f *Fn) String() string {
-	return f.Token.Literal
+	return "fn"
 }

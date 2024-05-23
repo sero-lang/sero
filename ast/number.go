@@ -1,6 +1,10 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"fmt"
+
+	"github.com/sero-lang/lm/tokens"
+)
 
 type Number struct {
 	Token *tokens.Token
@@ -8,9 +12,33 @@ type Number struct {
 }
 
 func (n *Number) TokenLiteral() string {
-	return n.Token.Literal
+	return fmt.Sprintf("%d", n.Value)
 }
 
 func (n *Number) String() string {
-	return n.Token.Literal
+	return fmt.Sprintf("%d", n.Value)
+}
+
+func Add(a Node, b Node) Node {
+	intA, ok := a.(*Number)
+	if !ok {
+		panic("expected int")
+	}
+	intB, ok := b.(*Number)
+	if !ok {
+		panic("expected int")
+	}
+	return &Number{Value: intA.Value + intB.Value}
+}
+
+func Sub(a Node, b Node) Node {
+	intA, ok := a.(*Number)
+	if !ok {
+		panic("expected int")
+	}
+	intB, ok := b.(*Number)
+	if !ok {
+		panic("expected int")
+	}
+	return &Number{Value: intA.Value - intB.Value}
 }
