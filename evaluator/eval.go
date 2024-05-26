@@ -60,8 +60,8 @@ func Atom(node ast.Node) bool {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *Environment) ast.Node {
-	form, err := node.(*ast.List)
-	if !err {
+	form, ok := node.(*ast.List)
+	if !ok {
 		switch node.(type) {
 		case *ast.Symbol:
 			n, _ := node.(*ast.Symbol)
@@ -77,16 +77,17 @@ func Eval(node ast.Node, env *Environment) ast.Node {
 	case "do":
 		return evalDo(rest, env)
 	case "quote":
-		return rest
+		return ast.Car(rest)
 	case "let":
 		return evalLet(rest, env)
 	case "fn":
 		return evalFn(first, rest)
-		// case "if":
-		// 	return evalIf()
-		// }
-		// case *ast.List:
-		// 	return Apply(node, env)
+	case "if":
+		return evalIf(rest, env)
+	case "list":
+		return evalList(rest, env)
+	case "defmacro":
+		return evalDefMacro(form, env)
 	default:
 		return Apply(first, rest, env)
 	}
@@ -114,17 +115,26 @@ func Apply(fn ast.Node, params *ast.List, env *Environment) ast.Node {
 		return evalConcat(params, env)
 	// user defined are defaults
 	default:
-		fn, _ := fn.(*ast.Fn)
-		args, _ := fn.Args.(*ast.List)
-		newEnv := ExtendEnvironment(env)
-		for i, arg := range args.Value {
-			argSymbol, ok := arg.(*ast.Symbol)
-			if !ok {
-				panic("expected arg symbol")
+		switch fn.(type) {
+		case *ast.Fn:
+			fn, _ := fn.(*ast.Fn)
+			args, _ := fn.Args.(*ast.List)
+			newEnv := ExtendEnvironment(env)
+			for i, arg := range args.Value {
+				argSymbol, ok := arg.(*ast.Symbol)
+				if !ok {
+					panic("expected arg symbol")
+				}
+				newEnv.Set(argSymbol.TokenLiteral(), Eval(params.Value[i], env))
 			}
-			newEnv.Set(argSymbol.TokenLiteral(), Eval(params.Value[i], env))
+			return Eval(fn.Body, newEnv)
+		case *ast.Macro:
+			macro, _ := fn.(*ast.Macro)
+			return Eval(expandMacro(macro, params, env), env)
+		default:
+			fmt.Println("unknown type at apply", fn)
+			panic("")
 		}
-		return Eval(fn.Body, newEnv)
 	}
 }
 
@@ -167,14 +177,15 @@ func isTruthy(val ast.Node) bool {
 	}
 }
 
-func evalIf(node ast.Node, env *Environment) ast.Node {
-	ifAst := node.(*ast.If)
-
-	if isTruthy(Eval(ifAst.Predicate, env)) {
-		return Eval(ifAst.IfTrue, env)
+func evalIf(l *ast.List, env *Environment) ast.Node {
+	predicate := ast.Car(l)
+	trueClause := ast.Car(ast.Cdr(l))
+	falseClause := ast.Car(ast.Cdr(ast.Cdr(l)))
+	if isTruthy(Eval(predicate, env)) {
+		return Eval(trueClause, env)
 	} else {
-		if ifAst.Else != nil {
-			return Eval(ifAst.Else, env)
+		if falseClause != nil {
+			return Eval(falseClause, env)
 		}
 	}
 	return &ast.Nil{}
@@ -254,4 +265,37 @@ func evalReduce(reducer Reducer, list *ast.List, start ast.Node, env *Environmen
 		acc = reducer(acc, Eval(node, env))
 	}
 	return acc
+}
+
+func evalDefMacro(form *ast.List, env *Environment) ast.Node {
+	name := ast.Car(ast.Cdr(form))
+	macro := &ast.Macro{
+		Token: &tokens.Token{Literal: "defmacro"},
+		Name:  name,
+		Args:  ast.Car(ast.Cdr(ast.Cdr(form))),
+		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(ast.Cdr(form)))),
+	}
+	env.Set(name.String(), macro)
+	return macro
+}
+
+func expandMacro(macro *ast.Macro, params *ast.List, env *Environment) ast.Node {
+	args, _ := macro.Args.(*ast.List)
+	newEnv := ExtendEnvironment(env)
+	for i, arg := range args.Value {
+		argSymbol, ok := arg.(*ast.Symbol)
+		if !ok {
+			panic("expected arg symbol")
+		}
+		newEnv.Set(argSymbol.TokenLiteral(), params.Value[i])
+	}
+	return Eval(macro.Body, newEnv)
+}
+
+func evalList(l *ast.List, env *Environment) ast.Node {
+	list := ast.List{}
+	for _, node := range l.Value {
+		list.Value = append(list.Value, Eval(node, env))
+	}
+	return &list
 }
