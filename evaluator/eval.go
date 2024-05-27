@@ -78,6 +78,8 @@ func Eval(node ast.Node, env *Environment) ast.Node {
 		return evalDo(rest, env)
 	case "quote":
 		return ast.Car(rest)
+	case "'":
+		return ast.Car(rest)
 	case "let":
 		return evalLet(rest, env)
 	case "fn":

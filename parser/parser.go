@@ -118,6 +118,17 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Keyword{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.NIL {
 		return &ast.Nil{Token: p.token}
+		// 'sym and '(+ 1 2)
+	} else if p.token.Type == tokens.QUOTE {
+		node := ast.List{}
+		node.Value = append(node.Value, &ast.Quote{Token: p.token})
+		nextToken := p.NextToken()
+		if nextToken.Type == tokens.LPAREN {
+			node.Value = append(node.Value, p.parseClassicList())
+		} else {
+			node.Value = append(node.Value, p.parseNode())
+		}
+		return &node
 	} else {
 		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Unknown token."})
 	}

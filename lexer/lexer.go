@@ -104,7 +104,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.RBRACE
 		token.Literal = tokens.RBRACE
 	} else if l.ch == '\'' {
-		token.Type = tokens.SYMBOL
+		token.Type = tokens.QUOTE
 		token.Literal = tokens.QUOTE
 	} else if isDigit(l.ch) {
 		token.Type = tokens.INT
@@ -145,6 +145,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.EOF
 		token.Literal = tokens.EOF
 	} else {
+		// handle index out of bound, let x 'fn fails due to iindex issue
 		if l.ch == 'n' && l.input[l.position:l.position+3] == "nil" {
 			token.Type = tokens.NIL
 			token.Literal = l.read(isSymbol)
