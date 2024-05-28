@@ -106,6 +106,12 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if l.ch == '\'' {
 		token.Type = tokens.QUOTE
 		token.Literal = tokens.QUOTE
+	} else if l.ch == '`' {
+		token.Type = tokens.BACKQUOTE
+		token.Literal = tokens.BACKQUOTE
+	} else if l.ch == '~' {
+		token.Type = tokens.TILD
+		token.Literal = tokens.TILD
 	} else if isDigit(l.ch) {
 		token.Type = tokens.INT
 		token.Literal = l.read(isDigit)

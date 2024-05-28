@@ -60,6 +60,7 @@ func Atom(node ast.Node) bool {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *Environment) ast.Node {
+	fmt.Println("=====", node)
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch node.(type) {
@@ -122,6 +123,8 @@ func Apply(fn ast.Node, params *ast.List, env *Environment) ast.Node {
 			fn, _ := fn.(*ast.Fn)
 			args, _ := fn.Args.(*ast.List)
 			newEnv := ExtendEnvironment(env)
+			fmt.Println("------", fn)
+			fmt.Println("------", args)
 			for i, arg := range args.Value {
 				argSymbol, ok := arg.(*ast.Symbol)
 				if !ok {

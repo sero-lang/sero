@@ -40,7 +40,7 @@ func NewParser(input string) *Parser {
 func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
-		p.Program.Value = append(p.Program.Value, p.parseIndentList(0))
+		p.Program.Value = append(p.Program.Value, p.parseIndentList(0, false))
 	}
 }
 
@@ -53,21 +53,42 @@ func getIndentLevel(token *tokens.Token) int {
 }
 
 // indent form
-func (p *Parser) parseIndentList(indentLevel int) *ast.List {
+func (p *Parser) parseIndentList(indentLevel int, isSyntaxQuote bool) *ast.List {
 	p.NextToken()
+	if p.token.Type == tokens.BACKQUOTE {
+		return p.parseIndentList(indentLevel, true)
+	}
+	if p.token.Type == tokens.TILD {
+		return p.parseIndentList(indentLevel, false)
+	}
+
 	var list ast.List
+	if isSyntaxQuote {
+		list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
+	}
+	unquote := false
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
 		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList()
+			node = p.parseClassicList(isSyntaxQuote && !unquote)
 		} else if isIndent(p.token) {
 			if getIndentLevel(p.token) > indentLevel {
-				node = p.parseIndentList(getIndentLevel(p.token))
+				node = p.parseIndentList(getIndentLevel(p.token), isSyntaxQuote && !unquote)
 			} else {
 				break
 			}
 		} else {
 			node = p.parseNode()
+
+			if isSyntaxQuote && !unquote {
+				node = &ast.List{Value: []ast.Node{&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}}, node}}
+			}
+		}
+
+		if p.token.Type == tokens.TILD {
+			unquote = true
+			p.NextToken()
+			continue
 		}
 
 		list.Value = append(list.Value, node)
@@ -75,14 +96,20 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 		if !isIndent(p.token) {
 			p.NextToken()
 		}
+		unquote = false
 	}
 	return &list
 }
 
 // classic form
-func (p *Parser) parseClassicList() *ast.List {
+func (p *Parser) parseClassicList(isSyntaxQuote bool) *ast.List {
 	p.NextToken()
 	list := &ast.List{}
+	if isSyntaxQuote {
+		list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
+	}
+
+	unquote := false
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
 		if p.token.Type == tokens.EOF || isIndent(p.token) {
@@ -91,10 +118,21 @@ func (p *Parser) parseClassicList() *ast.List {
 			return nil
 		}
 		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList()
+			node = p.parseClassicList(isSyntaxQuote && !unquote)
 		} else {
 			node = p.parseNode()
 		}
+
+		if p.token.Type == tokens.TILD {
+			unquote = true
+			p.NextToken()
+			continue
+		}
+
+		if isSyntaxQuote && !unquote {
+			node = &ast.List{Value: []ast.Node{&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}}, node}}
+		}
+
 		list.Value = append(list.Value, node)
 		p.NextToken()
 	}
@@ -116,6 +154,8 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.KEYWORD {
 		return &ast.Keyword{Token: p.token, Value: p.token.Literal}
+	} else if p.token.Type == tokens.TILD {
+		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.NIL {
 		return &ast.Nil{Token: p.token}
 		// 'sym and '(+ 1 2)
@@ -124,7 +164,7 @@ func (p *Parser) parseNode() ast.Node {
 		node.Value = append(node.Value, &ast.Quote{Token: p.token})
 		nextToken := p.NextToken()
 		if nextToken.Type == tokens.LPAREN {
-			node.Value = append(node.Value, p.parseClassicList())
+			node.Value = append(node.Value, p.parseClassicList(false))
 		} else {
 			node.Value = append(node.Value, p.parseNode())
 		}
@@ -143,7 +183,7 @@ func (p *Parser) NextToken() *tokens.Token {
 	if p.realToken == nil {
 		token := p.lexer.NextToken()
 
-		// insert a phony indent to make sour life easier while parsing lists
+		// insert a phony indent to make our life easier while parsing lists
 		if token.Col == 1 && !isIndent(token) {
 			p.token = &tokens.Token{Type: tokens.INDENT, Literal: ""}
 			p.realToken = token
