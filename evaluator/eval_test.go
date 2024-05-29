@@ -53,6 +53,25 @@ func TestEval(t *testing.T) {
 	// 		assert.Equal(t, test.expected, evaluated.String())
 	// 	}
 	// })
+	// t.Run("syntax quote", func(t *testing.T) {
+	// 	code := "`a ,@(list 1 2) c"
+	// 	tests := []struct {
+	// 		code     string
+	// 		expected string
+	// 	}{
+	// 		{code: code, expected: "( a 1 2 c )"},
+	// 	}
+
+	// 	for _, test := range tests {
+	// 		env := NewEnvironment()
+	// 		p := parser.NewParser(test.code)
+	// 		p.Parse()
+	// 		var emptyErros []*parser.ParserError
+	// 		assert.Equal(t, emptyErros, p.Errors)
+	// 		evaluated := Eval(p.Program, env)
+	// 		assert.Equal(t, test.expected, evaluated.String())
+	// 	}
+	// })
 
 	// backtick design options
 	// 1. 2 types of backticks \t`* and \s`*

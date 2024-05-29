@@ -63,10 +63,9 @@ func (p *Parser) parseIndentList(indentLevel int, isSyntaxQuote bool) *ast.List 
 	}
 
 	var list ast.List
-	if isSyntaxQuote {
-		list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
-	}
+	var values []ast.Node
 	unquote := false
+	spread := false
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
 		if p.token.Type == tokens.LPAREN {
@@ -80,6 +79,8 @@ func (p *Parser) parseIndentList(indentLevel int, isSyntaxQuote bool) *ast.List 
 		} else {
 			node = p.parseNode()
 
+			// todo: check for spread operator
+			// may be introduce spread index ? replace spread with spreadIndex
 			if isSyntaxQuote && !unquote {
 				node = &ast.List{Value: []ast.Node{&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}}, node}}
 			}
@@ -91,12 +92,30 @@ func (p *Parser) parseIndentList(indentLevel int, isSyntaxQuote bool) *ast.List 
 			continue
 		}
 
-		list.Value = append(list.Value, node)
+		values = append(values, node)
 		// when a list closes we want to remain in current indent token
 		if !isIndent(p.token) {
 			p.NextToken()
 		}
 		unquote = false
+	}
+
+	if isSyntaxQuote {
+		if spread {
+			list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "append"}})
+			for _, value := range values {
+				var l ast.List
+				// todo: don't wrap spread node with list
+				l.Value = append(l.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
+				l.Value = append(l.Value, value)
+				list.Value = append(list.Value, &l)
+			}
+		} else {
+			list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
+			list.Value = append(list.Value, values...)
+		}
+	} else {
+		list.Value = values
 	}
 	return &list
 }
