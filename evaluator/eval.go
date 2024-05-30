@@ -60,7 +60,7 @@ func Atom(node ast.Node) bool {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *Environment) ast.Node {
-	fmt.Println("=====", node)
+	// fmt.Println("=====", node, env)
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch node.(type) {
@@ -81,6 +81,8 @@ func Eval(node ast.Node, env *Environment) ast.Node {
 		return ast.Car(rest)
 	case "'":
 		return ast.Car(rest)
+	case "`":
+		return Eval(evalSyntaxQuote(ast.Car(rest), env), env)
 	case "let":
 		return evalLet(rest, env)
 	case "fn":
@@ -303,4 +305,39 @@ func evalList(l *ast.List, env *Environment) ast.Node {
 		list.Value = append(list.Value, Eval(node, env))
 	}
 	return &list
+}
+
+func evalSyntaxQuote(node ast.Node, env *Environment) ast.Node {
+	var l, _ = node.(*ast.List)
+	var unquote = false
+	// var spread = false
+	newList := ast.List{Value: []ast.Node{&ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}}}}
+	for _, node := range l.Value {
+		if node.TokenLiteral() == "~" {
+			unquote = true
+			continue
+		}
+
+		if unquote {
+			newList.Value = append(newList.Value, node)
+			unquote = false
+			continue
+		}
+
+		switch node.(type) {
+		case *ast.List:
+			newList.Value = append(newList.Value, evalSyntaxQuote(node, env))
+		default:
+			newList.Value = append(
+				newList.Value,
+				&ast.List{
+					Value: []ast.Node{
+						&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}},
+						node,
+					},
+				},
+			)
+		}
+	}
+	return &newList
 }

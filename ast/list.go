@@ -27,7 +27,7 @@ func (l *List) String() string {
 // first
 func Car(list *List) Node {
 	if len(list.Value) == 0 {
-		return nil
+		return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}}
 	}
 	return list.Value[0]
 }

@@ -40,7 +40,7 @@ func NewParser(input string) *Parser {
 func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
-		p.Program.Value = append(p.Program.Value, p.parseIndentList(0, false))
+		p.Program.Value = append(p.Program.Value, p.parseIndentList(0))
 	}
 }
 
@@ -53,82 +53,41 @@ func getIndentLevel(token *tokens.Token) int {
 }
 
 // indent form
-func (p *Parser) parseIndentList(indentLevel int, isSyntaxQuote bool) *ast.List {
+func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 	p.NextToken()
 	if p.token.Type == tokens.BACKQUOTE {
-		return p.parseIndentList(indentLevel, true)
-	}
-	if p.token.Type == tokens.TILD {
-		return p.parseIndentList(indentLevel, false)
+		return &ast.List{Value: []ast.Node{&ast.Symbol{Token: p.token}, p.parseIndentList(indentLevel)}}
 	}
 
 	var list ast.List
-	var values []ast.Node
-	unquote := false
-	spread := false
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
 		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList(isSyntaxQuote && !unquote)
+			node = p.parseClassicList()
 		} else if isIndent(p.token) {
 			if getIndentLevel(p.token) > indentLevel {
-				node = p.parseIndentList(getIndentLevel(p.token), isSyntaxQuote && !unquote)
+				node = p.parseIndentList(getIndentLevel(p.token))
 			} else {
 				break
 			}
 		} else {
 			node = p.parseNode()
-
-			// todo: check for spread operator
-			// may be introduce spread index ? replace spread with spreadIndex
-			if isSyntaxQuote && !unquote {
-				node = &ast.List{Value: []ast.Node{&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}}, node}}
-			}
 		}
 
-		if p.token.Type == tokens.TILD {
-			unquote = true
-			p.NextToken()
-			continue
-		}
-
-		values = append(values, node)
+		list.Value = append(list.Value, node)
 		// when a list closes we want to remain in current indent token
 		if !isIndent(p.token) {
 			p.NextToken()
 		}
-		unquote = false
-	}
-
-	if isSyntaxQuote {
-		if spread {
-			list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "append"}})
-			for _, value := range values {
-				var l ast.List
-				// todo: don't wrap spread node with list
-				l.Value = append(l.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
-				l.Value = append(l.Value, value)
-				list.Value = append(list.Value, &l)
-			}
-		} else {
-			list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
-			list.Value = append(list.Value, values...)
-		}
-	} else {
-		list.Value = values
 	}
 	return &list
 }
 
 // classic form
-func (p *Parser) parseClassicList(isSyntaxQuote bool) *ast.List {
+func (p *Parser) parseClassicList() *ast.List {
 	p.NextToken()
 	list := &ast.List{}
-	if isSyntaxQuote {
-		list.Value = append(list.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}})
-	}
 
-	unquote := false
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
 		if p.token.Type == tokens.EOF || isIndent(p.token) {
@@ -137,19 +96,9 @@ func (p *Parser) parseClassicList(isSyntaxQuote bool) *ast.List {
 			return nil
 		}
 		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList(isSyntaxQuote && !unquote)
+			node = p.parseClassicList()
 		} else {
 			node = p.parseNode()
-		}
-
-		if p.token.Type == tokens.TILD {
-			unquote = true
-			p.NextToken()
-			continue
-		}
-
-		if isSyntaxQuote && !unquote {
-			node = &ast.List{Value: []ast.Node{&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}}, node}}
 		}
 
 		list.Value = append(list.Value, node)
@@ -177,13 +126,22 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.NIL {
 		return &ast.Nil{Token: p.token}
+	} else if p.token.Type == tokens.BACKQUOTE {
+		node := ast.List{}
+		node.Value = append(node.Value, &ast.Symbol{Token: p.token})
+		nextToken := p.NextToken()
+		if nextToken.Type != tokens.LPAREN {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ("})
+		}
+		node.Value = append(node.Value, p.parseClassicList())
+		return &node
 		// 'sym and '(+ 1 2)
 	} else if p.token.Type == tokens.QUOTE {
 		node := ast.List{}
 		node.Value = append(node.Value, &ast.Quote{Token: p.token})
 		nextToken := p.NextToken()
 		if nextToken.Type == tokens.LPAREN {
-			node.Value = append(node.Value, p.parseClassicList(false))
+			node.Value = append(node.Value, p.parseClassicList())
 		} else {
 			node.Value = append(node.Value, p.parseNode())
 		}
