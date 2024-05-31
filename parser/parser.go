@@ -111,6 +111,8 @@ func (p *Parser) parseClassicList() *ast.List {
 func (p *Parser) parseNode() ast.Node {
 	if p.token.Type == tokens.STRING {
 		return &ast.String{Token: p.token, Value: p.token.Literal}
+	} else if p.token.Type == tokens.SPREAD {
+		return &ast.Spread{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.INT {
 		intVal, _ := strconv.ParseInt(p.token.Literal, 10, 64)
 		return &ast.Number{Token: p.token, Value: intVal}

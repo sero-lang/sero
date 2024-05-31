@@ -9,37 +9,6 @@ import (
 
 type Reducer func(ast.Node, ast.Node) ast.Node
 
-func NewEnvironment() *Environment {
-	s := make(map[string]ast.Node)
-	return &Environment{store: s}
-}
-
-type Environment struct {
-	store map[string]ast.Node
-	outer *Environment
-}
-
-func (e *Environment) Get(name string) (ast.Node, bool) {
-	obj, ok := e.store[name]
-	if !ok {
-		if e.outer != nil {
-			return e.outer.Get(name)
-		}
-	}
-	return obj, ok
-}
-
-func (e *Environment) Set(name string, val ast.Node) ast.Node {
-	e.store[name] = val
-	return val
-}
-
-func ExtendEnvironment(env *Environment) *Environment {
-	newEnv := NewEnvironment()
-	newEnv.outer = env
-	return newEnv
-}
-
 func Atom(node ast.Node) bool {
 	switch node.(type) {
 	case *ast.Symbol:
@@ -59,7 +28,7 @@ func Atom(node ast.Node) bool {
 }
 
 // eval takes care of the forms
-func Eval(node ast.Node, env *Environment) ast.Node {
+func Eval(node ast.Node, env *ast.Environment) ast.Node {
 	// fmt.Println("=====", node, env)
 	form, ok := node.(*ast.List)
 	if !ok {
@@ -82,7 +51,9 @@ func Eval(node ast.Node, env *Environment) ast.Node {
 	case "'":
 		return ast.Car(rest)
 	case "`":
-		return Eval(evalSyntaxQuote(ast.Car(rest), env), env)
+		syntaxQuote := evalSyntaxQuote(ast.Car(rest), env)
+		fmt.Println("---------->", syntaxQuote)
+		return Eval(syntaxQuote, env)
 	case "let":
 		return evalLet(rest, env)
 	case "fn":
@@ -99,49 +70,27 @@ func Eval(node ast.Node, env *Environment) ast.Node {
 }
 
 // apply takes care of function calls
-func Apply(fn ast.Node, params *ast.List, env *Environment) ast.Node {
+func Apply(fn ast.Node, params *ast.List, env *ast.Environment) ast.Node {
 	switch fn.(type) {
 	case *ast.Symbol:
 		return Apply(Eval(fn, env), params, env)
-	}
-
-	switch fn.TokenLiteral() {
-	// case "eval":
-	// 	return Eval(Eval(ast.Car(rest), env), env)
-	// // case "identity":
-	// // 	return evalIdentity(callAst.Params, env)
-	case "=":
-		return evalEqual(params, env)
-	case "+":
-		return evalAdd(params, env)
-	case "-":
-		return evalSub(params, env)
-	case "concat":
-		return evalConcat(params, env)
-	// user defined are defaults
-	default:
-		switch fn.(type) {
-		case *ast.Fn:
-			fn, _ := fn.(*ast.Fn)
-			args, _ := fn.Args.(*ast.List)
-			newEnv := ExtendEnvironment(env)
-			fmt.Println("------", fn)
-			fmt.Println("------", args)
-			for i, arg := range args.Value {
-				argSymbol, ok := arg.(*ast.Symbol)
-				if !ok {
-					panic("expected arg symbol")
-				}
-				newEnv.Set(argSymbol.TokenLiteral(), Eval(params.Value[i], env))
-			}
-			return Eval(fn.Body, newEnv)
-		case *ast.Macro:
-			macro, _ := fn.(*ast.Macro)
-			return Eval(expandMacro(macro, params, env), env)
-		default:
-			fmt.Println("unknown type at apply", fn)
-			panic("")
+	case *ast.Fn:
+		fn, _ := fn.(*ast.Fn)
+		args, _ := fn.Args.(*ast.List)
+		for i, _ := range params.Value {
+			params.Value[i] = Eval(params.Value[i], env)
 		}
+		return Eval(fn.Body, assignArgs(args, params, ast.ExtendEnvironment(env)))
+	case *ast.Macro:
+		macro, _ := fn.(*ast.Macro)
+		return Eval(expandMacro(macro, params, env), env)
+	case *ast.BuiltIn:
+		builtIn, _ := fn.(*ast.BuiltIn)
+		return builtIn.EvalFn(params, env)
+	default:
+
+		fmt.Println("unknown type at apply", fn)
+		panic("")
 	}
 }
 
@@ -152,7 +101,7 @@ func evalFn(node ast.Node, l *ast.List) ast.Node {
 	}
 }
 
-func evalDo(l *ast.List, env *Environment) ast.Node {
+func evalDo(l *ast.List, env *ast.Environment) ast.Node {
 	var val ast.Node
 	for _, exp := range l.Value {
 		val = Eval(exp, env)
@@ -160,7 +109,7 @@ func evalDo(l *ast.List, env *Environment) ast.Node {
 	return val
 }
 
-func evalSymbol(node ast.Node, env *Environment) ast.Node {
+func evalSymbol(node ast.Node, env *ast.Environment) ast.Node {
 	ast, ok := node.(*ast.Symbol)
 	if !ok {
 		panic("expected a symbol")
@@ -184,7 +133,7 @@ func isTruthy(val ast.Node) bool {
 	}
 }
 
-func evalIf(l *ast.List, env *Environment) ast.Node {
+func evalIf(l *ast.List, env *ast.Environment) ast.Node {
 	predicate := ast.Car(l)
 	trueClause := ast.Car(ast.Cdr(l))
 	falseClause := ast.Car(ast.Cdr(ast.Cdr(l)))
@@ -198,18 +147,18 @@ func evalIf(l *ast.List, env *Environment) ast.Node {
 	return &ast.Nil{}
 }
 
-func evalLet(node *ast.List, env *Environment) ast.Node {
+func evalLet(node *ast.List, env *ast.Environment) ast.Node {
 	symbol := ast.Car(node)
 	value := Eval(ast.Car(ast.Cdr(node)), env)
 	env.Set(symbol.TokenLiteral(), value)
 	return value
 }
 
-func evalIdentity(params *ast.List, env *Environment) ast.Node {
+func evalIdentity(params *ast.List, env *ast.Environment) ast.Node {
 	return Eval(ast.Car(params), env)
 }
 
-func evalEqual(params *ast.List, env *Environment) ast.Node {
+func evalEqual(params *ast.List, env *ast.Environment) ast.Node {
 	val := &ast.Boolean{Value: false}
 	first := Eval(ast.Car(params), env)
 	second := Eval(ast.Car(ast.Cdr(params)), env)
@@ -254,19 +203,19 @@ func evalEqual(params *ast.List, env *Environment) ast.Node {
 	return val
 }
 
-func evalAdd(params *ast.List, env *Environment) ast.Node {
+func evalAdd(params *ast.List, env *ast.Environment) ast.Node {
 	return evalReduce(ast.Add, params, &ast.Number{Value: 0}, env)
 }
 
-func evalSub(params *ast.List, env *Environment) ast.Node {
+func evalSub(params *ast.List, env *ast.Environment) ast.Node {
 	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env), env)
 }
 
-func evalConcat(params *ast.List, env *Environment) ast.Node {
+func evalConcat(params *ast.List, env *ast.Environment) ast.Node {
 	return evalReduce(ast.Concat, params, &ast.String{Value: ""}, env)
 }
 
-func evalReduce(reducer Reducer, list *ast.List, start ast.Node, env *Environment) ast.Node {
+func evalReduce(reducer Reducer, list *ast.List, start ast.Node, env *ast.Environment) ast.Node {
 	acc := start
 	for _, node := range list.Value {
 		acc = reducer(acc, Eval(node, env))
@@ -274,7 +223,7 @@ func evalReduce(reducer Reducer, list *ast.List, start ast.Node, env *Environmen
 	return acc
 }
 
-func evalDefMacro(form *ast.List, env *Environment) ast.Node {
+func evalDefMacro(form *ast.List, env *ast.Environment) ast.Node {
 	name := ast.Car(ast.Cdr(form))
 	macro := &ast.Macro{
 		Token: &tokens.Token{Literal: "defmacro"},
@@ -286,20 +235,33 @@ func evalDefMacro(form *ast.List, env *Environment) ast.Node {
 	return macro
 }
 
-func expandMacro(macro *ast.Macro, params *ast.List, env *Environment) ast.Node {
+func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) ast.Node {
 	args, _ := macro.Args.(*ast.List)
-	newEnv := ExtendEnvironment(env)
-	for i, arg := range args.Value {
-		argSymbol, ok := arg.(*ast.Symbol)
-		if !ok {
-			panic("expected arg symbol")
-		}
-		newEnv.Set(argSymbol.TokenLiteral(), params.Value[i])
-	}
-	return Eval(macro.Body, newEnv)
+	return Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)))
 }
 
-func evalList(l *ast.List, env *Environment) ast.Node {
+func assignArgs(args *ast.List, params *ast.List, env *ast.Environment) *ast.Environment {
+loop:
+	for i, arg := range args.Value {
+		switch arg.(type) {
+		case *ast.Symbol:
+			env.Set(arg.TokenLiteral(), params.Value[i])
+		case *ast.Spread:
+			spreadArg := args.Value[i+1]
+			collectedParams := &ast.List{}
+			for _, param := range params.Value[i:] {
+				collectedParams.Value = append(collectedParams.Value, param)
+			}
+			env.Set(spreadArg.TokenLiteral(), collectedParams)
+			break loop
+		default:
+			panic("expected arg symbol")
+		}
+	}
+	return env
+}
+
+func evalList(l *ast.List, env *ast.Environment) ast.Node {
 	list := ast.List{}
 	for _, node := range l.Value {
 		list.Value = append(list.Value, Eval(node, env))
@@ -307,29 +269,35 @@ func evalList(l *ast.List, env *Environment) ast.Node {
 	return &list
 }
 
-func evalSyntaxQuote(node ast.Node, env *Environment) ast.Node {
+func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	var l, _ = node.(*ast.List)
 	var unquote = false
-	// var spread = false
-	newList := ast.List{Value: []ast.Node{&ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}}}}
-	for _, node := range l.Value {
+	spreadIndex := -1
+	newList := ast.List{}
+	var values []ast.Node
+	for i, node := range l.Value {
 		if node.TokenLiteral() == "~" {
 			unquote = true
 			continue
 		}
 
 		if unquote {
-			newList.Value = append(newList.Value, node)
+			if node.TokenLiteral() == ".." {
+				spreadIndex = i
+				continue
+			}
+
+			values = append(values, node)
 			unquote = false
 			continue
 		}
 
 		switch node.(type) {
 		case *ast.List:
-			newList.Value = append(newList.Value, evalSyntaxQuote(node, env))
+			values = append(values, evalSyntaxQuote(node, env))
 		default:
-			newList.Value = append(
-				newList.Value,
+			values = append(
+				values,
 				&ast.List{
 					Value: []ast.Node{
 						&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}},
@@ -337,6 +305,31 @@ func evalSyntaxQuote(node ast.Node, env *Environment) ast.Node {
 					},
 				},
 			)
+		}
+	}
+
+	firstSymbol := "list"
+	if spreadIndex > -1 {
+		firstSymbol = "append"
+	}
+	newList.Value = append(newList.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: firstSymbol}, Value: firstSymbol})
+	for i, value := range values {
+		if spreadIndex > -1 {
+			if spreadIndex-1 == i {
+				newList.Value = append(newList.Value, value)
+			} else {
+				newList.Value = append(
+					newList.Value,
+					&ast.List{
+						Value: []ast.Node{
+							&ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}, Value: "list"},
+							value,
+						},
+					},
+				)
+			}
+		} else {
+			newList.Value = append(newList.Value, value)
 		}
 	}
 	return &newList

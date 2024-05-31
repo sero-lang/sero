@@ -21,6 +21,7 @@ const (
 	BACKQUOTE = "`"
 	TILD      = "~"
 	NIL       = "nil"
+	SPREAD    = ".."
 	EOF       = "EOF"
 	ILLEGAL   = "ILLEGAL"
 )

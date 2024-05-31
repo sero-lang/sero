@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/evaluator"
 	"github.com/sero-lang/lm/parser"
 )
@@ -22,7 +23,8 @@ func Start() {
 	out := os.Stdout
 	scanner := bufio.NewScanner(bufio.NewReader(os.Stdin))
 
-	env := evaluator.NewEnvironment()
+	env := ast.NewEnvironment()
+	evaluator.LoadBuiltins(env)
 	for {
 		fmt.Fprintf(out, PROMPT)
 		scanned := scanner.Scan()

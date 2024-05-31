@@ -116,6 +116,14 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.INT
 		token.Literal = l.read(isDigit)
 		return &token
+	} else if l.ch == '.' {
+		l.readChar()
+		if l.ch != '.' {
+			l.addError("Expected .")
+			return nil
+		}
+		token.Type = tokens.SPREAD
+		token.Literal = tokens.SPREAD
 	} else if l.ch == '"' {
 		l.readChar()
 		token.Type = tokens.STRING
