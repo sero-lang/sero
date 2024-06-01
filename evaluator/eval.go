@@ -29,7 +29,6 @@ func Atom(node ast.Node) bool {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment) ast.Node {
-	// fmt.Println("=====", node, env)
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch node.(type) {
@@ -52,7 +51,6 @@ func Eval(node ast.Node, env *ast.Environment) ast.Node {
 		return ast.Car(rest)
 	case "`":
 		syntaxQuote := evalSyntaxQuote(ast.Car(rest), env)
-		fmt.Println("---------->", syntaxQuote)
 		return Eval(syntaxQuote, env)
 	case "let":
 		return evalLet(rest, env)
@@ -64,6 +62,10 @@ func Eval(node ast.Node, env *ast.Environment) ast.Node {
 		return evalList(rest, env)
 	case "defmacro":
 		return evalDefMacro(form, env)
+	case "eval":
+		arg := ast.Car(rest)
+		evaledArg := Eval(arg, env)
+		return Eval(evaledArg, env)
 	default:
 		return Apply(first, rest, env)
 	}
@@ -77,16 +79,21 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment) ast.Node {
 	case *ast.Fn:
 		fn, _ := fn.(*ast.Fn)
 		args, _ := fn.Args.(*ast.List)
+		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
-			params.Value[i] = Eval(params.Value[i], env)
+			evaledParams.Value = append(evaledParams.Value, Eval(params.Value[i], env))
 		}
-		return Eval(fn.Body, assignArgs(args, params, ast.ExtendEnvironment(env)))
+		return Eval(fn.Body, assignArgs(args, evaledParams, ast.ExtendEnvironment(env)))
 	case *ast.Macro:
 		macro, _ := fn.(*ast.Macro)
 		return Eval(expandMacro(macro, params, env), env)
 	case *ast.BuiltIn:
+		evaledParams := &ast.List{}
+		for i, _ := range params.Value {
+			evaledParams.Value = append(evaledParams.Value, Eval(params.Value[i], env))
+		}
 		builtIn, _ := fn.(*ast.BuiltIn)
-		return builtIn.EvalFn(params, env)
+		return builtIn.EvalFn(evaledParams)
 	default:
 
 		fmt.Println("unknown type at apply", fn)
@@ -158,67 +165,22 @@ func evalIdentity(params *ast.List, env *ast.Environment) ast.Node {
 	return Eval(ast.Car(params), env)
 }
 
-func evalEqual(params *ast.List, env *ast.Environment) ast.Node {
-	val := &ast.Boolean{Value: false}
-	first := Eval(ast.Car(params), env)
-	second := Eval(ast.Car(ast.Cdr(params)), env)
-
-	switch first.(type) {
-	case *ast.Number:
-		a, ok := first.(*ast.Number)
-		b, ok := second.(*ast.Number)
-		if !ok {
-			return val
-		}
-		return &ast.Boolean{Value: a.Value == b.Value}
-	case *ast.String:
-		a, ok := first.(*ast.String)
-		b, ok := second.(*ast.String)
-		if !ok {
-			return val
-		}
-		return &ast.Boolean{Value: a.Value == b.Value}
-	case *ast.Nil:
-		_, ok := first.(*ast.Nil)
-		_, ok = second.(*ast.Nil)
-		if !ok {
-			return val
-		}
-		return &ast.Boolean{Value: true}
-	case *ast.Keyword:
-		a, ok := first.(*ast.Keyword)
-		b, ok := second.(*ast.Keyword)
-		if !ok {
-			return val
-		}
-		return &ast.Boolean{Value: a.Value == b.Value}
-	case *ast.Symbol:
-		a, ok := first.(*ast.Symbol)
-		b, ok := second.(*ast.Symbol)
-		if !ok {
-			return val
-		}
-		return &ast.Boolean{Value: a.Value == b.Value}
-	}
-	return val
-}
-
 func evalAdd(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Add, params, &ast.Number{Value: 0}, env)
+	return evalReduce(ast.Add, params, &ast.Number{Value: 0})
 }
 
 func evalSub(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env), env)
+	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env))
 }
 
-func evalConcat(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Concat, params, &ast.String{Value: ""}, env)
+func evalConcat(params *ast.List) ast.Node {
+	return evalReduce(ast.Concat, params, &ast.String{Value: ""})
 }
 
-func evalReduce(reducer Reducer, list *ast.List, start ast.Node, env *ast.Environment) ast.Node {
+func evalReduce(reducer Reducer, list *ast.List, start ast.Node) ast.Node {
 	acc := start
 	for _, node := range list.Value {
-		acc = reducer(acc, Eval(node, env))
+		acc = reducer(acc, node)
 	}
 	return acc
 }
@@ -237,7 +199,8 @@ func evalDefMacro(form *ast.List, env *ast.Environment) ast.Node {
 
 func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) ast.Node {
 	args, _ := macro.Args.(*ast.List)
-	return Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)))
+	expanded := Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)))
+	return expanded
 }
 
 func assignArgs(args *ast.List, params *ast.List, env *ast.Environment) *ast.Environment {

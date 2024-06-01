@@ -5,7 +5,6 @@ import (
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/parser"
-	"github.com/sero-lang/lm/tokens"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -88,17 +87,28 @@ defn identity (x) x
 
 identity 1
 `
+
+		cond := `
+defmacro cond (..body)
+	let first (car body)
+	let rest (cdr body)
+	` + "`if ~(car first) (do ~..(cdr first)) ~(if (= nil (car rest)) nil (eval (cons 'cond rest)))" + `
+
+cond
+	(= 1 2) "it is false"
+	(= 1 1) "it is true"
+`
 		tests := []struct {
 			code     string
 			expected string
 		}{
 			{code: code, expected: `1`},
+			{code: cond, expected: `"it is true"`},
 		}
 
 		for _, test := range tests {
 			env := ast.NewEnvironment()
 			LoadBuiltins(env)
-			env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
 			p := parser.NewParser(test.code)
 			p.Parse()
 			var emptyErros []*parser.ParserError

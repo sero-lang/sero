@@ -2,7 +2,7 @@ package ast
 
 import "github.com/sero-lang/lm/tokens"
 
-type BuiltInFn = func(*List, *Environment) Node
+type BuiltInFn = func(*List) Node
 
 type BuiltIn struct {
 	Token  *tokens.Token
