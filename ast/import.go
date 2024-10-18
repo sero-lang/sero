@@ -1,0 +1,17 @@
+package ast
+
+import "github.com/sero-lang/lm/tokens"
+
+type Import struct {
+	Token   *tokens.Token
+	Package String
+	Imports *List
+}
+
+func (f *Import) TokenLiteral() string {
+	return "import"
+}
+
+func (f *Import) String() string {
+	return "import"
+}

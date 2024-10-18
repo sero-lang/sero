@@ -5,6 +5,25 @@ func NewEnvironment() *Environment {
 	return &Environment{store: s}
 }
 
+func NewModule(name string) *Module {
+	return &Module{
+		name:    name,
+		Exports: make(map[string]Node),
+	}
+}
+
+type Module struct {
+	name    string
+	Exports map[string]Node
+}
+
+func (m *Module) TokenLiteral() string {
+	return m.name
+}
+func (m *Module) String() string {
+	return m.name
+}
+
 type Environment struct {
 	store map[string]Node
 	outer *Environment

@@ -32,6 +32,7 @@ todo
       - returns the quasiquote and body, evaluates unquote body during compile time, converts its return from object to ast
 
 language design
+- no oop
 - increase in indent level = a list
 - we need eval to be able to support macro
 - ast is list

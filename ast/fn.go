@@ -6,6 +6,7 @@ type Fn struct {
 	Token *tokens.Token
 	Args  Node
 	Body  *List
+	// Module
 }
 
 func (f *Fn) TokenLiteral() string {

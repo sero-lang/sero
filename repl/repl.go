@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"log"
 	"os"
 
 	"github.com/sero-lang/lm/ast"
@@ -23,7 +24,14 @@ func Start() {
 	out := os.Stdout
 	scanner := bufio.NewScanner(bufio.NewReader(os.Stdin))
 
+	module, err := evaluator.LoadModule("core")
+	if err != nil {
+		log.Fatal("enable to load core module %w", err)
+	}
+	log.Println(module.Exports)
 	env := ast.NewEnvironment()
+	env.Set("defn", module.Exports["defn"])
+	env.Set("cond", module.Exports["cond"])
 	evaluator.LoadBuiltins(env)
 	for {
 		fmt.Fprintf(out, PROMPT)
@@ -39,7 +47,7 @@ func Start() {
 			printParserError(out, p.Errors)
 			continue
 		}
-		evaluated := evaluator.Eval(p.Program, env)
+		evaluated := evaluator.Eval(p.Program, env, module)
 		if evaluated != nil {
 			io.WriteString(out, evaluated.String())
 			io.WriteString(out, "\n")
