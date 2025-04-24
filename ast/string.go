@@ -16,7 +16,7 @@ func (s *String) TokenLiteral() string {
 }
 
 func (s *String) String() string {
-	return fmt.Sprintf(`"%s"`, s.Token.Literal)
+	return fmt.Sprintf(`"%s"`, s.Value)
 }
 
 func Concat(a Node, b Node) Node {

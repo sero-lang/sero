@@ -32,6 +32,13 @@ todo
       - returns the quasiquote and body, evaluates unquote body during compile time, converts its return from object to ast
 
 language design
+- design language with extension in mind
+  - removing a feature breaks but adding a feature won't
+    e.g.
+      Union UserType [Visitor Nil] [Guest Nil] ; start here
+      (Visitor Nil) ; start here
+      Union UserType [Visitor] [Guest] ; add 
+      (Visitor) ; add later
 - no oop
 - increase in indent level = a list
 - we need eval to be able to support macro
@@ -40,53 +47,40 @@ language design
 - eval takes care of form, apply takes care of function
 - immutable by default
 - static
-- type system
-  - Ocamel like type inference
 - module
   - directory based module
   - module resolution starts with project root e.g. core/int
   - import module/path [add sub]
   - import module/path alias
-- types
-  struct Signup
-    field1 int
-    field2 str
-
-  type Event [Signup Signin Signout]
-
-  type get-event [int] Event
-  defn get-event [x]
-    ...
-
-  ; check clojure to see how it handles match like feature
-  defn do-something []
-    ;match [x blah y foo]
-    match [x (get-event 1)]
-      ; (Singup x) => checks if x is instace of Signup, may be multi-function? so that we can have (Signup :field1 blah :field 2 blah) and (Signup instanceof-signup)
-      [Signup]
-	;; use x
-      [Signin]
-	;; use x
-      [Signout]
-	;; use x
-  
-
+- naming convention
+  - snake_case both variables and types e.g. snake_case reads better than cababe-case
+- \ to break a line into new line
+  e.g.
+    let x 1
+      \ [a b] (do-something)
+      \ z 3
+      do-something-else x a b z
+    Union UserType
+      \ [Visitor Str]
+      \ [Guest Str]
+- type annotation will be stored in the value.
+- follow Elm lang for type design
 
 
 
 
 cond
-  (= a 2) "it is 2"
-  (= a 3) "it is 3"
-  true "it is 1"
+  (= a 2) (do_sth)
+  (= a 3) (do_sth)
+  true (do_sth)
 
 cond
   (= a 2)
-    "it is 2"
+    do_sth
   (= a 3)
-    "it is 3"
+    do_sth
   true
-    "it is 1"
+    do_sth
 
 if (= a 2) "it is 2" "it is not 2"
 if (= a 2)
@@ -96,12 +90,6 @@ if (= a 2)
 defn add []
   identity 1
 
-; the last expression is implicitly syntax quoted in macro
-defmacro defn [name args body..]
-  def ,name
-    fn [..args]
-      ..body
-
 defmacro cond [body..]
   let this (car body) \
       rest (cdr body)
@@ -109,16 +97,275 @@ defmacro cond [body..]
      ,(cdr this) \
      ,(if (nil? rest) nil (cond rest))
   
-  
-cond
-  (= a 2) "it is 2"
-  (= a 3) "it is 3"
-  true "it is 1"
-
-
 defn do-something []
   defn temp-fn [x y]
     ; ...
     y x
   def a 1 b (fn ...) ; don't let def define complex functions
   temp-fn [a b]
+
+
+;; shell executation
+
+OS/exec "echo " "hello there" val
+
+; https://stackoverflow.com/questions/6182369/exec-a-shell-command-in-go
+
+; Type annotation
+  - type annotation is an act of assing type to a variable
+  e.g type add (fn [Int Int] Int)
+; Type Alias
+  - typealias is an act of naming types
+  - the type alias are CamelCase
+  - type alias of value makes keywords redundant
+  e.g. type Err Str
+	fn do-something []
+	  (Err "something went wrong")
+
+
+;; type fn
+typefn do-sth ['t] (typeunion Errs UserNotFound [UserIdInvalid Int])
+
+;; for functions that are passed as argument
+interface Doer [Int] Int
+
+;; how to represent array of int, string ?
+;; do we allow () to execute type functions? e.g. (list str) or syntaxtic sugar []str
+
+typeunion Errs [UserNotFoundErr Str] [UserInvalidErr {}] [UserIdInvalid Int]
+
+;;;; where to store type?
+;; store it in ast
+;; e.g. ast.String.type = TypeStr
+;; e.g. ast.String.type = TypeAlias
+;; e.g. ast.Fn.type = TypeFn{arg: [], return: ...}
+
+;;;; asts
+;; TypeStr
+;;   name: "Str"
+;; TypeInt
+;;   name: "Int"
+;; TypeBool
+;;    name: "Bool"
+;; TypeMap
+;;    name: "User"
+;;    map: // key value pair, value is a type
+;; TypeAlias
+;;    name: "Err"
+;;    type: TypeStr
+;; TypeUnion
+;;   name: "Errs"
+;;   types: []types
+;; TypeList
+;;   name: "List"
+;;   type: TypeInt
+;;   types: [TypeInt, TypeStr]
+
+;; read https://jrsinclair.com/articles/2019/algebraic-structures-what-i-wish-someone-had-explained-about-functional-programming/
+
+;; macros
+;; Since  macros run during compilation, they must be equipped with tools to check the types.
+;; Macros should have access to line number and columns for better error report
+;; todo: how would compiler know the type of resulting fn ?
+;; given def name (fn []) assgins fn type to a symbol, function name must be an alias
+;; e.g. typealias name (FN (List Sym) ReturnType)
+e.g.
+defn gen-error[expected-type got-type]
+  ...
+
+typealias name (FN (List Sym) ReturnType)
+defmacro defn [name args ..body]
+  let [errors (SyntaxError [])]
+    if (Type? name Sym)
+      append errors (gen-error Sym (Type? name))
+    if (Type? arg (List Sym))
+      append errors (gen-error (List Sym) (Type? arg))
+    if (not (empty? errors))
+      errors
+      `def ~name
+        fn ~args ~..body
+
+;; or
+type User {:name Str :mobile Int}
+type Users (vec User)
+type Users (list User)
+type UserPair '(User User)
+type UserPair [User User]
+type Exp (list (union Str Int Bool Fn Alias))
+;; type HttpErrors (union [NotFound str] [BadRequest str] [Unauthorized str] [Forbidden str] [InternalServerError str])
+;; it must have ability to type constant values
+type Pi 3.14
+type Direction (union :east :west :south :north)
+
+;; recursive alias
+type Node (union nil a)
+type LinkedList '(Node LinkedList)
+
+type add (fn [Int Int] Int)
+defn add [a b]
+  + a b
+
+type get-user (fn [Int] (union User HttpErrors))
+defn get-user [id]
+  ...
+
+type get-users (fn [] (union Users HttpErrors))
+defn get-users []
+  ...
+
+defn get_user_by_id [id]
+  ...
+
+
+
+; type alias
+alias User {:name Str :mobile Int}
+
+; generics
+alias User [T] {:name T :mobile Int}
+alias Err [T] T
+
+; function type alias
+alias Callback (fn [Str] Str)
+
+; type annotate function
+ann do_something [Int Int] Callback
+
+; type union
+union Option Str nil
+ann get_valid_url [Str] Option
+fn get_valid_url [url]
+  if (== url "https://blah.com") url nil
+    
+; union converst vector into alias
+type RegisterError (union User [BadRequest {field: Str, message: Str}])
+type register [User] RegisterError
+fn register [user]
+  if (empty? (map.get "username"))
+    (BadRequest {field: "username", message: "Empty value not allowed."}) ; inline annotation
+  if (empty? (map.get "password"))
+    (BadRequest {field: "password", message: "Empty value not allowed."})
+  user ; values evaluate to themself
+
+fn register {username: "suren", password: "pass"} ; compiler annotates the value with type
+
+; is there use of keyword post Alias?
+; what about keyword resolves to its value and type?
+; that would eliminate the need of type alias that do not bound to any value
+ann random-direction [] (union :left :right :down :up)
+fn random-direction []
+  case (random 1 4)
+    1 :left
+    2 :right
+    3 :down
+    3 :up
+
+; or remove keyword all together?
+type Direction (union [Left nil] [Right nil] [Down nil] [Up nil])
+type random-direction [] Direction
+fn random-direction []
+  case (random 1 4)
+    1 (Left nil)
+    2 (Right nil)
+    3 (Down nil)
+    3 (Up nil)
+
+ann walk [Direction]
+fn walk [direction]
+  match direction
+    [Left _] (go :right)
+    [Right _] (go :left)
+    [Down _] (go :down)
+    [Up _] (go :up)
+walk (random-direction)
+
+; AST design
+let [user (User _) ; initialises user with type alias User with default values
+    ,error (HttpError {:status 500})
+    ]
+Int {value: , alias}
+
+
+; type expression definition
+; treat type expression as normal lisp expression
+type <alias-name> <arg> <definition>
+
+  <alias-name> is CamelCase alias name
+  <arg> is generics
+  <definition> Int, String, List, Vec, Fn, Union, (List Int), (Union Str Int)
+
+  e.g. type Add (Fn [Int Int] Int)
+  e.g. type UserType (Union [Regular Nil] [Visitor Nil])
+    (Regular) is same as (Regular nil)
+  e.g. type UserType (Union [Regular Str] [Visitor Str])
+    (Regular) is same as (Regular "")
+    (Regular "Ram")
+
+; type design maturity check, build type for Lisp Expression
+type Exp (Union Int Str Vec Fn (List Fn Exp))
+
+; build in type
+Int, Str, Bool, List a, Vec a, Map a b
+
+; alias
+;; normal
+type UserType [] {name: Str, location: Str}
+type Tuple [] [Int Int]
+
+;; generics
+type UserType [a] {name: a, location: Str}
+
+;; function
+type Callback [] (Fn [Str])
+
+;; union
+type Ok [a] a
+(Ok Int) ; creates an alias called Ok for Int
+type Error [a] a
+type Result [a b] (Union a b)
+; problem
+defn fetch-user [user-id]
+  
+(Result Int Str) ; creates a union of (Ok Int) and (Error Str)
+
+; problem how to differentate between type operations e.g. generics, type casting and type annotation?
+e.g. 
+type Ok [a] a
+(Ok 1)
+
+type User [] {name: Str location: Str}
+(User {name: "suren", location: "ktm"})
+
+; should we replace type with Alias, Anno, Union
+talias User {name: Str, location: Str}
+tanno add [Int Int] Int
+tunion UserType
+  \ Regular
+  \ Visitor
+tunion UserType
+  \ [Regular Nil]
+  \ [Visitor Nil]
+tunion UserType [Regular Nil] [Visitor Nil]
+
+;; def recursive
+
+;; annotate function
+
+;; annotate variables
+let user:User {:name "blah"}
+;; cons
+;; won't work on cases where we return value without assiging it to any value
+;or
+let user (User {:name "blah"})
+;; won't work with Union, or should we make an expection on
+type Result
+  \ User
+  \ (type Error Str)
+
+type get-user (Fn [Int] Result)
+typefn get-user [Int] Result ; macro?
+defn get-user [user-id]
+  (User {:name}) ; correct, becuase User is an alias
+  (Error "something went wrong") ; correct, because Error is an alias
+  (Result "something went wrong") ; wrong, that is because union is not alias, imagine using (type Blah 1) or (Int 1) in the annotation, both are wrong too
+
