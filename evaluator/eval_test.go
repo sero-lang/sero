@@ -23,7 +23,7 @@ greet "suren"
 		p.Parse()
 		var emptyErros []*parser.ParserError
 		assert.Equal(t, emptyErros, p.Errors)
-		evaluated := Eval(p.Program, env)
+		evaluated := Eval(p.Program, env, nil)
 		assert.Equal(t, `"Yo suren"`, evaluated.String())
 	})
 
@@ -50,7 +50,7 @@ greet "suren"
 			p.Parse()
 			var emptyErros []*parser.ParserError
 			assert.Equal(t, emptyErros, p.Errors)
-			evaluated := Eval(p.Program, env)
+			evaluated := Eval(p.Program, env, nil)
 			assert.Equal(t, test.expected, evaluated.String())
 		}
 	})
@@ -71,7 +71,7 @@ greet "suren"
 			p.Parse()
 			var emptyErros []*parser.ParserError
 			assert.Equal(t, emptyErros, p.Errors)
-			evaluated := Eval(p.Program, env)
+			evaluated := Eval(p.Program, env, nil)
 			assert.Equal(t, test.expected, evaluated.String())
 		}
 	})
@@ -116,7 +116,7 @@ cond
 			p.Parse()
 			var emptyErros []*parser.ParserError
 			assert.Equal(t, emptyErros, p.Errors)
-			evaluated := Eval(p.Program, env)
+			evaluated := Eval(p.Program, env, nil)
 			assert.Equal(t, test.expected, evaluated.String())
 		}
 	})

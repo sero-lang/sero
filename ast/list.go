@@ -9,6 +9,7 @@ import (
 type List struct {
 	// add token? useful for classic list?
 	Value []Node
+	Type  *TypeAsserter
 }
 
 func (l *List) TokenLiteral() string {

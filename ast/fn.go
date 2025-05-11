@@ -7,6 +7,8 @@ type Fn struct {
 	Args  Node
 	Body  *List
 	// Module
+	ArgTypes   []TypeAsserter
+	ReturnType TypeAsserter
 }
 
 func (f *Fn) TokenLiteral() string {
