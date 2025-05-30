@@ -1,3 +1,19 @@
+// Note: only variants and type alias can be used to explicitly type annotate values
+// e.g.
+// correct: let [x 1 user (User {:name Str :age Int})]
+// incorrect: let [x (Int 1) users (List ...)]
+// The reason being, we cannot create a token of reserved symbol if we want to make it play nice with macro
+// ---
+// There are 2 types of type definitions
+// 1. type, compare it to def x 1
+// .   type X Int
+// 2. type function, compare it to defn f [x] (+ x 1)
+// .   typefn X [T] (List T)
+// They should be represented differently at AST level
+// ---
+// runtime associates variables with value
+// compile time associates variables with types
+// ---
 package ast
 
 import (
@@ -16,15 +32,30 @@ type TypeAsserter interface {
 	AssertType(Node) error
 }
 
+// typealias MyMap (T) {:name T :age Int}
+// (MyMap {:name "blah" :age 1})}) -> (MyMap Str) -> {:name Str :age Int}
+type TypeAnnotator interface {
+	AnnotateType(Node) error
+}
+
 // Int
 type IntType struct {
 	Token *tokens.Token
 }
 
+func (i *IntType) String() string {
+	return i.Token.Literal
+}
+func (i *IntType) TokenLiteral() string {
+	return i.Token.Literal
+}
 func (i *IntType) AssertType(node Node) error {
 	_, ok := node.(*Number)
 	if !ok {
-		return fmt.Errorf("expected int")
+		_, ok := node.(*IntType)
+		if !ok {
+			return fmt.Errorf("expected int")
+		}
 	}
 	return nil
 }
@@ -34,6 +65,12 @@ type StrType struct {
 	Token *tokens.Token
 }
 
+func (s *StrType) String() string {
+	return s.Token.Literal
+}
+func (s *StrType) TokenLiteral() string {
+	return s.Token.Literal
+}
 func (s *StrType) AssertType(node Node) error {
 	_, ok := node.(*String)
 	if !ok {
@@ -47,6 +84,12 @@ type BoolType struct {
 	Token *tokens.Token
 }
 
+func (b *BoolType) String() string {
+	return b.Token.Literal
+}
+func (b *BoolType) TokenLiteral() string {
+	return b.Token.Literal
+}
 func (b *BoolType) AssertType(node Node) error {
 	_, ok := node.(*Boolean)
 	if !ok {
@@ -60,6 +103,12 @@ type NilType struct {
 	Token *tokens.Token
 }
 
+func (n *NilType) String() string {
+	return n.Token.Literal
+}
+func (n *NilType) TokenLiteral() string {
+	return n.Token.Literal
+}
 func (n *NilType) AssertType(node Node) error {
 	_, ok := node.(*Nil)
 	if !ok {
@@ -110,21 +159,38 @@ type ListType struct {
 	ElementType TypeAsserter
 }
 
+func (m *ListType) AssertType(node Node) error {
+	return m.ElementType.AssertType(node)
+}
+
 // e.g. Vec Int
 type VecType struct {
 	Token       *tokens.Token
 	ElementType TypeAsserter
 }
 
-// typealias <AliasName> <Type>
-// e.g. typealias MyInt Int
-// e.g. typealias MyList (List Int)
-// e.g. typealias MyList [T] (List T)
-type AliasType struct {
+func (m *VecType) AssertType(node Node) error {
+	return m.ElementType.AssertType(node)
+}
+
+// deftype <AliasName> <Type>
+// deftype MyInt Int
+// deftype MyList (List Int)
+type TypeAlias struct {
+	Token *tokens.Token
+	Name  Symbol
+	Body  TypeAsserter
+}
+
+// typefn <name> <args> <body>
+// typefn Option [T] (Enum Nil [Some T] )
+// typefn Result [D E]
+// .   Enum [Ok D] [Err E]
+type TypeFn struct {
 	Token *tokens.Token
 	Name  Symbol
 	Args  List
-	Type  TypeAsserter
+	Body  Node
 }
 
 type Variant struct {
@@ -137,15 +203,25 @@ func (m *Variant) AssertType(node Node) error {
 	return m.Value.AssertType(node)
 }
 
-// enum MyEnum
+// type assertion of enum is done by match form
+
+// or get rid of typealias and enum, custom types resolve to basic types, just like function to values
+// typefn User [T] {:name T}
+// typefn UserType [T]
+// .     Enum Guest [Subscriber (User T)]
 //
-//	\ Variant1,
-//	\ [Variant2 Int]
-//	\ [Variant3 {:name Str :age Int}]
+// (UserType Str) -> (Enum Guest [Subscriber (User Str)]) ->  (Enum Guest [Subscriber {:name Str}])
+// enum is converted to a list of tuples at runtime
+// e.g. [[0, nil], [1, {:name "value"}]]
 type Enum struct {
 	Token    *tokens.Token
-	Name     Node // Symbol
 	Variants []Variant
 }
 
-// type assertion of enum is done by match form
+// deftype sum (Fn [Int Int] Int)
+// deftype identity [T] (Fn [T] T)
+type FnType struct {
+	Token      *tokens.Token
+	Args       List
+	ReturnType TypeAsserter
+}
