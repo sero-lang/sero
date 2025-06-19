@@ -24,15 +24,13 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
-		switch node.(type) {
+		switch n := node.(type) {
 		case *ast.Symbol:
-			n, _ := node.(*ast.Symbol)
 			return evalSymbol(n, env)
 		// built-in functions
 		// return evalBuiltIn(node, env)
 		case *ast.Vector:
 			fmt.Println("evaluating vector", node.String())
-			n, _ := node.(*ast.Vector)
 			return evalVector(n, env)
 		default:
 			return node
@@ -82,7 +80,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		return Apply(Eval(fn, env, nil), params, env, nil)
 	case *ast.Fn:
 		fn, _ := fn.(*ast.Fn)
-		args, _ := fn.Args.(*ast.List)
+		args, _ := fn.Args.(*ast.Vector)
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
 			evaledParams.Value = append(evaledParams.Value, Eval(params.Value[i], env, nil))
@@ -295,12 +293,12 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) ast.
 }
 
 func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) ast.Node {
-	args, _ := macro.Args.(*ast.List)
+	args, _ := macro.Args.(*ast.Vector)
 	expanded := Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)), nil)
 	return expanded
 }
 
-func assignArgs(args *ast.List, params *ast.List, env *ast.Environment) *ast.Environment {
+func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.Environment {
 loop:
 	for i, arg := range args.Value {
 		switch arg.(type) {
