@@ -1,0 +1,26 @@
+package ast
+
+import (
+	"strings"
+
+	"github.com/sero-lang/lm/tokens"
+)
+
+type Vector struct {
+	// add token? useful for classic list?
+	Value []Node
+	Type  *TypeAsserter
+}
+
+func (l *Vector) TokenLiteral() string {
+	return tokens.LBRACKET
+}
+
+func (l *Vector) String() string {
+	output := []string{"["}
+	for _, el := range l.Value {
+		output = append(output, el.String())
+	}
+	output = append(output, "]")
+	return strings.Join(output, " ")
+}

@@ -22,18 +22,19 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-// rename it to ASTNode?
+// rename it to Obj?
 type Node interface {
 	TokenLiteral() string
 	String() string
+	// apply
+	// eval
+	// emit
 }
 
 type TypeAsserter interface {
 	AssertType(Node) error
 }
 
-// typealias MyMap (T) {:name T :age Int}
-// (MyMap {:name "blah" :age 1})}) -> (MyMap Str) -> {:name Str :age Int}
 type TypeAnnotator interface {
 	AnnotateType(Node) error
 }
@@ -203,23 +204,40 @@ func (m *Variant) AssertType(node Node) error {
 	return m.Value.AssertType(node)
 }
 
-// type assertion of enum is done by match form
+// why?
+// enums need to be present in runtime and they are actual values
+// in this design the varient don't conflate with actual type/alias
+// this pattern can be implemented before we implement types
+// enum Json
+// 	\ [:null Nil]
+// 	\ [:bool Bool]
+// 	\ [:int Int]
+// 	\ [:float Float]
+// 	\ [:string String]
+// 	\ [:array (List Json)]
+// 	\ [:object (List [String Json])
 
-// or get rid of typealias and enum, custom types resolve to basic types, just like function to values
-// typefn User [T] {:name T}
-// typefn UserType [T]
-// .     Enum Guest [Subscriber (User T)]
+// match data
 //
-// (UserType Str) -> (Enum Guest [Subscriber (User Str)]) ->  (Enum Guest [Subscriber {:name Str}])
-// enum is converted to a list of tuples at runtime
-// e.g. [[0, nil], [1, {:name "value"}]]
+//	[:null val]
+//		...
+//	[:bool val]
+//		...
+//	[:int val]
+//		...
+//	[:array val]
+//		...
+//	[:object val]
+//		...
+//
+// enum Option [t] [:ok t] :none
 type Enum struct {
 	Token    *tokens.Token
 	Variants []Variant
 }
 
-// deftype sum (Fn [Int Int] Int)
-// deftype identity [T] (Fn [T] T)
+// type sum (Fn [Int Int] Int)
+// type identity [T] (Fn [T] T)
 type FnType struct {
 	Token      *tokens.Token
 	Args       List

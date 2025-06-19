@@ -1,3 +1,9 @@
+// Lisp AST is combination of List, Symbol, Values. End of it. Lisp is a different language!
+// Do not try to make it look like other langauges.
+// How come macroexpand1 doesn't recurse
+// there are 2 types of macro expanion
+//   - 1. by eval during execution
+//   - 2. by calling macroexpand form, it returns the expanded form but does not eval the final form
 package evaluator
 
 import (
@@ -13,32 +19,21 @@ import (
 
 type Reducer func(ast.Node, ast.Node) ast.Node
 
-func Atom(node ast.Node) bool {
-	switch node.(type) {
-	case *ast.Symbol:
-		return true
-	case *ast.Number:
-		return true
-	case *ast.String:
-		return true
-	case *ast.Nil:
-		return true
-	case *ast.Boolean:
-		return true
-	case *ast.Keyword:
-		return true
-	}
-	return false
-}
-
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
+	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch node.(type) {
 		case *ast.Symbol:
 			n, _ := node.(*ast.Symbol)
 			return evalSymbol(n, env)
+		// built-in functions
+		// return evalBuiltIn(node, env)
+		case *ast.Vector:
+			fmt.Println("evaluating vector", node.String())
+			n, _ := node.(*ast.Vector)
+			return evalVector(n, env)
 		default:
 			return node
 		}
@@ -73,6 +68,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 		evaledArg := Eval(arg, env, nil)
 		return Eval(evaledArg, env, nil)
 	default:
+		// TODO: if first is a symbol, eval it and pass the object to Apply
+		// TODO: if first is a builtin, eval it and pass the object to Apply
 		return Apply(first, rest, env, module)
 	}
 }
@@ -81,6 +78,7 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) ast.Node {
 	switch fn.(type) {
 	case *ast.Symbol:
+		// bug:
 		return Apply(Eval(fn, env, nil), params, env, nil)
 	case *ast.Fn:
 		fn, _ := fn.(*ast.Fn)
@@ -94,14 +92,23 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		macro, _ := fn.(*ast.Macro)
 		return Eval(expandMacro(macro, params, env), env, module)
 	case *ast.BuiltIn:
+		// todo: eval the builtin ast to object
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
 			evaledParams.Value = append(evaledParams.Value, Eval(params.Value[i], env, nil))
 		}
 		builtIn, _ := fn.(*ast.BuiltIn)
 		return builtIn.EvalFn(evaledParams)
+	// values evaluates to themselves
+	case *ast.Vector:
+		return Eval(fn, env, nil)
+	case *ast.Number:
+		return fn
+	case *ast.String:
+		return fn
+	case *ast.Boolean:
+		return fn
 	default:
-
 		fmt.Println("unknown type at apply", fn)
 		panic("")
 	}
@@ -386,4 +393,17 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 		}
 	}
 	return &newList
+}
+
+func evalVector(v *ast.Vector, env *ast.Environment) ast.Node {
+	vector := &ast.Vector{
+		Value: make([]ast.Node, 0, len(v.Value)),
+		Type:  v.Type,
+	}
+
+	for _, node := range v.Value {
+		vector.Value = append(vector.Value, Eval(node, env, nil))
+	}
+
+	return vector
 }

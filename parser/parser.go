@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/sero-lang/lm/ast"
@@ -14,7 +15,7 @@ type ParserError struct {
 }
 
 func (p *ParserError) String() string {
-	return p.Error
+	return fmt.Sprintf("Parser error at %d:%d: %s %s\n", p.Token.Line, p.Token.Col, p.Error, p.Token.Literal)
 }
 
 type Parser struct {
@@ -107,6 +108,27 @@ func (p *Parser) parseClassicList() *ast.List {
 	return list
 }
 
+func (p *Parser) parseVector() *ast.Vector {
+	p.NextToken()
+	vector := &ast.Vector{}
+
+	for p.token.Type != tokens.RBRACKET {
+		if p.token.Type == tokens.EOF {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ]."})
+			return nil
+		}
+		if p.token.Type == tokens.LPAREN {
+			node := p.parseClassicList()
+			vector.Value = append(vector.Value, node)
+		} else {
+			node := p.parseNode()
+			vector.Value = append(vector.Value, node)
+		}
+		p.NextToken()
+	}
+	return vector
+}
+
 // atom
 func (p *Parser) parseNode() ast.Node {
 	if p.token.Type == tokens.STRING {
@@ -128,6 +150,8 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.NIL {
 		return &ast.Nil{Token: p.token}
+	} else if p.token.Type == tokens.LBRACKET {
+		return p.parseVector()
 	} else if p.token.Type == tokens.BACKQUOTE {
 		node := ast.List{}
 		node.Value = append(node.Value, &ast.Symbol{Token: p.token})
