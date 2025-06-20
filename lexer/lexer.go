@@ -2,6 +2,7 @@ package lexer
 
 import (
 	"fmt"
+	"regexp"
 
 	"github.com/sero-lang/lm/tokens"
 )
@@ -31,6 +32,9 @@ type lexer struct {
 
 func NewLexer(input string) Lexer {
 	normalizedInput := fmt.Sprintf("%s\n", input)
+
+	re := regexp.MustCompile(`\t+\n`)
+	normalizedInput = re.ReplaceAllString(normalizedInput, "\n")
 	l := &lexer{
 		input:        normalizedInput,
 		line:         1,

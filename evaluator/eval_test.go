@@ -12,13 +12,14 @@ func TestEval(t *testing.T) {
 	t.Run("test", func(t *testing.T) {
 		code := `
 let greet
-	fn (name)
+	fn [name]
 		let greeting (if (= name "suren") "Yo" "Hello")
 		concat greeting " " name
 
 greet "suren"
 	`
 		env := ast.NewEnvironment()
+		LoadBuiltins(env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErros []*parser.ParserError
@@ -77,21 +78,19 @@ greet "suren"
 	})
 
 	t.Run("macro", func(t *testing.T) {
-		code := `
-defmacro defn (name args body)
-	` + "`let ~name (fn ~args ~body)" + `
+		defn := `
+defmacro defn [name args ..body]
+	` + "`let ~name (fn ~args ~..body)" + `
 
-defn identity (x) x
-
-identity 1
-
-defn greet (name)
+defn greet [name]
 	let greeting (if (= name "suren") "Yo" "Hello")
 	concat greeting " " name
+
+greet "suren"
 `
 
 		cond := `
-defmacro cond (..body)
+defmacro cond [..body]
 	let first (car body)
 	let rest (cdr body)
 	` + "`if ~(car first) (do ~..(cdr first)) ~(if (= nil (car rest)) nil (eval (cons 'cond rest)))" + `
@@ -105,7 +104,7 @@ cond
 			code     string
 			expected string
 		}{
-			{code: code, expected: `1`},
+			{code: defn, expected: `"Yo suren"`},
 			{code: cond, expected: `"it is true"`},
 		}
 

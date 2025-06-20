@@ -68,11 +68,36 @@ func Equal(params *ast.List) ast.Node {
 	return val
 }
 
+func Identity(params *ast.List, env *ast.Environment) ast.Node {
+	return Eval(ast.Car(params), env, nil)
+}
+
+func Add(params *ast.List, env *ast.Environment) ast.Node {
+	return evalReduce(ast.Add, params, &ast.Number{Value: 0})
+}
+
+func Sub(params *ast.List, env *ast.Environment) ast.Node {
+	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env, nil))
+}
+
+func Concat(params *ast.List) ast.Node {
+	return evalReduce(ast.Concat, params, &ast.String{Value: ""})
+}
+
+func evalReduce(reducer Reducer, list *ast.List, start ast.Node) ast.Node {
+	acc := start
+	for _, node := range list.Value {
+		acc = reducer(acc, node)
+	}
+	return acc
+}
+
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
 	env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
 	env.Set("=", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "="}, EvalFn: Equal})
 	env.Set("car", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "car"}, EvalFn: func(l *ast.List) ast.Node { first := ast.Car(l).(*ast.List); return ast.Car(first) }})
 	env.Set("cdr", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: func(l *ast.List) ast.Node { first := ast.Car(l).(*ast.List); return ast.Cdr(first) }})
 	env.Set("cons", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: func(l *ast.List) ast.Node { return ast.Cons(ast.Car(l), ast.Car(ast.Cdr(l)).(*ast.List)) }})
+	env.Set("concat", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "concat"}, EvalFn: Concat})
 	return env
 }

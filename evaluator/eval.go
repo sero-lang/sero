@@ -21,7 +21,7 @@ type Reducer func(ast.Node, ast.Node) ast.Node
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
-	// fmt.Println("evaluating", node.String())
+	fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
@@ -250,30 +250,6 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) ast.Node 
 	return value
 }
 
-func evalIdentity(params *ast.List, env *ast.Environment) ast.Node {
-	return Eval(ast.Car(params), env, nil)
-}
-
-func evalAdd(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Add, params, &ast.Number{Value: 0})
-}
-
-func evalSub(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env, nil))
-}
-
-func evalConcat(params *ast.List) ast.Node {
-	return evalReduce(ast.Concat, params, &ast.String{Value: ""})
-}
-
-func evalReduce(reducer Reducer, list *ast.List, start ast.Node) ast.Node {
-	acc := start
-	for _, node := range list.Value {
-		acc = reducer(acc, node)
-	}
-	return acc
-}
-
 func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) ast.Node {
 	name := ast.Car(ast.Cdr(form))
 	macro := &ast.Macro{
@@ -330,18 +306,25 @@ func evalList(l *ast.List, env *ast.Environment) ast.Node {
 func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	var l, _ = node.(*ast.List)
 	var unquote = false
-	spreadIndex := -1
+	var nextIsSpread = false
+	spreads := []ast.Node{}
 	newList := ast.List{}
 	var values []ast.Node
 	for i, node := range l.Value {
+		fmt.Println(i, node.String())
 		if node.TokenLiteral() == "~" {
 			unquote = true
 			continue
 		}
 
+		if nextIsSpread {
+			spreads = append(spreads, node)
+			nextIsSpread = false
+		}
+
 		if unquote {
 			if node.TokenLiteral() == ".." {
-				spreadIndex = i
+				nextIsSpread = true
 				continue
 			}
 
@@ -367,14 +350,17 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	}
 
 	firstSymbol := "list"
-	if spreadIndex > -1 {
+	if len(spreads) > 0 {
 		firstSymbol = "append"
 	}
 	newList.Value = append(newList.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: firstSymbol}, Value: firstSymbol})
+	hasSpread := len(spreads) > 0
 	for i, value := range values {
-		if spreadIndex > -1 {
-			if spreadIndex-1 == i {
+		fmt.Println(i, spreads)
+		if hasSpread {
+			if len(spreads) > 0 && spreads[0] == value {
 				newList.Value = append(newList.Value, value)
+				spreads = spreads[1:]
 			} else {
 				newList.Value = append(
 					newList.Value,
