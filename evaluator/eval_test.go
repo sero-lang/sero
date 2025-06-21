@@ -119,4 +119,49 @@ cond
 			assert.Equal(t, test.expected, evaluated.String())
 		}
 	})
+
+	t.Run("match", func(t *testing.T) {
+		handleNil := `
+let return-option
+	fn [toggle]
+		if (= toggle 0)
+			nil
+			[:some toggle]
+
+match (return-option 0)
+	nil "Got nil."
+	[:some value] (concat "Got a value: " value)
+`
+
+		handleSome := `
+let return-option
+	fn [toggle]
+		if (= toggle 0)
+			nil
+			[:some "non 0"]
+
+match (return-option 2)
+	nil "Got nil."
+	[:some value] (concat "Got " value)
+`
+
+		tests := []struct {
+			code     string
+			expected string
+		}{
+			{code: handleNil, expected: `"Got nil."`},
+			{code: handleSome, expected: `"Got non 0"`},
+		}
+
+		for _, test := range tests {
+			env := ast.NewEnvironment()
+			LoadBuiltins(env)
+			p := parser.NewParser(test.code)
+			p.Parse()
+			var emptyErros []*parser.ParserError
+			assert.Equal(t, emptyErros, p.Errors)
+			evaluated := Eval(p.Program, env, nil)
+			assert.Equal(t, test.expected, evaluated.String())
+		}
+	})
 }

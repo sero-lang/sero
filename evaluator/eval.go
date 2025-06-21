@@ -61,6 +61,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 		return evalList(rest, env)
 	case "defmacro":
 		return evalDefMacro(form, env, module)
+	case "match":
+		return evalMaatch(rest, env)
 	case "eval":
 		arg := ast.Car(rest)
 		evaledArg := Eval(arg, env, nil)
@@ -105,6 +107,8 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	case *ast.String:
 		return fn
 	case *ast.Boolean:
+		return fn
+	case *ast.Nil:
 		return fn
 	default:
 		fmt.Println("unknown type at apply", fn)
@@ -390,4 +394,56 @@ func evalVector(v *ast.Vector, env *ast.Environment) ast.Node {
 	}
 
 	return vector
+}
+
+func evalMaatch(l *ast.List, env *ast.Environment) ast.Node {
+	if len(l.Value) < 2 {
+		panic("match requires at least 2 arguments")
+	}
+
+	toMatchNode := Eval(ast.Car(l), env, nil)
+	patternMatchers := ast.Cdr(l)
+
+	for _, clause := range patternMatchers.Value {
+		fmt.Println("clause", clause.String())
+		exps := clause.(*ast.List)
+		switch pattern := ast.Car(exps).(type) {
+		case *ast.Vector:
+			// it is a vector
+			patternKeyword, ok := pattern.Value[0].(*ast.Keyword)
+			if !ok {
+				panic(fmt.Sprintf("expected a keyword, got %T", pattern.Value[0]))
+			}
+			toMatch, ok := toMatchNode.(*ast.Vector)
+			if !ok {
+				continue
+			}
+			toMatchKeyword, ok := toMatch.Value[0].(*ast.Keyword)
+			if !ok {
+				panic(fmt.Sprintf("expected a keyword, got %T", toMatch.Value[0]))
+			}
+			if patternKeyword.String() == toMatchKeyword.String() {
+				// add variables to env
+				// wrap the rest of the expressions in a do
+				body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(exps))
+				newEvn := ast.ExtendEnvironment(env)
+				for i, param := range toMatch.Value[1:] {
+					newEvn.Set(pattern.Value[i+1].TokenLiteral(), param)
+				}
+				return Eval(body, newEvn, nil)
+			}
+		default:
+			// TODO: need to match the data type too.
+			// e.g. logic below fails to distinguish 1 and "1"
+			if toMatchNode.String() == pattern.String() {
+				body := ast.Cdr(exps)
+				if body == nil {
+					panic(fmt.Sprintf("Expected a body after pattern match, %s", exps.String()))
+				}
+				return Eval(body, env, nil)
+			}
+		}
+	}
+
+	panic(fmt.Sprintf("No match found for %s", toMatchNode.String()))
 }

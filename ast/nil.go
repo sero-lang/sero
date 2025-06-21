@@ -4,7 +4,6 @@ import "github.com/sero-lang/lm/tokens"
 
 type Nil struct {
 	Token *tokens.Token
-	Alias Node
 	Type  *TypeAsserter
 }
 
