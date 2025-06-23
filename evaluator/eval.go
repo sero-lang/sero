@@ -415,8 +415,8 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	}
 	newList.Value = append(newList.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: firstSymbol}, Value: firstSymbol})
 	hasSpread := len(spreads) > 0
-	for i, value := range values {
-		fmt.Println(i, spreads)
+	for _, value := range values {
+		// fmt.Println(i, spreads)
 		if hasSpread {
 			if len(spreads) > 0 && spreads[0] == value {
 				newList.Value = append(newList.Value, value)
@@ -468,7 +468,7 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	patternMatchers := ast.Cdr(l)
 
 	for _, clause := range patternMatchers.Value {
-		fmt.Println("clause", clause.String())
+		// fmt.Println("clause", clause.String())
 		exps := clause.(*ast.List)
 		switch pattern := ast.Car(exps).(type) {
 		case *ast.Vector:
