@@ -8,6 +8,8 @@ import (
 
 type Vector struct {
 	// add token? useful for classic list?
+	// TODO
+	Token *tokens.Token
 	Value []Node
 	Type  *TypeAsserter
 }
@@ -23,4 +25,8 @@ func (l *Vector) String() string {
 	}
 	output = append(output, "]")
 	return strings.Join(output, " ")
+}
+
+func (l *Vector) GetToken() *tokens.Token {
+	return l.Token
 }

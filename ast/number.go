@@ -20,26 +20,34 @@ func (n *Number) String() string {
 	return fmt.Sprintf("%d", n.Value)
 }
 
-func Add(a Node, b Node) Node {
-	intA, ok := a.(*Number)
-	if !ok {
-		panic("expected int")
-	}
-	intB, ok := b.(*Number)
-	if !ok {
-		panic("expected int")
-	}
-	return &Number{Value: intA.Value + intB.Value}
+func (n *Number) GetToken() *tokens.Token {
+	return n.Token
 }
 
-func Sub(a Node, b Node) Node {
-	intA, ok := a.(*Number)
-	if !ok {
-		panic("expected int")
-	}
-	intB, ok := b.(*Number)
-	if !ok {
-		panic("expected int")
-	}
-	return &Number{Value: intA.Value - intB.Value}
-}
+// func Add(a Node, b Node) Node {
+// 	intA, ok := a.(*Number)
+// 	if !ok {
+// 		panic("expected int")
+// 	}
+// 	intB, ok := b.(*Number)
+// 	if !ok {
+// 		panic("expected int")
+// 	}
+// 	return &Number{Value: intA.Value + intB.Value}
+// }
+
+// func Sub(a Node, b Node) (Node, error) {
+// 	intA, ok := a.(*Number)
+// 	if !ok {
+// 		return nil, &EvalError{
+// 			ErrorMsg: fmt.Sprintf("expected int, got %T", a),
+// 			Token:    a.GetToken(),
+// 		}
+
+// 	}
+// 	intB, ok := b.(*Number)
+// 	if !ok {
+// 		panic("expected int")
+// 	}
+// 	return &Number{Value: intA.Value - intB.Value}, nil
+// }

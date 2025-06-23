@@ -17,11 +17,19 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-type Reducer func(ast.Node, ast.Node) ast.Node
+type EvalError struct {
+	//FilePath string
+	Token    *tokens.Token
+	ErrorMsg string
+}
+
+func (p *EvalError) Error() string {
+	return fmt.Sprintf("Eval: %d:%d: %s\n", p.Token.Line, p.Token.Col, p.ErrorMsg)
+}
 
 // eval takes care of the forms
-func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
-	fmt.Println("evaluating", node.String())
+func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
@@ -30,10 +38,9 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 		// built-in functions
 		// return evalBuiltIn(node, env)
 		case *ast.Vector:
-			fmt.Println("evaluating vector", node.String())
 			return evalVector(n, env)
 		default:
-			return node
+			return n, nil
 		}
 	}
 
@@ -45,9 +52,9 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 	case "do":
 		return evalDo(rest, env, module)
 	case "quote":
-		return ast.Car(rest)
+		return ast.Car(rest), nil
 	case "'":
-		return ast.Car(rest)
+		return ast.Car(rest), nil
 	case "`":
 		syntaxQuote := evalSyntaxQuote(ast.Car(rest), env)
 		return Eval(syntaxQuote, env, module)
@@ -62,10 +69,13 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 	case "defmacro":
 		return evalDefMacro(form, env, module)
 	case "match":
-		return evalMaatch(rest, env)
+		return evalMatch(rest, env)
 	case "eval":
 		arg := ast.Car(rest)
-		evaledArg := Eval(arg, env, nil)
+		evaledArg, err := Eval(arg, env, nil)
+		if err != nil {
+			return nil, err
+		}
 		return Eval(evaledArg, env, nil)
 	default:
 		// TODO: if first is a symbol, eval it and pass the object to Apply
@@ -75,52 +85,71 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) ast.Node {
 }
 
 // apply takes care of function calls
-func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) ast.Node {
-	switch fn.(type) {
+func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	// fmt.Println("applying", fn.String(), "with params", params.String())
+	switch el := fn.(type) {
 	case *ast.Symbol:
 		// bug:
-		return Apply(Eval(fn, env, nil), params, env, nil)
+		val, err := Eval(el, env, nil)
+		if err != nil {
+			return nil, err
+		}
+		return Apply(val, params, env, nil)
 	case *ast.Fn:
-		fn, _ := fn.(*ast.Fn)
-		args, _ := fn.Args.(*ast.Vector)
+		args, _ := el.Args.(*ast.Vector)
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
-			evaledParams.Value = append(evaledParams.Value, Eval(params.Value[i], env, nil))
+			val, err := Eval(params.Value[i], env, nil)
+			if err != nil {
+				return nil, err
+			}
+			evaledParams.Value = append(evaledParams.Value, val)
 		}
-		return Eval(fn.Body, assignArgs(args, evaledParams, ast.ExtendEnvironment(env)), nil)
+		return Eval(el.Body, assignArgs(args, evaledParams, ast.ExtendEnvironment(env)), nil)
 	case *ast.Macro:
-		macro, _ := fn.(*ast.Macro)
-		return Eval(expandMacro(macro, params, env), env, module)
+		expanded, err := expandMacro(el, params, env)
+		if err != nil {
+			return nil, err
+		}
+		return Eval(expanded, env, module)
 	case *ast.BuiltIn:
 		// todo: eval the builtin ast to object
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
-			evaledParams.Value = append(evaledParams.Value, Eval(params.Value[i], env, nil))
+			val, err := Eval(params.Value[i], env, nil)
+			if err != nil {
+				return nil, err
+			}
+			evaledParams.Value = append(evaledParams.Value, val)
 		}
-		builtIn, _ := fn.(*ast.BuiltIn)
-		return builtIn.EvalFn(evaledParams)
-	// values evaluates to themselves
+		return el.EvalFn(evaledParams)
+	// // values evaluates to themselves
 	case *ast.Vector:
-		return Eval(fn, env, nil)
-	case *ast.Number:
-		return fn
-	case *ast.String:
-		return fn
-	case *ast.Boolean:
-		return fn
-	case *ast.Nil:
-		return fn
+		return Eval(el, env, nil)
+	// case *ast.Number:
+	// 	return fn, nil
+	// case *ast.String:
+	// 	return fn, nil
+	// case *ast.Boolean:
+	// 	return fn, nil
+	// case *ast.Nil:
+	// 	return fn, nil
 	default:
-		fmt.Println("unknown type at apply", fn)
-		panic("")
+		if len(params.Value) != 0 {
+			return nil, &EvalError{
+				Token:    fn.GetToken(),
+				ErrorMsg: fmt.Sprintf("%s is not callable", el.String()),
+			}
+		}
+		return el, nil
 	}
 }
 
-func evalFn(node ast.Node, l *ast.List) ast.Node {
+func evalFn(node ast.Node, l *ast.List) (ast.Node, error) {
 	return &ast.Fn{
 		Args: ast.Car(l),
 		Body: ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
-	}
+	}, nil
 }
 
 var moduleRegistery map[string]*ast.Module
@@ -142,7 +171,7 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 		if !file.IsDir() {
 			env := ast.NewEnvironment()
 			filePath := filepath.Join(moduleName, file.Name())
-			log.Println("file", filePath)
+			// log.Println("file", filePath)
 			content, err := os.ReadFile(filePath)
 			if err != nil {
 				fmt.Printf("Error reading file %s: %v\n", file.Name(), err)
@@ -165,54 +194,71 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	return module, nil
 }
 
-func evalImport(l *ast.List, env *ast.Environment) *ast.Module {
+// import module
+// import module alias
+// import module [export1 export2]
+func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
+	// import <module>
 	moduleName := ast.Car(l).String()
 	module, ok := moduleRegistery[moduleName]
 	if !ok {
 		loadedModule, err := LoadModule(moduleName)
 		if err != nil {
-			panic(err)
+			return nil, err
 		}
 		moduleRegistery[moduleName] = loadedModule
 		module = loadedModule
 	}
 
-	importsNode := ast.Car(ast.Cdr(l))
-	if importsNode == nil {
+	// import module <alias|exports>
+	alias := ast.Cdr(l)
+	if alias == nil {
 		env.Set(moduleName, module)
-		return module
+		return module, nil
 	}
 
-	imports, ok := importsNode.(*ast.List)
-	if !ok {
-		panic("imports must be a list of symbols")
-	}
+	switch aliasNode := ast.Car(alias).(type) {
+	case *ast.Symbol:
+		env.Set(aliasNode.Value, module)
+		return module, nil
+	case *ast.List:
+		// import module [export1 export2]
+		if len(aliasNode.Value) == 0 {
+			env.Set(moduleName, module)
+			return module, nil
+		}
 
-	for _, val := range imports.Value {
-		variableName := val.String()
-		env.Set(variableName, module.Exports[variableName])
+		for _, val := range aliasNode.Value {
+			variableName := val.String()
+			env.Set(variableName, module.Exports[variableName])
+		}
+	default:
+		return nil, &EvalError{
+			// Token:    moduleName.Token,
+			ErrorMsg: fmt.Sprintf("Expected a symbol or a list of symbols, got %T", aliasNode),
+		}
 	}
-	return module
+	return module, nil
 }
 
-func evalDo(l *ast.List, env *ast.Environment, module *ast.Module) ast.Node {
+func evalDo(l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	var val ast.Node
 	for _, exp := range l.Value {
-		val = Eval(exp, env, module)
+		evaluated, err := Eval(exp, env, module)
+		if err != nil {
+			return nil, err
+		}
+		val = evaluated
 	}
-	return val
+	return val, nil
 }
 
-func evalSymbol(node ast.Node, env *ast.Environment) ast.Node {
-	ast, ok := node.(*ast.Symbol)
+func evalSymbol(sym *ast.Symbol, env *ast.Environment) (ast.Node, error) {
+	val, ok := env.Get(sym.Value)
 	if !ok {
-		panic("expected a symbol")
+		return nil, &EvalError{Token: sym.Token, ErrorMsg: fmt.Sprintf("Undeclared symbol %s", sym.Value)}
 	}
-	val, ok := env.Get(ast.Value)
-	if !ok {
-		panic(fmt.Sprintf("Undeclared symbol %s", ast.Value))
-	}
-	return val
+	return val, nil
 }
 
 func isTruthy(val ast.Node) bool {
@@ -227,23 +273,30 @@ func isTruthy(val ast.Node) bool {
 	}
 }
 
-func evalIf(l *ast.List, env *ast.Environment) ast.Node {
+func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	predicate := ast.Car(l)
 	trueClause := ast.Car(ast.Cdr(l))
 	falseClause := ast.Car(ast.Cdr(ast.Cdr(l)))
-	if isTruthy(Eval(predicate, env, nil)) {
+	val, err := Eval(predicate, env, nil)
+	if err != nil {
+		return nil, err
+	}
+	if isTruthy(val) {
 		return Eval(trueClause, env, nil)
 	} else {
 		if falseClause != nil {
 			return Eval(falseClause, env, nil)
 		}
 	}
-	return &ast.Nil{}
+	return nil, nil
 }
 
-func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) ast.Node {
+func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	symbol := ast.Car(node)
-	value := Eval(ast.Car(ast.Cdr(node)), env, nil)
+	value, err := Eval(ast.Car(ast.Cdr(node)), env, nil)
+	if err != nil {
+		return nil, err
+	}
 	env.Set(symbol.TokenLiteral(), value)
 
 	// only register top level defs
@@ -251,10 +304,10 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) ast.Node 
 		module.Exports[symbol.TokenLiteral()] = value
 	}
 	// if token literal does not start with _ add it to exports
-	return value
+	return value, nil
 }
 
-func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) ast.Node {
+func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	name := ast.Car(ast.Cdr(form))
 	macro := &ast.Macro{
 		Token: &tokens.Token{Literal: "defmacro"},
@@ -269,13 +322,12 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) ast.
 		module.Exports[name.TokenLiteral()] = macro
 	}
 
-	return macro
+	return macro, nil
 }
 
-func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) ast.Node {
+func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.Node, error) {
 	args, _ := macro.Args.(*ast.Vector)
-	expanded := Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)), nil)
-	return expanded
+	return Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)), nil)
 }
 
 func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.Environment {
@@ -299,12 +351,16 @@ loop:
 	return env
 }
 
-func evalList(l *ast.List, env *ast.Environment) ast.Node {
+func evalList(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	list := ast.List{}
 	for _, node := range l.Value {
-		list.Value = append(list.Value, Eval(node, env, nil))
+		val, err := Eval(node, env, nil)
+		if err != nil {
+			return nil, err
+		}
+		list.Value = append(list.Value, val)
 	}
-	return &list
+	return &list, nil
 }
 
 func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
@@ -314,8 +370,8 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	spreads := []ast.Node{}
 	newList := ast.List{}
 	var values []ast.Node
-	for i, node := range l.Value {
-		fmt.Println(i, node.String())
+	for _, node := range l.Value {
+		// fmt.Println(i, node.String())
 		if node.TokenLiteral() == "~" {
 			unquote = true
 			continue
@@ -383,25 +439,32 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	return &newList
 }
 
-func evalVector(v *ast.Vector, env *ast.Environment) ast.Node {
+func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
 	vector := &ast.Vector{
 		Value: make([]ast.Node, 0, len(v.Value)),
 		Type:  v.Type,
 	}
 
 	for _, node := range v.Value {
-		vector.Value = append(vector.Value, Eval(node, env, nil))
+		val, err := Eval(node, env, nil)
+		if err != nil {
+			return nil, err
+		}
+		vector.Value = append(vector.Value, val)
 	}
 
-	return vector
+	return vector, nil
 }
 
-func evalMaatch(l *ast.List, env *ast.Environment) ast.Node {
+func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	if len(l.Value) < 2 {
 		panic("match requires at least 2 arguments")
 	}
 
-	toMatchNode := Eval(ast.Car(l), env, nil)
+	toMatchNode, err := Eval(ast.Car(l), env, nil)
+	if err != nil {
+		return nil, err
+	}
 	patternMatchers := ast.Cdr(l)
 
 	for _, clause := range patternMatchers.Value {
@@ -412,7 +475,10 @@ func evalMaatch(l *ast.List, env *ast.Environment) ast.Node {
 			// it is a vector
 			patternKeyword, ok := pattern.Value[0].(*ast.Keyword)
 			if !ok {
-				panic(fmt.Sprintf("expected a keyword, got %T", pattern.Value[0]))
+				return nil, &EvalError{
+					Token:    &patternMatchers.Token,
+					ErrorMsg: fmt.Sprintf("expected a keyword, got %T", pattern.Value[0]),
+				}
 			}
 			toMatch, ok := toMatchNode.(*ast.Vector)
 			if !ok {
@@ -420,7 +486,10 @@ func evalMaatch(l *ast.List, env *ast.Environment) ast.Node {
 			}
 			toMatchKeyword, ok := toMatch.Value[0].(*ast.Keyword)
 			if !ok {
-				panic(fmt.Sprintf("expected a keyword, got %T", toMatch.Value[0]))
+				return nil, &EvalError{
+					Token:    &patternMatchers.Token,
+					ErrorMsg: fmt.Sprintf("expected a keyword, got %T", pattern.Value[0]),
+				}
 			}
 			if patternKeyword.String() == toMatchKeyword.String() {
 				// add variables to env

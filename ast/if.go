@@ -16,3 +16,7 @@ func (i *If) TokenLiteral() string {
 func (i *If) String() string {
 	return i.Token.Literal
 }
+
+func (i *If) GetToken() *tokens.Token {
+	return i.Token
+}

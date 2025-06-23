@@ -26,6 +26,7 @@ import (
 type Node interface {
 	TokenLiteral() string
 	String() string
+	GetToken() *tokens.Token
 	// apply
 	// eval
 	// emit
@@ -50,6 +51,11 @@ func (i *IntType) String() string {
 func (i *IntType) TokenLiteral() string {
 	return i.Token.Literal
 }
+
+func (i *IntType) GetToken() *tokens.Token {
+	return i.Token
+}
+
 func (i *IntType) AssertType(node Node) error {
 	_, ok := node.(*Number)
 	if !ok {

@@ -16,3 +16,7 @@ func (s *Spread) TokenLiteral() string {
 func (s *Spread) String() string {
 	return s.Token.Literal
 }
+
+func (s *Spread) GetToken() *tokens.Token {
+	return s.Token
+}

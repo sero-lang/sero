@@ -2,7 +2,7 @@ package ast
 
 import "github.com/sero-lang/lm/tokens"
 
-type BuiltInFn = func(*List) Node
+type BuiltInFn = func(*List) (Node, error)
 
 type BuiltIn struct {
 	Token  *tokens.Token
@@ -15,4 +15,8 @@ func (b *BuiltIn) TokenLiteral() string {
 
 func (b *BuiltIn) String() string {
 	return b.Token.Literal
+}
+
+func (b *BuiltIn) GetToken() *tokens.Token {
+	return b.Token
 }

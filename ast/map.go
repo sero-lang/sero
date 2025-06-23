@@ -29,3 +29,7 @@ func (m *Map) String() string {
 	out += "}"
 	return out
 }
+
+func (m *Map) GetToken() *tokens.Token {
+	return m.Token
+}

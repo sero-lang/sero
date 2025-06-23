@@ -14,3 +14,7 @@ func (k *Keyword) TokenLiteral() string {
 func (k *Keyword) String() string {
 	return k.Token.Literal
 }
+
+func (k *Keyword) GetToken() *tokens.Token {
+	return k.Token
+}

@@ -14,3 +14,7 @@ func (s *Symbol) TokenLiteral() string {
 func (s *Symbol) String() string {
 	return s.Token.Literal
 }
+
+func (s *Symbol) GetToken() *tokens.Token {
+	return s.Token
+}

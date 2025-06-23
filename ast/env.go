@@ -1,5 +1,9 @@
 package ast
 
+import (
+	"github.com/sero-lang/lm/tokens"
+)
+
 func NewEnvironment() *Environment {
 	s := make(map[string]Node)
 	return &Environment{store: s}
@@ -13,6 +17,8 @@ func NewModule(name string) *Module {
 }
 
 type Module struct {
+	// TODO
+	Token   *tokens.Token
 	name    string
 	Exports map[string]Node
 }
@@ -22,6 +28,10 @@ func (m *Module) TokenLiteral() string {
 }
 func (m *Module) String() string {
 	return m.name
+}
+
+func (m *Module) GetToken() *tokens.Token {
+	return m.Token
 }
 
 type Environment struct {

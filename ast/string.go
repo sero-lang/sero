@@ -20,6 +20,10 @@ func (s *String) String() string {
 	return fmt.Sprintf(`"%s"`, s.Value)
 }
 
+func (s *String) GetToken() *tokens.Token {
+	return s.Token
+}
+
 func Concat(a Node, b Node) Node {
 	strA, ok := a.(*String)
 	if !ok {

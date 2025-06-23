@@ -16,3 +16,7 @@ func (f *Macro) TokenLiteral() string {
 func (f *Macro) String() string {
 	return "fn"
 }
+
+func (f *Macro) GetToken() *tokens.Token {
+	return f.Token
+}

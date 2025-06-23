@@ -14,3 +14,7 @@ func (u *Unquote) TokenLiteral() string {
 func (u *Unquote) String() string {
 	return u.Token.Literal
 }
+
+func (u *Unquote) GetToken() *tokens.Token {
+	return u.Token
+}

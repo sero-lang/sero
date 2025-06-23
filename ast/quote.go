@@ -13,3 +13,7 @@ func (q *Quote) TokenLiteral() string {
 func (q *Quote) String() string {
 	return q.Token.Literal
 }
+
+func (q *Quote) GetToken() *tokens.Token {
+	return q.Token
+}

@@ -7,7 +7,9 @@ import (
 )
 
 type List struct {
-	// add token? useful for classic list?
+	// add token? useful for classic list and error handling
+	// TODO
+	Token tokens.Token
 	Value []Node
 	Type  *TypeAsserter
 }
@@ -23,6 +25,9 @@ func (l *List) String() string {
 	}
 	output = append(output, ")")
 	return strings.Join(output, " ")
+}
+func (l *List) GetToken() *tokens.Token {
+	return &l.Token
 }
 
 // first

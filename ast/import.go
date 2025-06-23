@@ -15,3 +15,7 @@ func (f *Import) TokenLiteral() string {
 func (f *Import) String() string {
 	return "import"
 }
+
+func (f *Import) GetToken() *tokens.Token {
+	return f.Token
+}

@@ -19,3 +19,7 @@ func (b *Boolean) TokenLiteral() string {
 func (b *Boolean) String() string {
 	return fmt.Sprintf("%t", b.Value)
 }
+
+func (b *Boolean) GetToken() *tokens.Token {
+	return b.Token
+}

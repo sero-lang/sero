@@ -47,11 +47,18 @@ func Start() {
 			printParserError(out, p.Errors)
 			continue
 		}
-		evaluated := evaluator.Eval(p.Program, env, module)
-		if evaluated != nil {
-			io.WriteString(out, evaluated.String())
+		evaluated, err := evaluator.Eval(p.Program, env, module)
+		if err != nil {
+			io.WriteString(out, err.Error())
 			io.WriteString(out, "\n")
-
+			continue
 		}
+
+		if evaluated == nil {
+			io.WriteString(out, "ALERT: Returned nil. There is a bug in code.\n")
+			continue
+		}
+		io.WriteString(out, evaluated.String())
+		io.WriteString(out, "\n")
 	}
 }

@@ -141,8 +141,11 @@ let return-option
 			[:some "non 0"]
 
 match (return-option 2)
+	[:pass blah] "won't execute this"
 	nil "Got nil."
-	[:some value] (concat "Got " value)
+	[:some value]
+		"blah"
+		concat "Got " value
 `
 
 		tests := []struct {

@@ -5,25 +5,45 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-func appendList(list ast.Node, item ast.Node) ast.Node {
+type Reducer func(ast.Node, ast.Node) ast.Node
+
+func appendList(list ast.Node, item ast.Node) (ast.Node, error) {
 	// fmt.Println("-------->", list, item)
 	l, ok := list.(*ast.List)
 	if !ok {
-		panic("expected a list")
+		return nil, &EvalError{
+			ErrorMsg: "expected a list",
+			Token:    item.GetToken(),
+		}
 	}
 	i, ok := item.(*ast.List)
 	if !ok {
-		panic("expected a list")
+		return nil, &EvalError{
+			ErrorMsg: "expected a list",
+			Token:    item.GetToken(),
+		}
 	}
 	l.Value = append(l.Value, i.Value...)
-	return l
+	return l, nil
 }
 
-func Append(l *ast.List) ast.Node {
-	return evalReduce(appendList, l, &ast.List{})
+func Append(l *ast.List) (ast.Node, error) {
+	final := &ast.List{}
+	for _, node := range l.Value {
+		el, ok := node.(*ast.List)
+		if !ok {
+			return nil, &EvalError{
+				ErrorMsg: "expected a list",
+				Token:    el.GetToken(),
+			}
+		}
+
+		final.Value = append(final.Value, el.Value...)
+	}
+	return final, nil
 }
 
-func Equal(params *ast.List) ast.Node {
+func Equal(params *ast.List) (ast.Node, error) {
 	val := &ast.Boolean{Value: false}
 	first := ast.Car(params)
 	second := ast.Car(ast.Cdr(params))
@@ -33,71 +53,96 @@ func Equal(params *ast.List) ast.Node {
 		a, ok := first.(*ast.Number)
 		b, ok := second.(*ast.Number)
 		if !ok {
-			return val
+			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}
+		return &ast.Boolean{Value: a.Value == b.Value}, nil
 	case *ast.String:
 		a, ok := first.(*ast.String)
 		b, ok := second.(*ast.String)
 		if !ok {
-			return val
+			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}
+		return &ast.Boolean{Value: a.Value == b.Value}, nil
 	case *ast.Nil:
 		_, ok := first.(*ast.Nil)
 		_, ok = second.(*ast.Nil)
 		if !ok {
-			return val
+			return val, nil
 		}
-		return &ast.Boolean{Value: true}
+		return &ast.Boolean{Value: true}, nil
 	case *ast.Keyword:
 		a, ok := first.(*ast.Keyword)
 		b, ok := second.(*ast.Keyword)
 		if !ok {
-			return val
+			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}
+		return &ast.Boolean{Value: a.Value == b.Value}, nil
 	case *ast.Symbol:
 		a, ok := first.(*ast.Symbol)
 		b, ok := second.(*ast.Symbol)
 		if !ok {
-			return val
+			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}
+		return &ast.Boolean{Value: a.Value == b.Value}, nil
 	}
-	return val
+	return val, nil
 }
 
-func Identity(params *ast.List, env *ast.Environment) ast.Node {
-	return Eval(ast.Car(params), env, nil)
+// func Add(params *ast.List, env *ast.Environment) (ast.Node, error) {
+// 	return evalReduce(ast.Add, params, &ast.Number{Value: 0})
+// }
+
+// func Sub(params *ast.List, env *ast.Environment) (ast.Node, error) {
+// 	val, err := Eval(ast.Car(params), env, nil)
+// 	if err != nil {
+// 		return nil, err
+// 	}
+// 	return evalReduce(ast.Sub, ast.Cdr(params), val)
+// }
+
+func Concat(params *ast.List) (ast.Node, error) {
+	final := &ast.String{Value: ""}
+	for _, node := range params.Value {
+		val, ok := node.(*ast.String)
+		if !ok {
+			return nil, &EvalError{
+				ErrorMsg: "expected a string",
+				Token:    node.GetToken(),
+			}
+		}
+		final.Value += val.Value
+	}
+	return final, nil
 }
 
-func Add(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Add, params, &ast.Number{Value: 0})
-}
-
-func Sub(params *ast.List, env *ast.Environment) ast.Node {
-	return evalReduce(ast.Sub, ast.Cdr(params), Eval(ast.Car(params), env, nil))
-}
-
-func Concat(params *ast.List) ast.Node {
-	return evalReduce(ast.Concat, params, &ast.String{Value: ""})
-}
-
-func evalReduce(reducer Reducer, list *ast.List, start ast.Node) ast.Node {
+func evalReduce(reducer Reducer, list *ast.List, start ast.Node) (ast.Node, error) {
 	acc := start
 	for _, node := range list.Value {
 		acc = reducer(acc, node)
 	}
-	return acc
+	return acc, nil
+}
+
+func Car(l *ast.List) (ast.Node, error) {
+	first := ast.Car(l).(*ast.List)
+	return ast.Car(first), nil
+}
+
+func Cdr(l *ast.List) (ast.Node, error) {
+	first := ast.Car(l).(*ast.List)
+	return ast.Cdr(first), nil
+}
+
+func Cons(l *ast.List) (ast.Node, error) {
+	return ast.Cons(ast.Car(l), ast.Car(ast.Cdr(l)).(*ast.List)), nil
 }
 
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
 	env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
 	env.Set("=", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "="}, EvalFn: Equal})
-	env.Set("car", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "car"}, EvalFn: func(l *ast.List) ast.Node { first := ast.Car(l).(*ast.List); return ast.Car(first) }})
-	env.Set("cdr", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: func(l *ast.List) ast.Node { first := ast.Car(l).(*ast.List); return ast.Cdr(first) }})
-	env.Set("cons", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: func(l *ast.List) ast.Node { return ast.Cons(ast.Car(l), ast.Car(ast.Cdr(l)).(*ast.List)) }})
+	env.Set("car", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "car"}, EvalFn: Car})
+	env.Set("cdr", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cdr})
+	env.Set("cons", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cons})
 	env.Set("concat", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "concat"}, EvalFn: Concat})
 	return env
 }

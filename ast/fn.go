@@ -18,3 +18,7 @@ func (f *Fn) TokenLiteral() string {
 func (f *Fn) String() string {
 	return "fn"
 }
+
+func (f *Fn) GetToken() *tokens.Token {
+	return f.Token
+}

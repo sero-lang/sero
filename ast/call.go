@@ -15,3 +15,7 @@ func (c *Call) TokenLiteral() string {
 func (c *Call) String() string {
 	return c.Token.Literal
 }
+
+func (c *Call) GetToken() *tokens.Token {
+	return c.Token
+}
