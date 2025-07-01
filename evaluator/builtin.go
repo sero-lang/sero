@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"fmt"
+
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
@@ -89,7 +91,7 @@ func Equal(params *ast.List) (ast.Node, error) {
 }
 
 // func Add(params *ast.List, env *ast.Environment) (ast.Node, error) {
-// 	return evalReduce(ast.Add, params, &ast.Number{Value: 0})
+// return evalReduce(ast.Add, params, &ast.Number{Value: 0})
 // }
 
 // func Sub(params *ast.List, env *ast.Environment) (ast.Node, error) {
@@ -137,12 +139,46 @@ func Cons(l *ast.List) (ast.Node, error) {
 	return ast.Cons(ast.Car(l), ast.Car(ast.Cdr(l)).(*ast.List)), nil
 }
 
+func Str(l *ast.List) (ast.Node, error) {
+	final := &ast.String{Value: ""}
+	for _, node := range l.Value {
+		final.Value += node.String()
+	}
+	return final, nil
+}
+
+func Print(l *ast.List) (ast.Node, error) {
+	str, err := Str(l)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Print(str)
+	return &ast.Nil{Token: &tokens.Token{Literal: tokens.NIL}}, nil
+}
+
+func Println(l *ast.List) (ast.Node, error) {
+	str, err := Str(l)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Println(str)
+	return &ast.Nil{Token: &tokens.Token{Literal: tokens.NIL}}, nil
+}
+
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
 	env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
 	env.Set("=", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "="}, EvalFn: Equal})
+	// list
 	env.Set("car", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "car"}, EvalFn: Car})
 	env.Set("cdr", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cdr})
 	env.Set("cons", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cons})
+	// string
 	env.Set("concat", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "concat"}, EvalFn: Concat})
+	env.Set("str", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "str"}, EvalFn: Str})
+	env.Set("print", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "print"}, EvalFn: Print})
+	env.Set("println", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "println"}, EvalFn: Println})
+	// exec
+	// $
+	// map, reduce, filter
 	return env
 }

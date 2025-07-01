@@ -1,5 +1,31 @@
 decisions
 - take baby steps first, lisp and smalltalk had several versions before got to the final one
+- enum [:int Int] [:str Str], does not work. How will the compiler differentiate between a normal
+  vector [:int 1] and enum initialisation [:int 1]?
+- no more ocamel like enums. To support it we will need to change the ast and objects to enum too. It makes working with macros difficult.
+  - how do we return early when types don't match?
+  - do macro return list wrapped in enum too? How would that work with car and cdr?
+- support message and protocol
+  <obj>.<method>, 1.+ 1, (obj.dosomething 1), obj.dosomething ;pass method as value
+- type union, incurs tiny memory to store type info during runtime
+  typefn Result [t, e]
+    Union t e
+  typefn Option [t]
+    Union Nil t
+  type Expr
+    Union Int
+	, Str
+	, (List Expr)
+	, (Vector Expr)
+- , continues the current line
+  [ 1 2
+  , 3 4
+  ]
+  {:name Str
+  ,:location {:postcode Int
+	     ,:suburb Str
+	     }
+  }
 
 todo
 - nil, empty list, falsy values

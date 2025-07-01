@@ -55,10 +55,16 @@ func Start() {
 		}
 
 		if evaluated == nil {
-			io.WriteString(out, "ALERT: Returned nil. There is a bug in code.\n")
+			io.WriteString(out, "nil\n")
 			continue
 		}
-		io.WriteString(out, evaluated.String())
+
+		switch t := evaluated.(type) {
+		case *ast.String:
+			io.WriteString(out, fmt.Sprintf("\"%s\"", t.String()))
+		default:
+			io.WriteString(out, t.String())
+		}
 		io.WriteString(out, "\n")
 	}
 }

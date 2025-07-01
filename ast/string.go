@@ -17,7 +17,7 @@ func (s *String) TokenLiteral() string {
 }
 
 func (s *String) String() string {
-	return fmt.Sprintf(`"%s"`, s.Value)
+	return s.Value
 }
 
 func (s *String) GetToken() *tokens.Token {

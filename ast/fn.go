@@ -1,6 +1,8 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"github.com/sero-lang/lm/tokens"
+)
 
 type Fn struct {
 	Token *tokens.Token
@@ -12,7 +14,7 @@ type Fn struct {
 }
 
 func (f *Fn) TokenLiteral() string {
-	return "fn"
+	return f.Token.Literal
 }
 
 func (f *Fn) String() string {

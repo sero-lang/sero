@@ -1,6 +1,8 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"github.com/sero-lang/lm/tokens"
+)
 
 type BuiltInFn = func(*List) (Node, error)
 

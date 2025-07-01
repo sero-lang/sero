@@ -23,3 +23,10 @@ func (b *Boolean) String() string {
 func (b *Boolean) GetToken() *tokens.Token {
 	return b.Token
 }
+
+func (b *Boolean) Str() string {
+	if b.Value {
+		return "true"
+	}
+	return "false"
+}
