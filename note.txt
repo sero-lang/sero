@@ -26,6 +26,18 @@ decisions
 	     ,:suburb Str
 	     }
   }
+- no struct, use map instead
+  type MyMap {:name Str :id Int}
+  let user (MyMap {:name "suren" :id 1})
+  print (:name user) ; "suren"
+  :name user "ren"
+  print (:name user) ; "ren"
+- function types, a convention where consecutive type and function definitions are related
+  type Add
+    fn [Int Int] Int
+  defn add [x y]
+    + x y
+  (Add add) ; implicit type annotation
 
 todo
 - nil, empty list, falsy values
@@ -92,30 +104,3 @@ OS/exec "echo " "hello there" val
 ; https://stackoverflow.com/questions/6182369/exec-a-shell-command-in-go
 
 ;; read https://jrsinclair.com/articles/2019/algebraic-structures-what-i-wish-someone-had-explained-about-functional-programming/
-
-;; types are for compile time, our types will exist in runtime so lets not call it type
-defalias Name Str
-;; how do we represent destructuring?
-;; let user (User name "aname"
-                , location "a location"
-                , age 1)
-      , [name location age] user 
-defstruct User
-  , name Str
-  , location Str
-  , age Int
-defunion Option
-  , User
-  , Nil
-
-definterface Error
-  defmethod error [] Str
-  defmethod assert [Str Int] (union Error Nil)
-
-implement Error User
-  defmethod error user []
-    ...
-
-  defmethod assert user [arg1 arg2]
-    user.error
-    ...
