@@ -172,6 +172,14 @@ func (p *Parser) parseNode() ast.Node {
 			node.Value = append(node.Value, p.parseNode())
 		}
 		return &node
+	} else if p.token.Type == tokens.INT_TYPE {
+		return &ast.IntType{Token: p.token}
+	} else if p.token.Type == tokens.STRING_TYPE {
+		return &ast.StrType{Token: p.token}
+	} else if p.token.Type == tokens.BOOL_TYPE {
+		return &ast.BoolType{Token: p.token}
+	} else if p.token.Type == tokens.NIL_TYPE {
+		return &ast.NilType{Token: p.token}
 	} else {
 		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Unknown token."})
 	}

@@ -18,6 +18,7 @@ package ast
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sero-lang/lm/tokens"
 )
@@ -27,17 +28,12 @@ type Node interface {
 	TokenLiteral() string
 	String() string
 	GetToken() *tokens.Token
-	// apply
-	// eval
-	// emit
+	// directory.file.Name
+	// GetNamespace() string // for type match and logs
 }
 
 type TypeAsserter interface {
 	AssertType(Node) error
-}
-
-type TypeAnnotator interface {
-	AnnotateType(Node) error
 }
 
 // Int
@@ -78,6 +74,10 @@ func (s *StrType) String() string {
 func (s *StrType) TokenLiteral() string {
 	return s.Token.Literal
 }
+
+func (i *StrType) GetToken() *tokens.Token {
+	return i.Token
+}
 func (s *StrType) AssertType(node Node) error {
 	_, ok := node.(*String)
 	if !ok {
@@ -96,6 +96,9 @@ func (b *BoolType) String() string {
 }
 func (b *BoolType) TokenLiteral() string {
 	return b.Token.Literal
+}
+func (i *BoolType) GetToken() *tokens.Token {
+	return i.Token
 }
 func (b *BoolType) AssertType(node Node) error {
 	_, ok := node.(*Boolean)
@@ -116,6 +119,9 @@ func (n *NilType) String() string {
 func (n *NilType) TokenLiteral() string {
 	return n.Token.Literal
 }
+func (i *NilType) GetToken() *tokens.Token {
+	return i.Token
+}
 func (n *NilType) AssertType(node Node) error {
 	_, ok := node.(*Nil)
 	if !ok {
@@ -130,12 +136,25 @@ type MapFieldType struct {
 	Field Node
 	Type  TypeAsserter
 }
-type MapType struct {
+type MapLiteralType struct {
 	Token         *tokens.Token
 	KeyValueTypes []MapFieldType
 }
 
-func (m *MapType) AssertType(node Node) error {
+func (m *MapLiteralType) String() string {
+	var fields []string
+	for _, kv := range m.KeyValueTypes {
+		fields = append(fields, fmt.Sprintf("%s %s", kv.Field.String(), kv.Type.String()))
+	}
+	return fmt.Sprintf("{%s}", strings.Join(fields, " "))
+}
+func (m *MapLiteralType) TokenLiteral() string {
+	return m.Token.Literal
+}
+func (m *MapLiteralType) GetToken() *tokens.Token {
+	return m.Token
+}
+func (m *MapLiteralType) AssertType(node Node) error {
 	mp, ok := node.(*Map)
 	if !ok {
 		return fmt.Errorf("expected map")
@@ -150,7 +169,7 @@ func (m *MapType) AssertType(node Node) error {
 			}
 		}
 		if value == nil {
-			return fmt.Errorf("Expected a field named %s", fieldName)
+			return fmt.Errorf("expected a field named %s", fieldName)
 		}
 		err := kv.Type.AssertType(value)
 		if err != nil {
@@ -166,6 +185,16 @@ type ListType struct {
 	ElementType TypeAsserter
 }
 
+func (i *ListType) String() string {
+	return fmt.Sprintf("List %s", i.Token.Literal)
+}
+func (i *ListType) TokenLiteral() string {
+	return fmt.Sprintf("List %s", i.Token.Literal)
+}
+func (i *ListType) GetToken() *tokens.Token {
+	return i.Token
+}
+
 func (m *ListType) AssertType(node Node) error {
 	return m.ElementType.AssertType(node)
 }
@@ -176,17 +205,39 @@ type VecType struct {
 	ElementType TypeAsserter
 }
 
-func (m *VecType) AssertType(node Node) error {
-	return m.ElementType.AssertType(node)
+func (v *VecType) String() string {
+	return fmt.Sprintf("Vec %s", v.Token.Literal)
+}
+func (v *VecType) TokenLiteral() string {
+	return fmt.Sprintf("Vec %s", v.Token.Literal)
+}
+func (v *VecType) GetToken() *tokens.Token {
+	return v.Token
+}
+func (v *VecType) AssertType(node Node) error {
+	return v.ElementType.AssertType(node)
 }
 
-// deftype <AliasName> <Type>
-// deftype MyInt Int
-// deftype MyList (List Int)
-type TypeAlias struct {
+// type <name> <builtin type>
+// type MyInt Int
+// type MyList (List Int)
+type DerivedType struct {
 	Token *tokens.Token
-	Name  Symbol
+	Name  *Symbol
 	Body  TypeAsserter
+}
+
+func (d *DerivedType) String() string {
+	return d.Token.Literal
+}
+func (d *DerivedType) TokenLiteral() string {
+	return d.Token.Literal
+}
+func (d *DerivedType) GetToken() *tokens.Token {
+	return d.Token
+}
+func (d *DerivedType) AssertType(node Node) error {
+	return d.Body.AssertType(node)
 }
 
 // typefn <name> <args> <body>
@@ -200,46 +251,14 @@ type TypeFn struct {
 	Body  Node
 }
 
-type Variant struct {
-	Token *tokens.Token
-	Name  Node         // Symbol
-	Value TypeAsserter // types
-}
-
-func (m *Variant) AssertType(node Node) error {
-	return m.Value.AssertType(node)
-}
-
-// why?
-// enums need to be present in runtime and they are actual values
-// in this design the varient don't conflate with actual type/alias
-// this pattern can be implemented before we implement types
-// enum Json
-// 	\ [:null Nil]
-// 	\ [:bool Bool]
-// 	\ [:int Int]
-// 	\ [:float Float]
-// 	\ [:string String]
-// 	\ [:array (List Json)]
-// 	\ [:object (List [String Json])
-
-// match data
-//
-//	[:null val]
-//		...
-//	[:bool val]
-//		...
-//	[:int val]
-//		...
-//	[:array val]
-//		...
-//	[:object val]
-//		...
-//
-// enum Option [t] [:ok t] :none
-type Enum struct {
+// typefn Option [T] (Union Nil T)
+// typefn Result [T E] (Union T E)
+// type Exp (Union Nil Int Str Bool (List Exp) (Map Str Exp) (Vec Exp))
+// Union cannot create new custom types in place
+// it can only be used to create a union of existing types
+type Union struct {
 	Token    *tokens.Token
-	Variants []Variant
+	Variants []*DerivedType
 }
 
 // type sum (Fn [Int Int] Int)

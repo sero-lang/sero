@@ -32,6 +32,7 @@ const (
 	BACKQUOTE    = "`"
 	TILD         = "~"
 	NIL          = "nil"
+	NIL_TYPE     = "Nil"
 	SPREAD       = ".."
 	EOF          = "EOF"
 	ILLEGAL      = "ILLEGAL"

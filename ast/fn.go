@@ -11,6 +11,7 @@ type Fn struct {
 	// Module
 	ArgTypes   []TypeAsserter
 	ReturnType TypeAsserter
+	// TODO: Type TypeAsserter
 }
 
 func (f *Fn) TokenLiteral() string {

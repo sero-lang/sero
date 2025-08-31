@@ -1,3 +1,10 @@
+todo
+- no more support for multi arity functions, instead support multi function like Clojureno more support for multi arity functions, instead support multi function like Clojure
+  - reason? easy to design the environment store and type design
+- do we combine node and asserter interface into one?
+- if we do so, we will need to merge Number and IntType
+- if we do so, how do we handle the custom types?
+- Do we assign them to variables? what about (do-something1 (do-something2))
 decisions
 - take baby steps first, lisp and smalltalk had several versions before got to the final one
 - enum [:int Int] [:str Str], does not work. How will the compiler differentiate between a normal
@@ -5,8 +12,6 @@ decisions
 - no more ocamel like enums. To support it we will need to change the ast and objects to enum too. It makes working with macros difficult.
   - how do we return early when types don't match?
   - do macro return list wrapped in enum too? How would that work with car and cdr?
-- support message and protocol
-  <obj>.<method>, 1.+ 1, (obj.dosomething 1), obj.dosomething ;pass method as value
 - type union, incurs tiny memory to store type info during runtime
   typefn Result [t, e]
     Union t e
@@ -76,7 +81,6 @@ language design
 - ast is list
 - eval works with ast not object for simplicity
 - eval takes care of form, apply takes care of function
-- immutable by default
 - static
 - module
   - directory based module
@@ -94,7 +98,6 @@ language design
     Union UserType
       \ [Visitor Str]
       \ [Guest Str]
-- type annotation will be stored in the value.
 - follow Elm lang for type design
 
 ;; shell executation

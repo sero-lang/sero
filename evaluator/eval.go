@@ -47,6 +47,10 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 	first := ast.Car(form)
 	rest := ast.Cdr(form)
 	switch first.TokenLiteral() {
+	case "type":
+		return evalType(first, rest, env, module)
+	case "typefn":
+		return evalTypeFn(first, rest, env, module)
 	case "import":
 		return evalImport(rest, env)
 	case "do":
@@ -113,7 +117,6 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		}
 		return Eval(expanded, env, module)
 	case *ast.BuiltIn:
-		// todo: eval the builtin ast to object
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
 			val, err := Eval(params.Value[i], env, nil)
@@ -123,17 +126,10 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 			evaledParams.Value = append(evaledParams.Value, val)
 		}
 		return el.EvalFn(evaledParams)
-	// // values evaluates to themselves
+	// values evaluates to themselves
 	case *ast.Vector:
 		return Eval(el, env, nil)
-	// case *ast.Number:
-	// 	return fn, nil
-	// case *ast.String:
-	// 	return fn, nil
-	// case *ast.Boolean:
-	// 	return fn, nil
-	// case *ast.Nil:
-	// 	return fn, nil
+	// values evaluates to themselves
 	default:
 		if len(params.Value) != 0 {
 			return nil, &EvalError{
@@ -516,3 +512,114 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 
 	panic(fmt.Sprintf("No match found for %s", toMatchNode.String()))
 }
+
+// type MyInt Int
+// let x (MyInt 10) ; type is stored in value)
+// set x 1
+// set x "b" // error ; type assertion is indirected to current value
+// type +1 (Fn [Int] Int) ; type is stored in +1 symbol
+// defn +1 [x] (+ x 1) ; function is stored in +1 symbol, type is stored in the function
+// +1 x
+func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (ast.TypeAsserter, error) {
+	// fmt.Println("evaluating", node.String())
+	form, ok := node.(*ast.List)
+	if !ok {
+		switch n := node.(type) {
+		case *ast.Symbol:
+			definition, err := evalSymbol(n, env) // do we separate node and typeasserter env?
+			if err != nil {
+				return nil, err
+			}
+			typeAsserter, ok := definition.(ast.TypeAsserter)
+			if !ok {
+				return nil, &EvalError{
+					Token:    n.GetToken(),
+					ErrorMsg: fmt.Sprintf("Expected a type asserter, got %T", definition),
+				}
+			}
+			return typeAsserter, nil
+		// // Vector literals
+		// // type Tuple [Int Int]
+		// case *ast.VectorLiteralType:
+		// 	return evalVectorTypeLiteral(n, env)
+		// // Map literals
+		// // type User {:name String, :age Int}
+		// case *ast.MapLiteralType:
+		// 	return evalMapTypeLiteral(n, env)
+		// Int, Str, Bool, Nil, DerivedType
+		default:
+			typeAsserter, ok := n.(ast.TypeAsserter)
+			if !ok {
+				return nil, &EvalError{
+					Token:    n.GetToken(),
+					ErrorMsg: fmt.Sprintf("Expected a type asserter, got %T", n),
+				}
+			}
+			return typeAsserter, nil
+		}
+	}
+
+	first := ast.Car(form)
+	rest := ast.Cdr(form)
+	switch first.TokenLiteral() {
+	case "List":
+		node, err := EvalBuiltInType(ast.Car(rest), env, module)
+		if err != nil {
+			return nil, err
+		}
+		return &ast.ListType{
+			Token:       first.GetToken(),
+			ElementType: node,
+		}, nil
+	case "Vec":
+		node, err := EvalBuiltInType(ast.Car(rest), env, module)
+		if err != nil {
+			return nil, err
+		}
+		return &ast.VecType{
+			Token:       first.GetToken(),
+			ElementType: node,
+		}, nil
+		// case "Map":
+		// case "Fn":
+		// case "Union":
+	default:
+		return nil, &EvalError{
+			Token:    first.GetToken(),
+			ErrorMsg: fmt.Sprintf("Unknown type: %s", first.String()),
+		}
+	}
+}
+
+func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	if len(rest.Value) < 2 {
+		return nil, &EvalError{
+			Token:    node.GetToken(),
+			ErrorMsg: "type requires at least 2 arguments",
+		}
+	}
+
+	typeName := ast.Car(rest)
+	typeNameSymbol, ok := typeName.(*ast.Symbol)
+	if !ok {
+		return nil, &EvalError{
+			Token:    typeName.GetToken(),
+			ErrorMsg: fmt.Sprintf("Expected a symbol for type name, got %T", typeName),
+		}
+	}
+	typeDef, err := EvalBuiltInType(ast.Car(ast.Cdr(rest)), env, module)
+	if err != nil {
+		return nil, err
+	}
+
+	derivedType := &ast.DerivedType{
+		Token: node.GetToken(),
+		Name:  typeNameSymbol,
+		Body:  typeDef,
+	}
+	env.Set(typeName.String(), derivedType)
+	return derivedType, nil
+}
+
+// func evalTypefn(rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+// }
