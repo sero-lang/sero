@@ -33,7 +33,7 @@ type Node interface {
 }
 
 type TypeAsserter interface {
-	AssertType(Node) error
+	AssertType(Node) (Node, error)
 }
 
 // Int
@@ -52,15 +52,13 @@ func (i *IntType) GetToken() *tokens.Token {
 	return i.Token
 }
 
-func (i *IntType) AssertType(node Node) error {
-	_, ok := node.(*Number)
+func (i *IntType) AssertType(node Node) (Node, error) {
+	num, ok := node.(*Number)
 	if !ok {
-		_, ok := node.(*IntType)
-		if !ok {
-			return fmt.Errorf("expected int")
-		}
+		return nil, fmt.Errorf("expected int")
 	}
-	return nil
+	num.Type = i
+	return num, nil
 }
 
 // Str
@@ -130,34 +128,39 @@ func (n *NilType) AssertType(node Node) error {
 	return nil
 }
 
-// e.g. {:name Str :age Int}
-// e.g. typealias User {:name Str :age Int}
-type MapFieldType struct {
+type FieldType struct {
 	Field Node
 	Type  TypeAsserter
 }
-type MapLiteralType struct {
+
+// type User {name Str age Int}
+// let user (User {name "Alice" age 30})
+// user.name // get, equivalent to (user 'name)
+// user.name "Bob" // set, equivalent to (user 'name "bob")
+// No need to convert :keyword to string in APIs. Performance and clean
+type StructType struct {
 	Token         *tokens.Token
-	KeyValueTypes []MapFieldType
+	KeyValueTypes []FieldType
 }
 
-func (m *MapLiteralType) String() string {
+func (m *StructType) String() string {
 	var fields []string
 	for _, kv := range m.KeyValueTypes {
-		fields = append(fields, fmt.Sprintf("%s %s", kv.Field.String(), kv.Type.String()))
+		typeNode, _ := kv.Type.(Node)
+		fields = append(fields, fmt.Sprintf("%s %s", kv.Field.String(), typeNode.String()))
 	}
 	return fmt.Sprintf("{%s}", strings.Join(fields, " "))
 }
-func (m *MapLiteralType) TokenLiteral() string {
+func (m *StructType) TokenLiteral() string {
 	return m.Token.Literal
 }
-func (m *MapLiteralType) GetToken() *tokens.Token {
+func (m *StructType) GetToken() *tokens.Token {
 	return m.Token
 }
-func (m *MapLiteralType) AssertType(node Node) error {
+func (m *StructType) AssertType(node Node) (Node, error) {
 	mp, ok := node.(*Map)
 	if !ok {
-		return fmt.Errorf("expected map")
+		return nil, fmt.Errorf("expected map")
 	}
 	// check if all required keys are present with correct types
 	for _, kv := range m.KeyValueTypes {
@@ -169,14 +172,15 @@ func (m *MapLiteralType) AssertType(node Node) error {
 			}
 		}
 		if value == nil {
-			return fmt.Errorf("expected a field named %s", fieldName)
+			return nil, fmt.Errorf("expected a field named %s", fieldName)
 		}
-		err := kv.Type.AssertType(value)
+		_, err := kv.Type.AssertType(value)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	mp.Type = m
+	return mp, nil
 }
 
 // e.g. List Int
@@ -195,7 +199,7 @@ func (i *ListType) GetToken() *tokens.Token {
 	return i.Token
 }
 
-func (m *ListType) AssertType(node Node) error {
+func (m *ListType) AssertType(node Node) (Node, error) {
 	return m.ElementType.AssertType(node)
 }
 
@@ -206,7 +210,11 @@ type VecType struct {
 }
 
 func (v *VecType) String() string {
-	return fmt.Sprintf("Vec %s", v.Token.Literal)
+	elemNode, ok := v.ElementType.(Node)
+	if !ok {
+		return fmt.Sprintf("Vec %s", v.Token.Literal)
+	}
+	return fmt.Sprintf("Vec %s", elemNode.String())
 }
 func (v *VecType) TokenLiteral() string {
 	return fmt.Sprintf("Vec %s", v.Token.Literal)
@@ -214,8 +222,43 @@ func (v *VecType) TokenLiteral() string {
 func (v *VecType) GetToken() *tokens.Token {
 	return v.Token
 }
-func (v *VecType) AssertType(node Node) error {
+func (v *VecType) AssertType(node Node) (Node, error) {
 	return v.ElementType.AssertType(node)
+}
+
+// e.g. type tuple [Int Str]
+type VecLiteralType struct {
+	Token       *tokens.Token
+	ElementType []TypeAsserter
+}
+
+func (v *VecLiteralType) String() string {
+	var elements []string
+	for _, elem := range v.ElementType {
+		node, _ := elem.(Node)
+		elements = append(elements, node.String())
+	}
+	return fmt.Sprintf("[%s]", strings.Join(elements, " "))
+}
+
+func (v *VecLiteralType) TokenLiteral() string {
+	return fmt.Sprintf("Vec %s", v.Token.Literal)
+}
+func (v *VecLiteralType) GetToken() *tokens.Token {
+	return v.Token
+}
+func (v *VecLiteralType) AssertType(node Node) (Node, error) {
+	vec, ok := node.(*Vector)
+	if !ok {
+		return nil, fmt.Errorf("expected vector")
+	}
+	for index, elem := range vec.Value {
+		_, err := v.ElementType[index].AssertType(elem)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return vec, nil
 }
 
 // type <name> <builtin type>
@@ -228,7 +271,8 @@ type DerivedType struct {
 }
 
 func (d *DerivedType) String() string {
-	return d.Token.Literal
+	bodyNode, _ := d.Body.(Node)
+	return fmt.Sprintf("%s", bodyNode.String())
 }
 func (d *DerivedType) TokenLiteral() string {
 	return d.Token.Literal
@@ -236,7 +280,7 @@ func (d *DerivedType) TokenLiteral() string {
 func (d *DerivedType) GetToken() *tokens.Token {
 	return d.Token
 }
-func (d *DerivedType) AssertType(node Node) error {
+func (d *DerivedType) AssertType(node Node) (Node, error) {
 	return d.Body.AssertType(node)
 }
 
@@ -262,9 +306,43 @@ type Union struct {
 }
 
 // type sum (Fn [Int Int] Int)
-// type identity [T] (Fn [T] T)
+// typefn identity [T] (Fn [T] T)
 type FnType struct {
 	Token      *tokens.Token
-	Args       List
+	Args       []TypeAsserter
 	ReturnType TypeAsserter
+}
+
+func (d *FnType) String() string {
+	var args []string
+	for _, arg := range d.Args {
+		argNode, _ := arg.(Node)
+		args = append(args, argNode.String())
+	}
+	returnTypeNode, _ := d.ReturnType.(Node)
+	return fmt.Sprintf("Fn [%s] %s", strings.Join(args, " "), returnTypeNode.String())
+}
+
+func (d *FnType) TokenLiteral() string {
+	return d.Token.Literal
+}
+func (d *FnType) GetToken() *tokens.Token {
+	return d.Token
+}
+
+func (d *FnType) AssertType(node Node) (Node, error) {
+	args, ok := node.(*List)
+	if !ok {
+		return nil, fmt.Errorf("expected list but got %T", node)
+	}
+	if len(args.Value) != len(d.Args) {
+		return nil, fmt.Errorf("expected %d arguments, got %d", len(d.Args), len(args.Value))
+	}
+	for i, arg := range args.Value {
+		_, err := d.Args[i].AssertType(arg)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return args, nil
 }

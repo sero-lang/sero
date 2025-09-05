@@ -6,12 +6,11 @@ import (
 
 type Fn struct {
 	Token *tokens.Token
+	Name  string
 	Args  Node
 	Body  *List
 	// Module
-	ArgTypes   []TypeAsserter
-	ReturnType TypeAsserter
-	// TODO: Type TypeAsserter
+	Type TypeAsserter
 }
 
 func (f *Fn) TokenLiteral() string {

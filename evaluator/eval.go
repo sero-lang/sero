@@ -49,8 +49,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 	switch first.TokenLiteral() {
 	case "type":
 		return evalType(first, rest, env, module)
-	case "typefn":
-		return evalTypeFn(first, rest, env, module)
+	// case "typefn":
+	// 	return evalTypeFn(first, rest, env, module)
 	case "import":
 		return evalImport(rest, env)
 	case "do":
@@ -64,8 +64,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		return Eval(syntaxQuote, env, module)
 	case "let":
 		return evalLet(rest, env, module)
-	case "fn":
-		return evalFn(first, rest)
+	case "defn":
+		return evalDefn(first, rest, env)
 	case "if":
 		return evalIf(rest, env)
 	case "list":
@@ -100,6 +100,13 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		}
 		return Apply(val, params, env, nil)
 	case *ast.Fn:
+		// TODO: check type compatibility check
+		// (+ 1 (+ 2 3))
+		// How do we assert type without evaluting above expression?
+		// (+ 2 3) gets evaluated, if type check is passed 5 is returned
+		// (+ 1 5) gets type checked and evaluated
+		// In Repl, type checks are performed one exp at a time.
+		// Think about how type check and evaluation can be separated in compile(dont forget about macro support) and runtime
 		args, _ := el.Args.(*ast.Vector)
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
@@ -109,6 +116,12 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 			}
 			evaledParams.Value = append(evaledParams.Value, val)
 		}
+		// type assertion here
+		_, err := el.Type.AssertType(evaledParams)
+		if err != nil {
+			return nil, err
+		}
+		// TODO: how do we validate return type?
 		return Eval(el.Body, assignArgs(args, evaledParams, ast.ExtendEnvironment(env)), nil)
 	case *ast.Macro:
 		expanded, err := expandMacro(el, params, env)
@@ -117,6 +130,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		}
 		return Eval(expanded, env, module)
 	case *ast.BuiltIn:
+		// TODO: check type compatibility check
 		evaledParams := &ast.List{}
 		for i, _ := range params.Value {
 			val, err := Eval(params.Value[i], env, nil)
@@ -125,12 +139,24 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 			}
 			evaledParams.Value = append(evaledParams.Value, val)
 		}
+		el.Type.AssertType(evaledParams)
 		return el.EvalFn(evaledParams)
 	// values evaluates to themselves
 	case *ast.Vector:
 		return Eval(el, env, nil)
-	// values evaluates to themselves
 	default:
+		// type User {:name Str}
+		// type Users (Vec User)
+		typeAsserter, ok := el.(ast.TypeAsserter)
+		if ok {
+			val, err := typeAsserter.AssertType(ast.Car(params))
+			if err != nil {
+				return nil, err
+			}
+			return val, nil
+		}
+
+		// values evaluates to themselves
 		if len(params.Value) != 0 {
 			return nil, &EvalError{
 				Token:    fn.GetToken(),
@@ -141,11 +167,31 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	}
 }
 
-func evalFn(node ast.Node, l *ast.List) (ast.Node, error) {
-	return &ast.Fn{
-		Args: ast.Car(l),
-		Body: ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
-	}, nil
+func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error) {
+	name := ast.Car(l).String()
+	typeNode, ok := env.Get(name)
+	if !ok {
+		return nil, &EvalError{
+			Token:    node.GetToken(),
+			ErrorMsg: fmt.Sprintf("Undeclared function %s, define its type first using 'type'", node.TokenLiteral()),
+		}
+	}
+	typeAsserter, ok := typeNode.(ast.TypeAsserter)
+	if !ok {
+		return nil, &EvalError{
+			Token:    node.GetToken(),
+			ErrorMsg: fmt.Sprintf("Expected a type asserter for %s, got %T", node.TokenLiteral(), typeAsserter),
+		}
+	}
+	fnDef := &ast.Fn{
+		Token: node.GetToken(),
+		Name:  name,
+		Args:  ast.Car(ast.Cdr(l)),
+		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
+		Type:  typeAsserter,
+	}
+	env.Set(name, fnDef)
+	return fnDef, nil
 }
 
 var moduleRegistery map[string]*ast.Module
@@ -538,14 +584,25 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 				}
 			}
 			return typeAsserter, nil
-		// // Vector literals
-		// // type Tuple [Int Int]
-		// case *ast.VectorLiteralType:
-		// 	return evalVectorTypeLiteral(n, env)
-		// // Map literals
+		// Vector literals
+		// type Tuple [Int Int]
+		case *ast.Vector:
+			elementTypes := []ast.TypeAsserter{}
+			for _, elem := range n.Value {
+				typeAsserter, err := EvalBuiltInType(elem, env, module)
+				if err != nil {
+					return nil, err
+				}
+				elementTypes = append(elementTypes, typeAsserter)
+			}
+			return &ast.VecLiteralType{
+				Token:       n.GetToken(),
+				ElementType: elementTypes,
+			}, nil
+		// // Struct
 		// // type User {:name String, :age Int}
-		// case *ast.MapLiteralType:
-		// 	return evalMapTypeLiteral(n, env)
+		// case *ast.StructType:
+		// 	return evalStructTypeLiteral(n, env)
 		// Int, Str, Bool, Nil, DerivedType
 		default:
 			typeAsserter, ok := n.(ast.TypeAsserter)
@@ -580,8 +637,34 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 			Token:       first.GetToken(),
 			ElementType: node,
 		}, nil
-		// case "Map":
-		// case "Fn":
+	// case "Map":
+	// type do-sth (Fn [Int] Int)
+	case "Fn":
+		args := ast.Car(rest)
+		argsAsserters := []ast.TypeAsserter{}
+		for _, arg := range args.(*ast.Vector).Value {
+			typeAsserter, err := EvalBuiltInType(arg, env, module)
+			if err != nil {
+				return nil, err
+			}
+			argsAsserters = append(argsAsserters, typeAsserter)
+		}
+		returnTypeNode := ast.Car(ast.Cdr(rest))
+		if returnTypeNode == nil {
+			return nil, &EvalError{
+				Token:    first.GetToken(),
+				ErrorMsg: "expected a return type.",
+			}
+		}
+		returnType, err := EvalBuiltInType(returnTypeNode, env, module)
+		if err != nil {
+			return nil, err
+		}
+		return &ast.FnType{
+			Token:      first.GetToken(),
+			Args:       argsAsserters,
+			ReturnType: returnType,
+		}, nil
 		// case "Union":
 	default:
 		return nil, &EvalError{
@@ -612,10 +695,12 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 		return nil, err
 	}
 
+	// TODO: rename it to CustomType
 	derivedType := &ast.DerivedType{
 		Token: node.GetToken(),
 		Name:  typeNameSymbol,
-		Body:  typeDef,
+		// Def
+		Body: typeDef,
 	}
 	env.Set(typeName.String(), derivedType)
 	return derivedType, nil

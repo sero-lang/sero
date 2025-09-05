@@ -9,7 +9,7 @@ import (
 type Number struct {
 	Token *tokens.Token
 	Value int64
-	Type  *TypeAsserter
+	Type  TypeAsserter
 }
 
 func (n *Number) TokenLiteral() string {

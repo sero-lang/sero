@@ -9,6 +9,7 @@ type BuiltInFn = func(*List) (Node, error)
 type BuiltIn struct {
 	Token  *tokens.Token
 	EvalFn BuiltInFn
+	Type   FnType
 }
 
 func (b *BuiltIn) TokenLiteral() string {

@@ -142,6 +142,14 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Boolean{Token: p.token, Value: true}
 	} else if p.token.Type == tokens.FALSE {
 		return &ast.Boolean{Token: p.token, Value: false}
+	} else if p.token.Type == tokens.INT_TYPE {
+		return &ast.IntType{Token: p.token}
+	} else if p.token.Type == tokens.STRING_TYPE {
+		return &ast.StrType{Token: p.token}
+	} else if p.token.Type == tokens.BOOL_TYPE {
+		return &ast.BoolType{Token: p.token}
+	} else if p.token.Type == tokens.NIL_TYPE {
+		return &ast.NilType{Token: p.token}
 	} else if p.token.Type == tokens.SYMBOL {
 		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.KEYWORD {
@@ -172,14 +180,6 @@ func (p *Parser) parseNode() ast.Node {
 			node.Value = append(node.Value, p.parseNode())
 		}
 		return &node
-	} else if p.token.Type == tokens.INT_TYPE {
-		return &ast.IntType{Token: p.token}
-	} else if p.token.Type == tokens.STRING_TYPE {
-		return &ast.StrType{Token: p.token}
-	} else if p.token.Type == tokens.BOOL_TYPE {
-		return &ast.BoolType{Token: p.token}
-	} else if p.token.Type == tokens.NIL_TYPE {
-		return &ast.NilType{Token: p.token}
 	} else {
 		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Unknown token."})
 	}

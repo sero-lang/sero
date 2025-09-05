@@ -1,6 +1,3 @@
-defmacro defn [name args ..body]
-	`let ~name (fn ~args ~..body)
-
 defmacro cond [..body]
 	let first (car body)
 	let rest (cdr body)
