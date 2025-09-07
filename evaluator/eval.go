@@ -180,7 +180,7 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error
 	if !ok {
 		return nil, &EvalError{
 			Token:    node.GetToken(),
-			ErrorMsg: fmt.Sprintf("Expected a type asserter for %s, got %T", node.TokenLiteral(), typeAsserter),
+			ErrorMsg: fmt.Sprintf("@evalDefn: Expected a type asserter for %s, got %T", node.TokenLiteral(), typeAsserter),
 		}
 	}
 	fnDef := &ast.Fn{
@@ -580,7 +580,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 			if !ok {
 				return nil, &EvalError{
 					Token:    n.GetToken(),
-					ErrorMsg: fmt.Sprintf("Expected a type asserter, got %T", definition),
+					ErrorMsg: fmt.Sprintf("@evalBuiltInType: Expected a type asserter, got %T", definition),
 				}
 			}
 			return typeAsserter, nil
@@ -603,13 +603,13 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 		// // type User {:name String, :age Int}
 		// case *ast.StructType:
 		// 	return evalStructTypeLiteral(n, env)
-		// Int, Str, Bool, Nil, DerivedType
+		// Int, Str, Bool, Nil, CustomType
 		default:
 			typeAsserter, ok := n.(ast.TypeAsserter)
 			if !ok {
 				return nil, &EvalError{
 					Token:    n.GetToken(),
-					ErrorMsg: fmt.Sprintf("Expected a type asserter, got %T", n),
+					ErrorMsg: fmt.Sprintf("@evalBuiltInType:default Expected a type asserter, got %T", n),
 				}
 			}
 			return typeAsserter, nil
@@ -695,12 +695,10 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 		return nil, err
 	}
 
-	// TODO: rename it to CustomType
-	derivedType := &ast.DerivedType{
+	derivedType := &ast.CustomType{
 		Token: node.GetToken(),
 		Name:  typeNameSymbol,
-		// Def
-		Body: typeDef,
+		Def:   typeDef,
 	}
 	env.Set(typeName.String(), derivedType)
 	return derivedType, nil

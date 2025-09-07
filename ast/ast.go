@@ -76,12 +76,12 @@ func (s *StrType) TokenLiteral() string {
 func (i *StrType) GetToken() *tokens.Token {
 	return i.Token
 }
-func (s *StrType) AssertType(node Node) error {
+func (s *StrType) AssertType(node Node) (Node, error) {
 	_, ok := node.(*String)
 	if !ok {
-		return fmt.Errorf("expected str")
+		return nil, fmt.Errorf("expected str")
 	}
-	return nil
+	return node, nil
 }
 
 // Bool
@@ -210,11 +210,8 @@ type VecType struct {
 }
 
 func (v *VecType) String() string {
-	elemNode, ok := v.ElementType.(Node)
-	if !ok {
-		return fmt.Sprintf("Vec %s", v.Token.Literal)
-	}
-	return fmt.Sprintf("Vec %s", elemNode.String())
+	elemNode, _ := v.ElementType.(Node)
+	return fmt.Sprintf("(Vec %s)", elemNode.String())
 }
 func (v *VecType) TokenLiteral() string {
 	return fmt.Sprintf("Vec %s", v.Token.Literal)
@@ -223,7 +220,17 @@ func (v *VecType) GetToken() *tokens.Token {
 	return v.Token
 }
 func (v *VecType) AssertType(node Node) (Node, error) {
-	return v.ElementType.AssertType(node)
+	vecArgs, ok := node.(*Vector)
+	if !ok {
+		return nil, fmt.Errorf("expected vector")
+	}
+	for _, elem := range vecArgs.Value {
+		_, err := v.ElementType.AssertType(elem)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return vecArgs, nil
 }
 
 // e.g. type tuple [Int Str]
@@ -262,32 +269,34 @@ func (v *VecLiteralType) AssertType(node Node) (Node, error) {
 }
 
 // type <name> <builtin type>
-// type MyInt Int
-// type MyList (List Int)
-type DerivedType struct {
+// type Celcius Int
+// type Fahrenheit Int
+// type foo [Celcius]
+// + (Celcius 1) 1 // is valid
+// foo (Fahrenheit 1) // is invalid
+type CustomType struct {
 	Token *tokens.Token
 	Name  *Symbol
-	Body  TypeAsserter
+	Def   TypeAsserter
 }
 
-func (d *DerivedType) String() string {
-	bodyNode, _ := d.Body.(Node)
+func (d *CustomType) String() string {
+	bodyNode, _ := d.Def.(Node)
 	return fmt.Sprintf("%s", bodyNode.String())
 }
-func (d *DerivedType) TokenLiteral() string {
+func (d *CustomType) TokenLiteral() string {
 	return d.Token.Literal
 }
-func (d *DerivedType) GetToken() *tokens.Token {
+func (d *CustomType) GetToken() *tokens.Token {
 	return d.Token
 }
-func (d *DerivedType) AssertType(node Node) (Node, error) {
-	return d.Body.AssertType(node)
+func (d *CustomType) AssertType(node Node) (Node, error) {
+	return d.Def.AssertType(node)
 }
 
 // typefn <name> <args> <body>
-// typefn Option [T] (Enum Nil [Some T] )
-// typefn Result [D E]
-// .   Enum [Ok D] [Err E]
+// typefn Option [T] (Union Nil T )
+// typefn Result [D E] (Union D  E)
 type TypeFn struct {
 	Token *tokens.Token
 	Name  Symbol
@@ -302,7 +311,7 @@ type TypeFn struct {
 // it can only be used to create a union of existing types
 type Union struct {
 	Token    *tokens.Token
-	Variants []*DerivedType
+	Variants []*CustomType
 }
 
 // type sum (Fn [Int Int] Int)
