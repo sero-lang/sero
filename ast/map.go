@@ -33,3 +33,7 @@ func (m *Map) String() string {
 func (m *Map) GetToken() *tokens.Token {
 	return m.Token
 }
+
+func (m *Map) SetType(t TypeAsserter) {
+	m.Type = t
+}

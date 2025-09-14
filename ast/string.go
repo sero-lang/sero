@@ -24,6 +24,10 @@ func (s *String) GetToken() *tokens.Token {
 	return s.Token
 }
 
+func (s *String) SetType(t TypeAsserter) {
+	s.Type = t
+}
+
 func Concat(a Node, b Node) Node {
 	strA, ok := a.(*String)
 	if !ok {

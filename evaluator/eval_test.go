@@ -22,13 +22,51 @@ greet "suren"
 		LoadBuiltins(env)
 		p := parser.NewParser(code)
 		p.Parse()
-		var emptyErros []*parser.ParserError
-		assert.Equal(t, emptyErros, p.Errors)
 		evaluated, err := Eval(p.Program, env, nil)
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
 		assert.Equal(t, `Yo suren`, evaluated.String())
+	})
+
+	t.Run("custom type", func(t *testing.T) {
+		code1 := `
+type MyInt Int
+type YourInt Int
+type +1 (Fn [MyInt] MyInt)
+defn +1 [num]
+	MyInt (+ num 1)
++1 (MyInt 1)
+`
+		// 		code2 := `
+		// type MyInt Int
+		// type YourInt Int
+		// type +1 (Fn [MyInt] MyInt)
+		// defn +1 [num]
+		// 	MyInt (+ num 1)
+		// +1 (YourInt 1)
+		// `
+		tests := []struct {
+			code     string
+			expected string
+		}{
+			{code: code1, expected: "2"},
+			// {code: code2, expected: "expected YourInt but got *ast.Number"},
+		}
+
+		for _, test := range tests {
+			env := ast.NewEnvironment()
+			p := parser.NewParser(test.code)
+			p.Parse()
+			var emptyErros []*parser.ParserError
+			assert.Equal(t, emptyErros, p.Errors)
+			evaluated, err := Eval(p.Program, env, nil)
+			if err != nil {
+				assert.Equal(t, test.expected, err.Error())
+				return
+			}
+			assert.Equal(t, test.expected, evaluated.String())
+		}
 	})
 
 	t.Run("quote", func(t *testing.T) {

@@ -145,15 +145,16 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	case *ast.Vector:
 		return Eval(el, env, nil)
 	default:
+		// Type construction
 		// type User {:name Str}
 		// type Users (Vec User)
 		typeAsserter, ok := el.(ast.TypeAsserter)
 		if ok {
-			val, err := typeAsserter.AssertType(ast.Car(params))
+			err := typeAsserter.ConstructType(ast.Car(params))
 			if err != nil {
 				return nil, err
 			}
-			return val, nil
+			return el, nil
 		}
 
 		// values evaluates to themselves
@@ -695,13 +696,23 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 		return nil, err
 	}
 
-	derivedType := &ast.CustomType{
-		Token: node.GetToken(),
-		Name:  typeNameSymbol,
-		Def:   typeDef,
+	// TODO: better syntax for Fn and Struct
+	// Fn and Struct are not CustomType
+	var n ast.Node
+	switch el := typeDef.(type) {
+	case *ast.FnType:
+		el.TypeName = typeNameSymbol.Value
+		n = el
+	default:
+		n = &ast.CustomType{
+			Token: node.GetToken(),
+			Name:  typeNameSymbol,
+			Def:   typeDef,
+		}
 	}
-	env.Set(typeName.String(), derivedType)
-	return derivedType, nil
+
+	env.Set(typeName.String(), n)
+	return n, nil
 }
 
 // func evalTypefn(rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {

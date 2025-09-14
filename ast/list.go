@@ -11,7 +11,7 @@ type List struct {
 	// TODO
 	Token tokens.Token
 	Value []Node
-	Type  *TypeAsserter
+	Type  TypeAsserter
 }
 
 func (l *List) TokenLiteral() string {
@@ -28,6 +28,9 @@ func (l *List) String() string {
 }
 func (l *List) GetToken() *tokens.Token {
 	return &l.Token
+}
+func (l *List) SetType(t TypeAsserter) {
+	l.Type = t
 }
 
 // first

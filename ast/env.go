@@ -1,13 +1,10 @@
 package ast
 
 import (
+	"fmt"
+
 	"github.com/sero-lang/lm/tokens"
 )
-
-func NewEnvironment() *Environment {
-	s := make(map[string]Node)
-	return &Environment{store: s}
-}
 
 func NewModule(name string) *Module {
 	return &Module{
@@ -34,9 +31,21 @@ func (m *Module) GetToken() *tokens.Token {
 	return m.Token
 }
 
+func (m *Module) SetType(t TypeAsserter) {
+	// do nothing
+}
+
 type Environment struct {
-	store map[string]Node
-	outer *Environment
+	// type = (Fn [Int Int] Bool)
+	// defn = [a b] ...
+	// type = (Fn [Str Str] Bool)
+	// defn = [a b] ...
+	// challenges:
+	// 1. how to determine type of function being passed as an argument?
+	// 2. how to determine type of function in type definition?
+	functionStore map[string]map[TypeAsserter]Node
+	store         map[string]Node
+	outer         *Environment
 }
 
 func (e *Environment) Get(name string) (Node, bool) {
@@ -49,9 +58,51 @@ func (e *Environment) Get(name string) (Node, bool) {
 	return obj, ok
 }
 
-func (e *Environment) Set(name string, val Node) Node {
-	e.store[name] = val
-	return val
+func (e *Environment) GetFunc(name string, node TypeAsserter) (Node, bool) {
+	obj, ok := e.functionStore[name]
+	if ok {
+		obj2, ok := obj[node]
+		if ok {
+			return obj2, ok
+		}
+	}
+
+	if e.outer != nil {
+		return e.outer.GetFunc(name, node)
+	}
+	return nil, false
+}
+
+func (e *Environment) Set(name string, val Node) (Node, error) {
+	if _, ok := e.store[name]; ok {
+		return nil, fmt.Errorf("variable already defined: %s", name)
+	}
+
+	var fnType *FnType
+	switch val := val.(type) {
+	case *Fn:
+		fnType, _ = val.Type.(*FnType)
+	case *BuiltIn:
+		fnType, _ = val.Type.(*FnType)
+	default:
+		e.store[name] = val
+	}
+
+	if len(fnType.Args) == 0 {
+		e.store[name] = val
+	} else {
+		firstArgType := fnType.Args[0]
+		e.functionStore[name][firstArgType] = val
+	}
+
+	return val, nil
+}
+
+func NewEnvironment() *Environment {
+	return &Environment{
+		functionStore: make(map[string]map[TypeAsserter]Node),
+		store:         make(map[string]Node),
+	}
 }
 
 func ExtendEnvironment(env *Environment) *Environment {

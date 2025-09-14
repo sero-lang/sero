@@ -39,8 +39,9 @@ const (
 )
 
 type Token struct {
-	Type    string
-	Line    int
-	Col     int
-	Literal string
+	Type     string
+	Line     int
+	Col      int
+	Literal  string
+	FilePath string
 }

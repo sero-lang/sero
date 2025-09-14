@@ -24,6 +24,10 @@ func (n *Number) GetToken() *tokens.Token {
 	return n.Token
 }
 
+func (n *Number) SetType(t TypeAsserter) {
+	n.Type = t
+}
+
 // func Add(a Node, b Node) Node {
 // 	intA, ok := a.(*Number)
 // 	if !ok {

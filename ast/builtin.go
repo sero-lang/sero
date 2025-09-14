@@ -9,7 +9,7 @@ type BuiltInFn = func(*List) (Node, error)
 type BuiltIn struct {
 	Token  *tokens.Token
 	EvalFn BuiltInFn
-	Type   FnType
+	Type   TypeAsserter
 }
 
 func (b *BuiltIn) TokenLiteral() string {
@@ -22,4 +22,8 @@ func (b *BuiltIn) String() string {
 
 func (b *BuiltIn) GetToken() *tokens.Token {
 	return b.Token
+}
+
+func (b *BuiltIn) SetType(t TypeAsserter) {
+	b.Type = t
 }

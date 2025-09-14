@@ -17,3 +17,7 @@ func (q *Quote) String() string {
 func (q *Quote) GetToken() *tokens.Token {
 	return q.Token
 }
+
+func (q *Quote) SetType(t TypeAsserter) {
+	// do nothing
+}

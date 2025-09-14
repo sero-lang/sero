@@ -167,7 +167,11 @@ func Println(l *ast.List) (ast.Node, error) {
 
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
 	env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
-	env.Set("=", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "="}, EvalFn: Equal})
+	env.Set("=", &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "="},
+		EvalFn: Equal,
+		Type: 
+	})
 	// list
 	env.Set("car", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "car"}, EvalFn: Car})
 	env.Set("cdr", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cdr})

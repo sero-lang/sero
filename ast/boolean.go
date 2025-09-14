@@ -9,7 +9,7 @@ import (
 type Boolean struct {
 	Token *tokens.Token
 	Value bool
-	Type  *TypeAsserter
+	Type  TypeAsserter
 }
 
 func (b *Boolean) TokenLiteral() string {
@@ -22,6 +22,10 @@ func (b *Boolean) String() string {
 
 func (b *Boolean) GetToken() *tokens.Token {
 	return b.Token
+}
+
+func (b *Boolean) SetType(t TypeAsserter) {
+	b.Type = t
 }
 
 func (b *Boolean) Str() string {

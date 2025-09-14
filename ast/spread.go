@@ -20,3 +20,7 @@ func (s *Spread) String() string {
 func (s *Spread) GetToken() *tokens.Token {
 	return s.Token
 }
+
+func (s *Spread) SetType(t TypeAsserter) {
+	// do nothing
+}

@@ -18,3 +18,7 @@ func (k *Keyword) String() string {
 func (k *Keyword) GetToken() *tokens.Token {
 	return k.Token
 }
+
+func (k *Keyword) SetType(t TypeAsserter) {
+	// do nothing
+}

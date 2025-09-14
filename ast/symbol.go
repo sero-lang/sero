@@ -18,3 +18,7 @@ func (s *Symbol) String() string {
 func (s *Symbol) GetToken() *tokens.Token {
 	return s.Token
 }
+
+func (s *Symbol) SetType(t TypeAsserter) {
+	// do nothing
+}

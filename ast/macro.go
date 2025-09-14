@@ -20,3 +20,7 @@ func (f *Macro) String() string {
 func (f *Macro) GetToken() *tokens.Token {
 	return f.Token
 }
+
+func (f *Macro) SetType(t TypeAsserter) {
+	// do nothing
+}
