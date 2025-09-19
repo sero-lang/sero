@@ -45,6 +45,7 @@ func Append(l *ast.List) (ast.Node, error) {
 	return final, nil
 }
 
+// TODO: split this into type based functions
 func Equal(params *ast.List) (ast.Node, error) {
 	val := &ast.Boolean{Value: false}
 	first := ast.Car(params)
@@ -165,22 +166,87 @@ func Println(l *ast.List) (ast.Node, error) {
 	return &ast.Nil{Token: &tokens.Token{Literal: tokens.NIL}}, nil
 }
 
+func Add(l *ast.List) (ast.Node, error) {
+	fmt.Printf("add: %T, %T", l, ast.Car(l))
+	intA, ok := ast.Car(l).(*ast.Number)
+	if !ok {
+		return nil, &EvalError{
+			ErrorMsg: "expected int --",
+			Token:    l.GetToken(),
+		}
+	}
+	intB, ok := ast.Car(ast.Cdr(l)).(*ast.Number)
+	if !ok {
+		return nil, &EvalError{
+			ErrorMsg: "expected int --",
+			Token:    l.GetToken(),
+		}
+	}
+	return &ast.Number{
+		Value: intA.Value + intB.Value,
+		Type:  &ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+	}, nil
+}
+
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
 	env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
 	env.Set("=", &ast.BuiltIn{
-		Token: &tokens.Token{Type: "builtin", Literal: "="},
+		Token:  &tokens.Token{Type: "builtin", Literal: "="},
 		EvalFn: Equal,
-		Type: 
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+			},
+			ReturnType: &ast.BoolType{},
+		},
+	})
+	env.Set("=", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "="},
+		EvalFn: Equal,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+				&ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+			},
+			ReturnType: &ast.BoolType{},
+		},
 	})
 	// list
 	env.Set("car", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "car"}, EvalFn: Car})
 	env.Set("cdr", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cdr})
 	env.Set("cons", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "cdr"}, EvalFn: Cons})
 	// string
-	env.Set("concat", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "concat"}, EvalFn: Concat})
+	// type concat (Fn [..Str] Str)
+	env.Set("concat", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "concat"},
+		EvalFn: Concat,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+				&ast.VariadicType{
+					Token:       &tokens.Token{Literal: ".."},
+					ElementType: &ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+				},
+			},
+			ReturnType: &ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+		},
+	})
 	env.Set("str", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "str"}, EvalFn: Str})
 	env.Set("print", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "print"}, EvalFn: Print})
 	env.Set("println", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "println"}, EvalFn: Println})
+	// match
+	env.Set("+", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "+"},
+		EvalFn: Add,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+			},
+			ReturnType: &ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+		},
+	})
 	// exec
 	// $
 	// map, reduce, filter

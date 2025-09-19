@@ -28,3 +28,7 @@ func (f *Fn) GetToken() *tokens.Token {
 func (f *Fn) SetType(t TypeAsserter) {
 	f.Type = t
 }
+
+func (f *Fn) GetType() TypeAsserter {
+	return f.Type
+}

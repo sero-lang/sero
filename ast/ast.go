@@ -29,6 +29,7 @@ type Node interface {
 	String() string
 	GetToken() *tokens.Token
 	SetType(TypeAsserter)
+	GetType() TypeAsserter
 }
 
 type TypeAsserter interface {
@@ -55,6 +56,9 @@ func (i *IntType) GetToken() *tokens.Token {
 func (i *IntType) SetType(t TypeAsserter) {
 	// no-op
 }
+func (i *IntType) GetType() TypeAsserter {
+	return i
+}
 
 func (i *IntType) ConstructType(node Node) error {
 	num, err := i.AssertType(node)
@@ -68,9 +72,9 @@ func (i *IntType) ConstructType(node Node) error {
 func (i *IntType) AssertType(node Node) (Node, error) {
 	num, ok := node.(*Number)
 	if !ok {
-		return nil, fmt.Errorf("expected int")
+		return nil, fmt.Errorf("expected int, got %T", node)
 	}
-	num.Type = i
+	num.SetType(i)
 	return num, nil
 }
 
@@ -92,6 +96,10 @@ func (i *StrType) GetToken() *tokens.Token {
 
 func (i *StrType) SetType(t TypeAsserter) {
 	// no-op
+}
+
+func (i *StrType) GetType() TypeAsserter {
+	return i
 }
 
 func (s *StrType) ConstructType(node Node) error {
@@ -128,6 +136,9 @@ func (i *BoolType) GetToken() *tokens.Token {
 func (i *BoolType) SetType(t TypeAsserter) {
 	// no-op
 }
+func (i *BoolType) GetType() TypeAsserter {
+	return i
+}
 func (b *BoolType) ConstructType(node Node) error {
 	val, err := b.AssertType(node)
 	if err != nil {
@@ -160,6 +171,9 @@ func (i *NilType) GetToken() *tokens.Token {
 }
 func (i *NilType) SetType(t TypeAsserter) {
 	// no-op
+}
+func (i *NilType) GetType() TypeAsserter {
+	return i
 }
 func (n *NilType) ConstructType(node Node) error {
 	val, err := n.AssertType(node)
@@ -208,6 +222,9 @@ func (m *StructType) GetToken() *tokens.Token {
 }
 func (m *StructType) SetType(t TypeAsserter) {
 	// no-op
+}
+func (m *StructType) GetType() TypeAsserter {
+	return m
 }
 func (m *StructType) ConstructType(node Node) error {
 	mp, err := m.AssertType(node)
@@ -262,7 +279,9 @@ func (i *ListType) GetToken() *tokens.Token {
 func (i *ListType) SetType(t TypeAsserter) {
 	// no-op
 }
-
+func (i *ListType) GetType() TypeAsserter {
+	return i
+}
 func (i *ListType) ConstructType(node Node) error {
 	val, err := i.AssertType(node)
 	if err != nil {
@@ -273,6 +292,7 @@ func (i *ListType) ConstructType(node Node) error {
 }
 
 func (m *ListType) AssertType(node Node) (Node, error) {
+	// TODO: bug here, need to assert each element
 	return m.ElementType.AssertType(node)
 }
 
@@ -294,6 +314,9 @@ func (v *VecType) GetToken() *tokens.Token {
 }
 func (v *VecType) SetType(t TypeAsserter) {
 	// no-op
+}
+func (v *VecType) GetType() TypeAsserter {
+	return v
 }
 func (v *VecType) ConstructType(node Node) error {
 	val, err := v.AssertType(node)
@@ -341,6 +364,9 @@ func (v *VecLiteralType) GetToken() *tokens.Token {
 func (v *VecLiteralType) SetType(t TypeAsserter) {
 	// no-op
 }
+func (v *VecLiteralType) GetType() TypeAsserter {
+	return v
+}
 func (v *VecLiteralType) ConstructType(node Node) error {
 	val, err := v.AssertType(node)
 	if err != nil {
@@ -376,8 +402,7 @@ type CustomType struct {
 }
 
 func (d *CustomType) String() string {
-	bodyNode, _ := d.Def.(Node)
-	return fmt.Sprintf("%s", bodyNode.String())
+	return d.Name.String()
 }
 func (d *CustomType) TokenLiteral() string {
 	return d.Token.Literal
@@ -388,6 +413,9 @@ func (d *CustomType) GetToken() *tokens.Token {
 func (d *CustomType) SetType(t TypeAsserter) {
 	// no-op
 }
+func (d *CustomType) GetType() TypeAsserter {
+	return d
+}
 func (d *CustomType) ConstructType(node Node) error {
 	_, err := d.Def.AssertType(node)
 	if err != nil {
@@ -397,12 +425,12 @@ func (d *CustomType) ConstructType(node Node) error {
 	return nil
 }
 func (d *CustomType) AssertType(node Node) (Node, error) {
-	nodeAsserter, ok := node.(*CustomType)
+	nodeAsserter, ok := node.GetType().(*CustomType)
 	if !ok {
 		return nil, fmt.Errorf("expected %s but got %T", d.Name.Value, node)
 	}
-	if d != nodeAsserter {
-		return nil, fmt.Errorf("expected %s but got %T", d.Name.Value, node)
+	if d.Name.Value != nodeAsserter.Name.Value {
+		return nil, fmt.Errorf("expected %s but got %s", d.Name.Value, nodeAsserter.Name.Value)
 	}
 	return node, nil
 }
@@ -459,16 +487,60 @@ func (d *FnType) ConstructType(node Node) error {
 	// no-op
 	return nil
 }
+func (d *FnType) GetType() TypeAsserter {
+	return d
+}
 func (d *FnType) AssertType(node Node) (Node, error) {
+	args, ok := node.(*List)
+	if !ok {
+		return nil, fmt.Errorf("expected vector but got %T", node)
+	}
+	for i, arg := range args.Value {
+		_, err := d.Args[i].AssertType(arg)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return args, nil
+}
+
+// verdict type
+// type concat (Fn [..Str] Str)
+// type + (Fn [Int ..Int] Int)
+type VariadicType struct {
+	Token       *tokens.Token
+	ElementType TypeAsserter
+}
+
+func (i *VariadicType) String() string {
+	return fmt.Sprintf("..%s", i.ElementType.(Node).String())
+}
+func (i *VariadicType) TokenLiteral() string {
+	return i.Token.Literal
+}
+
+func (i *VariadicType) GetToken() *tokens.Token {
+	return i.Token
+}
+
+func (i *VariadicType) SetType(t TypeAsserter) {
+	// no-op
+}
+func (i *VariadicType) GetType() TypeAsserter {
+	return i
+}
+
+func (i *VariadicType) ConstructType(node Node) error {
+	return nil
+}
+
+func (i *VariadicType) AssertType(node Node) (Node, error) {
 	args, ok := node.(*List)
 	if !ok {
 		return nil, fmt.Errorf("expected list but got %T", node)
 	}
-	if len(args.Value) != len(d.Args) {
-		return nil, fmt.Errorf("expected %d arguments, got %d", len(d.Args), len(args.Value))
-	}
-	for i, arg := range args.Value {
-		_, err := d.Args[i].AssertType(arg)
+	for _, arg := range args.Value {
+		_, err := i.ElementType.AssertType(arg)
 		if err != nil {
 			return nil, err
 		}

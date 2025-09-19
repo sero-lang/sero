@@ -28,17 +28,9 @@ func (n *Number) SetType(t TypeAsserter) {
 	n.Type = t
 }
 
-// func Add(a Node, b Node) Node {
-// 	intA, ok := a.(*Number)
-// 	if !ok {
-// 		panic("expected int")
-// 	}
-// 	intB, ok := b.(*Number)
-// 	if !ok {
-// 		panic("expected int")
-// 	}
-// 	return &Number{Value: intA.Value + intB.Value}
-// }
+func (n *Number) GetType() TypeAsserter {
+	return n.Type
+}
 
 // func Sub(a Node, b Node) (Node, error) {
 // 	intA, ok := a.(*Number)

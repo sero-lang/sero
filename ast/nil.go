@@ -24,3 +24,7 @@ func (n *Nil) GetToken() *tokens.Token {
 func (n *Nil) SetType(t TypeAsserter) {
 	n.Type = t
 }
+
+func (n *Nil) GetType() TypeAsserter {
+	return n.Type
+}

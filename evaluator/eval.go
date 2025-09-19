@@ -82,9 +82,24 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		}
 		return Eval(evaledArg, env, nil)
 	default:
-		// TODO: if first is a symbol, eval it and pass the object to Apply
-		// TODO: if first is a builtin, eval it and pass the object to Apply
-		return Apply(first, rest, env, module)
+		switch el := first.(type) {
+		case *ast.Macro:
+			expanded, err := expandMacro(el, rest, env)
+			if err != nil {
+				return nil, err
+			}
+			return Eval(expanded, env, module)
+		default:
+			evaledParams := &ast.List{}
+			for i := range rest.Value {
+				val, err := Eval(rest.Value[i], env, nil)
+				if err != nil {
+					return nil, err
+				}
+				evaledParams.Value = append(evaledParams.Value, val)
+			}
+			return Apply(first, evaledParams, env, module)
+		}
 	}
 }
 
@@ -94,11 +109,19 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	switch el := fn.(type) {
 	case *ast.Symbol:
 		// bug:
-		val, err := Eval(el, env, nil)
-		if err != nil {
-			return nil, err
+		fn, ok := env.Get(el.Value) // try to get function without args
+		if !ok {
+			firstParam := ast.Car(params)
+			fn, ok = env.GetFunc(el.Value, firstParam.GetType())
+			if !ok {
+				return nil, &EvalError{
+					Token:    el.GetToken(),
+					ErrorMsg: fmt.Sprintf("Undeclared function %s", el.Value),
+				}
+			}
 		}
-		return Apply(val, params, env, nil)
+
+		return Apply(fn, params, env, nil)
 	case *ast.Fn:
 		// TODO: check type compatibility check
 		// (+ 1 (+ 2 3))
@@ -108,39 +131,38 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		// In Repl, type checks are performed one exp at a time.
 		// Think about how type check and evaluation can be separated in compile(dont forget about macro support) and runtime
 		args, _ := el.Args.(*ast.Vector)
-		evaledParams := &ast.List{}
-		for i, _ := range params.Value {
-			val, err := Eval(params.Value[i], env, nil)
-			if err != nil {
-				return nil, err
-			}
-			evaledParams.Value = append(evaledParams.Value, val)
-		}
 		// type assertion here
-		_, err := el.Type.AssertType(evaledParams)
-		if err != nil {
-			return nil, err
-		}
-		// TODO: how do we validate return type?
-		return Eval(el.Body, assignArgs(args, evaledParams, ast.ExtendEnvironment(env)), nil)
-	case *ast.Macro:
-		expanded, err := expandMacro(el, params, env)
-		if err != nil {
-			return nil, err
-		}
-		return Eval(expanded, env, module)
-	case *ast.BuiltIn:
-		// TODO: check type compatibility check
-		evaledParams := &ast.List{}
-		for i, _ := range params.Value {
-			val, err := Eval(params.Value[i], env, nil)
-			if err != nil {
-				return nil, err
+		// collect variadic args to single variable
+		fnType, ok := el.Type.(*ast.FnType)
+		if !ok {
+			return nil, &EvalError{
+				Token:    el.GetToken(),
+				ErrorMsg: fmt.Sprintf("Expected a function type asserter, got %T", el.Type),
 			}
-			evaledParams.Value = append(evaledParams.Value, val)
 		}
-		el.Type.AssertType(evaledParams)
-		return el.EvalFn(evaledParams)
+		// normalise params to match args
+		normalizedParams := normalizeParams(args, params)
+		normalizedArgs := normalizeArgs(args)
+		if len(fnType.Args) != len(normalizedArgs.Value) {
+			return nil, &EvalError{
+				Token:    el.GetToken(),
+				ErrorMsg: fmt.Sprintf("Expected %d arguments, got %d", len(fnType.Args), len(normalizedArgs.Value)),
+			}
+		}
+		_, err := el.Type.AssertType(normalizedParams)
+		if err != nil {
+			return nil, err
+		}
+		return Eval(el.Body, assignArgs(args, normalizedParams, ast.ExtendEnvironment(env)), nil)
+	case *ast.BuiltIn:
+		// normalise params to match args
+		args := el.Type.(*ast.FnType).Args
+		normalizedParams := normalizeParamsBuiltIn(args, params)
+		_, err := el.Type.AssertType(normalizedParams)
+		if err != nil {
+			return nil, err
+		}
+		return el.EvalFn(normalizedParams)
 	// values evaluates to themselves
 	case *ast.Vector:
 		return Eval(el, env, nil)
@@ -150,11 +172,12 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		// type Users (Vec User)
 		typeAsserter, ok := el.(ast.TypeAsserter)
 		if ok {
-			err := typeAsserter.ConstructType(ast.Car(params))
+			val := ast.Car(params)
+			err := typeAsserter.ConstructType(val)
 			if err != nil {
 				return nil, err
 			}
-			return el, nil
+			return val, nil
 		}
 
 		// values evaluates to themselves
@@ -177,6 +200,8 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error
 			ErrorMsg: fmt.Sprintf("Undeclared function %s, define its type first using 'type'", node.TokenLiteral()),
 		}
 	}
+	// delete type definition from environment
+	env.Unset(name)
 	typeAsserter, ok := typeNode.(ast.TypeAsserter)
 	if !ok {
 		return nil, &EvalError{
@@ -370,26 +395,58 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 
 func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.Node, error) {
 	args, _ := macro.Args.(*ast.Vector)
-	return Eval(macro.Body, assignArgs(args, params, ast.ExtendEnvironment(env)), nil)
+	normalizedParams := normalizeParams(args, params)
+	return Eval(macro.Body, assignArgs(args, normalizedParams, ast.ExtendEnvironment(env)), nil)
 }
 
-func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.Environment {
+func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List {
+	normalizedParams := &ast.List{}
+	for i, arg := range args {
+		_, ok := arg.(*ast.VariadicType)
+		if ok {
+			normalizedParams.Value = append(normalizedParams.Value, params.Value[i:]...)
+			return normalizedParams
+		}
+		normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
+	}
+	return normalizedParams
+}
+
+func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
+	normalizedParams := &ast.List{}
 loop:
 	for i, arg := range args.Value {
 		switch arg.(type) {
 		case *ast.Symbol:
-			env.Set(arg.TokenLiteral(), params.Value[i])
+			normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
 		case *ast.Spread:
-			spreadArg := args.Value[i+1]
-			collectedParams := &ast.List{}
-			for _, param := range params.Value[i:] {
-				collectedParams.Value = append(collectedParams.Value, param)
-			}
-			env.Set(spreadArg.TokenLiteral(), collectedParams)
+			normalizedParams.Value = append(normalizedParams.Value, params.Value[i+1:]...)
 			break loop
-		default:
-			panic("expected arg symbol")
 		}
+	}
+	return normalizedParams
+}
+
+func normalizeArgs(args *ast.Vector) *ast.Vector {
+	normalizedArgs := &ast.Vector{}
+	for i, arg := range args.Value {
+		switch arg.(type) {
+		case *ast.Symbol:
+			normalizedArgs.Value = append(normalizedArgs.Value, arg)
+		case *ast.Spread:
+			normalizedArgs.Value = append(normalizedArgs.Value, args.Value[i+1])
+			return normalizedArgs
+		}
+	}
+	return normalizedArgs
+}
+
+func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.Environment {
+	for i, arg := range args.Value {
+		if _, ok := arg.(*ast.Spread); ok {
+			continue
+		}
+		env.Set(arg.TokenLiteral(), params.Value[i])
 	}
 	return env
 }
@@ -641,9 +698,21 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 	// case "Map":
 	// type do-sth (Fn [Int] Int)
 	case "Fn":
-		args := ast.Car(rest)
+		argsNode := ast.Car(rest)
 		argsAsserters := []ast.TypeAsserter{}
-		for _, arg := range args.(*ast.Vector).Value {
+		args, _ := argsNode.(*ast.Vector)
+		for i, arg := range args.Value {
+			if _, ok := arg.(*ast.Spread); ok {
+				typeAsserter, err := EvalBuiltInType(args.Value[i+1], env, module)
+				if err != nil {
+					return nil, err
+				}
+				argsAsserters = append(argsAsserters, &ast.VariadicType{
+					Token:       arg.GetToken(),
+					ElementType: typeAsserter,
+				})
+				break
+			}
 			typeAsserter, err := EvalBuiltInType(arg, env, module)
 			if err != nil {
 				return nil, err

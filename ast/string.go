@@ -28,6 +28,10 @@ func (s *String) SetType(t TypeAsserter) {
 	s.Type = t
 }
 
+func (s *String) GetType() TypeAsserter {
+	return s.Type
+}
+
 func Concat(a Node, b Node) Node {
 	strA, ok := a.(*String)
 	if !ok {

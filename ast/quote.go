@@ -21,3 +21,7 @@ func (q *Quote) GetToken() *tokens.Token {
 func (q *Quote) SetType(t TypeAsserter) {
 	// do nothing
 }
+
+func (q *Quote) GetType() TypeAsserter {
+	return nil
+}

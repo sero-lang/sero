@@ -24,3 +24,7 @@ func (f *Macro) GetToken() *tokens.Token {
 func (f *Macro) SetType(t TypeAsserter) {
 	// do nothing
 }
+
+func (f *Macro) GetType() TypeAsserter {
+	return nil
+}

@@ -32,6 +32,9 @@ func (l *List) GetToken() *tokens.Token {
 func (l *List) SetType(t TypeAsserter) {
 	l.Type = t
 }
+func (l *List) GetType() TypeAsserter {
+	return l.Type
+}
 
 // first
 func Car(list *List) Node {

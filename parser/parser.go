@@ -132,16 +132,32 @@ func (p *Parser) parseVector() *ast.Vector {
 // atom
 func (p *Parser) parseNode() ast.Node {
 	if p.token.Type == tokens.STRING {
-		return &ast.String{Token: p.token, Value: p.token.Literal}
+		return &ast.String{
+			Token: p.token,
+			Value: p.token.Literal,
+			Type:  &ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+		}
 	} else if p.token.Type == tokens.SPREAD {
 		return &ast.Spread{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.INT {
 		intVal, _ := strconv.ParseInt(p.token.Literal, 10, 64)
-		return &ast.Number{Token: p.token, Value: intVal}
+		return &ast.Number{
+			Token: p.token,
+			Value: intVal,
+			Type:  &ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+		}
 	} else if p.token.Type == tokens.TRUE {
-		return &ast.Boolean{Token: p.token, Value: true}
+		return &ast.Boolean{
+			Token: p.token,
+			Value: true,
+			Type:  &ast.BoolType{Token: &tokens.Token{Literal: "Bool"}},
+		}
 	} else if p.token.Type == tokens.FALSE {
-		return &ast.Boolean{Token: p.token, Value: false}
+		return &ast.Boolean{
+			Token: p.token,
+			Value: false,
+			Type:  &ast.BoolType{Token: &tokens.Token{Literal: "Bool"}},
+		}
 	} else if p.token.Type == tokens.INT_TYPE {
 		return &ast.IntType{Token: p.token}
 	} else if p.token.Type == tokens.STRING_TYPE {

@@ -34,6 +34,9 @@ func (m *Module) GetToken() *tokens.Token {
 func (m *Module) SetType(t TypeAsserter) {
 	// do nothing
 }
+func (m *Module) GetType() TypeAsserter {
+	return nil
+}
 
 type Environment struct {
 	// type = (Fn [Int Int] Bool)
@@ -43,7 +46,7 @@ type Environment struct {
 	// challenges:
 	// 1. how to determine type of function being passed as an argument?
 	// 2. how to determine type of function in type definition?
-	functionStore map[string]map[TypeAsserter]Node
+	functionStore map[string]map[string]Node
 	store         map[string]Node
 	outer         *Environment
 }
@@ -58,24 +61,38 @@ func (e *Environment) Get(name string) (Node, bool) {
 	return obj, ok
 }
 
-func (e *Environment) GetFunc(name string, node TypeAsserter) (Node, bool) {
+func (e *Environment) GetFunc(name string, typeAsserter TypeAsserter) (Node, bool) {
+	fmt.Println("name: ", name)
 	obj, ok := e.functionStore[name]
 	if ok {
-		obj2, ok := obj[node]
-		if ok {
-			return obj2, ok
+		namespace := typeAsserter.(Node).String()
+		fmt.Println("------- namespace", namespace)
+		obj2, ok := obj[namespace]
+		if !ok {
+			customType, ok := typeAsserter.(*CustomType)
+			if ok {
+				// unwrap custom type
+				fmt.Println("------- unwrap type @ environment")
+				return e.GetFunc(name, customType.Def)
+			}
+			fmt.Printf("not customt type %T", typeAsserter)
+			return nil, false
 		}
+		return obj2, ok
 	}
 
 	if e.outer != nil {
-		return e.outer.GetFunc(name, node)
+		return e.outer.GetFunc(name, typeAsserter)
 	}
 	return nil, false
 }
 
 func (e *Environment) Set(name string, val Node) (Node, error) {
-	if _, ok := e.store[name]; ok {
-		return nil, fmt.Errorf("variable already defined: %s", name)
+	if obj, ok := e.store[name]; ok {
+		_, ok := obj.(*Fn)
+		if !ok {
+			return nil, fmt.Errorf("redefinition of variable '%s'", name)
+		}
 	}
 
 	var fnType *FnType
@@ -88,19 +105,34 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 		e.store[name] = val
 	}
 
-	if len(fnType.Args) == 0 {
-		e.store[name] = val
-	} else {
-		firstArgType := fnType.Args[0]
-		e.functionStore[name][firstArgType] = val
+	if fnType != nil {
+		if e.functionStore[name] == nil {
+			e.functionStore[name] = make(map[string]Node)
+		}
+		if len(fnType.Args) == 0 {
+			e.store[name] = val
+		} else {
+			firstArgType := fnType.Args[0]
+			spreadType, ok := firstArgType.(*VariadicType)
+			if ok {
+				firstArgType = spreadType.ElementType
+			}
+			firstArgNode := firstArgType.(Node)
+			// TODO: replace it with namespace/fullname
+			e.functionStore[name][firstArgNode.String()] = val
+		}
 	}
 
 	return val, nil
 }
 
+func (e *Environment) Unset(name string) {
+	delete(e.store, name)
+}
+
 func NewEnvironment() *Environment {
 	return &Environment{
-		functionStore: make(map[string]map[TypeAsserter]Node),
+		functionStore: make(map[string]map[string]Node),
 		store:         make(map[string]Node),
 	}
 }

@@ -22,3 +22,7 @@ func (k *Keyword) GetToken() *tokens.Token {
 func (k *Keyword) SetType(t TypeAsserter) {
 	// do nothing
 }
+
+func (k *Keyword) GetType() TypeAsserter {
+	return nil
+}

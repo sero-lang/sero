@@ -27,3 +27,6 @@ func (b *BuiltIn) GetToken() *tokens.Token {
 func (b *BuiltIn) SetType(t TypeAsserter) {
 	b.Type = t
 }
+func (b *BuiltIn) GetType() TypeAsserter {
+	return b.Type
+}

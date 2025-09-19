@@ -22,3 +22,6 @@ func (s *Symbol) GetToken() *tokens.Token {
 func (s *Symbol) SetType(t TypeAsserter) {
 	// do nothing
 }
+func (s *Symbol) GetType() TypeAsserter {
+	return nil
+}

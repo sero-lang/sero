@@ -28,6 +28,10 @@ func (b *Boolean) SetType(t TypeAsserter) {
 	b.Type = t
 }
 
+func (b *Boolean) GetType() TypeAsserter {
+	return b.Type
+}
+
 func (b *Boolean) Str() string {
 	if b.Value {
 		return "true"

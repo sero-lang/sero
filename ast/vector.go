@@ -34,3 +34,7 @@ func (l *Vector) GetToken() *tokens.Token {
 func (l *Vector) SetType(t TypeAsserter) {
 	l.Type = t
 }
+
+func (l *Vector) GetType() TypeAsserter {
+	return l.Type
+}

@@ -38,24 +38,25 @@ defn +1 [num]
 	MyInt (+ num 1)
 +1 (MyInt 1)
 `
-		// 		code2 := `
-		// type MyInt Int
-		// type YourInt Int
-		// type +1 (Fn [MyInt] MyInt)
-		// defn +1 [num]
-		// 	MyInt (+ num 1)
-		// +1 (YourInt 1)
-		// `
+		code2 := `
+type MyInt Int
+type YourInt Int
+type +1 (Fn [MyInt] MyInt)
+defn +1 [num]
+	MyInt (+ num 1)
++1 (YourInt 1)
+`
 		tests := []struct {
 			code     string
 			expected string
 		}{
 			{code: code1, expected: "2"},
-			// {code: code2, expected: "expected YourInt but got *ast.Number"},
+			{code: code2, expected: "Eval: 7:1: Undeclared function +1\n"},
 		}
 
 		for _, test := range tests {
 			env := ast.NewEnvironment()
+			LoadBuiltins(env)
 			p := parser.NewParser(test.code)
 			p.Parse()
 			var emptyErros []*parser.ParserError

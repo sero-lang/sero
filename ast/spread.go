@@ -24,3 +24,7 @@ func (s *Spread) GetToken() *tokens.Token {
 func (s *Spread) SetType(t TypeAsserter) {
 	// do nothing
 }
+
+func (s *Spread) GetType() TypeAsserter {
+	return nil
+}
