@@ -105,7 +105,7 @@ func Equal(params *ast.List) (ast.Node, error) {
 
 func Concat(params *ast.List) (ast.Node, error) {
 	final := &ast.String{Value: ""}
-	for _, node := range params.Value {
+	for _, node := range ast.Car(params).(*ast.List).Value {
 		val, ok := node.(*ast.String)
 		if !ok {
 			return nil, &EvalError{
@@ -189,7 +189,17 @@ func Add(l *ast.List) (ast.Node, error) {
 }
 
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
-	env.Set("append", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "append"}, EvalFn: Append})
+	env.Set("append", &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "append"},
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.ListType{Token: &tokens.Token{Literal: "List"}},
+				&ast.ListType{Token: &tokens.Token{Literal: "List"}},
+			},
+			ReturnType: &ast.ListType{Token: &tokens.Token{Literal: "List"}},
+		},
+		EvalFn: Append,
+	})
 	env.Set("=", &ast.BuiltIn{
 		Token:  &tokens.Token{Type: "builtin", Literal: "="},
 		EvalFn: Equal,
@@ -223,7 +233,6 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 		EvalFn: Concat,
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
-				&ast.StrType{Token: &tokens.Token{Literal: "Str"}},
 				&ast.VariadicType{
 					Token:       &tokens.Token{Literal: ".."},
 					ElementType: &ast.StrType{Token: &tokens.Token{Literal: "Str"}},

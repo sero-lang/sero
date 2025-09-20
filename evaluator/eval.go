@@ -158,6 +158,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		// normalise params to match args
 		args := el.Type.(*ast.FnType).Args
 		normalizedParams := normalizeParamsBuiltIn(args, params)
+		fmt.Printf("normalizedParams: %s\n", normalizedParams.String())
 		_, err := el.Type.AssertType(normalizedParams)
 		if err != nil {
 			return nil, err
@@ -404,7 +405,8 @@ func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List
 	for i, arg := range args {
 		_, ok := arg.(*ast.VariadicType)
 		if ok {
-			normalizedParams.Value = append(normalizedParams.Value, params.Value[i:]...)
+			restParams := &ast.List{Value: params.Value[i:]}
+			normalizedParams.Value = append(normalizedParams.Value, restParams)
 			return normalizedParams
 		}
 		normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
@@ -414,14 +416,14 @@ func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List
 
 func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
 	normalizedParams := &ast.List{}
-loop:
 	for i, arg := range args.Value {
 		switch arg.(type) {
 		case *ast.Symbol:
 			normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
 		case *ast.Spread:
-			normalizedParams.Value = append(normalizedParams.Value, params.Value[i+1:]...)
-			break loop
+			restParams := &ast.List{Value: params.Value[i+1:]}
+			normalizedParams.Value = append(normalizedParams.Value, restParams)
+			return normalizedParams
 		}
 	}
 	return normalizedParams
