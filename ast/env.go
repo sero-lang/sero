@@ -62,20 +62,16 @@ func (e *Environment) Get(name string) (Node, bool) {
 }
 
 func (e *Environment) GetFunc(name string, typeAsserter TypeAsserter) (Node, bool) {
-	fmt.Println("name: ", name)
 	obj, ok := e.functionStore[name]
 	if ok {
 		namespace := typeAsserter.(Node).String()
-		fmt.Println("------- namespace", namespace)
 		obj2, ok := obj[namespace]
 		if !ok {
 			customType, ok := typeAsserter.(*CustomType)
 			if ok {
 				// unwrap custom type
-				fmt.Println("------- unwrap type @ environment")
 				return e.GetFunc(name, customType.Def)
 			}
-			fmt.Printf("not customt type %T", typeAsserter)
 			return nil, false
 		}
 		return obj2, ok

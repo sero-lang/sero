@@ -167,36 +167,48 @@ func Println(l *ast.List) (ast.Node, error) {
 }
 
 func Add(l *ast.List) (ast.Node, error) {
-	fmt.Printf("add: %T, %T", l, ast.Car(l))
-	intA, ok := ast.Car(l).(*ast.Number)
-	if !ok {
-		return nil, &EvalError{
-			ErrorMsg: "expected int --",
-			Token:    l.GetToken(),
+	final := &ast.Number{Value: 0}
+	for _, node := range ast.Car(l).(*ast.List).Value {
+		val, ok := node.(*ast.Number)
+		if !ok {
+			return nil, &EvalError{
+				ErrorMsg: "expected a number",
+				Token:    node.GetToken(),
+			}
 		}
+		final.Value += val.Value
 	}
-	intB, ok := ast.Car(ast.Cdr(l)).(*ast.Number)
-	if !ok {
-		return nil, &EvalError{
-			ErrorMsg: "expected int --",
-			Token:    l.GetToken(),
-		}
-	}
-	return &ast.Number{
-		Value: intA.Value + intB.Value,
-		Type:  &ast.IntType{Token: &tokens.Token{Literal: "Int"}},
-	}, nil
+	return final, nil
 }
 
+var ExpType = &ast.Union{
+	Token:    &tokens.Token{Type: "builtin", Literal: "Expr"},
+	Variants: []ast.TypeAsserter{IntType, StrType, BoolType},
+}
+var IntType = &ast.IntType{Token: &tokens.Token{Literal: "Int"}}
+var StrType = &ast.StrType{Token: &tokens.Token{Literal: "Str"}}
+var BoolType = &ast.BoolType{Token: &tokens.Token{Literal: "Bool"}}
+var ListType = &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: ExpType}
+var VecType = &ast.VecType{Token: &tokens.Token{Literal: "Vec"}, ElementType: ExpType}
+
 func LoadBuiltins(env *ast.Environment) *ast.Environment {
+	// to prevent circular initialization
+	ExpType.Variants = append(ExpType.Variants, ListType, VecType)
+
+	env.Set("Expr", ExpType)
 	env.Set("append", &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "append"},
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
-				&ast.ListType{Token: &tokens.Token{Literal: "List"}},
-				&ast.ListType{Token: &tokens.Token{Literal: "List"}},
+				&ast.VariadicType{
+					Token: &tokens.Token{Literal: ".."},
+					ElementType: &ast.ListType{
+						Token:       &tokens.Token{Literal: "List"},
+						ElementType: ExpType,
+					},
+				},
 			},
-			ReturnType: &ast.ListType{Token: &tokens.Token{Literal: "List"}},
+			ReturnType: &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: StrType},
 		},
 		EvalFn: Append,
 	})
@@ -205,8 +217,8 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 		EvalFn: Equal,
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
-				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
-				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+				IntType,
+				IntType,
 			},
 			ReturnType: &ast.BoolType{},
 		},
@@ -216,8 +228,8 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 		EvalFn: Equal,
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
-				&ast.StrType{Token: &tokens.Token{Literal: "Str"}},
-				&ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+				StrType,
+				StrType,
 			},
 			ReturnType: &ast.BoolType{},
 		},
@@ -235,10 +247,10 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 			Args: []ast.TypeAsserter{
 				&ast.VariadicType{
 					Token:       &tokens.Token{Literal: ".."},
-					ElementType: &ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+					ElementType: StrType,
 				},
 			},
-			ReturnType: &ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+			ReturnType: StrType,
 		},
 	})
 	env.Set("str", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "str"}, EvalFn: Str})
@@ -250,10 +262,12 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 		EvalFn: Add,
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
-				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
-				&ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+				&ast.VariadicType{
+					Token:       &tokens.Token{Literal: ".."},
+					ElementType: IntType,
+				},
 			},
-			ReturnType: &ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+			ReturnType: IntType,
 		},
 	})
 	// exec

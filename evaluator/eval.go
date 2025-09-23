@@ -98,6 +98,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 				}
 				evaledParams.Value = append(evaledParams.Value, val)
 			}
+			fmt.Println("first", first.String())
+			fmt.Println("evaledParams", evaledParams.String())
 			return Apply(first, evaledParams, env, module)
 		}
 	}
@@ -105,13 +107,14 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 
 // apply takes care of function calls
 func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	// fmt.Println("applying", fn.String(), "with params", params.String())
+	fmt.Println("applying", fn.String(), "with params", params.String())
 	switch el := fn.(type) {
 	case *ast.Symbol:
 		// bug:
 		fn, ok := env.Get(el.Value) // try to get function without args
 		if !ok {
 			firstParam := ast.Car(params)
+			fmt.Println("firstParam", firstParam.String())
 			fn, ok = env.GetFunc(el.Value, firstParam.GetType())
 			if !ok {
 				return nil, &EvalError{
@@ -470,7 +473,10 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	var unquote = false
 	var nextIsSpread = false
 	spreads := []ast.Node{}
-	newList := ast.List{}
+	newList := ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Type:  &ast.ListType{ElementType: ExpType},
+	}
 	var values []ast.Node
 	for _, node := range l.Value {
 		// fmt.Println(i, node.String())
@@ -501,6 +507,7 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 		default:
 			values = append(
 				values,
+				// TODO: fill in types here
 				&ast.List{
 					Value: []ast.Node{
 						&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}},
@@ -626,7 +633,7 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 // type +1 (Fn [Int] Int) ; type is stored in +1 symbol
 // defn +1 [x] (+ x 1) ; function is stored in +1 symbol, type is stored in the function
 // +1 x
-func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (ast.TypeAsserter, error) {
+func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, module *ast.Module) (ast.TypeAsserter, error) {
 	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
@@ -649,7 +656,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 		case *ast.Vector:
 			elementTypes := []ast.TypeAsserter{}
 			for _, elem := range n.Value {
-				typeAsserter, err := EvalBuiltInType(elem, env, module)
+				typeAsserter, err := EvalBuiltInType(typeName, elem, env, module)
 				if err != nil {
 					return nil, err
 				}
@@ -680,7 +687,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 	rest := ast.Cdr(form)
 	switch first.TokenLiteral() {
 	case "List":
-		node, err := EvalBuiltInType(ast.Car(rest), env, module)
+		node, err := EvalBuiltInType(typeName, ast.Car(rest), env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -689,7 +696,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 			ElementType: node,
 		}, nil
 	case "Vec":
-		node, err := EvalBuiltInType(ast.Car(rest), env, module)
+		node, err := EvalBuiltInType(typeName, ast.Car(rest), env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -705,7 +712,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 		args, _ := argsNode.(*ast.Vector)
 		for i, arg := range args.Value {
 			if _, ok := arg.(*ast.Spread); ok {
-				typeAsserter, err := EvalBuiltInType(args.Value[i+1], env, module)
+				typeAsserter, err := EvalBuiltInType(typeName, args.Value[i+1], env, module)
 				if err != nil {
 					return nil, err
 				}
@@ -715,7 +722,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 				})
 				break
 			}
-			typeAsserter, err := EvalBuiltInType(arg, env, module)
+			typeAsserter, err := EvalBuiltInType(typeName, arg, env, module)
 			if err != nil {
 				return nil, err
 			}
@@ -728,7 +735,7 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 				ErrorMsg: "expected a return type.",
 			}
 		}
-		returnType, err := EvalBuiltInType(returnTypeNode, env, module)
+		returnType, err := EvalBuiltInType(typeName, returnTypeNode, env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -737,7 +744,23 @@ func EvalBuiltInType(node ast.Node, env *ast.Environment, module *ast.Module) (a
 			Args:       argsAsserters,
 			ReturnType: returnType,
 		}, nil
-		// case "Union":
+	case "Union":
+		union := &ast.Union{
+			Token:    first.GetToken(),
+			Variants: []ast.TypeAsserter{},
+		}
+		env.Set(typeName.String(), union)
+		// type Expr (Union Int Str (List Expr))
+		for _, variant := range rest.Value {
+			// TODO: support custom type creation shortcut
+			// e.g. Union [InternalServerErr Int] [NotFoundErr Int]
+			variantType, err := EvalBuiltInType(typeName, variant, env, module)
+			if err != nil {
+				return nil, err
+			}
+			union.Variants = append(union.Variants, variantType)
+		}
+		return union, nil
 	default:
 		return nil, &EvalError{
 			Token:    first.GetToken(),
@@ -762,7 +785,7 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 			ErrorMsg: fmt.Sprintf("Expected a symbol for type name, got %T", typeName),
 		}
 	}
-	typeDef, err := EvalBuiltInType(ast.Car(ast.Cdr(rest)), env, module)
+	typeDef, err := EvalBuiltInType(typeName, ast.Car(ast.Cdr(rest)), env, module)
 	if err != nil {
 		return nil, err
 	}
@@ -772,8 +795,9 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	var n ast.Node
 	switch el := typeDef.(type) {
 	case *ast.FnType:
-		el.TypeName = typeNameSymbol.Value
 		n = el
+	case *ast.Union:
+		return el, nil
 	default:
 		n = &ast.CustomType{
 			Token: node.GetToken(),

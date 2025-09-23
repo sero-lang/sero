@@ -452,13 +452,53 @@ type TypeFn struct {
 // it can only be used to create a union of existing types
 type Union struct {
 	Token    *tokens.Token
-	Variants []*CustomType
+	Variants []TypeAsserter
+}
+
+func (u *Union) String() string {
+	var variants []string
+	for _, v := range u.Variants {
+		node, _ := v.(Node)
+		variants = append(variants, node.String())
+	}
+	return fmt.Sprintf("Union %s", strings.Join(variants, " "))
+}
+
+func (u *Union) TokenLiteral() string {
+	return u.Token.Literal
+}
+
+func (u *Union) GetToken() *tokens.Token {
+	return u.Token
+}
+
+func (u *Union) SetType(t TypeAsserter) {
+	// no-op
+}
+
+func (u *Union) GetType() TypeAsserter {
+	return u
+}
+
+func (u *Union) ConstructType(node Node) error {
+	return nil
+}
+
+func (u *Union) AssertType(node Node) (Node, error) {
+	var lastErr error
+	for _, variant := range u.Variants {
+		val, err := variant.AssertType(node)
+		if err == nil {
+			return val, nil
+		}
+		lastErr = err
+	}
+	return nil, fmt.Errorf("no variants matched. last error: %v", lastErr)
 }
 
 // type sum (Fn [Int Int] Int)
 // typefn identity [T] (Fn [T] T)
 type FnType struct {
-	TypeName   string
 	Token      *tokens.Token
 	Args       []TypeAsserter
 	ReturnType TypeAsserter

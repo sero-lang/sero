@@ -11,9 +11,11 @@ import (
 func TestEval(t *testing.T) {
 	t.Run("test", func(t *testing.T) {
 		code := `
-type greet (Fn [Str] Str)
+type greet
+	Fn [Str] Str
 defn greet [name]
-	let greeting (if (= name "suren") "Yo" "Hello")
+	let greeting
+		if (= name "suren") "Yo" "Hello"
 	concat greeting " " name
 
 greet "suren"
@@ -102,6 +104,7 @@ defn +1 [num]
 	})
 
 	t.Run("syntax quote", func(t *testing.T) {
+		// TODO: time to work on union type
 		code := "`a ~..(list 1 2) c"
 		tests := []struct {
 			code     string
