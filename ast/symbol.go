@@ -5,6 +5,7 @@ import "github.com/sero-lang/lm/tokens"
 type Symbol struct {
 	Token *tokens.Token
 	Value string
+	Type  TypeAsserter
 }
 
 func (s *Symbol) TokenLiteral() string {
@@ -20,8 +21,8 @@ func (s *Symbol) GetToken() *tokens.Token {
 }
 
 func (s *Symbol) SetType(t TypeAsserter) {
-	// do nothing
+	s.Type = t
 }
 func (s *Symbol) GetType() TypeAsserter {
-	return nil
+	return s.Type
 }

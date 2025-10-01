@@ -30,8 +30,13 @@ func appendList(list ast.Node, item ast.Node) (ast.Node, error) {
 }
 
 func Append(l *ast.List) (ast.Node, error) {
+	firstNode := ast.Car(l)
+	firstParam, ok := firstNode.(*ast.List)
+	if !ok {
+		return nil, fmt.Errorf("expected error")
+	}
 	final := &ast.List{}
-	for _, node := range l.Value {
+	for _, node := range firstParam.Value {
 		el, ok := node.(*ast.List)
 		if !ok {
 			return nil, &EvalError{
@@ -183,11 +188,12 @@ func Add(l *ast.List) (ast.Node, error) {
 
 var ExpType = &ast.Union{
 	Token:    &tokens.Token{Type: "builtin", Literal: "Expr"},
-	Variants: []ast.TypeAsserter{IntType, StrType, BoolType},
+	Variants: []ast.TypeAsserter{IntType, StrType, BoolType, SymbolType},
 }
 var IntType = &ast.IntType{Token: &tokens.Token{Literal: "Int"}}
 var StrType = &ast.StrType{Token: &tokens.Token{Literal: "Str"}}
 var BoolType = &ast.BoolType{Token: &tokens.Token{Literal: "Bool"}}
+var SymbolType = &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
 var ListType = &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: ExpType}
 var VecType = &ast.VecType{Token: &tokens.Token{Literal: "Vec"}, ElementType: ExpType}
 

@@ -293,7 +293,17 @@ func (i *ListType) ConstructType(node Node) error {
 
 func (m *ListType) AssertType(node Node) (Node, error) {
 	// TODO: bug here, need to assert each element
-	return m.ElementType.AssertType(node)
+	args, ok := node.(*List)
+	if !ok {
+		return nil, fmt.Errorf("expected list")
+	}
+	for _, elem := range args.Value {
+		_, err := m.ElementType.AssertType(elem)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return args, nil
 }
 
 // e.g. Vec Int
@@ -487,6 +497,7 @@ func (u *Union) ConstructType(node Node) error {
 func (u *Union) AssertType(node Node) (Node, error) {
 	var lastErr error
 	for _, variant := range u.Variants {
+		fmt.Println(node.String(), node.GetType())
 		val, err := variant.AssertType(node)
 		if err == nil {
 			return val, nil
@@ -586,4 +597,41 @@ func (i *VariadicType) AssertType(node Node) (Node, error) {
 		}
 	}
 	return args, nil
+}
+
+// Int
+type SymbolType struct {
+	Token *tokens.Token
+}
+
+func (i *SymbolType) String() string {
+	return i.Token.Literal
+}
+func (i *SymbolType) TokenLiteral() string {
+	return i.Token.Literal
+}
+
+func (i *SymbolType) GetToken() *tokens.Token {
+	return i.Token
+}
+
+func (i *SymbolType) SetType(t TypeAsserter) {
+	// no-op
+}
+func (i *SymbolType) GetType() TypeAsserter {
+	return i
+}
+
+func (i *SymbolType) ConstructType(node Node) error {
+	return nil
+}
+
+func (i *SymbolType) AssertType(node Node) (Node, error) {
+	fmt.Println("asert symbol", node.String())
+	sym, ok := node.(*Symbol)
+	if !ok {
+		return nil, fmt.Errorf("expected a symbol, got %T", node)
+	}
+	sym.SetType(i)
+	return sym, nil
 }

@@ -9,6 +9,10 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
+var (
+	symbolType = &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
+)
+
 type ParserError struct {
 	Token *tokens.Token
 	Error string
@@ -32,7 +36,11 @@ func NewParser(input string) *Parser {
 		lexer: lexer,
 		Program: &ast.List{
 			Value: []ast.Node{
-				&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}},
+				&ast.Symbol{
+					Value: "do",
+					Token: &tokens.Token{Literal: "do"},
+					Type:  symbolType,
+				},
 			},
 		},
 	}
@@ -57,7 +65,12 @@ func getIndentLevel(token *tokens.Token) int {
 func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 	p.NextToken()
 	if p.token.Type == tokens.BACKQUOTE {
-		return &ast.List{Value: []ast.Node{&ast.Symbol{Token: p.token}, p.parseIndentList(indentLevel)}}
+		return &ast.List{
+			Value: []ast.Node{
+				&ast.Symbol{Token: p.token, Type: symbolType},
+				p.parseIndentList(indentLevel),
+			},
+		}
 	}
 
 	var list ast.List
@@ -167,18 +180,28 @@ func (p *Parser) parseNode() ast.Node {
 	} else if p.token.Type == tokens.NIL_TYPE {
 		return &ast.NilType{Token: p.token}
 	} else if p.token.Type == tokens.SYMBOL {
-		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
+		return &ast.Symbol{
+			Token: p.token,
+			Value: p.token.Literal,
+			Type:  symbolType,
+		}
 	} else if p.token.Type == tokens.KEYWORD {
 		return &ast.Keyword{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.TILD {
-		return &ast.Symbol{Token: p.token, Value: p.token.Literal}
+		return &ast.Symbol{
+			Token: p.token,
+			Value: p.token.Literal,
+			Type:  symbolType,
+		}
 	} else if p.token.Type == tokens.NIL {
 		return &ast.Nil{Token: p.token}
 	} else if p.token.Type == tokens.LBRACKET {
 		return p.parseVector()
 	} else if p.token.Type == tokens.BACKQUOTE {
 		node := ast.List{}
-		node.Value = append(node.Value, &ast.Symbol{Token: p.token})
+		node.Value = append(node.Value, &ast.Symbol{
+			Token: p.token,
+			Type:  symbolType})
 		nextToken := p.NextToken()
 		if nextToken.Type != tokens.LPAREN {
 			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ("})

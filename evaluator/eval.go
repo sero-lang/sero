@@ -29,6 +29,7 @@ func (p *EvalError) Error() string {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	// fmt.Println("----", node.String())
 	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
@@ -82,26 +83,7 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		}
 		return Eval(evaledArg, env, nil)
 	default:
-		switch el := first.(type) {
-		case *ast.Macro:
-			expanded, err := expandMacro(el, rest, env)
-			if err != nil {
-				return nil, err
-			}
-			return Eval(expanded, env, module)
-		default:
-			evaledParams := &ast.List{}
-			for i := range rest.Value {
-				val, err := Eval(rest.Value[i], env, nil)
-				if err != nil {
-					return nil, err
-				}
-				evaledParams.Value = append(evaledParams.Value, val)
-			}
-			fmt.Println("first", first.String())
-			fmt.Println("evaledParams", evaledParams.String())
-			return Apply(first, evaledParams, env, module)
-		}
+		return Apply(first, rest, env, module)
 	}
 }
 
@@ -111,10 +93,16 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	switch el := fn.(type) {
 	case *ast.Symbol:
 		// bug:
-		fn, ok := env.Get(el.Value) // try to get function without args
+		// get function wihtout arguments and macros
+		fn, ok := env.Get(el.Value)
 		if !ok {
-			firstParam := ast.Car(params)
+			evaluatedParams, err := evalParams(params, env)
+			if err != nil {
+				return nil, err
+			}
+			firstParam := ast.Car(evaluatedParams)
 			fmt.Println("firstParam", firstParam.String())
+			fmt.Println("first param type", firstParam.GetType())
 			fn, ok = env.GetFunc(el.Value, firstParam.GetType())
 			if !ok {
 				return nil, &EvalError{
@@ -122,9 +110,17 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 					ErrorMsg: fmt.Sprintf("Undeclared function %s", el.Value),
 				}
 			}
+			return Apply(fn, evaluatedParams, env, nil)
 		}
 
 		return Apply(fn, params, env, nil)
+	case *ast.Macro:
+		fmt.Println("at macro")
+		expanded, err := expandMacro(el, params, env)
+		if err != nil {
+			return nil, err
+		}
+		return Eval(expanded, env, module)
 	case *ast.Fn:
 		// TODO: check type compatibility check
 		// (+ 1 (+ 2 3))
@@ -152,7 +148,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 				ErrorMsg: fmt.Sprintf("Expected %d arguments, got %d", len(fnType.Args), len(normalizedArgs.Value)),
 			}
 		}
-		_, err := el.Type.AssertType(normalizedParams)
+		_, err := el.Type.AssertType(params)
 		if err != nil {
 			return nil, err
 		}
@@ -160,6 +156,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	case *ast.BuiltIn:
 		// normalise params to match args
 		args := el.Type.(*ast.FnType).Args
+		fmt.Println("before normalization", params.String())
 		normalizedParams := normalizeParamsBuiltIn(args, params)
 		fmt.Printf("normalizedParams: %s\n", normalizedParams.String())
 		_, err := el.Type.AssertType(normalizedParams)
@@ -176,8 +173,11 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		// type Users (Vec User)
 		typeAsserter, ok := el.(ast.TypeAsserter)
 		if ok {
-			val := ast.Car(params)
-			err := typeAsserter.ConstructType(val)
+			val, err := Eval(ast.Car(params), env, module)
+			if err != nil {
+				return nil, err
+			}
+			err = typeAsserter.ConstructType(val)
 			if err != nil {
 				return nil, err
 			}
@@ -400,11 +400,25 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.Node, error) {
 	args, _ := macro.Args.(*ast.Vector)
 	normalizedParams := normalizeParams(args, params)
+	// create macro-expand-1
+	// it will repeatedl call itself till all the macros are evaluated
 	return Eval(macro.Body, assignArgs(args, normalizedParams, ast.ExtendEnvironment(env)), nil)
 }
 
+func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
+	evaledParams := &ast.List{Type: ListType}
+	for i := range params.Value {
+		val, err := Eval(params.Value[i], env, nil)
+		if err != nil {
+			return nil, err
+		}
+		evaledParams.Value = append(evaledParams.Value, val)
+	}
+	return evaledParams, nil
+}
+
 func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List {
-	normalizedParams := &ast.List{}
+	normalizedParams := &ast.List{Type: ListType}
 	for i, arg := range args {
 		_, ok := arg.(*ast.VariadicType)
 		if ok {
@@ -418,7 +432,7 @@ func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List
 }
 
 func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
-	normalizedParams := &ast.List{}
+	normalizedParams := &ast.List{Type: ListType}
 	for i, arg := range args.Value {
 		switch arg.(type) {
 		case *ast.Symbol:
@@ -433,7 +447,7 @@ func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
 }
 
 func normalizeArgs(args *ast.Vector) *ast.Vector {
-	normalizedArgs := &ast.Vector{}
+	normalizedArgs := &ast.Vector{Type: VecType}
 	for i, arg := range args.Value {
 		switch arg.(type) {
 		case *ast.Symbol:
@@ -457,7 +471,7 @@ func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.E
 }
 
 func evalList(l *ast.List, env *ast.Environment) (ast.Node, error) {
-	list := ast.List{}
+	list := ast.List{Type: ListType}
 	for _, node := range l.Value {
 		val, err := Eval(node, env, nil)
 		if err != nil {
@@ -522,7 +536,13 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	if len(spreads) > 0 {
 		firstSymbol = "append"
 	}
-	newList.Value = append(newList.Value, &ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: firstSymbol}, Value: firstSymbol})
+	newList.Value = append(
+		newList.Value,
+		&ast.Symbol{
+			Token: &tokens.Token{Type: tokens.SYMBOL, Literal: firstSymbol},
+			Value: firstSymbol,
+			Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
+		})
 	hasSpread := len(spreads) > 0
 	for _, value := range values {
 		// fmt.Println(i, spreads)
@@ -535,7 +555,11 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 					newList.Value,
 					&ast.List{
 						Value: []ast.Node{
-							&ast.Symbol{Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"}, Value: "list"},
+							&ast.Symbol{
+								Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"},
+								Value: "list",
+								Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
+							},
 							value,
 						},
 					},
@@ -603,7 +627,13 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 			if patternKeyword.String() == toMatchKeyword.String() {
 				// add variables to env
 				// wrap the rest of the expressions in a do
-				body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(exps))
+				body := ast.Cons(
+					&ast.Symbol{
+						Value: "do",
+						Token: &tokens.Token{Literal: "do"},
+						Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
+					},
+					ast.Cdr(exps))
 				newEvn := ast.ExtendEnvironment(env)
 				for i, param := range toMatch.Value[1:] {
 					newEvn.Set(pattern.Value[i+1].TokenLiteral(), param)
