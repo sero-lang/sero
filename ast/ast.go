@@ -497,7 +497,7 @@ func (u *Union) ConstructType(node Node) error {
 func (u *Union) AssertType(node Node) (Node, error) {
 	var lastErr error
 	for _, variant := range u.Variants {
-		fmt.Println(node.String(), node.GetType())
+		//fmt.Println(node.String(), node.GetType())
 		val, err := variant.AssertType(node)
 		if err == nil {
 			return val, nil
@@ -627,7 +627,6 @@ func (i *SymbolType) ConstructType(node Node) error {
 }
 
 func (i *SymbolType) AssertType(node Node) (Node, error) {
-	fmt.Println("asert symbol", node.String())
 	sym, ok := node.(*Symbol)
 	if !ok {
 		return nil, fmt.Errorf("expected a symbol, got %T", node)

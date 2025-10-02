@@ -9,6 +9,7 @@ import (
 )
 
 func TestEval(t *testing.T) {
+	ast.ConnectCircularReferences()
 	t.Run("test", func(t *testing.T) {
 		code := `
 type greet

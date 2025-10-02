@@ -9,10 +9,6 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-var (
-	symbolType = &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
-)
-
 type ParserError struct {
 	Token *tokens.Token
 	Error string
@@ -31,6 +27,7 @@ type Parser struct {
 }
 
 func NewParser(input string) *Parser {
+	ast.ConnectCircularReferences()
 	lexer := lexer.NewLexer(input)
 	return &Parser{
 		lexer: lexer,
@@ -39,9 +36,10 @@ func NewParser(input string) *Parser {
 				&ast.Symbol{
 					Value: "do",
 					Token: &tokens.Token{Literal: "do"},
-					Type:  symbolType,
+					Type:  ast.ASymbolType,
 				},
 			},
+			Type: ast.AListType, // list of symbol
 		},
 	}
 }
@@ -67,13 +65,14 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 	if p.token.Type == tokens.BACKQUOTE {
 		return &ast.List{
 			Value: []ast.Node{
-				&ast.Symbol{Token: p.token, Type: symbolType},
+				&ast.Symbol{Token: p.token, Type: ast.ASymbolType},
 				p.parseIndentList(indentLevel),
 			},
+			Type: ast.AListType,
 		}
 	}
 
-	var list ast.List
+	list := ast.List{Type: ast.AListType}
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
 		if p.token.Type == tokens.LPAREN {
@@ -100,7 +99,7 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 // classic form
 func (p *Parser) parseClassicList() *ast.List {
 	p.NextToken()
-	list := &ast.List{}
+	list := &ast.List{Type: ast.AListType}
 
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
@@ -183,7 +182,7 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Symbol{
 			Token: p.token,
 			Value: p.token.Literal,
-			Type:  symbolType,
+			Type:  ast.ASymbolType,
 		}
 	} else if p.token.Type == tokens.KEYWORD {
 		return &ast.Keyword{Token: p.token, Value: p.token.Literal}
@@ -191,17 +190,17 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Symbol{
 			Token: p.token,
 			Value: p.token.Literal,
-			Type:  symbolType,
+			Type:  ast.ASymbolType,
 		}
 	} else if p.token.Type == tokens.NIL {
-		return &ast.Nil{Token: p.token}
+		return &ast.Nil{Token: p.token, Type: ast.ANilType}
 	} else if p.token.Type == tokens.LBRACKET {
 		return p.parseVector()
 	} else if p.token.Type == tokens.BACKQUOTE {
-		node := ast.List{}
+		node := ast.List{Type: ast.AListType}
 		node.Value = append(node.Value, &ast.Symbol{
 			Token: p.token,
-			Type:  symbolType})
+			Type:  ast.ASymbolType})
 		nextToken := p.NextToken()
 		if nextToken.Type != tokens.LPAREN {
 			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ("})
@@ -210,7 +209,7 @@ func (p *Parser) parseNode() ast.Node {
 		return &node
 		// 'sym and '(+ 1 2)
 	} else if p.token.Type == tokens.QUOTE {
-		node := ast.List{}
+		node := ast.List{Type: ast.AListType}
 		node.Value = append(node.Value, &ast.Quote{Token: p.token})
 		nextToken := p.NextToken()
 		if nextToken.Type == tokens.LPAREN {

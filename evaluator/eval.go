@@ -101,6 +101,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 				return nil, err
 			}
 			firstParam := ast.Car(evaluatedParams)
+			fmt.Println("symbol name", el.String())
 			fmt.Println("firstParam", firstParam.String())
 			fmt.Println("first param type", firstParam.GetType())
 			fn, ok = env.GetFunc(el.Value, firstParam.GetType())
@@ -156,9 +157,9 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	case *ast.BuiltIn:
 		// normalise params to match args
 		args := el.Type.(*ast.FnType).Args
-		fmt.Println("before normalization", params.String())
+		//fmt.Println("before normalization", params.String())
 		normalizedParams := normalizeParamsBuiltIn(args, params)
-		fmt.Printf("normalizedParams: %s\n", normalizedParams.String())
+		//fmt.Printf("normalizedParams: %s\n", normalizedParams.String())
 		_, err := el.Type.AssertType(normalizedParams)
 		if err != nil {
 			return nil, err
@@ -402,11 +403,11 @@ func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.
 	normalizedParams := normalizeParams(args, params)
 	// create macro-expand-1
 	// it will repeatedl call itself till all the macros are evaluated
-	return Eval(macro.Body, assignArgs(args, normalizedParams, ast.ExtendEnvironment(env)), nil)
+	return Eval(macro.Body, assignArgs(normalizeArgs(args), normalizedParams, ast.ExtendEnvironment(env)), nil)
 }
 
 func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
-	evaledParams := &ast.List{Type: ListType}
+	evaledParams := &ast.List{Type: ast.AListType}
 	for i := range params.Value {
 		val, err := Eval(params.Value[i], env, nil)
 		if err != nil {
@@ -418,11 +419,11 @@ func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
 }
 
 func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List {
-	normalizedParams := &ast.List{Type: ListType}
+	normalizedParams := &ast.List{Type: ast.AListType}
 	for i, arg := range args {
 		_, ok := arg.(*ast.VariadicType)
 		if ok {
-			restParams := &ast.List{Value: params.Value[i:]}
+			restParams := &ast.List{Value: params.Value[i:], Type: ast.AListType}
 			normalizedParams.Value = append(normalizedParams.Value, restParams)
 			return normalizedParams
 		}
@@ -432,13 +433,13 @@ func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List
 }
 
 func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
-	normalizedParams := &ast.List{Type: ListType}
+	normalizedParams := &ast.List{Type: ast.AListType}
 	for i, arg := range args.Value {
 		switch arg.(type) {
 		case *ast.Symbol:
 			normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
 		case *ast.Spread:
-			restParams := &ast.List{Value: params.Value[i+1:]}
+			restParams := &ast.List{Value: params.Value[i:], Type: ast.AListType}
 			normalizedParams.Value = append(normalizedParams.Value, restParams)
 			return normalizedParams
 		}
@@ -447,7 +448,7 @@ func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
 }
 
 func normalizeArgs(args *ast.Vector) *ast.Vector {
-	normalizedArgs := &ast.Vector{Type: VecType}
+	normalizedArgs := &ast.Vector{Type: ast.AVecType}
 	for i, arg := range args.Value {
 		switch arg.(type) {
 		case *ast.Symbol:
@@ -462,16 +463,13 @@ func normalizeArgs(args *ast.Vector) *ast.Vector {
 
 func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.Environment {
 	for i, arg := range args.Value {
-		if _, ok := arg.(*ast.Spread); ok {
-			continue
-		}
 		env.Set(arg.TokenLiteral(), params.Value[i])
 	}
 	return env
 }
 
 func evalList(l *ast.List, env *ast.Environment) (ast.Node, error) {
-	list := ast.List{Type: ListType}
+	list := ast.List{Type: ast.AListType}
 	for _, node := range l.Value {
 		val, err := Eval(node, env, nil)
 		if err != nil {
@@ -487,9 +485,9 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 	var unquote = false
 	var nextIsSpread = false
 	spreads := []ast.Node{}
-	newList := ast.List{
+	newList := &ast.List{
 		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
-		Type:  &ast.ListType{ElementType: ExpType},
+		Type:  ast.AListType,
 	}
 	var values []ast.Node
 	for _, node := range l.Value {
@@ -527,6 +525,7 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 						&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}},
 						node,
 					},
+					Type: ast.AListType,
 				},
 			)
 		}
@@ -562,6 +561,7 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 							},
 							value,
 						},
+						Type: ast.AListType,
 					},
 				)
 			}
@@ -569,7 +569,7 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 			newList.Value = append(newList.Value, value)
 		}
 	}
-	return &newList
+	return newList
 }
 
 func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {

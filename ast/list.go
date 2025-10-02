@@ -39,7 +39,7 @@ func (l *List) GetType() TypeAsserter {
 // first
 func Car(list *List) Node {
 	if len(list.Value) == 0 {
-		return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}}
+		return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
 	}
 	return list.Value[0]
 }
@@ -50,11 +50,11 @@ func Car(list *List) Node {
 // rest
 func Cdr(list *List) *List {
 	if len(list.Value) == 0 {
-		return &List{}
+		return &List{Type: AListType}
 	}
-	return &List{Value: list.Value[1:]}
+	return &List{Value: list.Value[1:], Type: AListType}
 }
 
 func Cons(el Node, list *List) *List {
-	return &List{Value: append([]Node{el}, list.Value...)}
+	return &List{Value: append([]Node{el}, list.Value...), Type: AListType}
 }
