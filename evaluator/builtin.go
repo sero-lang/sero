@@ -215,30 +215,8 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 		EvalFn: Equal,
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
-				ast.AIntType,
-				ast.AIntType,
-			},
-			ReturnType: &ast.BoolType{},
-		},
-	})
-	env.Set("=", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "="},
-		EvalFn: Equal,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				ast.AStrType,
-				ast.AStrType,
-			},
-			ReturnType: &ast.BoolType{},
-		},
-	})
-	env.Set("=", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "="},
-		EvalFn: Equal,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				ast.ANilType,
-				ast.ANilType,
+				ast.ExpType,
+				ast.ExpType,
 			},
 			ReturnType: &ast.BoolType{},
 		},
@@ -264,7 +242,7 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 		Token:  &tokens.Token{Type: "builtin", Literal: "cdr"},
 		EvalFn: Cons,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.AListType},
+			Args:       []ast.TypeAsserter{ast.ExpType, ast.AListType},
 			ReturnType: ast.AListType,
 		},
 	})

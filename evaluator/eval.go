@@ -104,7 +104,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 			fmt.Println("symbol name", el.String())
 			fmt.Println("firstParam", firstParam.String())
 			fmt.Println("first param type", firstParam.GetType())
-			fn, ok = env.GetFunc(el.Value, firstParam.GetType())
+			fn, ok = env.GetFunc(el.Value, firstParam)
 			if !ok {
 				return nil, &EvalError{
 					Token:    el.GetToken(),

@@ -46,7 +46,7 @@ type Environment struct {
 	// challenges:
 	// 1. how to determine type of function being passed as an argument?
 	// 2. how to determine type of function in type definition?
-	functionStore map[string]map[string]Node
+	functionStore map[string]map[TypeAsserter]Node
 	store         map[string]Node
 	outer         *Environment
 }
@@ -61,24 +61,19 @@ func (e *Environment) Get(name string) (Node, bool) {
 	return obj, ok
 }
 
-func (e *Environment) GetFunc(name string, typeAsserter TypeAsserter) (Node, bool) {
+func (e *Environment) GetFunc(name string, val Node) (Node, bool) {
 	obj, ok := e.functionStore[name]
 	if ok {
-		namespace := typeAsserter.(Node).String()
-		obj2, ok := obj[namespace]
-		if !ok {
-			customType, ok := typeAsserter.(*CustomType)
-			if ok {
-				// unwrap custom type
-				return e.GetFunc(name, customType.Def)
+		for typeAsserter, node := range obj {
+			_, err := typeAsserter.AssertType(val)
+			if err == nil {
+				return node, true
 			}
-			return nil, false
 		}
-		return obj2, ok
 	}
 
 	if e.outer != nil {
-		return e.outer.GetFunc(name, typeAsserter)
+		return e.outer.GetFunc(name, val)
 	}
 	return nil, false
 }
@@ -103,7 +98,7 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 
 	if fnType != nil {
 		if e.functionStore[name] == nil {
-			e.functionStore[name] = make(map[string]Node)
+			e.functionStore[name] = make(map[TypeAsserter]Node)
 		}
 		if len(fnType.Args) == 0 {
 			e.store[name] = val
@@ -113,9 +108,8 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 			if ok {
 				firstArgType = spreadType.ElementType
 			}
-			firstArgNode := firstArgType.(Node)
 			// TODO: replace it with namespace/fullname
-			e.functionStore[name][firstArgNode.String()] = val
+			e.functionStore[name][firstArgType] = val
 		}
 	}
 
@@ -128,7 +122,7 @@ func (e *Environment) Unset(name string) {
 
 func NewEnvironment() *Environment {
 	return &Environment{
-		functionStore: make(map[string]map[string]Node),
+		functionStore: make(map[string]map[TypeAsserter]Node),
 		store:         make(map[string]Node),
 	}
 }
