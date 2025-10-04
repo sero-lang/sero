@@ -277,7 +277,7 @@ func (p *Parser) parseStruct() *ast.Struct {
 			curStructField.Key = node
 		} else {
 			curStructField.Value = node
-			s.Entries[node.String()] = curStructField
+			s.Entries[curStructField.Key.String()] = curStructField
 			curStructField = &ast.StructField{}
 		}
 		p.NextToken()

@@ -40,6 +40,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		// return evalBuiltIn(node, env)
 		case *ast.Vector:
 			return evalVector(n, env)
+		case *ast.Struct:
+			return evalStruct(n, env, module)
 		default:
 			return n, nil
 		}
@@ -101,9 +103,9 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 				return nil, err
 			}
 			firstParam := ast.Car(evaluatedParams)
-			fmt.Println("symbol name", el.String())
-			fmt.Println("firstParam", firstParam.String())
-			fmt.Println("first param type", firstParam.GetType())
+			// fmt.Println("symbol name", el.String())
+			// fmt.Println("firstParam", firstParam.String())
+			// fmt.Println("first param type", firstParam.GetType())
 			fn, ok = env.GetFunc(el.Value, firstParam)
 			if !ok {
 				return nil, &EvalError{
@@ -168,6 +170,32 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	// values evaluates to themselves
 	case *ast.Vector:
 		return Eval(el, env, nil)
+	case *ast.Struct:
+		numberOfArgs := len(params.Value)
+		if numberOfArgs != 1 && numberOfArgs != 2 {
+			return nil, &EvalError{Token: el.Token, ErrorMsg: "A struct takes 1 or 2 arguments."}
+		}
+		arg1, err := Eval(ast.Car(params), env, module)
+		if err != nil {
+			return nil, err
+		}
+		fieldName := arg1.String()
+		keyVal, ok := el.Entries[fieldName]
+		if !ok {
+			return nil, &EvalError{Token: el.Token, ErrorMsg: fmt.Sprintf("field %s does not exist", fieldName)}
+		}
+		// get
+		if numberOfArgs == 1 {
+			return keyVal.Value, nil
+		}
+		// set
+		arg2 := ast.Car(ast.Cdr(params))
+		val, err := Eval(arg2, env, module)
+		if err != nil {
+			return nil, err
+		}
+		keyVal.Value = val
+		return el, nil
 	default:
 		// Type construction
 		// type User {:name Str}
@@ -683,10 +711,14 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 			return typeAsserter, nil
 		case *ast.Struct:
 			structType := &ast.StructType{Entries: make(map[string]*ast.FieldType)}
-			for name, kv := n.Entries {
+			for name, kv := range n.Entries {
+				typeVal, err := EvalBuiltInType(typeName, kv.Value, env, module)
+				if err != nil {
+					return nil, err
+				}
 				fieldType := &ast.FieldType{
 					Field: kv.Key,
-					Type: EvalBuiltInType(typeName, kv.Value, env, module),
+					Type:  typeVal,
 				}
 				structType.Entries[name] = fieldType
 			}
@@ -851,3 +883,14 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 
 // func evalTypefn(rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 // }
+
+func evalStruct(node *ast.Struct, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	for _, kv := range node.Entries {
+		evaluatedVal, err := Eval(kv.Value, env, module)
+		if err != nil {
+			return nil, err
+		}
+		kv.Value = evaluatedVal
+	}
+	return node, nil
+}

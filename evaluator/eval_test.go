@@ -172,11 +172,13 @@ type User {
 	age Int
 }
 
-type get-name [User] Str
+type get-name (Fn [User] Str)
 defn get-name [user]
 	user 'name
 
-get-name (User {name "suren" age 36})
+let user (User {name "suren" age 36})
+user 'name "sureno"
+get-name user
 	`
 		env := ast.NewEnvironment()
 		LoadBuiltins(env)
@@ -186,6 +188,6 @@ get-name (User {name "suren" age 36})
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, `suren`, evaluated.String())
+		assert.Equal(t, `sureno`, evaluated.String())
 	})
 }

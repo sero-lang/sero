@@ -108,11 +108,9 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 			if ok {
 				firstArgType = spreadType.ElementType
 			}
-			// TODO: replace it with namespace/fullname
 			e.functionStore[name][firstArgType] = val
 		}
 	}
-
 	return val, nil
 }
 

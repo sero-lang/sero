@@ -238,7 +238,7 @@ func (m *StructType) ConstructType(node Node) error {
 func (m *StructType) AssertType(node Node) (Node, error) {
 	mp, ok := node.(*Struct)
 	if !ok {
-		return nil, fmt.Errorf("expected map")
+		return nil, fmt.Errorf("expected a struct")
 	}
 	// check if all required keys are present with correct types
 	for _, kv := range m.Entries {
