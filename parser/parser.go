@@ -196,6 +196,8 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Nil{Token: p.token, Type: ast.ANilType}
 	} else if p.token.Type == tokens.LBRACKET {
 		return p.parseVector()
+	} else if p.token.Type == tokens.LBRACE {
+		return p.parseStruct()
 	} else if p.token.Type == tokens.BACKQUOTE {
 		node := ast.List{Type: ast.AListType}
 		node.Value = append(node.Value, &ast.Symbol{
@@ -246,4 +248,43 @@ func (p *Parser) NextToken() *tokens.Token {
 	p.token = p.realToken
 	p.realToken = nil
 	return p.token
+}
+
+func (p *Parser) parseStruct() *ast.Struct {
+	p.NextToken()
+	s := &ast.Struct{Entries: make(map[string]*ast.StructField)}
+
+	count := 0
+	curStructField := &ast.StructField{}
+	for p.token.Type != tokens.RBRACE {
+		if p.token.Type == tokens.INDENT {
+			p.NextToken()
+			continue
+		}
+		count++
+		if p.token.Type == tokens.EOF {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected }."})
+			return nil
+		}
+		var node ast.Node
+		if p.token.Type == tokens.LPAREN {
+			node = p.parseClassicList()
+		} else {
+			node = p.parseNode()
+		}
+
+		if count%2 == 1 {
+			curStructField.Key = node
+		} else {
+			curStructField.Value = node
+			s.Entries[node.String()] = curStructField
+			curStructField = &ast.StructField{}
+		}
+		p.NextToken()
+	}
+	if count%2 == 1 {
+		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected a value."})
+		return nil
+	}
+	return s
 }

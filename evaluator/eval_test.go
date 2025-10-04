@@ -129,6 +129,8 @@ defn +1 [num]
 		}
 	})
 
+	// in macro use classic lists
+	// i.e. after ` use () for lists
 	t.Run("macro", func(t *testing.T) {
 		cond := `
 defmacro cond [..body]
@@ -161,5 +163,29 @@ cond
 			}
 			assert.Equal(t, test.expected, evaluated.String())
 		}
+	})
+
+	t.Run("struct", func(t *testing.T) {
+		code := `
+type User {
+	name Str
+	age Int
+}
+
+type get-name [User] Str
+defn get-name [user]
+	user 'name
+
+get-name (User {name "suren" age 36})
+	`
+		env := ast.NewEnvironment()
+		LoadBuiltins(env)
+		p := parser.NewParser(code)
+		p.Parse()
+		evaluated, err := Eval(p.Program, env, nil)
+		if err != nil {
+			t.Fatalf("Eval error: %s", err)
+		}
+		assert.Equal(t, `suren`, evaluated.String())
 	})
 }

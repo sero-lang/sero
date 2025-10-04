@@ -202,13 +202,13 @@ type FieldType struct {
 // user.name "Bob" // set, equivalent to (user 'name "bob")
 // No need to convert :keyword to string in APIs. Performance and clean
 type StructType struct {
-	Token         *tokens.Token
-	KeyValueTypes []FieldType
+	Token   *tokens.Token
+	Entries map[string]*FieldType
 }
 
 func (m *StructType) String() string {
 	var fields []string
-	for _, kv := range m.KeyValueTypes {
+	for _, kv := range m.Entries {
 		typeNode, _ := kv.Type.(Node)
 		fields = append(fields, fmt.Sprintf("%s %s", kv.Field.String(), typeNode.String()))
 	}
@@ -236,23 +236,18 @@ func (m *StructType) ConstructType(node Node) error {
 }
 
 func (m *StructType) AssertType(node Node) (Node, error) {
-	mp, ok := node.(*Map)
+	mp, ok := node.(*Struct)
 	if !ok {
 		return nil, fmt.Errorf("expected map")
 	}
 	// check if all required keys are present with correct types
-	for _, kv := range m.KeyValueTypes {
+	for _, kv := range m.Entries {
 		fieldName := kv.Field.String()
-		var value Node
-		for _, entry := range mp.Entries {
-			if entry.Key.String() == fieldName {
-				value = entry.Value
-			}
-		}
-		if value == nil {
+		fieldValue, ok := mp.Entries[fieldName]
+		if !ok {
 			return nil, fmt.Errorf("expected a field named %s", fieldName)
 		}
-		_, err := kv.Type.AssertType(value)
+		_, err := kv.Type.AssertType(fieldValue.Value)
 		if err != nil {
 			return nil, err
 		}

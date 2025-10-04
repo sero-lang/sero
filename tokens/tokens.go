@@ -35,6 +35,7 @@ const (
 	NIL_TYPE     = "Nil"
 	SPREAD       = ".."
 	EOF          = "EOF"
+	STRUCT       = "STRUCT"
 	ILLEGAL      = "ILLEGAL"
 )
 

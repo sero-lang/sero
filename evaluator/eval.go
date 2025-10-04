@@ -29,7 +29,7 @@ func (p *EvalError) Error() string {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	// fmt.Println("----", node.String())
+	fmt.Println("----", node.String())
 	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
@@ -681,6 +681,16 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 				}
 			}
 			return typeAsserter, nil
+		case *ast.Struct:
+			structType := &ast.StructType{Entries: make(map[string]*ast.FieldType)}
+			for name, kv := n.Entries {
+				fieldType := &ast.FieldType{
+					Field: kv.Key,
+					Type: EvalBuiltInType(typeName, kv.Value, env, module),
+				}
+				structType.Entries[name] = fieldType
+			}
+			return structType, nil
 		// Vector literals
 		// type Tuple [Int Int]
 		case *ast.Vector:
@@ -734,7 +744,6 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 			Token:       first.GetToken(),
 			ElementType: node,
 		}, nil
-	// case "Map":
 	// type do-sth (Fn [Int] Int)
 	case "Fn":
 		argsNode := ast.Car(rest)
