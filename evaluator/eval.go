@@ -91,7 +91,7 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 
 // apply takes care of function calls
 func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	fmt.Println("applying", fn.String(), "with params", params.String())
+	//fmt.Println("applying", fn.String(), "with params", params)
 	switch el := fn.(type) {
 	case *ast.Symbol:
 		// bug:

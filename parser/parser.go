@@ -103,10 +103,14 @@ func (p *Parser) parseClassicList() *ast.List {
 
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
-		if p.token.Type == tokens.EOF || isIndent(p.token) {
+		if p.token.Type == tokens.EOF {
 			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected )."})
 			// break may be ?
 			return nil
+		}
+		if p.token.Type == tokens.INDENT {
+			p.NextToken()
+			continue
 		}
 		if p.token.Type == tokens.LPAREN {
 			node = p.parseClassicList()
@@ -129,6 +133,7 @@ func (p *Parser) parseVector() *ast.Vector {
 			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ]."})
 			return nil
 		}
+
 		if p.token.Type == tokens.LPAREN {
 			node := p.parseClassicList()
 			vector.Value = append(vector.Value, node)
