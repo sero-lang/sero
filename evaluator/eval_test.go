@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"log"
 	"testing"
 
 	"github.com/sero-lang/lm/ast"
@@ -131,13 +132,8 @@ defn +1 [num]
 
 	// in macro use classic lists
 	// i.e. after ` use () for lists
-	t.Run("macro", func(t *testing.T) {
+	t.Run("cond", func(t *testing.T) {
 		cond := `
-defmacro cond [..body]
-	let first (car body)
-	let rest (cdr body)
-	` + "`if ~(car first) (do ~..(cdr first)) ~(if (= nil (car rest)) nil (eval (cons 'cond rest)))" + `
-
 cond
 	(= 1 2) "it is false"
 	(= 1 3) "it is false"
@@ -150,9 +146,15 @@ cond
 			{code: cond, expected: `it is true`},
 		}
 
+		module, err := LoadModule("core")
+		if err != nil {
+			log.Fatal("enable to load core module %w", err)
+		}
+
 		for _, test := range tests {
 			env := ast.NewEnvironment()
 			LoadBuiltins(env)
+			env.Set("cond", module.Exports["cond"])
 			p := parser.NewParser(test.code)
 			p.Parse()
 			var emptyErros []*parser.ParserError

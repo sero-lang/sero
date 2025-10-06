@@ -29,8 +29,8 @@ func (p *EvalError) Error() string {
 
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	fmt.Println("----", node.String())
-	// fmt.Println("evaluating", node.String())
+	// fmt.Println("----", node.String())
+	fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
@@ -102,10 +102,11 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 			if err != nil {
 				return nil, err
 			}
+			fmt.Println("evaluatedParams", evaluatedParams.String())
 			firstParam := ast.Car(evaluatedParams)
-			// fmt.Println("symbol name", el.String())
-			// fmt.Println("firstParam", firstParam.String())
-			// fmt.Println("first param type", firstParam.GetType())
+			fmt.Println("symbol name", el.String())
+			fmt.Println("firstParam", firstParam.String())
+			fmt.Println("first param type", firstParam.GetType())
 			fn, ok = env.GetFunc(el.Value, firstParam)
 			if !ok {
 				return nil, &EvalError{
@@ -119,7 +120,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		return Apply(fn, params, env, nil)
 	case *ast.Macro:
 		fmt.Println("at macro")
-		expanded, err := expandMacro(el, params, env)
+		expanded, err := expandMacro(el, params, env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -255,15 +256,35 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error
 
 var moduleRegistery map[string]*ast.Module
 
-func LoadModule(moduleName string) (*ast.Module, error) {
-	// project root
+func GetProjectRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
-		log.Fatal(err)
+		return "", err
+	}
+
+	for {
+		mainGoPath := filepath.Join(dir, "main.go")
+		if _, err := os.Stat(mainGoPath); err == nil {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			// Reached root directory
+			break
+		}
+		dir = parent
+	}
+	return "", nil
+}
+
+func LoadModule(moduleName string) (*ast.Module, error) {
+	projectRoot, err := GetProjectRoot()
+	if err != nil {
+		return nil, err
 	}
 
 	module := ast.NewModule(moduleName)
-	files, err := os.ReadDir(filepath.Join(dir, moduleName))
+	files, err := os.ReadDir(filepath.Join(projectRoot, moduleName))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -271,7 +292,7 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	for _, file := range files {
 		if !file.IsDir() {
 			env := ast.NewEnvironment()
-			filePath := filepath.Join(moduleName, file.Name())
+			filePath := filepath.Join(projectRoot, moduleName, file.Name())
 			// log.Println("file", filePath)
 			content, err := os.ReadFile(filePath)
 			if err != nil {
@@ -426,18 +447,22 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 	return macro, nil
 }
 
-func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.Node, error) {
+func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	args, _ := macro.Args.(*ast.Vector)
 	normalizedParams := normalizeParams(args, params)
-	// create macro-expand-1
-	// it will repeatedl call itself till all the macros are evaluated
-	return Eval(macro.Body, assignArgs(normalizeArgs(args), normalizedParams, ast.ExtendEnvironment(env)), nil)
+	// first eval constructs the executable form
+	macroEvaled, err := Eval(macro.Body, assignArgs(normalizeArgs(args), normalizedParams, ast.ExtendEnvironment(env)), module)
+	if err != nil {
+		return nil, err
+	}
+	// second eval evaluates the form
+	return Eval(macroEvaled, env, module)
 }
 
 func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
 	evaledParams := &ast.List{Type: ast.AListType}
-	for i := range params.Value {
-		val, err := Eval(params.Value[i], env, nil)
+	for _, toEvalVal := range params.Value {
+		val, err := Eval(toEvalVal, env, nil)
 		if err != nil {
 			return nil, err
 		}
