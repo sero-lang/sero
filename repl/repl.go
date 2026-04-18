@@ -29,8 +29,19 @@ func Start() {
 		log.Fatal("enable to load core module %w", err)
 	}
 	log.Println(module.Exports)
+
+	// Load core/types module for exec types
+	typesModule, err := evaluator.LoadModule("core/types")
+	if err != nil {
+		log.Fatal("unable to load core/types module: ", err)
+	}
+
 	env := ast.NewEnvironment()
 	env.Set("cond", module.Exports["cond"])
+	// Auto-import $ (sh) macro
+	if dollar, ok := module.Exports["$"]; ok {
+		env.Set("$", dollar)
+	}
 	// Auto-import type functions from core/types.x
 	if maybe, ok := module.Exports["Maybe"]; ok {
 		env.Set("Maybe", maybe)
@@ -38,7 +49,16 @@ func Start() {
 	if result, ok := module.Exports["Result"]; ok {
 		env.Set("Result", result)
 	}
-	evaluator.LoadBuiltins(env)
+	// Auto-import exec types from core/types/exec.x
+	execTypes := []string{"ExecConfig", "ExecResult", "StdOut", "StdErr", "ExitCode", "ExecErr"}
+	for _, typeName := range execTypes {
+		if t, ok := typesModule.Exports[typeName]; ok {
+			env.Set(typeName, t)
+		}
+	}
+	if _, err := evaluator.LoadBuiltins(env); err != nil {
+		log.Fatal("failed to load builtins: ", err)
+	}
 	for {
 		fmt.Fprintf(out, PROMPT)
 		scanned := scanner.Scan()

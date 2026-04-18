@@ -19,7 +19,9 @@ func setupTestEnv(t *testing.T) *ast.Environment {
 	}
 
 	env := ast.NewEnvironment()
-	LoadBuiltins(env)
+	if _, err := LoadBuiltins(env); err != nil {
+		t.Fatalf("Failed to load builtins: %s", err)
+	}
 
 	// Load core exports
 	if defn, ok := module.Exports["defn"]; ok {
@@ -44,7 +46,9 @@ typefn Maybe [t]
 	Union Nil t
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -63,7 +67,9 @@ typefn Maybe [t]
 type MaybeInt (Maybe Int)
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -72,8 +78,8 @@ type MaybeInt (Maybe Int)
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		// MaybeInt should be a Union of Nil and Int
-		assert.Contains(t, evaluated.String(), "Union")
+		// MaybeInt should be a CustomType wrapping Union of Nil and Int
+		assert.Contains(t, evaluated.String(), "MaybeInt")
 	})
 
 	t.Run("typefn Result with two type params", func(t *testing.T) {
@@ -83,7 +89,9 @@ typefn Result [e t]
 type StringResult (Result Str Int)
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -92,8 +100,8 @@ type StringResult (Result Str Int)
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		// Should be a Union of Str and Int
-		assert.Contains(t, evaluated.String(), "Union")
+		// StringResult should be a CustomType wrapping Union of Str and Int
+		assert.Contains(t, evaluated.String(), "StringResult")
 	})
 }
 
@@ -110,7 +118,9 @@ match x
 		"two"
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -132,7 +142,9 @@ match x
 		"correct"
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -152,7 +164,9 @@ match x
 		+ n 1
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -173,7 +187,9 @@ match id
 		+ n 1
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -193,7 +209,9 @@ match v
 		+ a b
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -215,7 +233,9 @@ match x
 		"is int"
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -282,7 +302,9 @@ func TestMapType(t *testing.T) {
 type MyMap (Map Str Int)
 `
 		env := ast.NewEnvironment()
-		LoadBuiltins(env)
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError

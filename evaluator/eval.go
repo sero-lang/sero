@@ -160,6 +160,14 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	case *ast.BuiltIn:
 		// normalise params to match args
 		args := el.Type.(*ast.FnType).Args
+		// Check argument count before normalization
+		requiredArgs := countRequiredArgs(args)
+		if len(params.Value) < requiredArgs {
+			return nil, &EvalError{
+				Token:    el.Token,
+				ErrorMsg: fmt.Sprintf("%s: expected %d arguments, got %d", el.Token.Literal, requiredArgs, len(params.Value)),
+			}
+		}
 		//fmt.Println("before normalization", params.String())
 		normalizedParams := normalizeParamsBuiltIn(args, params)
 		//fmt.Printf("normalizedParams: %s\n", normalizedParams.String())
@@ -256,6 +264,10 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error
 
 var moduleRegistery map[string]*ast.Module
 
+func init() {
+	moduleRegistery = make(map[string]*ast.Module)
+}
+
 func GetProjectRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -343,7 +355,7 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 	case *ast.Symbol:
 		env.Set(aliasNode.Value, module)
 		return module, nil
-	case *ast.List:
+	case *ast.Vector:
 		// import module [export1 export2]
 		if len(aliasNode.Value) == 0 {
 			env.Set(moduleName, module)
@@ -357,7 +369,7 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 	default:
 		return nil, &EvalError{
 			// Token:    moduleName.Token,
-			ErrorMsg: fmt.Sprintf("Expected a symbol or a list of symbols, got %T", aliasNode),
+			ErrorMsg: fmt.Sprintf("Expected a symbol or a vector of symbols, got %T", aliasNode),
 		}
 	}
 	return module, nil
@@ -469,6 +481,19 @@ func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
 		evaledParams.Value = append(evaledParams.Value, val)
 	}
 	return evaledParams, nil
+}
+
+// countRequiredArgs counts the number of required (non-variadic) arguments
+func countRequiredArgs(args []ast.TypeAsserter) int {
+	count := 0
+	for _, arg := range args {
+		if _, ok := arg.(*ast.VariadicType); ok {
+			// Variadic args are optional, stop counting
+			break
+		}
+		count++
+	}
+	return count
 }
 
 func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List {
@@ -1080,7 +1105,12 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	case *ast.FnType:
 		n = el
 	case *ast.Union:
-		return el, nil
+		// Wrap union in CustomType so it has a name
+		n = &ast.CustomType{
+			Token: node.GetToken(),
+			Name:  typeNameSymbol,
+			Def:   el,
+		}
 	default:
 		n = &ast.CustomType{
 			Token: node.GetToken(),
@@ -1090,6 +1120,10 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	}
 
 	env.Set(typeName.String(), n)
+	// Export type to module (like typefn does)
+	if module != nil {
+		module.Exports[typeName.String()] = n
+	}
 	return n, nil
 }
 

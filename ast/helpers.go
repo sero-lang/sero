@@ -16,6 +16,9 @@ var ASymbolType = &SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
 var AListType = &ListType{Token: &tokens.Token{Literal: "List"}, ElementType: ExpType}
 var AVecType = &VecType{Token: &tokens.Token{Literal: "Vec"}, ElementType: ExpType}
 
+// AnyStructType matches any struct (map/record)
+var AAnyStructType = &StructType{Token: &tokens.Token{Literal: "Struct"}, Entries: nil}
+
 func ConnectCircularReferences() {
-	ExpType.Variants = append(ExpType.Variants, AListType, AVecType)
+	ExpType.Variants = append(ExpType.Variants, AListType, AVecType, AAnyStructType)
 }

@@ -236,3 +236,25 @@ match x
 	[x y] (println "vec tuple " x y)
 	(x y) (println "list tuple" x y)
 ```
+
+## Exec
+type ExecConfig {
+	:dir Str
+	:env (Vec Str)
+}
+type StdErr Str
+type ExitCode Int
+type ExecErr [ExitCode StdErr]
+type StdOut Str
+anno exec [Str (Maybe ExecConfig)] (Result ExecErr StdOut)
+
+```lisp
+exec (str "deploy --stage " stage) {:dir "/projects/aproject" :env ["username" ausername, "password" apassword]}
+```
+
+## sh macro
+```lisp
+$ /projects/aproject username=:username password=:password deploy --stage :stage
+; expands to
+exec (str "deploy --stage " stage) {:dir "/projects/aproject" :env ["username" username, "password" password]}
+```

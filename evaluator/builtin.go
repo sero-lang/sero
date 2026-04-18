@@ -2,12 +2,31 @@ package evaluator
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
 
 type Reducer func(ast.Node, ast.Node) ast.Node
+
+// LoadBuiltinTypes loads type definitions from core/types module.
+// Returns a map of type names to TypeAsserter, or error if loading fails.
+func LoadBuiltinTypes() (map[string]ast.TypeAsserter, error) {
+	module, err := LoadModule("core/types")
+	if err != nil {
+		return nil, fmt.Errorf("failed to load core/types: %w", err)
+	}
+
+	types := make(map[string]ast.TypeAsserter)
+	for name, export := range module.Exports {
+		if ta, ok := export.(ast.TypeAsserter); ok {
+			types[name] = ta
+		}
+	}
+	return types, nil
+}
 
 func appendList(list ast.Node, item ast.Node) (ast.Node, error) {
 	// fmt.Println("-------->", list, item)
@@ -189,9 +208,124 @@ func Add(l *ast.List) (ast.Node, error) {
 	return final, nil
 }
 
-func LoadBuiltins(env *ast.Environment) *ast.Environment {
+// Exec executes a shell command and returns ExecResult.
+// On success, returns StdOut wrapped in ExecResult.
+// On failure, returns ExecErr [ExitCode StdErr] wrapped in ExecResult.
+// Usage:
+//
+//	exec "echo hello" {}
+//	exec "echo hello" {:dir "/tmp" :env ["KEY" "value"]}
+func Exec(l *ast.List, builtinTypes map[string]ast.TypeAsserter) (ast.Node, error) {
+	// Get the command string from the first argument
+	cmdArg := ast.Car(l)
+	cmdStr, ok := cmdArg.(*ast.String)
+	if !ok {
+		return nil, &EvalError{
+			ErrorMsg: fmt.Sprintf("exec: expected a string, got %T", cmdArg),
+			Token:    cmdArg.GetToken(),
+		}
+	}
+
+	// Get config (2nd argument - ExecConfig struct with zero values filled)
+	configArg := ast.Car(ast.Cdr(l))
+	config, ok := configArg.(*ast.Struct)
+	if !ok {
+		return nil, &EvalError{
+			ErrorMsg: fmt.Sprintf("exec: expected ExecConfig struct, got %T", configArg),
+			Token:    configArg.GetToken(),
+		}
+	}
+
+	var workDir string
+	var envVars []string
+
+	// Extract :dir (empty string means use current dir)
+	if dirEntry, exists := config.Entries[":dir"]; exists {
+		if dirStr, ok := dirEntry.Value.(*ast.String); ok && dirStr.Value != "" {
+			workDir = dirStr.Value
+		}
+	}
+
+	// Extract :env as ["KEY" "value" "KEY2" "value2"]
+	if envEntry, exists := config.Entries[":env"]; exists {
+		if envVec, ok := envEntry.Value.(*ast.Vector); ok {
+			for _, item := range envVec.Value {
+				if str, ok := item.(*ast.String); ok {
+					envVars = append(envVars, str.Value)
+				}
+			}
+		}
+	}
+
+	// Execute via shell: sh -c "command"
+	cmd := exec.Command("sh", "-c", cmdStr.Value)
+
+	if workDir != "" {
+		cmd.Dir = workDir
+	}
+
+	if len(envVars) > 0 {
+		// Convert ["KEY", "value", "KEY2", "value2"] to ["KEY=value", "KEY2=value2"]
+		cmd.Env = os.Environ() // Start with current environment
+		for i := 0; i < len(envVars)-1; i += 2 {
+			cmd.Env = append(cmd.Env, envVars[i]+"="+envVars[i+1])
+		}
+	}
+
+	output, err := cmd.CombinedOutput()
+
+	if err != nil {
+		// Try to get exit code from the error
+		exitCode := 1
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			exitCode = exitErr.ExitCode()
+		}
+
+		// Create ExitCode typed value
+		exitCodeVal := &ast.Number{
+			Value: int64(exitCode),
+			Token: &tokens.Token{Type: "number", Literal: fmt.Sprintf("%d", exitCode)},
+		}
+		builtinTypes["ExitCode"].ConstructType(exitCodeVal)
+
+		// Create StdErr typed value
+		stderrVal := &ast.String{
+			Value: string(output),
+			Token: &tokens.Token{Type: "string", Literal: string(output)},
+		}
+		builtinTypes["StdErr"].ConstructType(stderrVal)
+
+		// Create ExecErr tuple [ExitCode StdErr]
+		execErrVec := &ast.Vector{
+			Token: &tokens.Token{Type: "vector", Literal: "[]"},
+			Value: []ast.Node{exitCodeVal, stderrVal},
+		}
+		builtinTypes["ExecErr"].ConstructType(execErrVec)
+
+		// Wrap in ExecResult
+		builtinTypes["ExecResult"].ConstructType(execErrVec)
+		return execErrVec, nil
+	}
+
+	// Success: wrap stdout in StdOut, then ExecResult
+	stdoutVal := &ast.String{
+		Value: string(output),
+		Token: &tokens.Token{Type: "string", Literal: string(output)},
+	}
+	builtinTypes["StdOut"].ConstructType(stdoutVal)
+	builtinTypes["ExecResult"].ConstructType(stdoutVal)
+	return stdoutVal, nil
+}
+
+func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	// to prevent circular initialization
 	ast.ConnectCircularReferences()
+
+	// Load Lisp-defined types for builtins
+	builtinTypes, err := LoadBuiltinTypes()
+	if err != nil {
+		return nil, fmt.Errorf("LoadBuiltins: %w", err)
+	}
 
 	env.Set("Expr", ast.ExpType)
 	env.Set("append", &ast.BuiltIn{
@@ -290,8 +424,19 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 			ReturnType: ast.AIntType,
 		},
 	})
-	// exec
-	// $
+	// exec - executes a shell command
+	// Type from Lisp: (Fn [Str ExecConfig] ExecResult)
+	execType, ok := builtinTypes["Exec"]
+	if !ok {
+		return nil, fmt.Errorf("LoadBuiltins: missing Exec type definition in core/types")
+	}
+	env.Set("exec", &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "exec"},
+		EvalFn: func(l *ast.List) (ast.Node, error) {
+			return Exec(l, builtinTypes)
+		},
+		Type: execType,
+	})
 	// map, reduce, filter
-	return env
+	return env, nil
 }
