@@ -393,6 +393,56 @@ func (v *VecLiteralType) AssertType(node Node) (Node, error) {
 	return vec, nil
 }
 
+// e.g. Map Keyword Str
+type MapType struct {
+	Token     *tokens.Token
+	KeyType   TypeAsserter
+	ValueType TypeAsserter
+}
+
+func (m *MapType) String() string {
+	keyNode, _ := m.KeyType.(Node)
+	valNode, _ := m.ValueType.(Node)
+	return fmt.Sprintf("(Map %s %s)", keyNode.String(), valNode.String())
+}
+func (m *MapType) TokenLiteral() string {
+	return m.Token.Literal
+}
+func (m *MapType) GetToken() *tokens.Token {
+	return m.Token
+}
+func (m *MapType) SetType(t TypeAsserter) {
+	// no-op
+}
+func (m *MapType) GetType() TypeAsserter {
+	return m
+}
+func (m *MapType) ConstructType(node Node) error {
+	val, err := m.AssertType(node)
+	if err != nil {
+		return err
+	}
+	val.SetType(m)
+	return nil
+}
+func (m *MapType) AssertType(node Node) (Node, error) {
+	mp, ok := node.(*Struct)
+	if !ok {
+		return nil, fmt.Errorf("expected map/struct, got %T", node)
+	}
+	for _, kv := range mp.Entries {
+		_, err := m.KeyType.AssertType(kv.Key)
+		if err != nil {
+			return nil, fmt.Errorf("key type mismatch: %v", err)
+		}
+		_, err = m.ValueType.AssertType(kv.Value)
+		if err != nil {
+			return nil, fmt.Errorf("value type mismatch: %v", err)
+		}
+	}
+	return mp, nil
+}
+
 // type <name> <builtin type>
 // type Celcius Int
 // type Fahrenheit Int
@@ -449,9 +499,33 @@ func (d *CustomType) AssertType(node Node) (Node, error) {
 //	Union e t
 type TypeFn struct {
 	Token *tokens.Token
-	Name  Symbol
-	Args  List
+	Name  *Symbol
+	Args  []*Symbol
 	Body  Node
+}
+
+func (t *TypeFn) String() string {
+	var args []string
+	for _, arg := range t.Args {
+		args = append(args, arg.String())
+	}
+	return fmt.Sprintf("typefn %s [%s] %s", t.Name.String(), strings.Join(args, " "), t.Body.String())
+}
+
+func (t *TypeFn) TokenLiteral() string {
+	return t.Token.Literal
+}
+
+func (t *TypeFn) GetToken() *tokens.Token {
+	return t.Token
+}
+
+func (t *TypeFn) SetType(ta TypeAsserter) {
+	// no-op
+}
+
+func (t *TypeFn) GetType() TypeAsserter {
+	return nil
 }
 
 // typefn Maybe [t] (Union Nil t)

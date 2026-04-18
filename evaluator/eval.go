@@ -30,7 +30,7 @@ func (p *EvalError) Error() string {
 // eval takes care of the forms
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	// fmt.Println("----", node.String())
-	fmt.Println("evaluating", node.String())
+	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
@@ -52,8 +52,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 	switch first.TokenLiteral() {
 	case "type":
 		return evalType(first, rest, env, module)
-	// case "typefn":
-	// 	return evalTypeFn(first, rest, env, module)
+	case "typefn":
+		return evalTypeFn(first, rest, env, module)
 	case "import":
 		return evalImport(rest, env)
 	case "do":
@@ -102,11 +102,11 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 			if err != nil {
 				return nil, err
 			}
-			fmt.Println("evaluatedParams", evaluatedParams.String())
+			// fmt.Println("evaluatedParams", evaluatedParams.String())
 			firstParam := ast.Car(evaluatedParams)
-			fmt.Println("symbol name", el.String())
-			fmt.Println("firstParam", firstParam.String())
-			fmt.Println("first param type", firstParam.GetType())
+			// fmt.Println("symbol name", el.String())
+			// fmt.Println("firstParam", firstParam.String())
+			// fmt.Println("first param type", firstParam.GetType())
 			fn, ok = env.GetFunc(el.Value, firstParam)
 			if !ok {
 				return nil, &EvalError{
@@ -642,71 +642,199 @@ func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
 	return vector, nil
 }
 
+// lookupType looks up a type by symbol name
+// Returns the TypeAsserter for built-in types (Int, Str, Bool, Nil) or user-defined types
+func lookupType(sym *ast.Symbol, env *ast.Environment) (ast.TypeAsserter, error) {
+	switch sym.String() {
+	case "Nil":
+		return ast.ANilType, nil
+	case "Int":
+		return ast.AIntType, nil
+	case "Str":
+		return ast.AStrType, nil
+	case "Bool":
+		return ast.ABoolType, nil
+	case "Symbol":
+		return ast.ASymbolType, nil
+	}
+	// Lookup in environment (CustomType, Union, etc.)
+	val, ok := env.Get(sym.String())
+	if !ok {
+		return nil, fmt.Errorf("type not found: %s", sym.String())
+	}
+	if ta, ok := val.(ast.TypeAsserter); ok {
+		return ta, nil
+	}
+	return nil, fmt.Errorf("not a type: %s", sym.String())
+}
+
+// matchPattern attempts to match a value against a pattern
+// Returns bindings map and success boolean
+func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[string]ast.Node, bool) {
+	switch p := pattern.(type) {
+
+	// Bare type symbol: MyCustomType (user-defined types)
+	case *ast.Symbol:
+		typeAsserter, err := lookupType(p, env)
+		if err != nil {
+			return nil, false
+		}
+		if _, err := typeAsserter.AssertType(value); err == nil {
+			return map[string]ast.Node{}, true
+		}
+		return nil, false
+
+	// Bare built-in type literals: Int, Str, Bool, Nil
+	case *ast.IntType:
+		if _, err := p.AssertType(value); err == nil {
+			return map[string]ast.Node{}, true
+		}
+		return nil, false
+	case *ast.StrType:
+		if _, err := p.AssertType(value); err == nil {
+			return map[string]ast.Node{}, true
+		}
+		return nil, false
+	case *ast.BoolType:
+		if _, err := p.AssertType(value); err == nil {
+			return map[string]ast.Node{}, true
+		}
+		return nil, false
+	case *ast.NilType:
+		if _, err := p.AssertType(value); err == nil {
+			return map[string]ast.Node{}, true
+		}
+		return nil, false
+
+	// Type + binding: (Int num), (HTTPError err), (User u)
+	case *ast.List:
+		if len(p.Value) < 1 {
+			return nil, false
+		}
+		// First element could be a Symbol (e.g., MyCustomType) or a TypeAsserter (e.g., Int, Str)
+		var typeAsserter ast.TypeAsserter
+		switch firstElem := p.Value[0].(type) {
+		case *ast.Symbol:
+			var err error
+			typeAsserter, err = lookupType(firstElem, env)
+			if err != nil {
+				return nil, false
+			}
+		case ast.TypeAsserter:
+			// Direct type literal like IntType, StrType, etc.
+			typeAsserter = firstElem
+		default:
+			return nil, false
+		}
+		if _, err := typeAsserter.AssertType(value); err == nil {
+			bindings := map[string]ast.Node{}
+			if len(p.Value) >= 2 {
+				bindSym, ok := p.Value[1].(*ast.Symbol)
+				if ok {
+					bindings[bindSym.String()] = value
+				}
+			}
+			return bindings, true
+		}
+		return nil, false
+
+	// Vector destructure: [x y]
+	case *ast.Vector:
+		vec, ok := value.(*ast.Vector)
+		if !ok || len(vec.Value) != len(p.Value) {
+			return nil, false
+		}
+		bindings := map[string]ast.Node{}
+		for i, elem := range p.Value {
+			sym, ok := elem.(*ast.Symbol)
+			if !ok {
+				// Not a binding symbol, could be a literal - for now skip
+				return nil, false
+			}
+			bindings[sym.String()] = vec.Value[i]
+		}
+		return bindings, true
+
+	// Literal match: 1, "hello", :keyword, true/false
+	case *ast.Number:
+		if num, ok := value.(*ast.Number); ok {
+			if num.Value == p.Value {
+				return map[string]ast.Node{}, true
+			}
+		}
+		return nil, false
+
+	case *ast.String:
+		if str, ok := value.(*ast.String); ok {
+			if str.Value == p.Value {
+				return map[string]ast.Node{}, true
+			}
+		}
+		return nil, false
+
+	case *ast.Keyword:
+		if kw, ok := value.(*ast.Keyword); ok {
+			if kw.Value == p.Value {
+				return map[string]ast.Node{}, true
+			}
+		}
+		return nil, false
+
+	case *ast.Boolean:
+		if b, ok := value.(*ast.Boolean); ok {
+			if b.Value == p.Value {
+				return map[string]ast.Node{}, true
+			}
+		}
+		return nil, false
+
+	case *ast.Nil:
+		if _, ok := value.(*ast.Nil); ok {
+			return map[string]ast.Node{}, true
+		}
+		return nil, false
+	}
+
+	return nil, false
+}
+
 func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	if len(l.Value) < 2 {
 		panic("match requires at least 2 arguments")
 	}
 
-	toMatchNode, err := Eval(ast.Car(l), env, nil)
+	toMatch, err := Eval(ast.Car(l), env, nil)
 	if err != nil {
 		return nil, err
 	}
-	patternMatchers := ast.Cdr(l)
 
-	for _, clause := range patternMatchers.Value {
-		// fmt.Println("clause", clause.String())
-		exps := clause.(*ast.List)
-		switch pattern := ast.Car(exps).(type) {
-		case *ast.Vector:
-			// it is a vector
-			patternKeyword, ok := pattern.Value[0].(*ast.Keyword)
-			if !ok {
-				return nil, &EvalError{
-					Token:    &patternMatchers.Token,
-					ErrorMsg: fmt.Sprintf("expected a keyword, got %T", pattern.Value[0]),
-				}
+	clauses := ast.Cdr(l)
+	for _, clause := range clauses.Value {
+		clauseList, ok := clause.(*ast.List)
+		if !ok {
+			continue
+		}
+		pattern := ast.Car(clauseList)
+		body := ast.Cdr(clauseList)
+
+		if bindings, ok := matchPattern(toMatch, pattern, env); ok {
+			newEnv := ast.ExtendEnvironment(env)
+			for k, v := range bindings {
+				newEnv.Set(k, v)
 			}
-			toMatch, ok := toMatchNode.(*ast.Vector)
-			if !ok {
-				continue
-			}
-			toMatchKeyword, ok := toMatch.Value[0].(*ast.Keyword)
-			if !ok {
-				return nil, &EvalError{
-					Token:    &patternMatchers.Token,
-					ErrorMsg: fmt.Sprintf("expected a keyword, got %T", pattern.Value[0]),
-				}
-			}
-			if patternKeyword.String() == toMatchKeyword.String() {
-				// add variables to env
-				// wrap the rest of the expressions in a do
-				body := ast.Cons(
-					&ast.Symbol{
-						Value: "do",
-						Token: &tokens.Token{Literal: "do"},
-						Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
-					},
-					ast.Cdr(exps))
-				newEvn := ast.ExtendEnvironment(env)
-				for i, param := range toMatch.Value[1:] {
-					newEvn.Set(pattern.Value[i+1].TokenLiteral(), param)
-				}
-				return Eval(body, newEvn, nil)
-			}
-		default:
-			// TODO: need to match the data type too.
-			// e.g. logic below fails to distinguish 1 and "1"
-			if toMatchNode.String() == pattern.String() {
-				body := ast.Cdr(exps)
-				if body == nil {
-					panic(fmt.Sprintf("Expected a body after pattern match, %s", exps.String()))
-				}
-				return Eval(body, env, nil)
-			}
+			// Wrap body in do block
+			bodyWithDo := ast.Cons(
+				&ast.Symbol{
+					Value: "do",
+					Token: &tokens.Token{Literal: "do"},
+					Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
+				},
+				body)
+			return Eval(bodyWithDo, newEnv, nil)
 		}
 	}
 
-	panic(fmt.Sprintf("No match found for %s", toMatchNode.String()))
+	panic(fmt.Sprintf("No match found for %s", toMatch.String()))
 }
 
 // type MyInt Int
@@ -722,6 +850,20 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 	if !ok {
 		switch n := node.(type) {
 		case *ast.Symbol:
+			// Check for built-in type names first
+			switch n.Value {
+			case "Int":
+				return ast.AIntType, nil
+			case "Str":
+				return ast.AStrType, nil
+			case "Bool":
+				return ast.ABoolType, nil
+			case "Nil":
+				return ast.ANilType, nil
+			case "Symbol":
+				return ast.ASymbolType, nil
+			}
+			// Look up in environment for custom types
 			definition, err := evalSymbol(n, env) // do we separate node and typeasserter env?
 			if err != nil {
 				return nil, err
@@ -801,6 +943,21 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 			Token:       first.GetToken(),
 			ElementType: node,
 		}, nil
+	// type MyMap (Map Keyword Str)
+	case "Map":
+		keyType, err := EvalBuiltInType(typeName, ast.Car(rest), env, module)
+		if err != nil {
+			return nil, err
+		}
+		valueType, err := EvalBuiltInType(typeName, ast.Car(ast.Cdr(rest)), env, module)
+		if err != nil {
+			return nil, err
+		}
+		return &ast.MapType{
+			Token:     first.GetToken(),
+			KeyType:   keyType,
+			ValueType: valueType,
+		}, nil
 	// type do-sth (Fn [Int] Int)
 	case "Fn":
 		argsNode := ast.Car(rest)
@@ -858,6 +1015,36 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 		}
 		return union, nil
 	default:
+		// Check if first is a symbol that resolves to a TypeFn
+		// e.g., (Maybe Int) where Maybe is a typefn
+		if sym, ok := first.(*ast.Symbol); ok {
+			definition, err := evalSymbol(sym, env)
+			if err == nil {
+				if typeFn, ok := definition.(*ast.TypeFn); ok {
+					// Create a new environment with type args bound
+					typeEnv := ast.ExtendEnvironment(env)
+					for i, arg := range typeFn.Args {
+						if i < len(rest.Value) {
+							argType, err := EvalBuiltInType(typeName, rest.Value[i], env, module)
+							if err != nil {
+								return nil, err
+							}
+							// TypeAsserter types implement Node interface
+							argNode, ok := argType.(ast.Node)
+							if !ok {
+								return nil, &EvalError{
+									Token:    rest.Value[i].GetToken(),
+									ErrorMsg: fmt.Sprintf("Type arg is not a Node: %T", argType),
+								}
+							}
+							typeEnv.Set(arg.String(), argNode)
+						}
+					}
+					// Evaluate the body with the type args bound
+					return EvalBuiltInType(typeName, typeFn.Body, typeEnv, module)
+				}
+			}
+		}
 		return nil, &EvalError{
 			Token:    first.GetToken(),
 			ErrorMsg: fmt.Sprintf("Unknown type: %s", first.String()),
@@ -906,8 +1093,71 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	return n, nil
 }
 
-// func evalTypefn(rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-// }
+// typefn Maybe [t]
+//
+//	Union Nil t
+func evalTypeFn(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	if len(rest.Value) < 2 {
+		return nil, &EvalError{
+			Token:    first.GetToken(),
+			ErrorMsg: "typefn requires at least 2 arguments: name, args, and body",
+		}
+	}
+
+	// Parse name
+	nameNode := ast.Car(rest)
+	name, ok := nameNode.(*ast.Symbol)
+	if !ok {
+		return nil, &EvalError{
+			Token:    nameNode.GetToken(),
+			ErrorMsg: fmt.Sprintf("Expected a symbol for typefn name, got %T", nameNode),
+		}
+	}
+
+	// Parse args vector [t] or [e t]
+	argsNode := ast.Car(ast.Cdr(rest))
+	argsVec, ok := argsNode.(*ast.Vector)
+	if !ok {
+		return nil, &EvalError{
+			Token:    argsNode.GetToken(),
+			ErrorMsg: fmt.Sprintf("Expected a vector for typefn args, got %T", argsNode),
+		}
+	}
+
+	args := []*ast.Symbol{}
+	for _, arg := range argsVec.Value {
+		sym, ok := arg.(*ast.Symbol)
+		if !ok {
+			return nil, &EvalError{
+				Token:    arg.GetToken(),
+				ErrorMsg: fmt.Sprintf("Expected a symbol in typefn args, got %T", arg),
+			}
+		}
+		args = append(args, sym)
+	}
+
+	// Parse body (Union Nil t)
+	body := ast.Car(ast.Cdr(ast.Cdr(rest)))
+	if body == nil {
+		return nil, &EvalError{
+			Token:    first.GetToken(),
+			ErrorMsg: "typefn requires a body",
+		}
+	}
+
+	typeFn := &ast.TypeFn{
+		Token: first.GetToken(),
+		Name:  name,
+		Args:  args,
+		Body:  body,
+	}
+
+	env.Set(name.String(), typeFn)
+	if module != nil {
+		module.Exports[name.String()] = typeFn
+	}
+	return typeFn, nil
+}
 
 func evalStruct(node *ast.Struct, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	for _, kv := range node.Entries {

@@ -164,23 +164,35 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Literal = tokens.EOF
 	} else {
 		// handle index out of bound, let x 'fn fails due to iindex issue
-		if l.ch == 'n' && l.input[l.position:l.position+3] == "nil" {
+		// Helper to check if next char after keyword is a terminator
+		isKeywordEnd := func(pos int) bool {
+			if pos >= len(l.input) {
+				return true
+			}
+			ch := l.input[pos]
+			return !isSymbol(ch)
+		}
+
+		if l.ch == 'n' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "nil" && isKeywordEnd(l.position+3) {
 			token.Type = tokens.NIL
 			token.Literal = l.read(isSymbol)
-		} else if l.ch == 't' && l.input[l.position:l.position+4] == "true" {
+		} else if l.ch == 't' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "true" && isKeywordEnd(l.position+4) {
 			token.Type = tokens.TRUE
 			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'f' && l.input[l.position:l.position+5] == "false" {
+		} else if l.ch == 'f' && len(l.input) >= l.position+5 && l.input[l.position:l.position+5] == "false" && isKeywordEnd(l.position+5) {
 			token.Type = tokens.FALSE
 			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'I' && l.input[l.position:l.position+3] == "Int" {
+		} else if l.ch == 'I' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Int" && isKeywordEnd(l.position+3) {
 			token.Type = tokens.INT_TYPE
 			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'S' && l.input[l.position:l.position+3] == "Str" {
+		} else if l.ch == 'S' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Str" && isKeywordEnd(l.position+3) {
 			token.Type = tokens.STRING_TYPE
 			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'B' && l.input[l.position:l.position+3] == "Bool" {
+		} else if l.ch == 'B' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "Bool" && isKeywordEnd(l.position+4) {
 			token.Type = tokens.BOOL_TYPE
+			token.Literal = l.read(isSymbol)
+		} else if l.ch == 'N' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Nil" && isKeywordEnd(l.position+3) {
+			token.Type = tokens.NIL_TYPE
 			token.Literal = l.read(isSymbol)
 		} else {
 			token.Type = tokens.SYMBOL

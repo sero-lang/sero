@@ -162,16 +162,16 @@ func Print(l *ast.List) (ast.Node, error) {
 		return nil, err
 	}
 	fmt.Print(str)
-	return &ast.Nil{Token: &tokens.Token{Literal: tokens.NIL}}, nil
+	return ast.ANilType, nil
 }
 
 func Println(l *ast.List) (ast.Node, error) {
-	str, err := Str(l)
+	str, err := Str(ast.Car(l).(*ast.List))
 	if err != nil {
 		return nil, err
 	}
 	fmt.Println(str)
-	return &ast.Nil{Token: &tokens.Token{Literal: tokens.NIL}}, nil
+	return ast.ANilType, nil
 }
 
 func Add(l *ast.List) (ast.Node, error) {
@@ -263,7 +263,19 @@ func LoadBuiltins(env *ast.Environment) *ast.Environment {
 	})
 	env.Set("str", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "str"}, EvalFn: Str})
 	env.Set("print", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "print"}, EvalFn: Print})
-	env.Set("println", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "println"}, EvalFn: Println})
+	env.Set("println", &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "println"},
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.VariadicType{
+					Token:       &tokens.Token{Literal: ".."},
+					ElementType: ast.ExpType,
+				},
+			},
+			ReturnType: ast.ANilType,
+		},
+		EvalFn: Println,
+	})
 	// match
 	env.Set("+", &ast.BuiltIn{
 		Token:  &tokens.Token{Type: "builtin", Literal: "+"},

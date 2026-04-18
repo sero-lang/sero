@@ -30,8 +30,14 @@ func Start() {
 	}
 	log.Println(module.Exports)
 	env := ast.NewEnvironment()
-	env.Set("defn", module.Exports["defn"])
 	env.Set("cond", module.Exports["cond"])
+	// Auto-import type functions from core/types.x
+	if maybe, ok := module.Exports["Maybe"]; ok {
+		env.Set("Maybe", maybe)
+	}
+	if result, ok := module.Exports["Result"]; ok {
+		env.Set("Result", result)
+	}
 	evaluator.LoadBuiltins(env)
 	for {
 		fmt.Fprintf(out, PROMPT)
