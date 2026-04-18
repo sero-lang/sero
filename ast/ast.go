@@ -196,11 +196,10 @@ type FieldType struct {
 	Type  TypeAsserter
 }
 
-// type User {name Str age Int}
-// let user (User {name "Alice" age 30})
-// user.name // get, equivalent to (user 'name)
-// user.name "Bob" // set, equivalent to (user 'name "bob")
-// No need to convert :keyword to string in APIs. Performance and clean
+// type User {:name Str :age Int}
+// let user (User {:name "Alice" :age 30})
+// user :name // get
+// user :name "Bob" // set
 type StructType struct {
 	Token   *tokens.Token
 	Entries map[string]*FieldType
@@ -441,8 +440,13 @@ func (d *CustomType) AssertType(node Node) (Node, error) {
 }
 
 // typefn <name> <args> <body>
-// typefn Option [T] (Union Nil T )
-// typefn Result [D E] (Union D  E)
+// typefn Maybe [T]
+//
+//	Union Nil (Just T)
+//
+// typefn Result [T E]
+//
+//	Union (Ok T)  (Err E)
 type TypeFn struct {
 	Token *tokens.Token
 	Name  Symbol
@@ -502,8 +506,7 @@ func (u *Union) AssertType(node Node) (Node, error) {
 	return nil, fmt.Errorf("no variants matched. last error: %v", lastErr)
 }
 
-// type sum (Fn [Int Int] Int)
-// typefn identity [T] (Fn [T] T)
+// Fn [Int Int] Int)
 type FnType struct {
 	Token      *tokens.Token
 	Args       []TypeAsserter

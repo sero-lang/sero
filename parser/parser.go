@@ -279,6 +279,10 @@ func (p *Parser) parseStruct() *ast.Struct {
 		}
 
 		if count%2 == 1 {
+			if _, ok := node.(*ast.Keyword); !ok {
+				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Struct key must be a keyword."})
+				return nil
+			}
 			curStructField.Key = node
 		} else {
 			curStructField.Value = node
