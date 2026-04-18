@@ -229,7 +229,7 @@ match x
 
 	t.Run("match with union type", func(t *testing.T) {
 		env := setupTestEnv(t)
-		code := `
+		code1 := `
 type Err Str
 type do-something (Fn [Str] (Result Err Str))
 defn do-something [switch]
@@ -240,15 +240,37 @@ match (do-something "ok")
 		concat "error: " e
 	(Str val) val
 `
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
+
+		code2 := `
+type Err Str
+type do-something (Fn [Str] (Result Err Str))
+defn do-something [switch]
+	if (= switch "ok") "success" (Err "something went wrong")
+
+match (do-something "not ok")
+	(Err e)
+		concat "error: " e
+	(Str val) val
+`
+		tests := []struct {
+			code     string
+			expected string
+		}{
+			{code: code1, expected: "success"},
+			{code: code2, expected: "error: something went wrong"},
 		}
-		assert.Equal(t, "success", evaluated.String())
+
+		for _, test := range tests {
+			p := parser.NewParser(test.code)
+			p.Parse()
+			var emptyErrors []*parser.ParserError
+			assert.Equal(t, emptyErrors, p.Errors)
+			evaluated, err := Eval(p.Program, env, nil)
+			if err != nil {
+				t.Fatalf("Eval error: %s", err)
+			}
+			assert.Equal(t, test.expected, evaluated.String())
+		}
 	})
 }
 
