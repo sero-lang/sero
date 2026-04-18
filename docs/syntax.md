@@ -79,19 +79,6 @@ The language uses a static type system evaluated at compile-time. Elm-like Type 
 type MyInt Int
 ```
 
-#### Maybe
-```lisp
-type Maybe <T>
-	Union (Just T) Nothing
-anno calc [] (Maybe Int)
-```
-
-#### Result
-```lisp
-type Result <T E>
-	Union (Ok T) (Err E)
-anno do-sth [] (Result Bool Str)
-```
 
 ### Function Types** (`Fn`) & Annotations (`anno`)
 Type signatures for functions are explicitly defined using the `anno` special form. The `type` keyword is reserved for creating type aliases or unions.
@@ -131,9 +118,31 @@ type Expr
           (List Expr)
 ```
 
+### Type function
 ```lisp
-type Option <T>
-	Union Nil T
+typefn Option [t]
+	Union Nil t
+```
+
+#### Built in typefn
+```lisp
+List t
+Vec t
+Map key value
+```
+
+#### Maybe
+```lisp
+typefn Maybe [t]
+	Union Nil t
+anno calc [] (Maybe Int)
+```
+
+#### Result
+```lisp
+typefn Result [e t]
+	Union e t
+anno do-sth [] (Result Bool Str)
 ```
 
 ---
@@ -169,4 +178,61 @@ defn get-name [user]
 let user (User {:name "suren" :age 36})
 user :name "sureno" ; set
 get-name user
+```
+
+## 8. Match
+```lisp
+type Exp
+	Union Nil \
+		Int \
+		Str \
+		Bool \
+		Keyword \
+		Symbol \
+		Struct \
+		(List Exp) \
+		(Map Str Exp) \
+		(Vec Exp)
+
+
+anno inspect [Exp] Nil
+defn inspect [exp]
+	match exp 
+		Nil
+			println "it is a nil"
+		(Int num)
+			println "it is an int: " num
+		(List x)
+			inspect x
+		(Map key val)
+			println "key is" key
+			inspect val
+```
+
+```lisp
+type BadRequestErr Str
+type NotFoundErr Str
+type HTTPError
+	Union BadRequestErr NotFoundErr
+type User {
+	:id Int
+	:username Str
+}
+anno request [Str] (Result HTTPError User)
+
+match (request "https://example.com")
+	(HTTPError err)
+		match err
+			(BadRequest error) (println error)
+			(NotFound error) (println error)
+	(User user)
+		println user
+```
+
+Literal match
+```lisp
+match x
+	1 (println "it is 1")
+	[x y] (println "vec tuple " x y)
+	(x y) (println "list tuple" x y)
 ```

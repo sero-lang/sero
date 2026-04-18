@@ -440,13 +440,13 @@ func (d *CustomType) AssertType(node Node) (Node, error) {
 }
 
 // typefn <name> <args> <body>
-// typefn Maybe [T]
+// typefn Maybe [t]
 //
-//	Union Nil (Just T)
+//	Union Nil t
 //
-// typefn Result [T E]
+// typefn Result [e t]
 //
-//	Union (Ok T)  (Err E)
+//	Union e t
 type TypeFn struct {
 	Token *tokens.Token
 	Name  Symbol
@@ -454,9 +454,9 @@ type TypeFn struct {
 	Body  Node
 }
 
-// typefn Option [T] (Union Nil T)
-// typefn Result [T E] (Union T E)
-// type Exp (Union Nil Int Str Bool (List Exp) (Map Str Exp) (Vec Exp))
+// typefn Maybe [t] (Union Nil t)
+// typefn Result [e t] (Union t e)
+// type Exp (Union Nil Int Str Bool Keyword Symbol Struct (List Exp) (Map Str Exp) (Vec Exp))
 // Union cannot create new custom types in place
 // it can only be used to create a union of existing types
 type Union struct {
