@@ -20,8 +20,8 @@ type get-name (Fn [User] Str)
 defn get-name [user]
 	user :name
 
-let user (User {:name "suren" :age 36})
-user :name "sureno"
+let user (User {:name "alice" :age 30})
+user :name "alicia"
 get-name user
 	`
 		env := ast.NewEnvironment()
@@ -37,7 +37,7 @@ get-name user
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, `sureno`, evaluated.String())
+		assert.Equal(t, `alicia`, evaluated.String())
 	})
 
 	t.Run("struct with default values", func(t *testing.T) {

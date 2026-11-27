@@ -33,10 +33,10 @@ decisions
   }
 - no struct, use map instead
   type MyMap {:name Str :id Int}
-  let user (MyMap {:name "suren" :id 1})
-  print (:name user) ; "suren"
-  :name user "ren"
-  print (:name user) ; "ren"
+  let user (MyMap {:name "alice" :id 1})
+  print (:name user) ; "alice"
+  :name user "alicia"
+  print (:name user) ; "alicia"
 - function types, a convention where consecutive type and function definitions are related
   type Add
     fn [Int Int] Int

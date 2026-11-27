@@ -25,10 +25,10 @@ type greet
 	Fn [Str] Str
 defn greet [name]
 	let greeting
-		if (= name "suren") "Yo" "Hello"
+		if (= name "alice") "Yo" "Hello"
 	concat greeting " " name
 
-greet "suren"
+greet "alice"
 	`
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -38,7 +38,7 @@ greet "suren"
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, `Yo suren`, evaluated.String())
+		assert.Equal(t, `Yo alice`, evaluated.String())
 	})
 
 	t.Run("custom type", func(t *testing.T) {

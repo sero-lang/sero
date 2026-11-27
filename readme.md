@@ -1,117 +1,439 @@
-# Introduction
-It essentially is a Lisp without (). () is replaced by indent(tab).
-Nested () are allowed withint a expression. It is statically typed, with typeinfer available.
-No OOP support. Simple types. Supports macro.
+# lm
 
-For a detailed look at the language syntax, check out the [Syntax Documentation](docs/syntax.md).
+A statically typed Lisp implemented in Go where **indentation replaces outer parentheses**.
 
+- **Indentation-based syntax**: tabs create nested lists; inline `(...)` lists are still allowed.
+- **Simple, Elm-inspired types**: nominal type aliases, structs, type unions, and parameterized `typefn` definitions.
+- **No OOP**: data lives in keyword-keyed structs and collections, operated on by functions with first-argument multi-dispatch.
+- **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote.
 
-todo
-- no more support for multi arity functions, instead support multi function like Clojureno more support for multi arity functions, instead support multi function like Clojure
-  - reason? easy to design the environment store and type design
-- do we combine node and asserter interface into one?
-- if we do so, we will need to merge Number and IntType
-- if we do so, how do we handle the custom types?
-- Do we assign them to variables? what about (do-something1 (do-something2))
-decisions
-- take baby steps first, lisp and smalltalk had several versions before got to the final one
-- enum [:int Int] [:str Str], does not work. How will the compiler differentiate between a normal
-  vector [:int 1] and enum initialisation [:int 1]?
-- no more ocamel like enums. To support it we will need to change the ast and objects to enum too. It makes working with macros difficult.
-  - how do we return early when types don't match?
-  - do macro return list wrapped in enum too? How would that work with car and cdr?
-- type union, incurs tiny memory to store type info during runtime
-  typefn Result [t, e]
-    Union t e
-  typefn Option [t]
-    Union Nil t
-  type Expr
-    Union Int
-	, Str
-	, (List Expr)
-	, (Vector Expr)
-- , continues the current line
-  [ 1 2
-  , 3 4
-  ]
-  {:name Str
-  ,:location {:postcode Int
-	     ,:suburb Str
-	     }
-  }
-- no struct, use map instead
-  type MyMap {:name Str :id Int}
-  let user (MyMap {:name "suren" :id 1})
-  print (:name user) ; "suren"
-  :name user "ren"
-  print (:name user) ; "ren"
-- function types, a convention where consecutive type and function definitions are related
-  type Add
-    fn [Int Int] Int
-  defn add [x y]
-    + x y
-  (Add add) ; implicit type annotation
+For ongoing design rationale and TODOs, see [note.txt](note.txt).
 
-todo
-- nil, empty list, falsy values
-  - nil == ()
-    (car nil) -> nil
-    (cdr nil) -> ()
-- equility
-  - at the end of the day every data is derieved from basic data so equility should be easy to impliment for them
-    - int, float, string, char, list, vector, hashmap, set, struct
-    - once we implement equility for above data structures, we can check equility for any kind of data derieved from them, we don't need to worry about new data types
-    - i know i am eager to explore message based approach, but we can explore it later, why not first explore the simple one first?
-    - first try macro in list(simple data structure) then explore it in message based design
-  - is? -> same reference
-  - = -> same data
-- print
-- format
-- printf
-- println
-- support empty args in function, callback
-- macro
-  - defmacro
-    - runs during eval for repl
-	- it is 2 step process
-	1. when eval comes across defmacro, it stores its body to the macro symbol
-	2. when eval comes across the macro symbol call, it evaluates the content in it (macrosexpand) and replaces macro call with what it returns
-	3. eval runs what macro expand returned
-    - runs during compile for compiler
-      - defmacro quotes its arguments
-      - runs its body during compile so the arguments are in object form, we can use repl eval for this
-      - returns the quasiquote and body, evaluates unquote body during compile time, converts its return from object to ast
+---
 
-language design
-- no oop
-- increase in indent level = a list
-- we need eval to be able to support macro
-- ast is list
-- eval works with ast not object for simplicity
-- eval takes care of form, apply takes care of function
-- static
-- module
-  - directory based module
-  - module resolution starts with project root e.g. core/int
-  - import module/path [add sub]
-  - import module/path alias
-- naming convention
-  - snake_case both variables and types e.g. snake_case reads better than cababe-case
-- \ to break a line into new line
-  e.g.
-    let x 1
-      \ [a b] (do-something)
-      \ z 3
-      do-something-else x a b z
-    Union UserType
-      \ [Visitor Str]
-      \ [Guest Str]
-- follow Elm lang for type design
+## Getting Started
 
-;; shell executation
+```bash
+# Run the interactive REPL
+make run        # or: go run main.go
 
-OS/exec "echo " "hello there" val
+# Build the binary (outputs ./lisp-pic)
+make build
 
-; https://stackoverflow.com/questions/6182369/exec-a-shell-command-in-go
+# Run tests
+make test       # or: go test ./...
+```
 
-;; read https://jrsinclair.com/articles/2019/algebraic-structures-what-i-wish-someone-had-explained-about-functional-programming/
+> **Note:** Run commands from inside the repository so the interpreter can locate `core/` modules relative to `main.go`. The REPL evaluates one line at a time, so use inline parentheses `(...)` in the REPL; multi-line indented forms work in `.x` source files and tests.
+
+---
+
+## 1. Syntax Fundamentals
+
+### Top-Level Expressions
+
+Any expression starting at column 1 (no leading whitespace) begins a new top-level list:
+
+```lisp
++ 1 2
+concat "Hello " "world"
+```
+
+### Indentation and Nested Lists
+
+Each increase in indentation opens a nested list inside the enclosing form. **Only tab characters (`\t`) are valid indentation**, and indentation may only increase by one level at a time:
+
+```lisp
+type greet (Fn [Str] Str)
+defn greet [name]
+	let greeting
+		if (= name "alice") "Yo" "Hello"
+	concat greeting " " name
+```
+
+The block above parses equivalently to:
+
+```lisp
+(type greet (Fn [Str] Str))
+(defn greet [name]
+  (let greeting
+    (if (= name "alice") "Yo" "Hello"))
+  (concat greeting " " name))
+```
+
+### Inline Classic Lists
+
+Standard Lisp parentheses `(...)` can be used anywhere inline for nested lists:
+
+```lisp
++ 1 2 (+ 3 4)
+```
+
+### Line Continuation
+
+Spaces and commas (`,`) are treated as whitespace, so starting a subsequent line with `,` or a space continues the current expression without starting a new top-level list:
+
+```lisp
+[ 1 2
+, 3 4 ]
+```
+
+> **Note:** Comment syntax (`;`) and explicit `\` line breaks are not implemented yet.
+
+---
+
+## 2. Literals & Collections
+
+| Kind | Examples | Type |
+|---|---|---|
+| Integer | `0`, `42` | `Int` |
+| String | `"hello world"` | `Str` |
+| Boolean | `true`, `false` | `Bool` |
+| Nil | `nil` | `Nil` |
+| Keyword | `:name`, `:age` | `Keyword` |
+| Symbol | `add`, `my_var`, `+` (`snake_case` by convention) | `Symbol` |
+| Vector | `[1 2 3]` | `Vec` / tuple `[T1 T2]` |
+| List | `'(1 2 3)`, `(list 1 2 3)` | `List` |
+| Struct | `{:name "alice" :age 30}` | `Struct` |
+
+---
+
+## 3. Variables & Control Flow
+
+### `let`
+
+Binds a symbol in the current scope (and exports it automatically when at module top level):
+
+```lisp
+let name "alice"
+let greeting
+	if (= name "alice") "Yo" "Hello"
+```
+
+### `do`
+
+Evaluates a sequence of expressions in order and returns the last value:
+
+```lisp
+do
+	let x 10
+	+ x 5
+```
+
+### `if`
+
+Evaluates the predicate and branches. Only `false` and `nil` are falsy; all other values (including `0` and `""`) are truthy. The else branch is optional (returns `nil` when omitted):
+
+```lisp
+if (= 1 2) "yes" "no"
+if nil "only-when-truthy"
+```
+
+### `cond`
+
+Multi-branch conditional provided as a macro in [core/macros.x](core/macros.x) (auto-imported in the REPL):
+
+```lisp
+cond
+	(= 1 2) "first"
+	(= 1 3) "second"
+	(= 1 1) "matched"
+```
+
+---
+
+## 4. Functions & Multi-Dispatch
+
+Every `defn` must be preceded by a `type` declaration specifying its `Fn` signature (`type name (Fn [ArgTypes...] ReturnType)`):
+
+```lisp
+type add (Fn [Int Int] Int)
+defn add [x y]
+	+ x y
+
+add 2 3
+```
+
+### First-Argument Type Dispatch
+
+Multiple functions may share the same name as long as their first argument types differ. Calls dispatch based on the type of the first evaluated argument:
+
+```lisp
+type describe (Fn [Int] Str)
+defn describe [x]
+	"an int"
+
+type describe (Fn [Str] Str)
+defn describe [x]
+	"a str"
+
+describe 42
+describe "hello"
+```
+
+### Variadic Arguments
+
+Spread syntax `..` represents variadic parameters in type signatures `(Fn [..T] R)` and parameter vectors `[..xs]` (used by built-in variadic functions like `+`, `concat`, `append`, `println`, and by variadic macros such as `defmacro cond [..body]`):
+
+```lisp
++ 1 2 3 4
+concat "a" "b" "c"
+```
+
+---
+
+## 5. Type System
+
+Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Expr`, `List`, `Vec`, `Map`, `Fn`, and `Union`.
+
+### Type Aliases & Construction
+
+`type` creates a distinct nominal type wrapping another type. Calling the type name as a function constructs and tags a value with that type:
+
+```lisp
+type MyInt Int
+type YourInt Int
+
+type inc (Fn [MyInt] MyInt)
+defn inc [num]
+	MyInt (+ num 1)
+
+inc (MyInt 1)
+```
+
+Passing `(YourInt 1)` to `inc` fails type dispatch because `YourInt` is distinct from `MyInt`.
+
+### Collection & Tuple Types
+
+```lisp
+type Names (List Str)
+let ns (Names (list "alice" "bob"))
+
+type Scores (Vec Int)
+let scores (Scores [10 20 30])
+
+type Point [Int Int]
+let p (Point [1 2])
+
+type Lookup (Map Str Int)
+```
+
+> **Note:** `Map` is currently supported as a type definition only; runtime map literals are not yet implemented. Use `Struct` (`{...}`) for keyword-keyed records.
+
+### Type Unions
+
+`Union` combines multiple types into a single union type. Unions may be recursive:
+
+```lisp
+type Id (Union Int Str)
+let a (Id 1)
+let b (Id "abc")
+
+type ExprTree
+	Union Int Str (List ExprTree)
+```
+
+### Parameterized Types (`typefn`)
+
+`typefn` defines generic type constructors. `Maybe` and `Result` are defined in [core/types.x](core/types.x) and auto-imported in the REPL:
+
+```lisp
+typefn Maybe [t]
+	Union Nil t
+
+typefn Result [e t]
+	Union e t
+
+type MaybeInt (Maybe Int)
+let none (MaybeInt nil)
+let some (MaybeInt 42)
+```
+
+---
+
+## 6. Structs
+
+Structs are keyword-keyed records defined with `{:field Type}`:
+
+```lisp
+type User {
+	:name Str
+	:age Int
+}
+
+type get_name (Fn [User] Str)
+defn get_name [user]
+	user :name
+
+let user (User {:name "alice" :age 30})
+user :name
+user :name "alicia"
+get_name user
+```
+
+- **Get a field**: `user :name`
+- **Set a field**: `user :name "alicia"` (mutates the field and returns the struct)
+- **Zero-value defaults**: any field omitted during construction is automatically populated with its type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `[]` for `Vec`, `()` for `List`):
+
+```lisp
+type Config {
+	:name Str
+	:count Int
+	:items (Vec Str)
+	:active Bool
+}
+
+let cfg (Config {:name "app"})
+cfg :count
+```
+
+---
+
+## 7. Pattern Matching (`match`)
+
+`match` tests a value against clauses in order and evaluates the body of the first matching clause. Supported patterns include:
+
+- **Literals**: integers (`1`), strings (`"hello"`), keywords (`:ok`), booleans (`true`/`false`), `nil`
+- **Bare types**: `Nil`, `Int`, `Str`, `Bool`, or custom type names
+- **Typed bindings**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`
+- **Vector destructuring**: `[a b]`
+
+```lisp
+let v 42
+match v
+	1
+		"one"
+	(Int n)
+		+ n 1
+	(Str s)
+		concat "str: " s
+```
+
+Vector destructuring:
+
+```lisp
+let pair [10 20]
+match pair
+	[a b]
+		+ a b
+```
+
+Matching on a `Result` union:
+
+```lisp
+type Err Str
+
+type check_status (Fn [Str] (Result Err Str))
+defn check_status [status]
+	if (= status "ok") "success" (Err "something went wrong")
+
+match (check_status "ok")
+	(Err e)
+		concat "error: " e
+	(Str val)
+		val
+```
+
+> **Note:** `match` panics at runtime if no clause matches.
+
+---
+
+## 8. Quoting & Macros
+
+### Quotes, Quasiquote & `eval`
+
+- `quote expr` or `'expr`: returns `expr` unevaluated.
+- `` `(...) ``: quasiquote — builds a list template where `~expr` unquotes a single value and `~..expr` splices a list into the surrounding list.
+- `eval expr`: evaluates an AST expression dynamically.
+
+```lisp
+quote (1 2 (a b))
+car '(1 2 3)
+
+let x 5
+`+ ~x 1
+`a ~..(list 1 2) c
+
+eval '(+ 1 2)
+```
+
+### Defining Macros (`defmacro`)
+
+Macros receive their arguments unevaluated, run their body to construct a new AST form, and then evaluate the resulting form. Inside quasiquoted macro templates, use classic parentheses `(...)`:
+
+```lisp
+defmacro unless [condition ..body]
+	`(if ~condition nil (do ~..body))
+
+unless false (+ 1 2)
+```
+
+---
+
+## 9. Modules
+
+Modules are directory-based and resolved relative to the project root (the directory containing `main.go`). Every `.x` file in a module directory is loaded when imported, and top-level `let`, `type`, `typefn`, and `defmacro` definitions are exported automatically.
+
+```lisp
+import core/types my_types
+import core/types [ExecConfig ExecErr]
+```
+
+---
+
+## 10. Shell Execution (`exec` & `$`)
+
+`exec` runs a shell command via `sh -c` and takes a command string plus an `ExecConfig` struct (`{:dir Str :env (Vec Str)}`), where `:env` is a flat vector of `["KEY" "VALUE" ...]` pairs. Its types are defined in [core/types/exec.x](core/types/exec.x):
+
+```lisp
+exec "echo hello" {}
+exec "pwd" {:dir "/tmp"}
+exec "echo $GREETING" {:env ["GREETING" "hi"]}
+```
+
+- On success (exit code 0), `exec` returns `StdOut` (`Str`).
+- On failure (non-zero exit code), `exec` returns `ExecErr` (`[ExitCode StdErr]`).
+
+The `$` macro (from [core/macros.x](core/macros.x), auto-imported in the REPL) is shorthand for `exec cmd {}`:
+
+```lisp
+$ "echo hello"
+```
+
+---
+
+## 11. Built-in Reference
+
+### Built-in Functions & Types (`LoadBuiltins`)
+
+| Name | Signature / Purpose |
+|---|---|
+| `+` | `(Fn [..Int] Int)` — integer addition |
+| `=` | `(Fn [Expr Expr] Bool)` — equality comparison |
+| `concat` | `(Fn [..Str] Str)` — string concatenation |
+| `car` | `(Fn [List] List)` — first element of a list |
+| `cdr` | `(Fn [List] List)` — rest of a list |
+| `cons` | `(Fn [Expr List] List)` — prepend element to a list |
+| `append` | `(Fn [..(List Expr)] (List Str))` — concatenate lists |
+| `println` | `(Fn [..Expr] Nil)` — print values with a trailing newline |
+| `exec` | `(Fn [Str ExecConfig] ExecResult)` — execute a shell command |
+| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `List`, `Vec`, `Struct` |
+
+### Auto-Imported from `core/` in the REPL
+
+- **Macros** ([core/macros.x](core/macros.x)): `cond`, `$`
+- **Type functions** ([core/types.x](core/types.x)): `Maybe`, `Result`
+- **Exec types** ([core/types/exec.x](core/types/exec.x)): `ExecConfig`, `ExecResult`, `StdOut`, `StdErr`, `ExitCode`, `ExecErr`
+
+---
+
+## Planned / Work-in-Progress
+
+The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, and are **not yet implemented**:
+
+- `anno` shorthand for function type annotations (use `type name (Fn [...] Ret)` for now)
+- `;` comment syntax
+- `\` explicit line-continuation operator
+- Runtime `Map` literals and operations (`Map` is currently type-only)
+- Multi-line indented input in the interactive REPL
+- Extended shell interpolation syntax for the `$` macro
