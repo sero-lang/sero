@@ -152,7 +152,7 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.String{
 			Token: p.token,
 			Value: p.token.Literal,
-			Type:  &ast.StrType{Token: &tokens.Token{Literal: "Str"}},
+			Type:  ast.AStrType,
 		}
 	} else if p.token.Type == tokens.SPREAD {
 		return &ast.Spread{Token: p.token, Value: p.token.Literal}
@@ -161,28 +161,20 @@ func (p *Parser) parseNode() ast.Node {
 		return &ast.Number{
 			Token: p.token,
 			Value: intVal,
-			Type:  &ast.IntType{Token: &tokens.Token{Literal: "Int"}},
+			Type:  ast.AIntType,
 		}
 	} else if p.token.Type == tokens.TRUE {
 		return &ast.Boolean{
 			Token: p.token,
 			Value: true,
-			Type:  &ast.BoolType{Token: &tokens.Token{Literal: "Bool"}},
+			Type:  ast.ABoolType,
 		}
 	} else if p.token.Type == tokens.FALSE {
 		return &ast.Boolean{
 			Token: p.token,
 			Value: false,
-			Type:  &ast.BoolType{Token: &tokens.Token{Literal: "Bool"}},
+			Type:  ast.ABoolType,
 		}
-	} else if p.token.Type == tokens.INT_TYPE {
-		return &ast.IntType{Token: p.token}
-	} else if p.token.Type == tokens.STRING_TYPE {
-		return &ast.StrType{Token: p.token}
-	} else if p.token.Type == tokens.BOOL_TYPE {
-		return &ast.BoolType{Token: p.token}
-	} else if p.token.Type == tokens.NIL_TYPE {
-		return &ast.NilType{Token: p.token}
 	} else if p.token.Type == tokens.SYMBOL {
 		return &ast.Symbol{
 			Token: p.token,
@@ -190,7 +182,7 @@ func (p *Parser) parseNode() ast.Node {
 			Type:  ast.ASymbolType,
 		}
 	} else if p.token.Type == tokens.KEYWORD {
-		return &ast.Keyword{Token: p.token, Value: p.token.Literal}
+		return &ast.Keyword{Token: p.token, Value: p.token.Literal, Type: ast.AKeywordType}
 	} else if p.token.Type == tokens.TILD {
 		return &ast.Symbol{
 			Token: p.token,

@@ -16,7 +16,7 @@ type User {
 	:age Int
 }
 
-type get-name (Fn [User] Str)
+anno get-name [User] Str
 defn get-name [user]
 	user :name
 

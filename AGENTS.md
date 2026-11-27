@@ -4,6 +4,7 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 
 - Do not commit automatically. Leave commits to the user.
 - Read `note.txt` (design decisions, rationale, TODOs) before you propose fundamental changes to the lexer, parser, evaluator, or type system. `readme.md` covers the currently implemented user-facing syntax.
+- **Keep code and tests split into focused, topic-specific files** (e.g. one file per feature, AST node, or test suite like `eval_anno_test.go`, `eval_match_test.go`) rather than growing large monolithic files, so both humans and LLMs can read and edit files efficiently.
 
 ## Commands
 | Task | Command |
@@ -24,7 +25,7 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 - `tokens/`: token type constants and the `Token` struct (`Type, Line, Col, Literal, FilePath`).
 - `lexer/`: byte-based lexer.
   - Whitespace is ` `, `,` and `\n`. **Only tabs are indentation**, and an indent may only grow by one level at a time.
-  - `true`/`false`/`nil` and the type names `Int`/`Str`/`Bool`/`Nil` get dedicated token types. Every other bare word becomes a `SYMBOL`.
+  - Only `true`/`false`/`nil` literals get dedicated token types. All type names (`Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Map`, `Expr`, etc.) and every other bare word lex as `SYMBOL` and resolve uniformly from the environment.
   - **There is no comment syntax yet.** `;` is lexed as a symbol.
   - `\` line breaks are **not implemented** (the `SLASH` constant exists but nothing uses it).
 - `parser/`: wraps the whole program in `(do ...)`.
@@ -32,16 +33,20 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
   - `( )` gives a classic list, `[ ]` a `Vector`, and `{ }` a `Struct` (keys must be keywords).
   - `'x` becomes `(' x)` and `` `(...) `` becomes ``(` (...))``. `~` is parsed as a plain symbol and `..` as `Spread`.
   - Errors are collected in `p.Errors` rather than returned.
-- `ast/`: one file per node type. `ast.go` holds the type asserters (`IntType`, `StrType`, `BoolType`, `NilType`, `StructType`, `ListType`, `VecType`, `VecLiteralType`, `MapType`, `CustomType`, `TypeFn`, `Union`, `FnType`, `VariadicType`, `SymbolType`). `env.go` has `Environment` and `Module`. `helpers.go` has the shared singletons (`AIntType`, `AListType`, `ExpType`, ...).
+- `ast/`: one file per node type. `ast.go` holds the type asserters (`IntType`, `StrType`, `BoolType`, `NilType`, `StructType`, `ListType`, `VecType`, `VecLiteralType`, `MapType`, `CustomType`, `TypeFn`, `Union`, `FnType`, `VariadicType`, `SymbolType`, `KeywordType`). `env.go` has `Environment` (pre-populated with built-in type singletons and a dedicated `annotations` map for `anno`) and `Module`. `helpers.go` has the shared singletons (`AIntType`, `AKeywordType`, `AListType`, `ExpType`, ...).
 - `evaluator/eval.go`:
-  - `Eval` handles special forms, dispatching on `first.TokenLiteral()`: `type typefn import do quote ' ` let defn if list defmacro match eval`.
+  - `Eval` handles special forms, dispatching on `first.TokenLiteral()`: `type typefn anno import do quote ' ` let defn if list defmacro match eval`.
   - `Apply` handles calls to `Symbol`, `Macro`, `Fn`, `BuiltIn` and `Struct`, plus type construction through `TypeAsserter`.
   - `EvalBuiltInType` turns type expressions into asserters.
-- `evaluator/builtin.go`: `LoadBuiltins(env)` registers `append = car cdr cons concat str print println + exec` and `Expr`. The type of `exec` comes from `core/types/exec.x`.
+- `evaluator/builtin.go`: `LoadBuiltins(env)` registers `append = car cdr cons concat str print println + exec`. The type of `exec` comes from `core/types/exec.x`.
 - `repl/`: loads the `core` and `core/types` modules, injects `cond`, `$`, `Maybe`, `Result` and the exec types into the env, then evaluates **one line at a time**, so multi-line indented forms cannot be entered in the REPL.
 - `core/*.x`: the Lisp-side stdlib. `macros.x` defines `cond` and `$`, `types.x` defines `Maybe` and `Result`, and `types/exec.x` defines the exec types. `ast/syntax.x` is a scratch example and is never loaded.
 
 ## Core design constraints (do not violate)
+- **Clean up parentheses `()` so code reads like Python or Ruby.**
+  - Top-level expressions omit outer parentheses (`+ 1 2`, **not** `(+ 1 2)`).
+  - **Every indent level (`0, 1, 2, ...`) is a list `(...)`.** For example, `quote\n\t1` intentionally parses as `(quote (1))` and evaluates to `( 1 )`.
+  - **Values evaluate to themselves.** A single value on an indented line (e.g., `u` in `defn id [u]\n\tu`) parses as `(u)` and resolves to `u`.
 - **The AST is the runtime value.** In the words of `evaluator/eval.go`: "Lisp AST is combination of List, Symbol, Values. End of it. Lisp is a different language! Do not try to make it look like other langauges."
   - There is no separate object layer (unlike *Writing an Interpreter in Go*). `Eval` takes and returns `ast.Node`.
   - New value kinds must implement `ast.Node` (`TokenLiteral, String, GetToken, SetType, GetType`).
@@ -55,16 +60,16 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
   - `import core/int alias` binds it under `alias`.
   - `import core/int [add sub]` binds the listed exports.
   - Top-level `let`, `type`, `typefn` and `defmacro` export automatically. Loaded modules are cached in `moduleRegistery`.
-- Naming convention (from `note.txt`) is `snake_case`. Built-in types are capitalised (`Int Str Bool Nil Symbol Keyword List Vec Map Fn Union`).
+- Naming convention (from `note.txt`) is `snake_case`. Built-in types are capitalised (`Int Str Bool Nil Symbol Keyword List Vec Map Struct Expr Fn Union`).
 
 ## Language semantics enforced by the code
-- **Every `defn` needs a `type` declaration first.** `evalDefn` looks up the type by name, removes it from the env (`Unset`) and attaches it to the `Fn`:
+- **Every `defn` needs an `anno` declaration first.** `evalAnno` stores the function signature in `env`'s dedicated `annotations` map (without polluting `env.store` or `module.Exports`), and `evalDefn` pops it (`PopAnno`) and attaches it to the `Fn`:
   ```
-  type greet (Fn [Str] Str)
+  anno greet [Str] Str
   defn greet [name]
   	concat "Hello " name
   ```
-  The planned `anno` form is **not implemented**. Variadic parameters are written `[..xs]` and their types `(Fn [..Str] Str)`.
+  `anno` also accepts a 2-arg form for named function types or indented `Fn` forms (`anno my_exec Exec`, `anno greet\n\tFn [Str] Str`). Variadic parameters are written `[..xs]` and their types `anno f [..Str] Str` / `(Fn [..Str] Str)`.
 - **Multi-function dispatch on the first argument type.** `Environment.Set` stores `Fn`/`BuiltIn` values in `functionStore[name][firstArgType]`, and `GetFunc` dispatches on the first evaluated argument. Only functions may be redefined. Rebinding any other name returns a "redefinition" error, but most call sites ignore that return value.
 - **Type construction:** `(MyInt 1)` or `(User {...})`. Struct fields that are missing get filled with `ZeroValue()`.
 - **Truthiness:** only `false` and `nil` are falsy.
@@ -72,20 +77,21 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 - **Macros:** `defmacro name [args] body...`. When applied, the body is evaluated in an extended env and the result is evaluated again. Quasiquote is lowered to `list`/`append` calls by `evalSyntaxQuote`.
 
 ## Gotchas
-- `ast.ConnectCircularReferences()` must run before evaluating anything; it adds `List`, `Vec` and `Struct` to `ExpType`. `NewParser` and `LoadBuiltins` call it, and tests call it explicitly. It is **not idempotent** (each call appends again), so do not add more call sites without a guard.
+- `ast.ConnectCircularReferences()` adds `List`, `Vec` and `Struct` to `ExpType`; it is guarded with `sync.Once` (idempotent) and called automatically by `ast.NewEnvironment()`, `NewParser`, and `LoadBuiltins`.
 - Leftover debug output: `Apply` prints `"at macro"` and the REPL logs `module.Exports` at startup.
 - Tests compare exact error strings, such as `"Eval: 7:1: Undeclared function +1\n"`. If you change `EvalError.Error()` or `ParserError.String()`, update the tests that depend on them.
 - Source code needs real tab characters for indentation. Inside Go raw-string test fixtures, keep the tabs literal.
 
 ## Testing conventions
 - Tests use `testify/assert`. Programs live in Go raw strings and are parsed with `parser.NewParser(code)` + `p.Parse()`. Assert that `p.Errors` is empty, then run `Eval(p.Program, env, nil)` and compare against `evaluated.String()`.
-- Set up the env with `ast.NewEnvironment()` + `LoadBuiltins(env)` (`mustLoadBuiltins(t, env)` in `eval_test.go`).
+- Split test suites into focused per-feature files (`eval_<feature>_test.go`, e.g., `eval_anno_test.go`, `eval_match_test.go`, `eval_struct_test.go`, `eval_typefn_test.go`, `eval_map_test.go`, `eval_type_symbols_test.go`).
+- Set up the env with `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)` (or `setupTestEnv(t)` when `core` exports like `Maybe`/`Result` are needed) from `evaluator/test_helpers_test.go`.
 - Lists print as `( a b c )`, with spaces inside the parentheses.
 
 ## Notes vs. code (verify before relying on `note.txt`)
 | In `note.txt` / planned | Actual state |
 |---|---|
-| `anno name [Args] Ret` | Not implemented. Use `type name (Fn [Args] Ret)`. |
+| `anno name [Args] Ret` | Implemented (also supports 2-arg `anno name TypeExpr`). |
 | `\` line continuation | Not implemented. Lines starting with a space or `,` continue the previous line. |
 | `;` comments | Not lexed. |
 | `Map` literals and runtime maps | `Map k v` exists only as a type. `{}` produces a `Struct`. |

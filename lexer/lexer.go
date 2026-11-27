@@ -182,18 +182,6 @@ func (l *lexer) NextToken() *tokens.Token {
 		} else if l.ch == 'f' && len(l.input) >= l.position+5 && l.input[l.position:l.position+5] == "false" && isKeywordEnd(l.position+5) {
 			token.Type = tokens.FALSE
 			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'I' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Int" && isKeywordEnd(l.position+3) {
-			token.Type = tokens.INT_TYPE
-			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'S' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Str" && isKeywordEnd(l.position+3) {
-			token.Type = tokens.STRING_TYPE
-			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'B' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "Bool" && isKeywordEnd(l.position+4) {
-			token.Type = tokens.BOOL_TYPE
-			token.Literal = l.read(isSymbol)
-		} else if l.ch == 'N' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Nil" && isKeywordEnd(l.position+3) {
-			token.Type = tokens.NIL_TYPE
-			token.Literal = l.read(isSymbol)
 		} else {
 			token.Type = tokens.SYMBOL
 			token.Literal = l.read(isSymbol)

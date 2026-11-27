@@ -5,6 +5,7 @@ import "github.com/sero-lang/lm/tokens"
 type Keyword struct {
 	Token *tokens.Token
 	Value string
+	Type  TypeAsserter
 }
 
 func (k *Keyword) TokenLiteral() string {
@@ -20,9 +21,12 @@ func (k *Keyword) GetToken() *tokens.Token {
 }
 
 func (k *Keyword) SetType(t TypeAsserter) {
-	// do nothing
+	k.Type = t
 }
 
 func (k *Keyword) GetType() TypeAsserter {
-	return nil
+	if k.Type == nil {
+		return AKeywordType
+	}
+	return k.Type
 }

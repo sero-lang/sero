@@ -54,6 +54,8 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		return evalType(first, rest, env, module)
 	case "typefn":
 		return evalTypeFn(first, rest, env, module)
+	case "anno":
+		return evalAnno(first, rest, env)
 	case "import":
 		return evalImport(rest, env)
 	case "do":
@@ -233,22 +235,76 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 	}
 }
 
-func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error) {
-	name := ast.Car(l).String()
-	typeNode, ok := env.Get(name)
-	if !ok {
+// anno greet [Str] Str
+// anno greet (Fn [Str] Str)
+// anno my_exec Exec
+func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
+	if len(rest.Value) < 2 || len(rest.Value) > 3 {
 		return nil, &EvalError{
 			Token:    node.GetToken(),
-			ErrorMsg: fmt.Sprintf("Undeclared function %s, define its type first using 'type'", node.TokenLiteral()),
+			ErrorMsg: "anno requires 2 arguments (name TypeExpr) or 3 arguments (name [ArgTypes] ReturnType)",
 		}
 	}
-	// delete type definition from environment
-	env.Unset(name)
-	typeAsserter, ok := typeNode.(ast.TypeAsserter)
+
+	nameNode := ast.Car(rest)
+	nameSym, ok := nameNode.(*ast.Symbol)
+	if !ok {
+		return nil, &EvalError{
+			Token:    nameNode.GetToken(),
+			ErrorMsg: fmt.Sprintf("Expected a symbol for function name, got %T", nameNode),
+		}
+	}
+
+	var fnType *ast.FnType
+	if len(rest.Value) == 3 {
+		argsNode := rest.Value[1]
+		if _, ok := argsNode.(*ast.Vector); !ok {
+			return nil, &EvalError{
+				Token:    argsNode.GetToken(),
+				ErrorMsg: fmt.Sprintf("Expected a vector of argument types in anno, got %T", argsNode),
+			}
+		}
+		var err error
+		fnType, err = evalFnType(node.GetToken(), nameSym, argsNode, rest.Value[2], env, nil)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		typeDef, err := EvalBuiltInType(nameSym, rest.Value[1], env, nil)
+		if err != nil {
+			return nil, err
+		}
+		switch t := typeDef.(type) {
+		case *ast.FnType:
+			fnType = t
+		case *ast.CustomType:
+			innerFn, ok := t.Def.(*ast.FnType)
+			if !ok {
+				return nil, &EvalError{
+					Token:    rest.Value[1].GetToken(),
+					ErrorMsg: fmt.Sprintf("anno requires a function type, got %s", t.String()),
+				}
+			}
+			fnType = innerFn
+		default:
+			return nil, &EvalError{
+				Token:    rest.Value[1].GetToken(),
+				ErrorMsg: fmt.Sprintf("anno requires a function type, got %T", typeDef),
+			}
+		}
+	}
+
+	env.SetAnno(nameSym.Value, fnType)
+	return fnType, nil
+}
+
+func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error) {
+	name := ast.Car(l).String()
+	typeAsserter, ok := env.PopAnno(name)
 	if !ok {
 		return nil, &EvalError{
 			Token:    node.GetToken(),
-			ErrorMsg: fmt.Sprintf("@evalDefn: Expected a type asserter for %s, got %T", node.TokenLiteral(), typeAsserter),
+			ErrorMsg: fmt.Sprintf("Undeclared function %s, define its type first using 'anno'", name),
 		}
 	}
 	fnDef := &ast.Fn{
@@ -667,22 +723,10 @@ func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
 	return vector, nil
 }
 
-// lookupType looks up a type by symbol name
-// Returns the TypeAsserter for built-in types (Int, Str, Bool, Nil) or user-defined types
+// lookupType looks up a type by symbol name in the environment.
+// Built-in types (Int, Str, Bool, Nil, Symbol, Keyword, Expr, List, Vec, Struct)
+// and user-defined types all resolve uniformly from env.
 func lookupType(sym *ast.Symbol, env *ast.Environment) (ast.TypeAsserter, error) {
-	switch sym.String() {
-	case "Nil":
-		return ast.ANilType, nil
-	case "Int":
-		return ast.AIntType, nil
-	case "Str":
-		return ast.AStrType, nil
-	case "Bool":
-		return ast.ABoolType, nil
-	case "Symbol":
-		return ast.ASymbolType, nil
-	}
-	// Lookup in environment (CustomType, Union, etc.)
 	val, ok := env.Get(sym.String())
 	if !ok {
 		return nil, fmt.Errorf("type not found: %s", sym.String())
@@ -698,7 +742,7 @@ func lookupType(sym *ast.Symbol, env *ast.Environment) (ast.TypeAsserter, error)
 func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[string]ast.Node, bool) {
 	switch p := pattern.(type) {
 
-	// Bare type symbol: MyCustomType (user-defined types)
+	// Bare type symbol: Int, Str, Bool, Nil, Keyword, MyCustomType, etc.
 	case *ast.Symbol:
 		typeAsserter, err := lookupType(p, env)
 		if err != nil {
@@ -709,34 +753,11 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	// Bare built-in type literals: Int, Str, Bool, Nil
-	case *ast.IntType:
-		if _, err := p.AssertType(value); err == nil {
-			return map[string]ast.Node{}, true
-		}
-		return nil, false
-	case *ast.StrType:
-		if _, err := p.AssertType(value); err == nil {
-			return map[string]ast.Node{}, true
-		}
-		return nil, false
-	case *ast.BoolType:
-		if _, err := p.AssertType(value); err == nil {
-			return map[string]ast.Node{}, true
-		}
-		return nil, false
-	case *ast.NilType:
-		if _, err := p.AssertType(value); err == nil {
-			return map[string]ast.Node{}, true
-		}
-		return nil, false
-
 	// Type + binding: (Int num), (HTTPError err), (User u)
 	case *ast.List:
 		if len(p.Value) < 1 {
 			return nil, false
 		}
-		// First element could be a Symbol (e.g., MyCustomType) or a TypeAsserter (e.g., Int, Str)
 		var typeAsserter ast.TypeAsserter
 		switch firstElem := p.Value[0].(type) {
 		case *ast.Symbol:
@@ -746,7 +767,6 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 				return nil, false
 			}
 		case ast.TypeAsserter:
-			// Direct type literal like IntType, StrType, etc.
 			typeAsserter = firstElem
 		default:
 			return nil, false
@@ -866,29 +886,66 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 // let x (MyInt 10) ; type is stored in value)
 // set x 1
 // set x "b" // error ; type assertion is indirected to current value
-// type +1 (Fn [Int] Int) ; type is stored in +1 symbol
+// anno +1 [Int] Int ; pending function signature is stored in env annotations
 // defn +1 [x] (+ x 1) ; function is stored in +1 symbol, type is stored in the function
 // +1 x
+func evalFnType(tok *tokens.Token, typeName ast.Node, argsNode ast.Node, returnTypeNode ast.Node, env *ast.Environment, module *ast.Module) (*ast.FnType, error) {
+	args, ok := argsNode.(*ast.Vector)
+	if !ok {
+		return nil, &EvalError{
+			Token:    tok,
+			ErrorMsg: fmt.Sprintf("Expected a vector of argument types, got %T", argsNode),
+		}
+	}
+	argsAsserters := []ast.TypeAsserter{}
+	for i, arg := range args.Value {
+		if _, ok := arg.(*ast.Spread); ok {
+			if i+1 >= len(args.Value) {
+				return nil, &EvalError{
+					Token:    arg.GetToken(),
+					ErrorMsg: "Expected a type after '..'",
+				}
+			}
+			typeAsserter, err := EvalBuiltInType(typeName, args.Value[i+1], env, module)
+			if err != nil {
+				return nil, err
+			}
+			argsAsserters = append(argsAsserters, &ast.VariadicType{
+				Token:       arg.GetToken(),
+				ElementType: typeAsserter,
+			})
+			break
+		}
+		typeAsserter, err := EvalBuiltInType(typeName, arg, env, module)
+		if err != nil {
+			return nil, err
+		}
+		argsAsserters = append(argsAsserters, typeAsserter)
+	}
+	if returnTypeNode == nil {
+		return nil, &EvalError{
+			Token:    tok,
+			ErrorMsg: "expected a return type.",
+		}
+	}
+	returnType, err := EvalBuiltInType(typeName, returnTypeNode, env, module)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.FnType{
+		Token:      tok,
+		Args:       argsAsserters,
+		ReturnType: returnType,
+	}, nil
+}
+
 func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, module *ast.Module) (ast.TypeAsserter, error) {
 	// fmt.Println("evaluating", node.String())
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
 		case *ast.Symbol:
-			// Check for built-in type names first
-			switch n.Value {
-			case "Int":
-				return ast.AIntType, nil
-			case "Str":
-				return ast.AStrType, nil
-			case "Bool":
-				return ast.ABoolType, nil
-			case "Nil":
-				return ast.ANilType, nil
-			case "Symbol":
-				return ast.ASymbolType, nil
-			}
-			// Look up in environment for custom types
+			// Look up built-in and custom types uniformly in environment
 			definition, err := evalSymbol(n, env) // do we separate node and typeasserter env?
 			if err != nil {
 				return nil, err
@@ -983,45 +1040,13 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 			KeyType:   keyType,
 			ValueType: valueType,
 		}, nil
-	// type do-sth (Fn [Int] Int)
+	// type Callback (Fn [Int] Int)
 	case "Fn":
-		argsNode := ast.Car(rest)
-		argsAsserters := []ast.TypeAsserter{}
-		args, _ := argsNode.(*ast.Vector)
-		for i, arg := range args.Value {
-			if _, ok := arg.(*ast.Spread); ok {
-				typeAsserter, err := EvalBuiltInType(typeName, args.Value[i+1], env, module)
-				if err != nil {
-					return nil, err
-				}
-				argsAsserters = append(argsAsserters, &ast.VariadicType{
-					Token:       arg.GetToken(),
-					ElementType: typeAsserter,
-				})
-				break
-			}
-			typeAsserter, err := EvalBuiltInType(typeName, arg, env, module)
-			if err != nil {
-				return nil, err
-			}
-			argsAsserters = append(argsAsserters, typeAsserter)
+		var returnTypeNode ast.Node
+		if len(rest.Value) >= 2 {
+			returnTypeNode = rest.Value[1]
 		}
-		returnTypeNode := ast.Car(ast.Cdr(rest))
-		if returnTypeNode == nil {
-			return nil, &EvalError{
-				Token:    first.GetToken(),
-				ErrorMsg: "expected a return type.",
-			}
-		}
-		returnType, err := EvalBuiltInType(typeName, returnTypeNode, env, module)
-		if err != nil {
-			return nil, err
-		}
-		return &ast.FnType{
-			Token:      first.GetToken(),
-			Args:       argsAsserters,
-			ReturnType: returnType,
-		}, nil
+		return evalFnType(first.GetToken(), typeName, ast.Car(rest), returnTypeNode, env, module)
 	case "Union":
 		union := &ast.Union{
 			Token:    first.GetToken(),

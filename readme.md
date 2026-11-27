@@ -24,7 +24,7 @@ make build
 make test       # or: go test ./...
 ```
 
-> **Note:** Run commands from inside the repository so the interpreter can locate `core/` modules relative to `main.go`. The REPL evaluates one line at a time, so use inline parentheses `(...)` in the REPL; multi-line indented forms work in `.x` source files and tests.
+> **Note:** Run commands from inside the repository so the interpreter can locate `core/` modules relative to `main.go`. The REPL evaluates one line at a time, so omit outer parentheses at the top level (e.g. `+ 1 (+ 2 3)`) and use inline `(...)` only for nested sub-expressions; multi-line indented forms work in `.x` source files and tests.
 
 ---
 
@@ -44,7 +44,7 @@ concat "Hello " "world"
 Each increase in indentation opens a nested list inside the enclosing form. **Only tab characters (`\t`) are valid indentation**, and indentation may only increase by one level at a time:
 
 ```lisp
-type greet (Fn [Str] Str)
+anno greet [Str] Str
 defn greet [name]
 	let greeting
 		if (= name "alice") "Yo" "Hello"
@@ -54,7 +54,7 @@ defn greet [name]
 The block above parses equivalently to:
 
 ```lisp
-(type greet (Fn [Str] Str))
+(anno greet [Str] Str)
 (defn greet [name]
   (let greeting
     (if (= name "alice") "Yo" "Hello"))
@@ -144,10 +144,10 @@ cond
 
 ## 4. Functions & Multi-Dispatch
 
-Every `defn` must be preceded by a `type` declaration specifying its `Fn` signature (`type name (Fn [ArgTypes...] ReturnType)`):
+Every `defn` must be preceded by an `anno` declaration specifying its signature (`anno name [ArgTypes...] ReturnType`, or 2-arg `anno name NamedFnType`):
 
 ```lisp
-type add (Fn [Int Int] Int)
+anno add [Int Int] Int
 defn add [x y]
 	+ x y
 
@@ -159,11 +159,11 @@ add 2 3
 Multiple functions may share the same name as long as their first argument types differ. Calls dispatch based on the type of the first evaluated argument:
 
 ```lisp
-type describe (Fn [Int] Str)
+anno describe [Int] Str
 defn describe [x]
 	"an int"
 
-type describe (Fn [Str] Str)
+anno describe [Str] Str
 defn describe [x]
 	"a str"
 
@@ -173,7 +173,7 @@ describe "hello"
 
 ### Variadic Arguments
 
-Spread syntax `..` represents variadic parameters in type signatures `(Fn [..T] R)` and parameter vectors `[..xs]` (used by built-in variadic functions like `+`, `concat`, `append`, `println`, and by variadic macros such as `defmacro cond [..body]`):
+Spread syntax `..` represents variadic parameters in type signatures `anno f [..T] R` / `(Fn [..T] R)` and parameter vectors `[..xs]` (used by built-in variadic functions like `+`, `concat`, `append`, `println`, and by variadic macros such as `defmacro cond [..body]`):
 
 ```lisp
 + 1 2 3 4
@@ -184,7 +184,7 @@ concat "a" "b" "c"
 
 ## 5. Type System
 
-Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Expr`, `List`, `Vec`, `Map`, `Fn`, and `Union`.
+Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, and `Union`.
 
 ### Type Aliases & Construction
 
@@ -194,7 +194,7 @@ Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Expr`, `
 type MyInt Int
 type YourInt Int
 
-type inc (Fn [MyInt] MyInt)
+anno inc [MyInt] MyInt
 defn inc [num]
 	MyInt (+ num 1)
 
@@ -261,7 +261,7 @@ type User {
 	:age Int
 }
 
-type get_name (Fn [User] Str)
+anno get_name [User] Str
 defn get_name [user]
 	user :name
 
@@ -323,7 +323,7 @@ Matching on a `Result` union:
 ```lisp
 type Err Str
 
-type check_status (Fn [Str] (Result Err Str))
+anno check_status [Str] (Result Err Str)
 defn check_status [status]
 	if (= status "ok") "success" (Err "something went wrong")
 
@@ -417,7 +417,7 @@ $ "echo hello"
 | `append` | `(Fn [..(List Expr)] (List Str))` — concatenate lists |
 | `println` | `(Fn [..Expr] Nil)` — print values with a trailing newline |
 | `exec` | `(Fn [Str ExecConfig] ExecResult)` — execute a shell command |
-| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `List`, `Vec`, `Struct` |
+| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ### Auto-Imported from `core/` in the REPL
 
@@ -431,7 +431,6 @@ $ "echo hello"
 
 The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, and are **not yet implemented**:
 
-- `anno` shorthand for function type annotations (use `type name (Fn [...] Ret)` for now)
 - `;` comment syntax
 - `\` explicit line-continuation operator
 - Runtime `Map` literals and operations (`Map` is currently type-only)

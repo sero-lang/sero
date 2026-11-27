@@ -9,20 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// mustLoadBuiltins is a test helper that loads builtins or fails the test.
-func mustLoadBuiltins(t *testing.T, env *ast.Environment) {
-	t.Helper()
-	if _, err := LoadBuiltins(env); err != nil {
-		t.Fatalf("failed to load builtins: %v", err)
-	}
-}
-
 func TestEval(t *testing.T) {
-	ast.ConnectCircularReferences()
 	t.Run("test", func(t *testing.T) {
 		code := `
-type greet
-	Fn [Str] Str
+anno greet [Str] Str
 defn greet [name]
 	let greeting
 		if (= name "alice") "Yo" "Hello"
@@ -45,7 +35,7 @@ greet "alice"
 		code1 := `
 type MyInt Int
 type YourInt Int
-type +1 (Fn [MyInt] MyInt)
+anno +1 [MyInt] MyInt
 defn +1 [num]
 	MyInt (+ num 1)
 +1 (MyInt 1)
@@ -53,7 +43,7 @@ defn +1 [num]
 		code2 := `
 type MyInt Int
 type YourInt Int
-type +1 (Fn [MyInt] MyInt)
+anno +1 [MyInt] MyInt
 defn +1 [num]
 	MyInt (+ num 1)
 +1 (YourInt 1)

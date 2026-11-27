@@ -39,15 +39,16 @@ func (m *Module) GetType() TypeAsserter {
 }
 
 type Environment struct {
-	// type = (Fn [Int Int] Bool)
+	// anno = [Int Int] Bool
 	// defn = [a b] ...
-	// type = (Fn [Str Str] Bool)
+	// anno = [Str Str] Bool
 	// defn = [a b] ...
 	// challenges:
 	// 1. how to determine type of function being passed as an argument?
 	// 2. how to determine type of function in type definition?
 	functionStore map[string]map[TypeAsserter]Node
 	store         map[string]Node
+	annotations   map[string]TypeAsserter
 	outer         *Environment
 }
 
@@ -118,15 +119,44 @@ func (e *Environment) Unset(name string) {
 	delete(e.store, name)
 }
 
+func (e *Environment) SetAnno(name string, t TypeAsserter) {
+	e.annotations[name] = t
+}
+
+func (e *Environment) PopAnno(name string) (TypeAsserter, bool) {
+	t, ok := e.annotations[name]
+	if ok {
+		delete(e.annotations, name)
+		return t, true
+	}
+	return nil, false
+}
+
 func NewEnvironment() *Environment {
+	ConnectCircularReferences()
 	return &Environment{
 		functionStore: make(map[string]map[TypeAsserter]Node),
-		store:         make(map[string]Node),
+		store: map[string]Node{
+			"Int":     AIntType,
+			"Str":     AStrType,
+			"Bool":    ABoolType,
+			"Nil":     ANilType,
+			"Symbol":  ASymbolType,
+			"Keyword": AKeywordType,
+			"Expr":    ExpType,
+			"List":    AListType,
+			"Vec":     AVecType,
+			"Struct":  AAnyStructType,
+		},
+		annotations: make(map[string]TypeAsserter),
 	}
 }
 
 func ExtendEnvironment(env *Environment) *Environment {
-	newEnv := NewEnvironment()
-	newEnv.outer = env
-	return newEnv
+	return &Environment{
+		functionStore: make(map[string]map[TypeAsserter]Node),
+		store:         make(map[string]Node),
+		annotations:   make(map[string]TypeAsserter),
+		outer:         env,
+	}
 }

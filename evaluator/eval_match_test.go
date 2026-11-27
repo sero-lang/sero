@@ -8,106 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// setupTestEnv creates an environment with core module loaded
-// Use this for tests that need Maybe, Result, or other core exports
-func setupTestEnv(t *testing.T) *ast.Environment {
-	ast.ConnectCircularReferences()
-
-	module, err := LoadModule("core")
-	if err != nil {
-		t.Fatalf("Failed to load core module: %s", err)
-	}
-
-	env := ast.NewEnvironment()
-	if _, err := LoadBuiltins(env); err != nil {
-		t.Fatalf("Failed to load builtins: %s", err)
-	}
-
-	// Load core exports
-	if defn, ok := module.Exports["defn"]; ok {
-		env.Set("defn", defn)
-	}
-	if maybe, ok := module.Exports["Maybe"]; ok {
-		env.Set("Maybe", maybe)
-	}
-	if result, ok := module.Exports["Result"]; ok {
-		env.Set("Result", result)
-	}
-
-	return env
-}
-
-func TestTypeFn(t *testing.T) {
-	ast.ConnectCircularReferences()
-
-	t.Run("basic typefn definition", func(t *testing.T) {
-		code := `
-typefn Maybe [t]
-	Union Nil t
-`
-		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		assert.Contains(t, evaluated.String(), "typefn Maybe")
-	})
-
-	t.Run("typefn with type application", func(t *testing.T) {
-		code := `
-typefn Maybe [t]
-	Union Nil t
-type MaybeInt (Maybe Int)
-`
-		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		// MaybeInt should be a CustomType wrapping Union of Nil and Int
-		assert.Contains(t, evaluated.String(), "MaybeInt")
-	})
-
-	t.Run("typefn Result with two type params", func(t *testing.T) {
-		code := `
-typefn Result [e t]
-	Union e t
-type StringResult (Result Str Int)
-`
-		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		// StringResult should be a CustomType wrapping Union of Str and Int
-		assert.Contains(t, evaluated.String(), "StringResult")
-	})
-}
-
 func TestMatch(t *testing.T) {
-	ast.ConnectCircularReferences()
-
 	t.Run("match literal int", func(t *testing.T) {
 		code := `
 let x 1
@@ -118,9 +19,7 @@ match x
 		"two"
 `
 		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
+		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -142,9 +41,7 @@ match x
 		"correct"
 `
 		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
+		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -164,9 +61,7 @@ match x
 		+ n 1
 `
 		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
+		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -187,9 +82,7 @@ match id
 		+ n 1
 `
 		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
+		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -209,9 +102,7 @@ match v
 		+ a b
 `
 		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
+		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -233,9 +124,7 @@ match x
 		"is int"
 `
 		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
+		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
 		p.Parse()
 		var emptyErrors []*parser.ParserError
@@ -251,7 +140,7 @@ match x
 		env := setupTestEnv(t)
 		code1 := `
 type Err Str
-type do-something (Fn [Str] (Result Err Str))
+anno do-something [Str] (Result Err Str)
 defn do-something [switch]
 	if (= switch "ok") "success" (Err "something went wrong")
 
@@ -263,7 +152,7 @@ match (do-something "ok")
 
 		code2 := `
 type Err Str
-type do-something (Fn [Str] (Result Err Str))
+anno do-something [Str] (Result Err Str)
 defn do-something [switch]
 	if (= switch "ok") "success" (Err "something went wrong")
 
@@ -291,28 +180,5 @@ match (do-something "not ok")
 			}
 			assert.Equal(t, test.expected, evaluated.String())
 		}
-	})
-}
-
-func TestMapType(t *testing.T) {
-	ast.ConnectCircularReferences()
-
-	t.Run("map type definition", func(t *testing.T) {
-		code := `
-type MyMap (Map Str Int)
-`
-		env := ast.NewEnvironment()
-		if _, err := LoadBuiltins(env); err != nil {
-			t.Fatal(err)
-		}
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		assert.Contains(t, evaluated.String(), "Map")
 	})
 }

@@ -327,7 +327,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		return nil, fmt.Errorf("LoadBuiltins: %w", err)
 	}
 
-	env.Set("Expr", ast.ExpType)
 	env.Set("append", &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "append"},
 		Type: &ast.FnType{
