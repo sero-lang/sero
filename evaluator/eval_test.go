@@ -53,7 +53,7 @@ defn +1 [num]
 			expected string
 		}{
 			{code: code1, expected: "2"},
-			{code: code2, expected: "Eval: 7:1: Undeclared function +1\n"},
+			{code: code2, expected: "TypeError: 7:1: +1: argument 1: expected MyInt, got YourInt\n"},
 		}
 
 		for _, test := range tests {

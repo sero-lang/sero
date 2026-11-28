@@ -1,27 +1,28 @@
-todo
-- no more support for multi arity functions, instead support multi function like Clojureno more support for multi arity functions, instead support multi function like Clojure
-  - reason? easy to design the environment store and type design
-- do we combine node and asserter interface into one?
-- if we do so, we will need to merge Number and IntType
-- if we do so, how do we handle the custom types?
-- Do we assign them to variables? what about (do-something1 (do-something2))
 decisions
 - take baby steps first, lisp and smalltalk had several versions before got to the final one
+- 3-phase execution pipeline:
+  1. Phase 1: Macro expansion (defmacro runs dynamically via eval to expand AST into core forms)
+  2. Phase 2: Separate static evaluator (typechecker/ maps variables to static types and validates anno, defn bodies/returns, protocol/impl, if branches, match, struct fields, and calls before runtime)
+  3. Phase 3: Lean runtime evaluator (evaluator/ maps variables to values in a single unified Environment.store with no per-call type validation on plain functions)
+- single-definition, fixed-arity defn (no multi-arity functions, no MultiFn, no positional default arguments)
+  - reason? keeps environment store, anno signatures, higher-order functions, and future deep destructuring simple and unambiguous
+  - trailing variadic `[..xs]` is supported
+  - for optional values, use `Maybe` (`Union Nil t`) or options `Struct`
+- polymorphism via `protocol` and `impl` (multiple methods per protocol, single and multi-parameter protocols)
+  - strict nominal dispatch (Option P1): `type UserId Int` creates a distinct concrete type (not an alias) and does NOT inherit `Int`'s protocol impls — it must opt in explicitly via `impl Proto UserId`
+  - 1-parameter protocols also act as types in `anno` and `match`
 - enum [:int Int] [:str Str], does not work. How will the compiler differentiate between a normal
   vector [:int 1] and enum initialisation [:int 1]?
-- no more ocamel like enums. To support it we will need to change the ast and objects to enum too. It makes working with macros difficult.
+- no more ocaml like enums. To support it we will need to change the ast and objects to enum too. It makes working with macros difficult.
   - how do we return early when types don't match?
   - do macro return list wrapped in enum too? How would that work with car and cdr?
 - type union, incurs tiny memory to store type info during runtime
-  typefn Result [t, e]
-    Union t e
-  typefn Option [t]
+  typefn Result [e t]
+    Union e t
+  typefn Maybe [t]
     Union Nil t
   type Expr
-    Union Int
-	, Str
-	, (List Expr)
-	, (Vector Expr)
+    Union Nil Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct
 - , continues the current line
   [ 1 2
   , 3 4
@@ -31,48 +32,44 @@ decisions
 	     ,:suburb Str
 	     }
   }
-- no struct, use map instead
-  type MyMap {:name Str :id Int}
-  let user (MyMap {:name "alice" :id 1})
-  print (:name user) ; "alice"
-  :name user "alicia"
-  print (:name user) ; "alicia"
-- function types, a convention where consecutive type and function definitions are related
-  type Add
-    fn [Int Int] Int
+- keyword-keyed structs for records (with Go-like zero-value defaults on construction)
+  type User {:name Str :id Int}
+  let user (User {:name "alice" :id 1})
+  user :name          ; get -> "alice"
+  user :name "alicia" ; set -> mutates field and returns struct
+- explicit function type annotations via `anno` + `defn`
+  anno add [Int Int] Int
   defn add [x y]
     + x y
-  (Add add) ; implicit type annotation
 
 todo
+- match exhaustiveness checking on Union types
+- deep destructuring in defn, let, and match
 - nil, empty list, falsy values
   - nil == ()
     (car nil) -> nil
     (cdr nil) -> ()
-- equility
-  - at the end of the day every data is derieved from basic data so equility should be easy to impliment for them
+- equality
+  - at the end of the day every data is derived from basic data so equality should be easy to implement for them
     - int, float, string, char, list, vector, hashmap, set, struct
-    - once we implement equility for above data structures, we can check equility for any kind of data derieved from them, we don't need to worry about new data types
+    - once we implement equality for above data structures, we can check equality for any kind of data derived from them, we don't need to worry about new data types
     - i know i am eager to explore message based approach, but we can explore it later, why not first explore the simple one first?
     - first try macro in list(simple data structure) then explore it in message based design
   - is? -> same reference
-  - = -> same data
-- print
+  - = -> same data (structural equality across collections)
 - format
 - printf
-- println
-- support empty args in function, callback
-- macro
-  - defmacro
-    - runs during eval for repl
-	- it is 2 step process
-	1. when eval comes across defmacro, it stores its body to the macro symbol
-	2. when eval comes across the macro symbol call, it evaluates the content in it (macrosexpand) and replaces macro call with what it returns
-	3. eval runs what macro expand returned
-    - runs during compile for compiler
-      - defmacro quotes its arguments
-      - runs its body during compile so the arguments are in object form, we can use repl eval for this
-      - returns the quasiquote and body, evaluates unquote body during compile time, converts its return from object to ast
+- runtime Map literals and operations
+- `;` comment syntax
+- `\` to break a line into a new line
+  e.g.
+    let x 1
+      \ [a b] (do-something)
+      \ z 3
+      do-something-else x a b z
+    Union UserType
+      \ [Visitor Str]
+      \ [Guest Str]
 
 language design
 - no oop
@@ -88,22 +85,7 @@ language design
   - import module/path [add sub]
   - import module/path alias
 - naming convention
-  - snake_case both variables and types e.g. snake_case reads better than cababe-case
-- \ to break a line into new line
-  e.g.
-    let x 1
-      \ [a b] (do-something)
-      \ z 3
-      do-something-else x a b z
-    Union UserType
-      \ [Visitor Str]
-      \ [Guest Str]
+  - snake_case for variables and functions; Capitalized for types and protocols
 - follow Elm lang for type design
-
-;; shell executation
-
-OS/exec "echo " "hello there" val
-
-; https://stackoverflow.com/questions/6182369/exec-a-shell-command-in-go
 
 ;; read https://jrsinclair.com/articles/2019/algebraic-structures-what-i-wish-someone-had-explained-about-functional-programming/

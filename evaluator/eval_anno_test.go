@@ -84,17 +84,20 @@ defn add2 [x]
 		assert.True(t, exists, "named function type should remain in env")
 	})
 
-	t.Run("multi-dispatch with anno", func(t *testing.T) {
+	t.Run("polymorphic dispatch via protocol and impl", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-anno describe [Int] Str
-defn describe [x]
-	"an int"
+protocol Describable [a]
+	anno describe [a] Str
 
-anno describe [Str] Str
-defn describe [x]
-	"a str"
+impl Describable Int
+	defn describe [x]
+		"an int"
+
+impl Describable Str
+	defn describe [x]
+		"a str"
 
 concat (describe 42) " and " (describe "hi")
 `
@@ -107,6 +110,27 @@ concat (describe 42) " and " (describe "hi")
 			t.Fatalf("Eval error: %s", err)
 		}
 		assert.Equal(t, "an int and a str", evaluated.String())
+	})
+
+	t.Run("duplicate top-level defn errors", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+anno describe [Int] Str
+defn describe [x]
+	"an int"
+
+anno describe [Str] Str
+defn describe [x]
+	"a str"
+`
+		p := parser.NewParser(code)
+		p.Parse()
+		var emptyErrors []*parser.ParserError
+		assert.Equal(t, emptyErrors, p.Errors)
+		_, err := Eval(p.Program, env, nil)
+		assert.Error(t, err)
+		assert.Contains(t, err.Error(), "redefinition of 'describe'")
 	})
 
 	t.Run("zero-arg function with anno", func(t *testing.T) {
@@ -164,16 +188,20 @@ anno bad Int
 	t.Run("type does not accidentally satisfy defn", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
-		code := `
-type User {:name Str}
-defn User [x]
-	x
-`
-		p := parser.NewParser(code)
-		p.Parse()
+
+		p1 := parser.NewParser(`type User {:name Str}`)
+		p1.Parse()
 		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		_, err := Eval(p.Program, env, nil)
+		assert.Equal(t, emptyErrors, p1.Errors)
+		_, err := Eval(p1.Program, env, nil)
+		if err != nil {
+			t.Fatalf("Eval error: %s", err)
+		}
+
+		p2 := parser.NewParser("defn User [x]\n\tx\n")
+		p2.Parse()
+		assert.Equal(t, emptyErrors, p2.Errors)
+		_, err = Eval(p2.Program, env, nil)
 		assert.Error(t, err)
 		// User type must not have been deleted from env
 		_, exists := env.Get("User")

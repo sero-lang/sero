@@ -61,18 +61,33 @@ func getIndentLevel(token *tokens.Token) int {
 
 // indent form
 func (p *Parser) parseIndentList(indentLevel int) *ast.List {
+	indentTok := *p.token
 	p.NextToken()
 	if p.token.Type == tokens.BACKQUOTE {
+		backquoteTok := p.token
+		p.NextToken()
+		var body ast.Node
+		if p.token.Type == tokens.LPAREN {
+			body = p.parseClassicList()
+			p.NextToken()
+		} else {
+			body = p.parseIndentListBody(indentTok, indentLevel)
+		}
 		return &ast.List{
+			Token: indentTok,
 			Value: []ast.Node{
-				&ast.Symbol{Token: p.token, Type: ast.ASymbolType},
-				p.parseIndentList(indentLevel),
+				&ast.Symbol{Token: backquoteTok, Type: ast.ASymbolType},
+				body,
 			},
 			Type: ast.AListType,
 		}
 	}
 
-	list := ast.List{Type: ast.AListType}
+	return p.parseIndentListBody(indentTok, indentLevel)
+}
+
+func (p *Parser) parseIndentListBody(indentTok tokens.Token, indentLevel int) *ast.List {
+	list := ast.List{Token: indentTok, Type: ast.AListType}
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
 		if p.token.Type == tokens.LPAREN {
@@ -98,8 +113,9 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 
 // classic form
 func (p *Parser) parseClassicList() *ast.List {
+	lparenTok := *p.token
 	p.NextToken()
-	list := &ast.List{Type: ast.AListType}
+	list := &ast.List{Token: lparenTok, Type: ast.AListType}
 
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
@@ -125,8 +141,9 @@ func (p *Parser) parseClassicList() *ast.List {
 }
 
 func (p *Parser) parseVector() *ast.Vector {
+	lbracketTok := p.token
 	p.NextToken()
-	vector := &ast.Vector{}
+	vector := &ast.Vector{Token: lbracketTok, Type: ast.AVecType}
 
 	for p.token.Type != tokens.RBRACKET {
 		if p.token.Type == tokens.EOF {
@@ -248,8 +265,9 @@ func (p *Parser) NextToken() *tokens.Token {
 }
 
 func (p *Parser) parseStruct() *ast.Struct {
+	lbraceTok := p.token
 	p.NextToken()
-	s := &ast.Struct{Entries: make(map[string]*ast.StructField)}
+	s := &ast.Struct{Token: lbraceTok, Entries: make(map[string]*ast.StructField), Type: ast.AAnyStructType}
 
 	count := 0
 	curStructField := &ast.StructField{}

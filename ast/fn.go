@@ -10,7 +10,9 @@ type Fn struct {
 	Args  Node
 	Body  *List
 	// Module
-	Type TypeAsserter
+	Type      TypeAsserter
+	NormArgs  []string
+	HasSpread bool
 }
 
 func (f *Fn) TokenLiteral() string {

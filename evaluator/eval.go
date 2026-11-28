@@ -11,10 +11,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/parser"
 	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/lm/typechecker"
 )
 
 type EvalError struct {
@@ -24,20 +26,40 @@ type EvalError struct {
 }
 
 func (p *EvalError) Error() string {
-	return fmt.Sprintf("Eval: %d:%d: %s\n", p.Token.Line, p.Token.Col, p.ErrorMsg)
+	if p.Token != nil {
+		return fmt.Sprintf("Eval: %d:%d: %s\n", p.Token.Line, p.Token.Col, p.ErrorMsg)
+	}
+	return fmt.Sprintf("Eval: %s\n", p.ErrorMsg)
 }
 
-// eval takes care of the forms
+// Eval runs the full 3-phase pipeline on node:
+//  1. Macro expansion (MacroExpand)
+//  2. Static type checking (typechecker.Checker on an isolated TypeEnv snapshot)
+//  3. Lean runtime evaluation (evalRuntime)
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	// fmt.Println("----", node.String())
-	// fmt.Println("evaluating", node.String())
+	expanded, err := MacroExpand(node, env, module)
+	if err != nil {
+		return nil, err
+	}
+	typeEnv := typechecker.FromEnv(env)
+	if _, err := typechecker.New(LoadModule).Check(expanded, typeEnv); err != nil {
+		return nil, err
+	}
+	return evalRuntime(expanded, env, module)
+}
+
+// EvalExpanded executes an AST node that has already passed macro expansion and static checking.
+func EvalExpanded(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	return evalRuntime(node, env, module)
+}
+
+// evalRuntime takes care of the forms during Phase 3 execution.
+func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
 		case *ast.Symbol:
 			return evalSymbol(n, env)
-		// built-in functions
-		// return evalBuiltIn(node, env)
 		case *ast.Vector:
 			return evalVector(n, env)
 		case *ast.Struct:
@@ -45,6 +67,10 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		default:
 			return n, nil
 		}
+	}
+
+	if len(form.Value) == 0 {
+		return form, nil
 	}
 
 	first := ast.Car(form)
@@ -56,6 +82,10 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		return evalTypeFn(first, rest, env, module)
 	case "anno":
 		return evalAnno(first, rest, env)
+	case "protocol":
+		return evalProtocol(first, rest, env, module)
+	case "impl":
+		return evalImpl(first, rest, env)
 	case "import":
 		return evalImport(rest, env)
 	case "do":
@@ -66,11 +96,11 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		return ast.Car(rest), nil
 	case "`":
 		syntaxQuote := evalSyntaxQuote(ast.Car(rest), env)
-		return Eval(syntaxQuote, env, module)
+		return evalRuntime(syntaxQuote, env, module)
 	case "let":
 		return evalLet(rest, env, module)
 	case "defn":
-		return evalDefn(first, rest, env)
+		return evalDefn(first, rest, env, module)
 	case "if":
 		return evalIf(rest, env)
 	case "list":
@@ -81,112 +111,94 @@ func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, er
 		return evalMatch(rest, env)
 	case "eval":
 		arg := ast.Car(rest)
-		evaledArg, err := Eval(arg, env, nil)
+		evaledArg, err := evalRuntime(arg, env, nil)
 		if err != nil {
 			return nil, err
 		}
 		return Eval(evaledArg, env, nil)
 	default:
-		return Apply(first, rest, env, module)
+		isBareIndent := form.Token.Type == tokens.INDENT && len(rest.Value) == 0
+		return applyForm(first, rest, env, module, isBareIndent)
 	}
 }
 
-// apply takes care of function calls
+// Apply takes care of function calls.
 func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	//fmt.Println("applying", fn.String(), "with params", params)
+	return applyForm(fn, params, env, module, false)
+}
+
+func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module, isBareIndent bool) (ast.Node, error) {
 	switch el := fn.(type) {
 	case *ast.Symbol:
-		// bug:
-		// get function wihtout arguments and macros
-		fn, ok := env.Get(el.Value)
+		resolved, ok := env.Get(el.Value)
 		if !ok {
-			evaluatedParams, err := evalParams(params, env)
-			if err != nil {
-				return nil, err
+			return nil, &EvalError{
+				Token:    el.GetToken(),
+				ErrorMsg: fmt.Sprintf("Undeclared function %s", el.Value),
 			}
-			// fmt.Println("evaluatedParams", evaluatedParams.String())
-			firstParam := ast.Car(evaluatedParams)
-			// fmt.Println("symbol name", el.String())
-			// fmt.Println("firstParam", firstParam.String())
-			// fmt.Println("first param type", firstParam.GetType())
-			fn, ok = env.GetFunc(el.Value, firstParam)
-			if !ok {
-				return nil, &EvalError{
-					Token:    el.GetToken(),
-					ErrorMsg: fmt.Sprintf("Undeclared function %s", el.Value),
+		}
+		if isBareIndent {
+			if fnVal, isFn := resolved.(*ast.Fn); isFn {
+				if len(fnVal.NormArgs) == 0 && !fnVal.HasSpread {
+					return applyFn(fnVal, nil, el.GetToken(), env)
 				}
 			}
-			return Apply(fn, evaluatedParams, env, nil)
+			// Bare single-token indented value (including non-0-arg functions) evaluates to itself.
+			return resolved, nil
 		}
+		return applyResolved(resolved, el.GetToken(), params, env, module)
+	case *ast.List:
+		callee, err := evalRuntime(el, env, module)
+		if err != nil {
+			return nil, err
+		}
+		if isBareIndent {
+			return callee, nil
+		}
+		return applyResolved(callee, el.GetToken(), params, env, module)
+	default:
+		if isBareIndent {
+			return evalRuntime(fn, env, module)
+		}
+		return applyResolved(fn, fn.GetToken(), params, env, module)
+	}
+}
 
-		return Apply(fn, params, env, nil)
+func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	switch el := callee.(type) {
 	case *ast.Macro:
-		fmt.Println("at macro")
-		expanded, err := expandMacro(el, params, env, module)
+		expanded, err := expandMacroOnce(el, params, env)
 		if err != nil {
 			return nil, err
 		}
-		return Eval(expanded, env, module)
+		return evalRuntime(expanded, env, module)
 	case *ast.Fn:
-		// TODO: check type compatibility check
-		// (+ 1 (+ 2 3))
-		// How do we assert type without evaluting above expression?
-		// (+ 2 3) gets evaluated, if type check is passed 5 is returned
-		// (+ 1 5) gets type checked and evaluated
-		// In Repl, type checks are performed one exp at a time.
-		// Think about how type check and evaluation can be separated in compile(dont forget about macro support) and runtime
-		args, _ := el.Args.(*ast.Vector)
-		// type assertion here
-		// collect variadic args to single variable
-		fnType, ok := el.Type.(*ast.FnType)
-		if !ok {
-			return nil, &EvalError{
-				Token:    el.GetToken(),
-				ErrorMsg: fmt.Sprintf("Expected a function type asserter, got %T", el.Type),
-			}
-		}
-		// normalise params to match args
-		normalizedParams := normalizeParams(args, params)
-		normalizedArgs := normalizeArgs(args)
-		if len(fnType.Args) != len(normalizedArgs.Value) {
-			return nil, &EvalError{
-				Token:    el.GetToken(),
-				ErrorMsg: fmt.Sprintf("Expected %d arguments, got %d", len(fnType.Args), len(normalizedArgs.Value)),
-			}
-		}
-		_, err := el.Type.AssertType(params)
+		evaledParams, err := evalParams(params, env)
 		if err != nil {
 			return nil, err
 		}
-		return Eval(el.Body, assignArgs(args, normalizedParams, ast.ExtendEnvironment(env)), nil)
+		return applyFn(el, evaledParams.Value, callTok, env)
 	case *ast.BuiltIn:
-		// normalise params to match args
-		args := el.Type.(*ast.FnType).Args
-		// Check argument count before normalization
-		requiredArgs := countRequiredArgs(args)
-		if len(params.Value) < requiredArgs {
-			return nil, &EvalError{
-				Token:    el.Token,
-				ErrorMsg: fmt.Sprintf("%s: expected %d arguments, got %d", el.Token.Literal, requiredArgs, len(params.Value)),
-			}
-		}
-		//fmt.Println("before normalization", params.String())
-		normalizedParams := normalizeParamsBuiltIn(args, params)
-		//fmt.Printf("normalizedParams: %s\n", normalizedParams.String())
-		_, err := el.Type.AssertType(normalizedParams)
+		evaledParams, err := evalParams(params, env)
 		if err != nil {
 			return nil, err
 		}
-		return el.EvalFn(normalizedParams)
+		return applyBuiltIn(el, evaledParams.Value, callTok)
+	case *ast.ProtocolFn:
+		evaledParams, err := evalParams(params, env)
+		if err != nil {
+			return nil, err
+		}
+		return applyProtocolFn(el, evaledParams.Value, callTok, env)
 	// values evaluates to themselves
 	case *ast.Vector:
-		return Eval(el, env, nil)
+		return evalRuntime(el, env, nil)
 	case *ast.Struct:
 		numberOfArgs := len(params.Value)
 		if numberOfArgs != 1 && numberOfArgs != 2 {
 			return nil, &EvalError{Token: el.Token, ErrorMsg: "A struct takes 1 or 2 arguments."}
 		}
-		arg1, err := Eval(ast.Car(params), env, module)
+		arg1, err := evalRuntime(ast.Car(params), env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -201,7 +213,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		}
 		// set
 		arg2 := ast.Car(ast.Cdr(params))
-		val, err := Eval(arg2, env, module)
+		val, err := evalRuntime(arg2, env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -213,13 +225,16 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		// type Users (Vec User)
 		typeAsserter, ok := el.(ast.TypeAsserter)
 		if ok {
-			val, err := Eval(ast.Car(params), env, module)
+			if len(params.Value) == 0 {
+				return el, nil
+			}
+			val, err := evalRuntime(ast.Car(params), env, module)
 			if err != nil {
 				return nil, err
 			}
 			err = typeAsserter.ConstructType(val)
 			if err != nil {
-				return nil, err
+				return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
 			}
 			return val, nil
 		}
@@ -227,7 +242,7 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 		// values evaluates to themselves
 		if len(params.Value) != 0 {
 			return nil, &EvalError{
-				Token:    fn.GetToken(),
+				Token:    callTok,
 				ErrorMsg: fmt.Sprintf("%s is not callable", el.String()),
 			}
 		}
@@ -294,11 +309,13 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 		}
 	}
 
-	env.SetAnno(nameSym.Value, fnType)
+	if err := env.SetAnno(nameSym.Value, fnType); err != nil {
+		return nil, &EvalError{Token: nameSym.GetToken(), ErrorMsg: err.Error()}
+	}
 	return fnType, nil
 }
 
-func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	name := ast.Car(l).String()
 	typeAsserter, ok := env.PopAnno(name)
 	if !ok {
@@ -307,14 +324,27 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error
 			ErrorMsg: fmt.Sprintf("Undeclared function %s, define its type first using 'anno'", name),
 		}
 	}
-	fnDef := &ast.Fn{
-		Token: node.GetToken(),
-		Name:  name,
-		Args:  ast.Car(ast.Cdr(l)),
-		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
-		Type:  typeAsserter,
+	fnType, _ := typeAsserter.(*ast.FnType)
+	argsNode := ast.Car(ast.Cdr(l))
+	normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, fnType)
+	if err != nil {
+		return nil, &EvalError{Token: argsNode.GetToken(), ErrorMsg: fmt.Sprintf("defn %s: %v", name, err)}
 	}
-	env.Set(name, fnDef)
+	fnDef := &ast.Fn{
+		Token:     node.GetToken(),
+		Name:      name,
+		Args:      argsNode,
+		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
+		Type:      typeAsserter,
+		NormArgs:  normArgs,
+		HasSpread: hasSpread,
+	}
+	if _, err := env.Set(name, fnDef); err != nil {
+		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: err.Error()}
+	}
+	if module != nil {
+		module.Exports[name] = fnDef
+	}
 	return fnDef, nil
 }
 
@@ -346,6 +376,10 @@ func GetProjectRoot() (string, error) {
 }
 
 func LoadModule(moduleName string) (*ast.Module, error) {
+	if cached, ok := moduleRegistery[moduleName]; ok {
+		return cached, nil
+	}
+
 	projectRoot, err := GetProjectRoot()
 	if err != nil {
 		return nil, err
@@ -358,29 +392,31 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	}
 
 	for _, file := range files {
-		if !file.IsDir() {
+		if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") {
 			env := ast.NewEnvironment()
+			if moduleName != "core" && moduleName != "core/types" {
+				if _, err := LoadBuiltins(env); err != nil {
+					return nil, err
+				}
+			}
 			filePath := filepath.Join(projectRoot, moduleName, file.Name())
-			// log.Println("file", filePath)
 			content, err := os.ReadFile(filePath)
 			if err != nil {
-				fmt.Printf("Error reading file %s: %v\n", file.Name(), err)
-				continue
+				return nil, fmt.Errorf("error reading file %s: %w", file.Name(), err)
 			}
 
 			p := parser.NewParser(string(content))
 			p.Parse()
 			if len(p.Errors) != 0 {
-				fmt.Printf("Couldn't parse: %s", p.Errors)
-				continue
+				return nil, fmt.Errorf("couldn't parse %s: %s", filePath, p.Errors[0].String())
 			}
-			Eval(p.Program, env, module)
+			if _, err := Eval(p.Program, env, module); err != nil {
+				return nil, fmt.Errorf("error loading module %s (%s): %w", moduleName, file.Name(), err)
+			}
 		}
 	}
 
-	// check in core package
-	// check in project package
-	// check in dependency package
+	moduleRegistery[moduleName] = module
 	return module, nil
 }
 
@@ -402,29 +438,40 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 
 	// import module <alias|exports>
 	alias := ast.Cdr(l)
-	if alias == nil {
+	if alias == nil || len(alias.Value) == 0 {
+		env.Unset(moduleName)
 		env.Set(moduleName, module)
 		return module, nil
 	}
 
 	switch aliasNode := ast.Car(alias).(type) {
 	case *ast.Symbol:
+		env.Unset(aliasNode.Value)
 		env.Set(aliasNode.Value, module)
 		return module, nil
 	case *ast.Vector:
 		// import module [export1 export2]
 		if len(aliasNode.Value) == 0 {
+			env.Unset(moduleName)
 			env.Set(moduleName, module)
 			return module, nil
 		}
 
 		for _, val := range aliasNode.Value {
 			variableName := val.String()
-			env.Set(variableName, module.Exports[variableName])
+			exported, exists := module.Exports[variableName]
+			if !exists {
+				return nil, &EvalError{
+					Token:    val.GetToken(),
+					ErrorMsg: fmt.Sprintf("module %s does not export '%s'", moduleName, variableName),
+				}
+			}
+			env.Unset(variableName)
+			env.Set(variableName, exported)
 		}
 	default:
 		return nil, &EvalError{
-			// Token:    moduleName.Token,
+			Token:    aliasNode.GetToken(),
 			ErrorMsg: fmt.Sprintf("Expected a symbol or a vector of symbols, got %T", aliasNode),
 		}
 	}
@@ -434,7 +481,7 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 func evalDo(l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	var val ast.Node
 	for _, exp := range l.Value {
-		evaluated, err := Eval(exp, env, module)
+		evaluated, err := evalRuntime(exp, env, module)
 		if err != nil {
 			return nil, err
 		}
@@ -466,28 +513,32 @@ func isTruthy(val ast.Node) bool {
 func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	predicate := ast.Car(l)
 	trueClause := ast.Car(ast.Cdr(l))
-	falseClause := ast.Car(ast.Cdr(ast.Cdr(l)))
-	val, err := Eval(predicate, env, nil)
+	var falseClause ast.Node
+	if len(l.Value) >= 3 {
+		falseClause = ast.Car(ast.Cdr(ast.Cdr(l)))
+	}
+	val, err := evalRuntime(predicate, env, nil)
 	if err != nil {
 		return nil, err
 	}
 	if isTruthy(val) {
-		return Eval(trueClause, env, nil)
-	} else {
-		if falseClause != nil {
-			return Eval(falseClause, env, nil)
-		}
+		return evalRuntime(trueClause, env, nil)
 	}
-	return nil, nil
+	if falseClause != nil {
+		return evalRuntime(falseClause, env, nil)
+	}
+	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }
 
 func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	symbol := ast.Car(node)
-	value, err := Eval(ast.Car(ast.Cdr(node)), env, nil)
+	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil)
 	if err != nil {
 		return nil, err
 	}
-	env.Set(symbol.TokenLiteral(), value)
+	if _, err := env.Set(symbol.TokenLiteral(), value); err != nil {
+		return nil, &EvalError{Token: symbol.GetToken(), ErrorMsg: err.Error()}
+	}
 
 	// only register top level defs
 	if module != nil {
@@ -498,39 +549,25 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node
 }
 
 func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	name := ast.Car(ast.Cdr(form))
-	macro := &ast.Macro{
-		Token: &tokens.Token{Literal: "defmacro"},
-		Name:  name,
-		Args:  ast.Car(ast.Cdr(ast.Cdr(form))),
-		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(ast.Cdr(form)))),
-	}
-	env.Set(name.String(), macro)
+	macro := buildMacroNode(form)
+	env.Unset(macro.Name.String())
+	env.Set(macro.Name.String(), macro)
 
 	// only register top level defs
 	if module != nil {
-		module.Exports[name.TokenLiteral()] = macro
+		module.Exports[macro.Name.TokenLiteral()] = macro
 	}
 
 	return macro, nil
 }
 
-func expandMacro(macro *ast.Macro, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	args, _ := macro.Args.(*ast.Vector)
-	normalizedParams := normalizeParams(args, params)
-	// first eval constructs the executable form
-	macroEvaled, err := Eval(macro.Body, assignArgs(normalizeArgs(args), normalizedParams, ast.ExtendEnvironment(env)), module)
-	if err != nil {
-		return nil, err
-	}
-	// second eval evaluates the form
-	return Eval(macroEvaled, env, module)
-}
-
 func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
-	evaledParams := &ast.List{Type: ast.AListType}
+	evaledParams := &ast.List{
+		Value: make([]ast.Node, 0, len(params.Value)),
+		Type:  ast.AListType,
+	}
 	for _, toEvalVal := range params.Value {
-		val, err := Eval(toEvalVal, env, nil)
+		val, err := evalRuntime(toEvalVal, env, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -539,79 +576,19 @@ func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
 	return evaledParams, nil
 }
 
-// countRequiredArgs counts the number of required (non-variadic) arguments
-func countRequiredArgs(args []ast.TypeAsserter) int {
-	count := 0
-	for _, arg := range args {
-		if _, ok := arg.(*ast.VariadicType); ok {
-			// Variadic args are optional, stop counting
-			break
-		}
-		count++
-	}
-	return count
-}
-
-func normalizeParamsBuiltIn(args []ast.TypeAsserter, params *ast.List) *ast.List {
-	normalizedParams := &ast.List{Type: ast.AListType}
-	for i, arg := range args {
-		_, ok := arg.(*ast.VariadicType)
-		if ok {
-			restParams := &ast.List{Value: params.Value[i:], Type: ast.AListType}
-			normalizedParams.Value = append(normalizedParams.Value, restParams)
-			return normalizedParams
-		}
-		normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
-	}
-	return normalizedParams
-}
-
-func normalizeParams(args *ast.Vector, params *ast.List) *ast.List {
-	normalizedParams := &ast.List{Type: ast.AListType}
-	for i, arg := range args.Value {
-		switch arg.(type) {
-		case *ast.Symbol:
-			normalizedParams.Value = append(normalizedParams.Value, params.Value[i])
-		case *ast.Spread:
-			restParams := &ast.List{Value: params.Value[i:], Type: ast.AListType}
-			normalizedParams.Value = append(normalizedParams.Value, restParams)
-			return normalizedParams
-		}
-	}
-	return normalizedParams
-}
-
-func normalizeArgs(args *ast.Vector) *ast.Vector {
-	normalizedArgs := &ast.Vector{Type: ast.AVecType}
-	for i, arg := range args.Value {
-		switch arg.(type) {
-		case *ast.Symbol:
-			normalizedArgs.Value = append(normalizedArgs.Value, arg)
-		case *ast.Spread:
-			normalizedArgs.Value = append(normalizedArgs.Value, args.Value[i+1])
-			return normalizedArgs
-		}
-	}
-	return normalizedArgs
-}
-
-func assignArgs(args *ast.Vector, params *ast.List, env *ast.Environment) *ast.Environment {
-	for i, arg := range args.Value {
-		env.Set(arg.TokenLiteral(), params.Value[i])
-	}
-	return env
-}
-
 func evalList(l *ast.List, env *ast.Environment) (ast.Node, error) {
-	list := ast.List{Type: ast.AListType}
+	list := &ast.List{
+		Value: make([]ast.Node, 0, len(l.Value)),
+		Type:  ast.AListType,
+	}
 	for _, node := range l.Value {
-		val, err := Eval(node, env, nil)
+		val, err := evalRuntime(node, env, nil)
 		if err != nil {
 			return nil, err
 		}
 		list.Value = append(list.Value, val)
 	}
-	return &list, nil
+	return list, nil
 }
 
 func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
@@ -708,12 +685,16 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 
 func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
 	vector := &ast.Vector{
+		Token: v.Token,
 		Value: make([]ast.Node, 0, len(v.Value)),
 		Type:  v.Type,
 	}
+	if vector.Type == nil {
+		vector.Type = ast.AVecType
+	}
 
 	for _, node := range v.Value {
-		val, err := Eval(node, env, nil)
+		val, err := evalRuntime(node, env, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -742,18 +723,18 @@ func lookupType(sym *ast.Symbol, env *ast.Environment) (ast.TypeAsserter, error)
 func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[string]ast.Node, bool) {
 	switch p := pattern.(type) {
 
-	// Bare type symbol: Int, Str, Bool, Nil, Keyword, MyCustomType, etc.
+	// Bare type symbol: Int, Str, Bool, Nil, Keyword, MyCustomType, Printable, etc.
 	case *ast.Symbol:
 		typeAsserter, err := lookupType(p, env)
 		if err != nil {
 			return nil, false
 		}
-		if _, err := typeAsserter.AssertType(value); err == nil {
+		if ast.MatchesValue(typeAsserter, value, false) {
 			return map[string]ast.Node{}, true
 		}
 		return nil, false
 
-	// Type + binding: (Int num), (HTTPError err), (User u)
+	// Type + binding: (Int num), (HTTPError err), (User u), (Printable p)
 	case *ast.List:
 		if len(p.Value) < 1 {
 			return nil, false
@@ -766,12 +747,18 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 			if err != nil {
 				return nil, false
 			}
+		case *ast.List:
+			var err error
+			typeAsserter, err = EvalBuiltInType(nil, firstElem, env, nil)
+			if err != nil {
+				return nil, false
+			}
 		case ast.TypeAsserter:
 			typeAsserter = firstElem
 		default:
 			return nil, false
 		}
-		if _, err := typeAsserter.AssertType(value); err == nil {
+		if ast.MatchesValue(typeAsserter, value, false) {
 			bindings := map[string]ast.Node{}
 			if len(p.Value) >= 2 {
 				bindSym, ok := p.Value[1].(*ast.Symbol)
@@ -848,7 +835,7 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 		panic("match requires at least 2 arguments")
 	}
 
-	toMatch, err := Eval(ast.Car(l), env, nil)
+	toMatch, err := evalRuntime(ast.Car(l), env, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -872,10 +859,10 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 				&ast.Symbol{
 					Value: "do",
 					Token: &tokens.Token{Literal: "do"},
-					Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
+					Type:  ast.ASymbolType,
 				},
 				body)
-			return Eval(bodyWithDo, newEnv, nil)
+			return evalRuntime(bodyWithDo, newEnv, nil)
 		}
 	}
 
@@ -1052,12 +1039,17 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 			Token:    first.GetToken(),
 			Variants: []ast.TypeAsserter{},
 		}
-		env.Set(typeName.String(), union)
+		// Bind recursive type name in a child scope so evalType's env.Set does not collide.
+		unionEnv := env
+		if typeName != nil {
+			unionEnv = ast.ExtendEnvironment(env)
+			unionEnv.Set(typeName.String(), union)
+		}
 		// type Expr (Union Int Str (List Expr))
 		for _, variant := range rest.Value {
 			// TODO: support custom type creation shortcut
 			// e.g. Union [InternalServerErr Int] [NotFoundErr Int]
-			variantType, err := EvalBuiltInType(typeName, variant, env, module)
+			variantType, err := EvalBuiltInType(typeName, variant, unionEnv, module)
 			if err != nil {
 				return nil, err
 			}
@@ -1144,7 +1136,9 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 		}
 	}
 
-	env.Set(typeName.String(), n)
+	if _, err := env.Set(typeName.String(), n); err != nil {
+		return nil, &EvalError{Token: typeName.GetToken(), ErrorMsg: err.Error()}
+	}
 	// Export type to module (like typefn does)
 	if module != nil {
 		module.Exports[typeName.String()] = n
@@ -1211,7 +1205,9 @@ func evalTypeFn(first ast.Node, rest *ast.List, env *ast.Environment, module *as
 		Body:  body,
 	}
 
-	env.Set(name.String(), typeFn)
+	if _, err := env.Set(name.String(), typeFn); err != nil {
+		return nil, &EvalError{Token: name.GetToken(), ErrorMsg: err.Error()}
+	}
 	if module != nil {
 		module.Exports[name.String()] = typeFn
 	}
@@ -1219,12 +1215,21 @@ func evalTypeFn(first ast.Node, rest *ast.List, env *ast.Environment, module *as
 }
 
 func evalStruct(node *ast.Struct, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	for _, kv := range node.Entries {
-		evaluatedVal, err := Eval(kv.Value, env, module)
+	entries := make(map[string]*ast.StructField, len(node.Entries))
+	for k, kv := range node.Entries {
+		evaluatedVal, err := evalRuntime(kv.Value, env, module)
 		if err != nil {
 			return nil, err
 		}
-		kv.Value = evaluatedVal
+		entries[k] = &ast.StructField{Key: kv.Key, Value: evaluatedVal}
 	}
-	return node, nil
+	t := node.Type
+	if t == nil {
+		t = ast.AAnyStructType
+	}
+	return &ast.Struct{
+		Token:   node.Token,
+		Entries: entries,
+		Type:    t,
+	}, nil
 }

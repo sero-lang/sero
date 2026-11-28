@@ -3,9 +3,10 @@
 A statically typed Lisp implemented in Go where **indentation replaces outer parentheses**.
 
 - **Indentation-based syntax**: tabs create nested lists; inline `(...)` lists are still allowed.
-- **Simple, Elm-inspired types**: nominal type aliases, structs, type unions, and parameterized `typefn` definitions.
-- **No OOP**: data lives in keyword-keyed structs and collections, operated on by functions with first-argument multi-dispatch.
-- **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote.
+- **3-phase static pipeline**: macro expansion (`MacroExpand`) → separate static evaluator (`typechecker/`) → lean runtime evaluator (`evaluator/`).
+- **Simple, Elm-inspired types**: nominal `type` wrappers, structs, type unions, parameterized `typefn` definitions, and `protocol`/`impl` polymorphism.
+- **No OOP**: data lives in keyword-keyed structs and collections, operated on by single-definition functions and protocols with strict nominal dispatch.
+- **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked.
 
 For ongoing design rationale and TODOs, see [note.txt](note.txt).
 
@@ -142,9 +143,9 @@ cond
 
 ---
 
-## 4. Functions & Multi-Dispatch
+## 4. Functions, Protocols & Polymorphism
 
-Every `defn` must be preceded by an `anno` declaration specifying its signature (`anno name [ArgTypes...] ReturnType`, or 2-arg `anno name NamedFnType`):
+Every `defn` must be preceded by an `anno` declaration specifying its signature (`anno name [ArgTypes...] ReturnType`, or 2-arg `anno name NamedFnType`). Function bodies and return types are **statically type-checked at definition time** (even before the function is called):
 
 ```lisp
 anno add [Int Int] Int
@@ -154,28 +155,83 @@ defn add [x y]
 add 2 3
 ```
 
-### First-Argument Type Dispatch
-
-Multiple functions may share the same name as long as their first argument types differ. Calls dispatch based on the type of the first evaluated argument:
+- **Single-definition & fixed-arity**: plain `defn` bindings cannot be redefined in the same scope (matching `let`), and each function has one fixed arity (or a trailing variadic parameter `[..xs]`).
+- **First-class functions**: functions, built-ins, and protocol methods live in the same lexical scope as variables and can be bound with `let` or passed as callbacks:
 
 ```lisp
-anno describe [Int] Str
-defn describe [x]
-	"an int"
+anno apply_int [(Fn [Int] Int) Int] Int
+defn apply_int [f x]
+	f x
 
-anno describe [Str] Str
-defn describe [x]
-	"a str"
+anno inc [Int] Int
+defn inc [n]
+	+ n 1
 
-describe 42
-describe "hello"
+let f inc
+apply_int f 41
+```
+
+### Protocols & Implementations (`protocol` / `impl`)
+
+Polymorphism is provided through `protocol` and `impl`. A `protocol` declares one or more type parameters and one or more method signatures via `anno`. An `impl` block binds concrete type(s) to those parameters and implements every declared method without repeating `anno`:
+
+```lisp
+protocol Printable [a]
+	anno show [a] Str
+	anno describe [a Str] Str
+
+impl Printable Int
+	defn show [n]
+		str n
+	defn describe [n prefix]
+		concat prefix ": Int(" (str n) ")"
+
+impl Printable Str
+	defn show [s]
+		s
+	defn describe [s prefix]
+		concat prefix ": Str(" s ")"
+
+show 42
+describe "hello" "msg"
+```
+
+Multi-parameter protocols are also supported (dispatching on the argument positions that reference protocol type parameters):
+
+```lisp
+protocol Merge [a b out]
+	anno merge [a b] out
+
+impl Merge Str Int Str
+	defn merge [s n]
+		concat s (str n)
+
+merge "v" 2
+```
+
+- **Strict nominal dispatch**: a nominal `type` wrapping another type (e.g., `type SecretId Int`) does **not** inherit the underlying type's protocol implementations — it must opt in explicitly with `impl Printable SecretId`.
+- **Completeness & static verification**: every `impl` must implement all methods declared in the protocol with matching arities and statically verified return types.
+- **1-parameter protocols as types**: a single-parameter protocol like `Printable` can be used directly in `anno` and `match`:
+
+```lisp
+anno render_labeled [Printable Str] Str
+defn render_labeled [x label]
+	describe x label
 ```
 
 ### Variadic Arguments
 
-Spread syntax `..` represents variadic parameters in type signatures `anno f [..T] R` / `(Fn [..T] R)` and parameter vectors `[..xs]` (used by built-in variadic functions like `+`, `concat`, `append`, `println`, and by variadic macros such as `defmacro cond [..body]`):
+Spread syntax `..` represents a trailing variadic parameter in type signatures (`anno f [..T] R` / `(Fn [..T] R)`) and parameter vectors (`[..xs]`):
 
 ```lisp
+anno join_tagged [Str ..Str] Str
+defn join_tagged [tag ..parts]
+	match (car parts)
+		(Str first)
+			concat tag ":" first
+		Nil
+			tag
+
 + 1 2 3 4
 concat "a" "b" "c"
 ```
@@ -186,9 +242,9 @@ concat "a" "b" "c"
 
 Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, and `Union`.
 
-### Type Aliases & Construction
+### Nominal Types & Construction
 
-`type` creates a distinct nominal type wrapping another type. Calling the type name as a function constructs and tags a value with that type:
+`type` creates a distinct nominal (concrete) type wrapping another type (like Rust newtypes or Go named types — not a transparent alias). Calling the type name as a function constructs and tags a value with that type:
 
 ```lisp
 type MyInt Int
@@ -201,7 +257,7 @@ defn inc [num]
 inc (MyInt 1)
 ```
 
-Passing `(YourInt 1)` to `inc` fails type dispatch because `YourInt` is distinct from `MyInt`.
+Passing `(YourInt 1)` to `inc` fails **static type checking** because `YourInt` is distinct from `MyInt`. Static checking runs before execution and also validates uncalled function bodies, return types, both branches of `if`, struct field access, and unmatched `Union`/`Result`/`Maybe` values.
 
 ### Collection & Tuple Types
 
@@ -294,8 +350,8 @@ cfg :count
 `match` tests a value against clauses in order and evaluates the body of the first matching clause. Supported patterns include:
 
 - **Literals**: integers (`1`), strings (`"hello"`), keywords (`:ok`), booleans (`true`/`false`), `nil`
-- **Bare types**: `Nil`, `Int`, `Str`, `Bool`, or custom type names
-- **Typed bindings**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`
+- **Bare types**: `Nil`, `Int`, `Str`, `Bool`, custom type names, or 1-parameter protocols
+- **Typed bindings**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`, `(Printable p)`
 - **Vector destructuring**: `[a b]`
 
 ```lisp
@@ -359,7 +415,7 @@ eval '(+ 1 2)
 
 ### Defining Macros (`defmacro`)
 
-Macros receive their arguments unevaluated, run their body to construct a new AST form, and then evaluate the resulting form. Inside quasiquoted macro templates, use classic parentheses `(...)`:
+Macros expand in **Phase 1** (before static type checking and runtime evaluation). They receive their arguments unevaluated, run their body to construct a new AST form, and expand recursively until only core forms remain — which are then statically type-checked in Phase 2. Inside quasiquoted macro templates, use classic parentheses `(...)`:
 
 ```lisp
 defmacro unless [condition ..body]
@@ -368,11 +424,20 @@ defmacro unless [condition ..body]
 unless false (+ 1 2)
 ```
 
+Macros work seamlessly with `protocol` and `impl` (for example, generating boilerplate `impl` blocks that are automatically verified by the static type checker):
+
+```lisp
+defmacro derive_printable [type_name prefix]
+	`(impl Printable ~type_name
+		(defn show [x] (concat ~prefix (str x)))
+		(defn describe [x label] (concat label "=" ~prefix (str x))))
+```
+
 ---
 
 ## 9. Modules
 
-Modules are directory-based and resolved relative to the project root (the directory containing `main.go`). Every `.x` file in a module directory is loaded when imported, and top-level `let`, `type`, `typefn`, and `defmacro` definitions are exported automatically.
+Modules are directory-based and resolved relative to the project root (the directory containing `main.go`). Every `.x` file in a module directory is loaded when imported, and top-level `let`, `defn`, `type`, `typefn`, `protocol` (including its methods), and `defmacro` definitions are exported automatically.
 
 ```lisp
 import core/types my_types
@@ -411,10 +476,12 @@ $ "echo hello"
 | `+` | `(Fn [..Int] Int)` — integer addition |
 | `=` | `(Fn [Expr Expr] Bool)` — equality comparison |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
-| `car` | `(Fn [List] List)` — first element of a list |
+| `str` | `(Fn [..Expr] Str)` — stringify and concatenate values |
+| `car` | `(Fn [List] Expr)` — first element of a list |
 | `cdr` | `(Fn [List] List)` — rest of a list |
 | `cons` | `(Fn [Expr List] List)` — prepend element to a list |
-| `append` | `(Fn [..(List Expr)] (List Str))` — concatenate lists |
+| `append` | `(Fn [..List] List)` — concatenate lists |
+| `print` | `(Fn [..Expr] Nil)` — print values without a trailing newline |
 | `println` | `(Fn [..Expr] Nil)` — print values with a trailing newline |
 | `exec` | `(Fn [Str ExecConfig] ExecResult)` — execute a shell command |
 | `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
@@ -431,6 +498,8 @@ $ "echo hello"
 
 The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, and are **not yet implemented**:
 
+- `match` exhaustiveness checking on `Union` types
+- Deep destructuring in `defn`, `let`, and `match`
 - `;` comment syntax
 - `\` explicit line-continuation operator
 - Runtime `Map` literals and operations (`Map` is currently type-only)

@@ -60,7 +60,7 @@ func Append(l *ast.List) (ast.Node, error) {
 		if !ok {
 			return nil, &EvalError{
 				ErrorMsg: "expected a list",
-				Token:    el.GetToken(),
+				Token:    node.GetToken(),
 			}
 		}
 
@@ -71,49 +71,47 @@ func Append(l *ast.List) (ast.Node, error) {
 
 // TODO: split this into type based functions
 func Equal(params *ast.List) (ast.Node, error) {
-	val := &ast.Boolean{Value: false}
+	val := &ast.Boolean{Value: false, Type: ast.ABoolType}
 	first := ast.Car(params)
-	fmt.Println("equal: first arg", first.String())
 	second := ast.Car(ast.Cdr(params))
-	fmt.Println("equal: second arg", second.String())
 
-	switch first.(type) {
+	switch a := first.(type) {
 	case *ast.Number:
-		a, ok := first.(*ast.Number)
 		b, ok := second.(*ast.Number)
 		if !ok {
 			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}, nil
+		return &ast.Boolean{Value: a.Value == b.Value, Type: ast.ABoolType}, nil
 	case *ast.String:
-		a, ok := first.(*ast.String)
 		b, ok := second.(*ast.String)
 		if !ok {
 			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}, nil
-	case *ast.Nil:
-		fmt.Println("comparing nil")
-		_, ok := first.(*ast.Nil)
-		_, ok = second.(*ast.Nil)
+		return &ast.Boolean{Value: a.Value == b.Value, Type: ast.ABoolType}, nil
+	case *ast.Boolean:
+		b, ok := second.(*ast.Boolean)
 		if !ok {
 			return val, nil
 		}
-		return &ast.Boolean{Value: true}, nil
+		return &ast.Boolean{Value: a.Value == b.Value, Type: ast.ABoolType}, nil
+	case *ast.Nil:
+		_, ok := second.(*ast.Nil)
+		if !ok {
+			return val, nil
+		}
+		return &ast.Boolean{Value: true, Type: ast.ABoolType}, nil
 	case *ast.Keyword:
-		a, ok := first.(*ast.Keyword)
 		b, ok := second.(*ast.Keyword)
 		if !ok {
 			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}, nil
+		return &ast.Boolean{Value: a.Value == b.Value, Type: ast.ABoolType}, nil
 	case *ast.Symbol:
-		a, ok := first.(*ast.Symbol)
 		b, ok := second.(*ast.Symbol)
 		if !ok {
 			return val, nil
 		}
-		return &ast.Boolean{Value: a.Value == b.Value}, nil
+		return &ast.Boolean{Value: a.Value == b.Value, Type: ast.ABoolType}, nil
 	}
 	return val, nil
 }
@@ -131,7 +129,7 @@ func Equal(params *ast.List) (ast.Node, error) {
 // }
 
 func Concat(params *ast.List) (ast.Node, error) {
-	final := &ast.String{Value: ""}
+	final := &ast.String{Value: "", Type: ast.AStrType}
 	for _, node := range ast.Car(params).(*ast.List).Value {
 		val, ok := node.(*ast.String)
 		if !ok {
@@ -167,34 +165,30 @@ func Cons(l *ast.List) (ast.Node, error) {
 	return ast.Cons(ast.Car(l), ast.Car(ast.Cdr(l)).(*ast.List)), nil
 }
 
-func Str(l *ast.List) (ast.Node, error) {
-	final := &ast.String{Value: ""}
-	for _, node := range l.Value {
+func stringifyNodes(nodes []ast.Node) *ast.String {
+	final := &ast.String{Value: "", Type: ast.AStrType}
+	for _, node := range nodes {
 		final.Value += node.String()
 	}
-	return final, nil
+	return final
+}
+
+func Str(l *ast.List) (ast.Node, error) {
+	return stringifyNodes(ast.Car(l).(*ast.List).Value), nil
 }
 
 func Print(l *ast.List) (ast.Node, error) {
-	str, err := Str(l)
-	if err != nil {
-		return nil, err
-	}
-	fmt.Print(str)
-	return ast.ANilType, nil
+	fmt.Print(stringifyNodes(ast.Car(l).(*ast.List).Value))
+	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }
 
 func Println(l *ast.List) (ast.Node, error) {
-	str, err := Str(ast.Car(l).(*ast.List))
-	if err != nil {
-		return nil, err
-	}
-	fmt.Println(str)
-	return ast.ANilType, nil
+	fmt.Println(stringifyNodes(ast.Car(l).(*ast.List).Value))
+	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }
 
 func Add(l *ast.List) (ast.Node, error) {
-	final := &ast.Number{Value: 0}
+	final := &ast.Number{Value: 0, Type: ast.AIntType}
 	for _, node := range ast.Car(l).(*ast.List).Value {
 		val, ok := node.(*ast.Number)
 		if !ok {
@@ -332,14 +326,11 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Type: &ast.FnType{
 			Args: []ast.TypeAsserter{
 				&ast.VariadicType{
-					Token: &tokens.Token{Literal: ".."},
-					ElementType: &ast.ListType{
-						Token:       &tokens.Token{Literal: "List"},
-						ElementType: ast.ExpType,
-					},
+					Token:       &tokens.Token{Literal: ".."},
+					ElementType: ast.AListType,
 				},
 			},
-			ReturnType: &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: ast.AStrType},
+			ReturnType: ast.AListType,
 		},
 		EvalFn: Append,
 	})
@@ -351,7 +342,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 				ast.ExpType,
 				ast.ExpType,
 			},
-			ReturnType: &ast.BoolType{},
+			ReturnType: ast.ABoolType,
 		},
 	})
 	// list
@@ -360,7 +351,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		EvalFn: Car,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AListType},
-			ReturnType: ast.AListType,
+			ReturnType: ast.ExpType,
 		},
 	})
 	env.Set("cdr", &ast.BuiltIn{
@@ -372,7 +363,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		},
 	})
 	env.Set("cons", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "cdr"},
+		Token:  &tokens.Token{Type: "builtin", Literal: "cons"},
 		EvalFn: Cons,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.ExpType, ast.AListType},
@@ -394,8 +385,32 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 			ReturnType: ast.AStrType,
 		},
 	})
-	env.Set("str", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "str"}, EvalFn: Str})
-	env.Set("print", &ast.BuiltIn{Token: &tokens.Token{Type: "builtin", Literal: "print"}, EvalFn: Print})
+	env.Set("str", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "str"},
+		EvalFn: Str,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.VariadicType{
+					Token:       &tokens.Token{Literal: ".."},
+					ElementType: ast.ExpType,
+				},
+			},
+			ReturnType: ast.AStrType,
+		},
+	})
+	env.Set("print", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "print"},
+		EvalFn: Print,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.VariadicType{
+					Token:       &tokens.Token{Literal: ".."},
+					ElementType: ast.ExpType,
+				},
+			},
+			ReturnType: ast.ANilType,
+		},
+	})
 	env.Set("println", &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "println"},
 		Type: &ast.FnType{

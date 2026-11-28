@@ -137,7 +137,6 @@ match x
 	})
 
 	t.Run("match with union type", func(t *testing.T) {
-		env := setupTestEnv(t)
 		code1 := `
 type Err Str
 anno do-something [Str] (Result Err Str)
@@ -170,6 +169,7 @@ match (do-something "not ok")
 		}
 
 		for _, test := range tests {
+			env := setupTestEnv(t)
 			p := parser.NewParser(test.code)
 			p.Parse()
 			var emptyErrors []*parser.ParserError

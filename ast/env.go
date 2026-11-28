@@ -39,17 +39,9 @@ func (m *Module) GetType() TypeAsserter {
 }
 
 type Environment struct {
-	// anno = [Int Int] Bool
-	// defn = [a b] ...
-	// anno = [Str Str] Bool
-	// defn = [a b] ...
-	// challenges:
-	// 1. how to determine type of function being passed as an argument?
-	// 2. how to determine type of function in type definition?
-	functionStore map[string]map[TypeAsserter]Node
-	store         map[string]Node
-	annotations   map[string]TypeAsserter
-	outer         *Environment
+	store       map[string]Node
+	annotations map[string]TypeAsserter
+	outer       *Environment
 }
 
 func (e *Environment) Get(name string) (Node, bool) {
@@ -62,56 +54,19 @@ func (e *Environment) Get(name string) (Node, bool) {
 	return obj, ok
 }
 
-func (e *Environment) GetFunc(name string, val Node) (Node, bool) {
-	obj, ok := e.functionStore[name]
-	if ok {
-		for typeAsserter, node := range obj {
-			_, err := typeAsserter.AssertType(val)
-			if err == nil {
-				return node, true
-			}
-		}
-	}
-
-	if e.outer != nil {
-		return e.outer.GetFunc(name, val)
-	}
-	return nil, false
+func (e *Environment) GetLocal(name string) (Node, bool) {
+	obj, ok := e.store[name]
+	return obj, ok
 }
 
+// Set binds name to val in the current environment frame.
+// All bindings (values, functions, builtins, types, protocols, protocol methods,
+// macros, modules) live uniformly in store and cannot be redefined in the same frame.
 func (e *Environment) Set(name string, val Node) (Node, error) {
-	if obj, ok := e.store[name]; ok {
-		_, ok := obj.(*Fn)
-		if !ok {
-			return nil, fmt.Errorf("redefinition of variable '%s'", name)
-		}
+	if _, exists := e.store[name]; exists {
+		return nil, fmt.Errorf("redefinition of '%s'", name)
 	}
-
-	var fnType *FnType
-	switch val := val.(type) {
-	case *Fn:
-		fnType, _ = val.Type.(*FnType)
-	case *BuiltIn:
-		fnType, _ = val.Type.(*FnType)
-	default:
-		e.store[name] = val
-	}
-
-	if fnType != nil {
-		if e.functionStore[name] == nil {
-			e.functionStore[name] = make(map[TypeAsserter]Node)
-		}
-		if len(fnType.Args) == 0 {
-			e.store[name] = val
-		} else {
-			firstArgType := fnType.Args[0]
-			spreadType, ok := firstArgType.(*VariadicType)
-			if ok {
-				firstArgType = spreadType.ElementType
-			}
-			e.functionStore[name][firstArgType] = val
-		}
-	}
+	e.store[name] = val
 	return val, nil
 }
 
@@ -119,11 +74,21 @@ func (e *Environment) Unset(name string) {
 	delete(e.store, name)
 }
 
-func (e *Environment) SetAnno(name string, t TypeAsserter) {
+func (e *Environment) SetAnno(name string, t TypeAsserter) error {
+	if e.annotations == nil {
+		e.annotations = make(map[string]TypeAsserter)
+	}
+	if _, exists := e.annotations[name]; exists {
+		return fmt.Errorf("duplicate unconsumed annotation for '%s'", name)
+	}
 	e.annotations[name] = t
+	return nil
 }
 
 func (e *Environment) PopAnno(name string) (TypeAsserter, bool) {
+	if e.annotations == nil {
+		return nil, false
+	}
 	t, ok := e.annotations[name]
 	if ok {
 		delete(e.annotations, name)
@@ -132,10 +97,31 @@ func (e *Environment) PopAnno(name string) (TypeAsserter, bool) {
 	return nil, false
 }
 
+// Frames returns the environment chain ordered from outermost to innermost.
+func (e *Environment) Frames() []*Environment {
+	var rev []*Environment
+	for cur := e; cur != nil; cur = cur.outer {
+		rev = append(rev, cur)
+	}
+	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
+		rev[i], rev[j] = rev[j], rev[i]
+	}
+	return rev
+}
+
+// LocalStore returns the current frame's binding map (read-only snapshot use).
+func (e *Environment) LocalStore() map[string]Node {
+	return e.store
+}
+
+// LocalAnnos returns the current frame's pending annotations map (may be nil).
+func (e *Environment) LocalAnnos() map[string]TypeAsserter {
+	return e.annotations
+}
+
 func NewEnvironment() *Environment {
 	ConnectCircularReferences()
 	return &Environment{
-		functionStore: make(map[string]map[TypeAsserter]Node),
 		store: map[string]Node{
 			"Int":     AIntType,
 			"Str":     AStrType,
@@ -148,15 +134,12 @@ func NewEnvironment() *Environment {
 			"Vec":     AVecType,
 			"Struct":  AAnyStructType,
 		},
-		annotations: make(map[string]TypeAsserter),
 	}
 }
 
 func ExtendEnvironment(env *Environment) *Environment {
 	return &Environment{
-		functionStore: make(map[string]map[TypeAsserter]Node),
-		store:         make(map[string]Node),
-		annotations:   make(map[string]TypeAsserter),
-		outer:         env,
+		store: make(map[string]Node),
+		outer: env,
 	}
 }

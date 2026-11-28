@@ -1,0 +1,279 @@
+package evaluator
+
+import (
+	"fmt"
+
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/tokens"
+)
+
+const maxMacroExpandDepth = 1000
+
+// MacroExpand runs Phase 1 of the pipeline: it recursively expands all macro
+// invocations in node into pure core AST forms without mutating the caller's env.
+func MacroExpand(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	macroEnv := ast.ExtendEnvironment(env)
+	return macroExpandRec(node, macroEnv, module, 0)
+}
+
+func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, depth int) (ast.Node, error) {
+	if node == nil {
+		return nil, nil
+	}
+	if depth > maxMacroExpandDepth {
+		return nil, &EvalError{
+			Token:    node.GetToken(),
+			ErrorMsg: fmt.Sprintf("macro expansion exceeded maximum depth (%d)", maxMacroExpandDepth),
+		}
+	}
+
+	switch n := node.(type) {
+	case *ast.Vector:
+		elems := make([]ast.Node, len(n.Value))
+		for i, elem := range n.Value {
+			exp, err := macroExpandRec(elem, env, module, depth)
+			if err != nil {
+				return nil, err
+			}
+			elems[i] = exp
+		}
+		return &ast.Vector{Token: n.Token, Value: elems, Type: n.Type}, nil
+
+	case *ast.Struct:
+		entries := make(map[string]*ast.StructField, len(n.Entries))
+		for k, field := range n.Entries {
+			expVal, err := macroExpandRec(field.Value, env, module, depth)
+			if err != nil {
+				return nil, err
+			}
+			entries[k] = &ast.StructField{Key: field.Key, Value: expVal}
+		}
+		return &ast.Struct{Token: n.Token, Entries: entries, Type: n.Type}, nil
+
+	case *ast.List:
+		if len(n.Value) == 0 {
+			return n, nil
+		}
+		first := ast.Car(n)
+		rest := ast.Cdr(n)
+
+		switch first.TokenLiteral() {
+		case "quote", "'", "type", "typefn", "anno", "protocol":
+			return n, nil
+
+		case "`":
+			// Quasiquote templates are lowered during evaluation; keep intact.
+			return n, nil
+
+		case "defmacro":
+			// Register macro in the expansion-local macroEnv so later forms in the
+			// same program can expand it, while leaving the defmacro node in place
+			// for Phase 3 to register/export in the real env.
+			if len(n.Value) >= 4 {
+				macro := buildMacroNode(n)
+				env.Unset(macro.Name.String())
+				env.Set(macro.Name.String(), macro)
+			}
+			return n, nil
+
+		case "import":
+			// Make imported macros available to subsequent forms in the same program.
+			if len(rest.Value) >= 1 {
+				if err := importMacrosForExpansion(rest, env); err != nil {
+					return nil, err
+				}
+			}
+			return n, nil
+
+		case "do":
+			vals := make([]ast.Node, 0, len(n.Value))
+			vals = append(vals, first)
+			for _, elem := range rest.Value {
+				exp, err := macroExpandRec(elem, env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				vals = append(vals, exp)
+			}
+			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+		case "let":
+			if len(rest.Value) < 2 {
+				return n, nil
+			}
+			vals := make([]ast.Node, len(n.Value))
+			vals[0] = first
+			vals[1] = rest.Value[0] // binding symbol
+			for i := 1; i < len(rest.Value); i++ {
+				exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				vals[i+1] = exp
+			}
+			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+		case "defn":
+			// Keep name and parameter vector verbatim; expand body expressions.
+			if len(rest.Value) < 3 {
+				return n, nil
+			}
+			vals := make([]ast.Node, len(n.Value))
+			vals[0] = first
+			vals[1] = rest.Value[0] // name
+			vals[2] = rest.Value[1] // param vector
+			for i := 2; i < len(rest.Value); i++ {
+				exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				vals[i+1] = exp
+			}
+			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+		case "impl":
+			// Keep protocol name & concrete type args verbatim; expand each (defn ...) clause.
+			vals := make([]ast.Node, len(n.Value))
+			vals[0] = first
+			for i, item := range rest.Value {
+				if clause, ok := item.(*ast.List); ok && len(clause.Value) > 0 && ast.Car(clause).TokenLiteral() == "defn" {
+					exp, err := macroExpandRec(clause, env, module, depth)
+					if err != nil {
+						return nil, err
+					}
+					vals[i+1] = exp
+				} else {
+					vals[i+1] = item
+				}
+			}
+			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+		case "match":
+			if len(rest.Value) < 2 {
+				return n, nil
+			}
+			vals := make([]ast.Node, len(n.Value))
+			vals[0] = first
+			targetExp, err := macroExpandRec(rest.Value[0], env, module, depth)
+			if err != nil {
+				return nil, err
+			}
+			vals[1] = targetExp
+			for i := 1; i < len(rest.Value); i++ {
+				clauseList, ok := rest.Value[i].(*ast.List)
+				if !ok || len(clauseList.Value) < 2 {
+					vals[i+1] = rest.Value[i]
+					continue
+				}
+				cVals := make([]ast.Node, len(clauseList.Value))
+				cVals[0] = clauseList.Value[0] // keep pattern untouched
+				for j := 1; j < len(clauseList.Value); j++ {
+					exp, err := macroExpandRec(clauseList.Value[j], env, module, depth)
+					if err != nil {
+						return nil, err
+					}
+					cVals[j] = exp
+				}
+				vals[i+1] = &ast.List{Token: clauseList.Token, Value: cVals, Type: clauseList.Type}
+			}
+			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+		default:
+			// Check if first symbol resolves to a Macro in env.
+			if sym, ok := first.(*ast.Symbol); ok {
+				if bound, exists := env.Get(sym.Value); exists {
+					if macro, isMacro := bound.(*ast.Macro); isMacro {
+						expanded, err := expandMacroOnce(macro, rest, env)
+						if err != nil {
+							return nil, err
+						}
+						return macroExpandRec(expanded, env, module, depth+1)
+					}
+				}
+			}
+
+			// Otherwise recursively expand all elements of the call expression.
+			vals := make([]ast.Node, len(n.Value))
+			for i, elem := range n.Value {
+				exp, err := macroExpandRec(elem, env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				vals[i] = exp
+			}
+			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+		}
+
+	default:
+		return node, nil
+	}
+}
+
+func buildMacroNode(form *ast.List) *ast.Macro {
+	name := ast.Car(ast.Cdr(form))
+	return &ast.Macro{
+		Token: &tokens.Token{Literal: "defmacro"},
+		Name:  name,
+		Args:  ast.Car(ast.Cdr(ast.Cdr(form))),
+		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(ast.Cdr(form)))),
+	}
+}
+
+func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
+	moduleName := ast.Car(rest).String()
+	mod, ok := moduleRegistery[moduleName]
+	if !ok {
+		loaded, err := LoadModule(moduleName)
+		if err != nil {
+			return err
+		}
+		moduleRegistery[moduleName] = loaded
+		mod = loaded
+	}
+	alias := ast.Cdr(rest)
+	if alias == nil || len(alias.Value) == 0 {
+		return nil
+	}
+	if vec, ok := ast.Car(alias).(*ast.Vector); ok {
+		for _, val := range vec.Value {
+			name := val.String()
+			if exported, exists := mod.Exports[name]; exists {
+				if _, isMacro := exported.(*ast.Macro); isMacro {
+					env.Unset(name)
+					env.Set(name, exported)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// expandMacroOnce runs macro.Body ONCE in an extended runtime environment with raw
+// unevaluated argument AST nodes bound, returning the expanded AST node.
+func expandMacroOnce(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.Node, error) {
+	args, ok := macro.Args.(*ast.Vector)
+	if !ok {
+		return nil, &EvalError{
+			Token:    macro.GetToken(),
+			ErrorMsg: fmt.Sprintf("macro %s has invalid parameter list", macro.Name.String()),
+		}
+	}
+	normArgs, hasSpread, err := ast.ParseDefnParams(args, nil)
+	if err != nil {
+		return nil, &EvalError{Token: macro.GetToken(), ErrorMsg: err.Error()}
+	}
+	minArgs := len(normArgs)
+	if hasSpread {
+		minArgs--
+	}
+	if len(params.Value) < minArgs || (!hasSpread && len(params.Value) != minArgs) {
+		return nil, &EvalError{
+			Token:    macro.GetToken(),
+			ErrorMsg: fmt.Sprintf("macro %s: expected %d argument(s), got %d", macro.Name.String(), minArgs, len(params.Value)),
+		}
+	}
+
+	macroCallEnv := ast.ExtendEnvironment(env)
+	bindEvaluatedArgs(macroCallEnv, normArgs, hasSpread, params.Value)
+	return evalRuntime(macro.Body, macroCallEnv, nil)
+}
