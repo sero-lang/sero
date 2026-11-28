@@ -50,10 +50,10 @@ func checkCodeWithEnv(t *testing.T, code string, env *TypeEnv) (ast.TypeAsserter
 }
 
 func TestGenericsUnifiedTypeAndCapitalization(t *testing.T) {
-	t.Run("unified parameterized type Maybe and Result", func(t *testing.T) {
+	t.Run("parameterized struct Box and alias IntBox", func(t *testing.T) {
 		code := `
-type Box [t] {:value t}
-type IntBox (Box Int)
+struct Box [t] {:value t}
+alias IntBox (Box Int)
 let b (IntBox {:value 42})
 b :value
 `
@@ -398,11 +398,12 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [f acc xs]
-        match (car xs)
+        let items (unwrap xs)
+        match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr xs))
+                fold f (f acc head) (IntList (cdr items))
 
 fold + 0 (IntList (list 1 2 3))
 `
@@ -418,11 +419,12 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [f acc xs]
-        match (car xs)
+        let items (unwrap xs)
+        match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr xs))
+                fold f (f acc head) (IntList (cdr items))
 
 anno str_acc [Str Int] Str
 defn str_acc [s n]

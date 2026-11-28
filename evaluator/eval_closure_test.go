@@ -1,0 +1,173 @@
+package evaluator
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestClosuresAndAnonymousFnRuntime(t *testing.T) {
+	t.Run("lexical scoping: closure ignores caller shadowing and isolates instances", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+let n 100
+
+anno make_adder [Int] (Fn [Int] Int)
+defn make_adder [n]
+    fn [x] (+ x n)
+
+anno call_with_shadow [(Fn [Int] Int) Int] Int
+defn call_with_shadow [f v]
+    let n 9999
+    f v
+
+let add5 (make_adder 5)
+let add10 (make_adder 10)
++ (call_with_shadow add5 1) (call_with_shadow add10 1) n
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		// (5+1) + (10+1) + 100 = 117 (never sees caller's n=9999)
+		assert.Equal(t, "117", val.String())
+	})
+
+	t.Run("nested defn closure captures enclosing parameter lexically", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+anno make_tagger [Str] (Fn [Str] Str)
+defn make_tagger [tag]
+    anno inner [Str] Str
+    defn inner [msg]
+        concat "[" tag "] " msg
+    inner
+
+let info (make_tagger "INFO")
+let warn (make_tagger "WARN")
+concat (info "started") " | " (warn "low mem")
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "[INFO] started | [WARN] low mem", val.String())
+	})
+
+	t.Run("generic map, filter, reduce, and compose with contextual fn and cond macro inside fn", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+anno map [(Fn [a] b) (List a)] (List b)
+defn map [f xs]
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
+
+anno filter [(Fn [a] Bool) (List a)] (List a)
+defn filter [pred xs]
+    match (car xs)
+        Nil
+            '()
+        head
+            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+
+anno reduce [(Fn [b a] b) b (List a)] b
+defn reduce [f acc xs]
+    match (car xs)
+        Nil
+            acc
+        head
+            reduce f (f acc head) (cdr xs)
+
+anno compose [(Fn [b] c) (Fn [a] b)] (Fn [a] c)
+defn compose [f g]
+    fn [x] (f (g x))
+
+let nums (list 1 2 3 4)
+let kept (filter (fn [x] (if (= x 2) false true)) nums)
+let inc_and_double (compose (fn [y] (+ y y)) (fn [(Int x)] (+ x 1)))
+let mapped (map inc_and_double kept)
+let total (reduce (fn [acc x] (+ acc x)) 0 mapped)
+let labeler
+    fn [(Int n)]
+        cond
+            (= n 22) "ok"
+            true "nope"
+let label (labeler total)
+let label_str
+    match label
+        (Str s)
+            s
+        Nil
+            "nil"
+concat (str total) ":" label_str
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		// kept = (1 3 4) -> +1 = (2 4 5) -> *2 = (4 8 10) -> sum = 22
+		assert.Equal(t, "22:ok", val.String())
+	})
+
+	t.Run("standalone typed fn, variadic fn, and closure persistence across Eval calls", func(t *testing.T) {
+		env := setupTestEnv(t)
+		_, err := evalTestCode(t, env, nil, `
+anno make_const [a] (Fn [Int] a)
+defn make_const [v]
+    fn [ignored] v
+
+let add (fn [(Int x) (Int y)] (+ x y))
+let always_hi (make_const "hi")
+let sum_all
+    fn [..(Int xs)]
+        match (car xs)
+            Nil
+                0
+            head
+                head
+`)
+		require.NoError(t, err)
+
+		val, err := evalTestCode(t, env, nil, `concat (always_hi 0) ":" (str (+ (add 20 15) (sum_all 7 99)))`)
+		require.NoError(t, err)
+		assert.Equal(t, "hi:42", val.String())
+	})
+
+	t.Run("curried closures returning nested fn", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+anno make_sum3 [Int] (Fn [Int] (Fn [Int] Int))
+defn make_sum3 [a]
+    fn [b]
+        fn [c] (+ a b c)
+
+(((make_sum3 10) 20) 12)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "42", val.String())
+	})
+
+	t.Run("imported module function lexically captures sibling-file helper without importing it", func(t *testing.T) {
+		root, err := GetProjectRoot()
+		require.NoError(t, err)
+		modDir, err := os.MkdirTemp(root, "tmp_lex_mod_*")
+		require.NoError(t, err)
+		modName := filepath.Base(modDir)
+		t.Cleanup(func() {
+			delete(moduleRegistery, modName)
+			_ = os.RemoveAll(modDir)
+		})
+
+		helperFile := filepath.Join(modDir, "a_helper.x")
+		apiFile := filepath.Join(modDir, "b_api.x")
+		require.NoError(t, os.WriteFile(helperFile, []byte("let secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0644))
+		require.NoError(t, os.WriteFile(apiFile, []byte("anno public_calc [Int] Int\ndefn public_calc [n]\n    helper_inc n\n"), 0644))
+
+		env := setupTestEnv(t)
+		code := "import " + modName + " [public_calc]\nlet secret_base 9999\npublic_calc 2\n"
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "42", val.String())
+	})
+}

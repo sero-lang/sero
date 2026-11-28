@@ -90,7 +90,7 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		if !isWhere {
 			break
 		}
-		superConstraints, err := parseRuntimeWhereClause(whereList, placeholderEnv)
+		superConstraints, err := typechecker.ParseWhereClause(whereList, typechecker.FromEnvDirect(placeholderEnv))
 		if err != nil {
 			return nil, err
 		}
@@ -261,38 +261,15 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 		}
 	}
 
-	numParams := len(proto.TypeParams)
-	if len(rest.Value) < 1+numParams+1 {
+	hdr, err := typechecker.ParseImplHeader(first, rest, proto, typechecker.FromEnvDirect(env))
+	if err != nil {
+		return nil, err
+	}
+	if len(hdr.MethodClauses) == 0 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s expects %d type argument(s) and method definitions", proto.Name.Value, numParams),
+			ErrorMsg: fmt.Sprintf("impl %s requires method definitions", proto.Name.Value),
 		}
-	}
-
-	concreteTypes := make([]ast.TypeAsserter, numParams)
-	typeEnv := ast.ExtendEnvironment(env)
-	for i := 0; i < numParams; i++ {
-		ct, err := EvalBuiltInType(nil, rest.Value[1+i], env, nil)
-		if err != nil {
-			return nil, err
-		}
-		concreteTypes[i] = ct
-		ctNode, _ := ct.(ast.Node)
-		typeEnv.Unset(proto.TypeParams[i].Value)
-		typeEnv.Set(proto.TypeParams[i].Value, ctNode)
-	}
-
-	protoParamSet := make(map[string]bool, numParams)
-	for _, tp := range proto.TypeParams {
-		protoParamSet[tp.Value] = true
-	}
-	concreteSigs := make(map[string]*ast.FnType, len(proto.MethodList))
-	for _, spec := range proto.MethodList {
-		sig, err := evalGenericFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, spec.RawWhere, typeEnv, protoParamSet)
-		if err != nil {
-			return nil, err
-		}
-		concreteSigs[spec.Name] = sig
 	}
 
 	type stagedMethod struct {
@@ -304,7 +281,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 	seen := make(map[string]bool, len(proto.MethodList))
 	staged := make([]stagedMethod, 0, len(proto.MethodList))
 
-	for _, clause := range rest.Value[1+numParams:] {
+	for _, clause := range hdr.MethodClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
 			return nil, &EvalError{
@@ -334,7 +311,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 		}
 		seen[methodSym.Value] = true
 
-		sig := concreteSigs[methodSym.Value]
+		sig := hdr.CallSigs[methodSym.Value]
 		argsNode := defnRest.Value[1]
 		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, sig)
 		if err != nil {
@@ -349,6 +326,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 			Name:      methodSym.Value,
 			Args:      argsNode,
 			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(defnRest))),
+			Env:       env,
 			Type:      sig,
 			NormArgs:  normArgs,
 			HasSpread: hasSpread,
@@ -383,6 +361,6 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 			return nil, &EvalError{Token: s.tok, ErrorMsg: err.Error()}
 		}
 	}
-	proto.RegisterImplType(concreteTypes)
+	proto.RegisterImplRule(hdr.ImplTypeParams, hdr.ArgTypes, hdr.ImplConstraints)
 	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }

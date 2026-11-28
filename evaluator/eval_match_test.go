@@ -138,27 +138,25 @@ match x
 
 	t.Run("match with union type", func(t *testing.T) {
 		code1 := `
-type Err Str
-anno do-something [Str] (Result Err Str)
+anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") "success" (Err "something went wrong")
+    if (= switch "ok") (Ok "success") (Err "something went wrong")
 
 match (do-something "ok")
     (Err e)
         concat "error: " e
-    (Str val) val
+    (Ok val) val
 `
 
 		code2 := `
-type Err Str
-anno do-something [Str] (Result Err Str)
+anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") "success" (Err "something went wrong")
+    if (= switch "ok") (Ok "success") (Err "something went wrong")
 
 match (do-something "not ok")
     (Err e)
         concat "error: " e
-    (Str val) val
+    (Ok val) val
 `
 		tests := []struct {
 			code     string

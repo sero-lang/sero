@@ -87,6 +87,7 @@ var builtinTypeTypos = map[string]string{
 	"map":     "Map",
 	"struct":  "Struct",
 	"expr":    "Expr",
+	"any":     "Any",
 	"symbol":  "Symbol",
 	"keyword": "Keyword",
 	"fn":      "Fn",
@@ -103,14 +104,14 @@ func IsBuiltinTypeTypo(name string) (string, bool) {
 // SubstituteType replaces every *TypeVar in t matching a key in subst with its
 // mapped TypeAsserter. Safe on cyclic types such as ExpType or recursive unions.
 func SubstituteType(t TypeAsserter, subst map[string]TypeAsserter) TypeAsserter {
-	if t == nil || len(subst) == 0 || t == ExpType {
+	if t == nil || len(subst) == 0 || t == ExpType || t == AAnyType {
 		return t
 	}
-	return substituteTypeRec(t, subst, make(map[TypeAsserter]bool))
+	return substituteTypeRec(t, subst, make(map[*Union]*Union), make(map[*Union]bool))
 }
 
-func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[TypeAsserter]bool) TypeAsserter {
-	if t == nil || t == ExpType {
+func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, unionMemo map[*Union]*Union, usedCyclic map[*Union]bool) TypeAsserter {
+	if t == nil || t == ExpType || t == AAnyType {
 		return t
 	}
 	switch v := t.(type) {
@@ -119,11 +120,28 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 			return rep
 		}
 		return v
+	case *NominalType:
+		if len(v.TypeArgs) == 0 {
+			return v
+		}
+		changed := false
+		args := make([]TypeAsserter, len(v.TypeArgs))
+		for i, arg := range v.TypeArgs {
+			sub := substituteTypeRec(arg, subst, unionMemo, usedCyclic)
+			args[i] = sub
+			if sub != arg {
+				changed = true
+			}
+		}
+		if !changed {
+			return v
+		}
+		return &NominalType{Token: v.Token, Def: v.Def, TypeArgs: args}
 	case *ListType:
 		if v.ElementType == nil {
 			return v
 		}
-		sub := substituteTypeRec(v.ElementType, subst, seen)
+		sub := substituteTypeRec(v.ElementType, subst, unionMemo, usedCyclic)
 		if sub == v.ElementType {
 			return v
 		}
@@ -132,7 +150,7 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 		if v.ElementType == nil {
 			return v
 		}
-		sub := substituteTypeRec(v.ElementType, subst, seen)
+		sub := substituteTypeRec(v.ElementType, subst, unionMemo, usedCyclic)
 		if sub == v.ElementType {
 			return v
 		}
@@ -141,7 +159,7 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 		changed := false
 		elems := make([]TypeAsserter, len(v.ElementType))
 		for i, el := range v.ElementType {
-			sub := substituteTypeRec(el, subst, seen)
+			sub := substituteTypeRec(el, subst, unionMemo, usedCyclic)
 			elems[i] = sub
 			if sub != el {
 				changed = true
@@ -152,8 +170,8 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 		}
 		return &VecLiteralType{Token: v.Token, ElementType: elems}
 	case *MapType:
-		k := substituteTypeRec(v.KeyType, subst, seen)
-		val := substituteTypeRec(v.ValueType, subst, seen)
+		k := substituteTypeRec(v.KeyType, subst, unionMemo, usedCyclic)
+		val := substituteTypeRec(v.ValueType, subst, unionMemo, usedCyclic)
 		if k == v.KeyType && val == v.ValueType {
 			return v
 		}
@@ -165,7 +183,7 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 		changed := false
 		entries := make(map[string]*FieldType, len(v.Entries))
 		for k, ft := range v.Entries {
-			sub := substituteTypeRec(ft.Type, subst, seen)
+			sub := substituteTypeRec(ft.Type, subst, unionMemo, usedCyclic)
 			entries[k] = &FieldType{Field: ft.Field, Type: sub}
 			if sub != ft.Type {
 				changed = true
@@ -176,26 +194,35 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 		}
 		return &StructType{Token: v.Token, Entries: entries}
 	case *Union:
-		if seen[v] {
+		if existing, ok := unionMemo[v]; ok {
+			usedCyclic[existing] = true
+			return existing
+		}
+		if !ContainsTypeVar(v) {
 			return v
 		}
-		seen[v] = true
-		defer delete(seen, v)
+		placeholder := &Union{Token: v.Token}
+		unionMemo[v] = placeholder
 		changed := false
 		subs := make([]TypeAsserter, len(v.Variants))
 		for i, variant := range v.Variants {
-			sub := substituteTypeRec(variant, subst, seen)
+			sub := substituteTypeRec(variant, subst, unionMemo, usedCyclic)
 			subs[i] = sub
 			if sub != variant {
 				changed = true
 			}
 		}
+		delete(unionMemo, v)
 		if !changed {
 			return v
 		}
+		if usedCyclic[placeholder] {
+			placeholder.Variants = flattenVariantsPreserveSelf(subs, placeholder)
+			return placeholder
+		}
 		return CombineTypes(subs...)
 	case *VariadicType:
-		sub := substituteTypeRec(v.ElementType, subst, seen)
+		sub := substituteTypeRec(v.ElementType, subst, unionMemo, usedCyclic)
 		if sub == v.ElementType {
 			return v
 		}
@@ -221,13 +248,13 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 		changed := false
 		args := make([]TypeAsserter, len(v.Args))
 		for i, a := range v.Args {
-			sub := substituteTypeRec(a, activeSubst, seen)
+			sub := substituteTypeRec(a, activeSubst, unionMemo, usedCyclic)
 			args[i] = sub
 			if sub != a {
 				changed = true
 			}
 		}
-		ret := substituteTypeRec(v.ReturnType, activeSubst, seen)
+		ret := substituteTypeRec(v.ReturnType, activeSubst, unionMemo, usedCyclic)
 		if ret != v.ReturnType {
 			changed = true
 		}
@@ -255,6 +282,32 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[T
 	default:
 		return v
 	}
+}
+
+func flattenVariantsPreserveSelf(subs []TypeAsserter, self *Union) []TypeAsserter {
+	var out []TypeAsserter
+	seen := make(map[string]bool)
+	var add func(t TypeAsserter)
+	add = func(t TypeAsserter) {
+		if t == nil || t == self {
+			return
+		}
+		if u, ok := t.(*Union); ok && u != ExpType {
+			for _, v := range u.Variants {
+				add(v)
+			}
+			return
+		}
+		key := TypeKey(t)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, t)
+		}
+	}
+	for _, s := range subs {
+		add(s)
+	}
+	return out
 }
 
 // SubstituteConstraint replaces type variables in a TypeConstraint's arguments.
@@ -295,7 +348,7 @@ func CollectTypeVarsInto(t TypeAsserter, seenNames map[string]bool, out *[]strin
 }
 
 func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNames map[string]bool, out *[]string) {
-	if t == nil || t == ExpType {
+	if t == nil || t == ExpType || t == AAnyType {
 		return
 	}
 	switch v := t.(type) {
@@ -303,6 +356,10 @@ func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNam
 		if !seenNames[v.Name] {
 			seenNames[v.Name] = true
 			*out = append(*out, v.Name)
+		}
+	case *NominalType:
+		for _, arg := range v.TypeArgs {
+			collectTypeVarsRec(arg, seenNodes, seenNames, out)
 		}
 	case *ListType:
 		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)

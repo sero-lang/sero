@@ -26,9 +26,9 @@ func TestREPLRedefineLetTypeAndFlatEnv(t *testing.T) {
 
 	// Redefine concrete, struct, and parameterized types.
 	assert.Equal(t, "UserId", evalSession(session, `type UserId Int`))
-	assert.Equal(t, "123 : UserId", evalSession(session, `UserId 123`))
+	assert.Equal(t, "(UserId 123) : UserId", evalSession(session, `UserId 123`))
 	assert.Equal(t, "UserId", evalSession(session, `type UserId Str`))
-	assert.Equal(t, `"abc" : UserId`, evalSession(session, `UserId "abc"`))
+	assert.Equal(t, `(UserId "abc") : UserId`, evalSession(session, `UserId "abc"`))
 
 	// Existing functions referencing a redefined top-level binding see the updated value.
 	assert.Equal(t, "(Fn [] Str)", evalSession(session, `anno read_x [] Str`))
@@ -39,6 +39,25 @@ func TestREPLRedefineLetTypeAndFlatEnv(t *testing.T) {
 
 	// Session env remains a single flat frame (no growing frame chain).
 	assert.Equal(t, 1, len(session.Env.Frames()))
+}
+
+func TestREPLClosuresAndTopLevelRedefinition(t *testing.T) {
+	session, err := NewSession()
+	require.NoError(t, err)
+
+	assert.Equal(t, "10 : Int", evalSession(session, `let offset 10`))
+	assert.Equal(t, "(Fn [Int] (Fn [Int] Int))", evalSession(session, `anno make_adder [Int] (Fn [Int] Int)`))
+	assert.Equal(t, "<fn make_adder> : (Fn [Int] (Fn [Int] Int))", evalSession(session, "defn make_adder [n]\n    fn [x] (+ x n offset)"))
+	assert.Equal(t, "<fn> : (Fn [Int] Int)", evalSession(session, `let add5 (make_adder 5)`))
+	assert.Equal(t, "16 : Int", evalSession(session, `add5 1`))
+
+	// Redefining top-level `offset` updates what `add5` reads, while `add5` keeps its captured `n = 5`.
+	assert.Equal(t, "100 : Int", evalSession(session, `let offset 100`))
+	assert.Equal(t, "106 : Int", evalSession(session, `add5 1`))
+
+	// Standalone explicitly typed anonymous fn persists its type across REPL lines.
+	assert.Equal(t, "<fn> : (Fn [Int Int] Int)", evalSession(session, `let add (fn [(Int a) (Int b)] (+ a b))`))
+	assert.Equal(t, "42 : Int", evalSession(session, `add 40 2`))
 }
 
 func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
@@ -131,4 +150,35 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	assert.Equal(t, `"m1:9" : Str`, evalSession(session, `show 9`))
 	assert.Equal(t, "nil : Nil", evalSession(session, `derive_show Int "m2:"`))
 	assert.Equal(t, `"m2:9" : Str`, evalSession(session, `show 9`))
+}
+
+func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
+	session, err := NewSession()
+	require.NoError(t, err)
+
+	assert.Equal(t, "<struct Box>", evalSession(session, `struct Box [t] {:value t}`))
+	assert.Equal(t, "<protocol Printable>", evalSession(session, "protocol Printable [a]\n    anno show [a] Str"))
+	assert.Equal(t, "nil : Nil", evalSession(session, "impl Printable Int\n    defn show [n]\n        str n"))
+
+	// Define blanket impl on (Box a) with `where (Printable a)`.
+	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    defn show [b]\n        concat \"B1(\" (show (b :value)) \")\""
+	assert.Equal(t, "nil : Nil", evalSession(session, boxImpl1))
+	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `show (Box {:value 42})`))
+
+	// Strict non-overlap coherence still rejects overlapping concrete impl `(Box Int)` in the REPL.
+	overlapImpl := "impl Printable (Box Int)\n    defn show [b]\n        \"overlap\""
+	assert.Contains(t, evalSession(session, overlapImpl), "overlapping implementation")
+	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `show (Box {:value 42})`))
+
+	// Replacing the blanket impl itself (even with alpha-renamed type variable `x`) succeeds cleanly.
+	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    defn show [b]\n        concat \"B2(\" (show (b :value)) \")\""
+	assert.Equal(t, "nil : Nil", evalSession(session, boxImpl2))
+	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `show (Box {:value 42})`))
+
+	// Adding a new concrete impl later (`impl Printable Str`) is immediately visible to the
+	// committed blanket impl's runtime existential `match` (verifies constraint Protocol remapping).
+	assert.Equal(t, "nil : Nil", evalSession(session, "impl Printable Str\n    defn show [s]\n        s"))
+	assert.Equal(t, "(Fn [Any] Str)", evalSession(session, `anno inspect [Any] Str`))
+	assert.Equal(t, "<fn inspect> : (Fn [Any] Str)", evalSession(session, "defn inspect [v]\n    match v\n        (Printable p)\n            show p\n        _\n            \"no\""))
+	assert.Equal(t, `"B2(hello)" : Str`, evalSession(session, `inspect (Box {:value "hello"})`))
 }

@@ -212,11 +212,12 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [f acc xs]
-        match (car xs)
+        let items (unwrap xs)
+        match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr xs))
+                fold f (f acc head) (IntList (cdr items))
 
 anno append_num [Str Int] Str
 defn append_num [acc n]

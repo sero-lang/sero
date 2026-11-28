@@ -58,7 +58,8 @@ type BindingKind int
 const (
 	BindValue BindingKind = iota
 	BindType
-	BindTypeFn
+	BindNominalDef
+	BindAlias
 	BindProtocol
 	BindModule
 )
@@ -66,8 +67,8 @@ const (
 // Binding is a single entry in the unified static environment namespace.
 type Binding struct {
 	Kind BindingKind
-	Type ast.TypeAsserter // static type (for BindValue, BindType, BindProtocol)
-	Def  ast.Node         // underlying definition node (TypeAsserter, TypeFn, Protocol, Module, ProtocolFn)
+	Type ast.TypeAsserter // static type (for BindValue, BindType, 0-param BindAlias, BindProtocol)
+	Def  ast.Node         // underlying definition node (TypeAsserter, NominalDef, TypeAlias, Protocol, Module, ProtocolFn)
 }
 
 // TypeEnv maps variable names to their static types / type definitions across lexical scopes.
@@ -90,6 +91,7 @@ func NewTypeEnv() *TypeEnv {
 			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
 			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
 			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
+			"Any":     {Kind: BindType, Type: ast.AAnyType, Def: ast.AAnyType},
 			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
 			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
 			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
@@ -177,25 +179,39 @@ func (e *TypeEnv) Constraints() []*ast.TypeConstraint {
 // All *ast.Protocol and *ast.ProtocolFn dispatch tables are cloned so static type
 // checking never mutates runtime state (transactional isolation on type errors).
 func FromEnv(env *ast.Environment) *TypeEnv {
+	return fromEnv(env, true)
+}
+
+// FromEnvDirect constructs a read-only TypeEnv view over a runtime ast.Environment
+// without cloning *ast.Protocol pointers, so Phase 3 runtime evaluation can reuse
+// typechecker type-expression evaluation while preserving live protocol identities.
+func FromEnvDirect(env *ast.Environment) *TypeEnv {
+	return fromEnv(env, false)
+}
+
+func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 	if env == nil {
 		return NewTypeEnv()
 	}
 	ast.ConnectCircularReferences()
 
-	clonedProtos := make(map[*ast.Protocol]*ast.Protocol)
+	var clonedProtos map[*ast.Protocol]*ast.Protocol
 	frames := env.Frames()
 
-	// Pre-clone all Protocols visible across all frames so ProtocolFns link to the cloned Protocol.
-	for _, f := range frames {
-		for _, node := range f.LocalStore() {
-			switch n := node.(type) {
-			case *ast.Protocol:
-				if _, ok := clonedProtos[n]; !ok {
-					clonedProtos[n] = n.Clone()
-				}
-			case *ast.ProtocolFn:
-				if _, ok := clonedProtos[n.Protocol]; !ok {
-					clonedProtos[n.Protocol] = n.Protocol.Clone()
+	if cloneProtocols {
+		clonedProtos = make(map[*ast.Protocol]*ast.Protocol)
+		// Pre-clone all Protocols visible across all frames so ProtocolFns link to the cloned Protocol.
+		for _, f := range frames {
+			for _, node := range f.LocalStore() {
+				switch n := node.(type) {
+				case *ast.Protocol:
+					if _, ok := clonedProtos[n]; !ok {
+						clonedProtos[n] = n.Clone()
+					}
+				case *ast.ProtocolFn:
+					if _, ok := clonedProtos[n.Protocol]; !ok {
+						clonedProtos[n.Protocol] = n.Protocol.Clone()
+					}
 				}
 			}
 		}
@@ -259,8 +275,17 @@ func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol
 			}
 		}
 		return Binding{Kind: BindValue, Type: &ast.ProtocolMethodType{Fn: pf}, Def: pf}, true
-	case *ast.TypeFn:
-		return Binding{Kind: BindTypeFn, Def: n}, true
+	case *ast.NominalDef:
+		if len(n.TypeParams) == 0 && n.ZeroType != nil {
+			return Binding{Kind: BindType, Type: n.ZeroType, Def: n.ZeroType}, true
+		}
+		return Binding{Kind: BindNominalDef, Def: n}, true
+	case *ast.TypeAlias:
+		var resolved ast.TypeAsserter
+		if len(n.TypeParams) == 0 {
+			resolved = n.Resolved
+		}
+		return Binding{Kind: BindAlias, Type: resolved, Def: n}, true
 	case *ast.Module:
 		return Binding{Kind: BindModule, Def: n}, true
 	case *ast.Fn:
@@ -279,10 +304,16 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 	if n == nil {
 		return ast.ANilType
 	}
-	if ct, ok := n.GetType().(*ast.CustomType); ok {
-		return ct
-	}
 	switch v := n.(type) {
+	case *ast.NominalValue:
+		if v.Type != nil {
+			return v.Type
+		}
+		if v.Def.ZeroType != nil {
+			return v.Def.ZeroType
+		}
+		// Reconstruct concrete type arguments for an erased generic nominal value (e.g. across REPL lines).
+		return inferNominalValueTypeArgs(v)
 	case *ast.Number:
 		return ast.AIntType
 	case *ast.String:
@@ -305,7 +336,7 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		}
 		return &ast.VecLiteralType{Token: v.Token, ElementType: elems}
 	case *ast.Struct:
-		if v.GetType() != nil && v.GetType() != ast.AAnyStructType {
+		if v.GetType() != nil && v.GetType() != ast.AAnyStructType && !ast.ContainsTypeVar(v.GetType()) {
 			return v.GetType()
 		}
 		entries := make(map[string]*ast.FieldType, len(v.Entries))
@@ -314,14 +345,40 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		}
 		return &ast.StructType{Token: v.Token, Entries: entries}
 	case *ast.List:
-		if v.GetType() != nil {
-			return v.GetType()
+		if len(v.Value) == 0 {
+			return ast.AEmptyListType
 		}
-		return ast.AListType
+		elemTypes := make([]ast.TypeAsserter, len(v.Value))
+		for i, el := range v.Value {
+			elemTypes[i] = inferRuntimeValueType(el)
+		}
+		return &ast.ListType{Token: &v.Token, ElementType: ast.CombineTypes(elemTypes...)}
 	default:
 		if t := n.GetType(); t != nil {
 			return t
 		}
-		return ast.ExpType
+		return ast.AAnyType
 	}
+}
+
+func inferNominalValueTypeArgs(v *ast.NominalValue) ast.TypeAsserter {
+	def := v.Def
+	freshVars := make(map[string]bool, len(def.TypeParams))
+	for _, tp := range def.TypeParams {
+		freshVars[tp] = true
+	}
+	subst := make(map[string]ast.TypeAsserter, len(def.TypeParams))
+	innerType := inferRuntimeValueType(v.Value)
+	tmp := &Checker{}
+	_ = tmp.unify(def.Body, innerType, subst, freshVars, make(map[string]bool), nil)
+	resolveSubstTransitive(subst)
+	args := make([]ast.TypeAsserter, len(def.TypeParams))
+	for i, tp := range def.TypeParams {
+		if bound, ok := subst[tp]; ok && !containsAnyFreshVar(bound, freshVars) {
+			args[i] = bound
+		} else {
+			args[i] = ast.AAnyType
+		}
+	}
+	return &ast.NominalType{Token: v.Token, Def: def, TypeArgs: args}
 }

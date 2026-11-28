@@ -18,6 +18,16 @@ type ProtocolMethodSpec struct {
 	IsVariadic      bool
 }
 
+// ProtocolImplRule records one `impl` block's head types and optional `where`
+// constraints (e.g. `impl Printable (List a) where (Printable a)`).
+// Concrete impls have empty TypeParams and Constraints.
+type ProtocolImplRule struct {
+	TypeParams  []string
+	Args        []TypeAsserter
+	Constraints []*TypeConstraint
+	TupleKey    string
+}
+
 // Protocol represents a named protocol (interface/typeclass) declaration:
 //
 //	protocol Printable [a]
@@ -25,7 +35,7 @@ type ProtocolMethodSpec struct {
 //		anno describe [a Str] Str
 //
 // A 1-parameter Protocol also implements TypeAsserter so it can be used directly
-// in anno signatures and match patterns under Option P1 (strict nominal).
+// in anno signatures and match patterns under strict nominal dispatch.
 type Protocol struct {
 	Token            *tokens.Token
 	Name             *Symbol
@@ -38,6 +48,7 @@ type Protocol struct {
 	FallbackTypes    []TypeAsserter
 	ImplTypeKeys     map[string]bool
 	ImplTuples       [][]TypeAsserter
+	ImplRules        []*ProtocolImplRule
 }
 
 func (p *Protocol) String() string {
@@ -83,16 +94,30 @@ func (p *Protocol) ZeroValue() Node {
 
 // RegisterImplType records a concrete impl type tuple on the protocol.
 func (p *Protocol) RegisterImplType(concreteTypes []TypeAsserter) {
+	p.RegisterImplRule(nil, concreteTypes, nil)
+}
+
+// RegisterImplRule records a concrete or blanket/generic impl rule on the protocol.
+func (p *Protocol) RegisterImplRule(typeParams []string, argTypes []TypeAsserter, constraints []*TypeConstraint) {
 	if p.ImplTypeKeys == nil {
 		p.ImplTypeKeys = make(map[string]bool)
 	}
-	p.ImplTypeKeys[TupleTypeKey(concreteTypes)] = true
-	tupleCopy := make([]TypeAsserter, len(concreteTypes))
-	copy(tupleCopy, concreteTypes)
+	tupleKey := TupleTypeKey(argTypes)
+	p.ImplTypeKeys[tupleKey] = true
+	tupleCopy := make([]TypeAsserter, len(argTypes))
+	copy(tupleCopy, argTypes)
 	p.ImplTuples = append(p.ImplTuples, tupleCopy)
+	p.ImplRules = append(p.ImplRules, &ProtocolImplRule{
+		TypeParams:  append([]string(nil), typeParams...),
+		Args:        tupleCopy,
+		Constraints: append([]*TypeConstraint(nil), constraints...),
+		TupleKey:    tupleKey,
+	})
 
-	if len(p.TypeParams) == 1 && len(concreteTypes) == 1 {
-		t := concreteTypes[0]
+	// Only concrete (non-generic) 1-param impls go into ExactTypes / FallbackTypes.
+	// Blanket impls with TypeParams are checked recursively via ImplRules.
+	if len(typeParams) == 0 && len(p.TypeParams) == 1 && len(argTypes) == 1 {
+		t := argTypes[0]
 		if tag, ok := ExactTagForType(t); ok {
 			if p.ExactTypes == nil {
 				p.ExactTypes = make(map[string]bool)
@@ -105,7 +130,8 @@ func (p *Protocol) RegisterImplType(concreteTypes []TypeAsserter) {
 }
 
 // HasImplForType checks statically whether type t implements this 1-parameter protocol
-// under Option P1 (strict nominal).
+// under strict nominal dispatch (concrete impls; blanket impls with `where` constraints
+// are solved recursively by typechecker.checkConcreteConstraint).
 func (p *Protocol) HasImplForType(t TypeAsserter) bool {
 	if len(p.TypeParams) != 1 || t == nil {
 		return false
@@ -116,12 +142,11 @@ func (p *Protocol) HasImplForType(t TypeAsserter) bool {
 		}
 	}
 	for _, ft := range p.FallbackTypes {
-		if IsAssignableTo(t, ft, true) {
+		if IsAssignableTo(t, ft) {
 			return true
 		}
 	}
-	// If t is a Union (or named Union like ExecResult), it implements the protocol
-	// if every variant implements the protocol.
+	// If t is a Union, it implements the protocol if every variant implements the protocol.
 	if u, ok := t.(*Union); ok && len(u.Variants) > 0 {
 		for _, v := range u.Variants {
 			if !p.HasImplForType(v) {
@@ -130,16 +155,11 @@ func (p *Protocol) HasImplForType(t TypeAsserter) bool {
 		}
 		return true
 	}
-	if ct, ok := t.(*CustomType); ok {
-		if _, isUnion := ct.Def.(*Union); isUnion {
-			return p.HasImplForType(ct.Def)
-		}
-	}
 	return false
 }
 
 // HasImplForValue checks at runtime whether value n implements this 1-parameter protocol
-// under Option P1 (strict nominal).
+// under strict nominal dispatch, including blanket impl rules.
 func (p *Protocol) HasImplForValue(n Node) bool {
 	if len(p.TypeParams) != 1 || n == nil {
 		return false
@@ -150,11 +170,84 @@ func (p *Protocol) HasImplForValue(n Node) bool {
 		}
 	}
 	for _, ft := range p.FallbackTypes {
-		if MatchesValue(ft, n, true) {
+		if MatchesValue(ft, n) {
+			return true
+		}
+	}
+	for _, rule := range p.ImplRules {
+		if len(rule.TypeParams) == 0 || len(rule.Args) != 1 {
+			continue
+		}
+		if runtimeValueMatchesBlanketRule(rule, n) {
 			return true
 		}
 	}
 	return false
+}
+
+func runtimeValueMatchesBlanketRule(rule *ProtocolImplRule, n Node) bool {
+	if !MatchesValue(rule.Args[0], n) {
+		return false
+	}
+	if len(rule.Constraints) == 0 {
+		return true
+	}
+	// Collect runtime values bound to each type variable in rule.Args[0] and verify constraints.
+	varValues := make(map[string][]Node)
+	collectRuntimeVarValues(rule.Args[0], n, varValues)
+	for _, cs := range rule.Constraints {
+		if cs.Protocol == nil || len(cs.Args) != 1 {
+			continue
+		}
+		if tv, ok := cs.Args[0].(*TypeVar); ok {
+			for _, v := range varValues[tv.Name] {
+				if !cs.Protocol.HasImplForValue(v) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func collectRuntimeVarValues(pattern TypeAsserter, val Node, out map[string][]Node) {
+	if pattern == nil || val == nil {
+		return
+	}
+	switch p := pattern.(type) {
+	case *TypeVar:
+		out[p.Name] = append(out[p.Name], val)
+	case *ListType:
+		if l, ok := val.(*List); ok && p.ElementType != nil {
+			for _, elem := range l.Value {
+				collectRuntimeVarValues(p.ElementType, elem, out)
+			}
+		}
+	case *VecType:
+		if v, ok := val.(*Vector); ok && p.ElementType != nil {
+			for _, elem := range v.Value {
+				collectRuntimeVarValues(p.ElementType, elem, out)
+			}
+		}
+	case *VecLiteralType:
+		if v, ok := val.(*Vector); ok && len(v.Value) == len(p.ElementType) {
+			for i, elem := range v.Value {
+				collectRuntimeVarValues(p.ElementType[i], elem, out)
+			}
+		}
+	case *StructType:
+		if s, ok := val.(*Struct); ok && p.Entries != nil {
+			for k, ft := range p.Entries {
+				if entry, exists := s.Entries[k]; exists {
+					collectRuntimeVarValues(ft.Type, entry.Value, out)
+				}
+			}
+		}
+	case *NominalType:
+		if nv, ok := val.(*NominalValue); ok && nv.Def == p.Def {
+			collectRuntimeVarValues(p.InstantiatedBody(), nv.Value, out)
+		}
+	}
 }
 
 // Clone creates an isolated shallow clone of the Protocol and all its ProtocolFn
@@ -172,6 +265,7 @@ func (p *Protocol) Clone() *Protocol {
 		FallbackTypes:    make([]TypeAsserter, len(p.FallbackTypes)),
 		ImplTypeKeys:     make(map[string]bool, len(p.ImplTypeKeys)),
 		ImplTuples:       make([][]TypeAsserter, len(p.ImplTuples)),
+		ImplRules:        append([]*ProtocolImplRule(nil), p.ImplRules...),
 	}
 	for k, v := range p.ExactTypes {
 		cp.ExactTypes[k] = v
@@ -194,10 +288,10 @@ func (p *Protocol) RemoveImpl(concreteTypes []TypeAsserter, dispatchKeys map[str
 		return
 	}
 
-	targetTupleKey := TupleTypeKey(concreteTypes)
+	targetTupleKey := CanonicalTupleTypeKey(concreteTypes)
 	removeIdx := make(map[int]bool)
 	for i, tuple := range p.ImplTuples {
-		if TupleTypeKey(tuple) == targetTupleKey {
+		if CanonicalTupleTypeKey(tuple) == targetTupleKey {
 			removeIdx[i] = true
 		}
 	}
@@ -207,7 +301,7 @@ func (p *Protocol) RemoveImpl(concreteTypes []TypeAsserter, dispatchKeys map[str
 			continue
 		}
 		for i, impl := range pf.AllImpls {
-			if impl.DispatchKey == key {
+			if impl.DispatchKey == key || CanonicalTupleTypeKey(impl.DispatchTypes) == key {
 				removeIdx[i] = true
 			}
 		}
@@ -239,18 +333,19 @@ func (p *Protocol) RemoveImpl(concreteTypes []TypeAsserter, dispatchKeys map[str
 		pf.FallbackImpls = newFallback
 	}
 
-	remaining := make([][]TypeAsserter, 0, len(p.ImplTuples))
-	for i, tuple := range p.ImplTuples {
+	remainingRules := make([]*ProtocolImplRule, 0, len(p.ImplRules))
+	for i, rule := range p.ImplRules {
 		if !removeIdx[i] {
-			remaining = append(remaining, tuple)
+			remainingRules = append(remainingRules, rule)
 		}
 	}
 	p.ImplTuples = nil
-	p.ImplTypeKeys = make(map[string]bool, len(remaining))
-	p.ExactTypes = make(map[string]bool, len(remaining))
+	p.ImplRules = nil
+	p.ImplTypeKeys = make(map[string]bool, len(remainingRules))
+	p.ExactTypes = make(map[string]bool, len(remainingRules))
 	p.FallbackTypes = nil
-	for _, tuple := range remaining {
-		p.RegisterImplType(tuple)
+	for _, rule := range remainingRules {
+		p.RegisterImplRule(rule.TypeParams, rule.Args, rule.Constraints)
 	}
 }
 
@@ -261,6 +356,7 @@ func (p *Protocol) CopyImplsFrom(src *Protocol) {
 	p.FallbackTypes = src.FallbackTypes
 	p.ImplTypeKeys = src.ImplTypeKeys
 	p.ImplTuples = src.ImplTuples
+	p.ImplRules = src.ImplRules
 	for name, srcPF := range src.Fns {
 		if dstPF, ok := p.Fns[name]; ok {
 			dstPF.ExactImpls = srcPF.ExactImpls
@@ -456,7 +552,7 @@ func (pf *ProtocolFn) Dispatch(args []Node) (*ProtocolImpl, error) {
 	for _, impl := range pf.FallbackImpls {
 		matched := true
 		for i, idx := range pf.Spec.DispatchIndices {
-			if !MatchesValue(impl.DispatchTypes[i], args[idx], true) {
+			if !MatchesValue(impl.DispatchTypes[i], args[idx]) {
 				matched = false
 				break
 			}
@@ -518,7 +614,7 @@ func (pf *ProtocolFn) ResolveStatic(dispatchArgTypes []TypeAsserter) (*ProtocolI
 	for _, impl := range pf.FallbackImpls {
 		matched := true
 		for i, argType := range dispatchArgTypes {
-			if !MatchesDispatchPattern(argType, impl.DispatchTypes[i], true) {
+			if !MatchesDispatchPattern(argType, impl.DispatchTypes[i]) {
 				matched = false
 				break
 			}
@@ -581,7 +677,7 @@ func (pf *ProtocolFn) formatAvailableImpls() string {
 // SatisfiesFnType checks whether this protocol method can be passed where expected FnType is required.
 func (pf *ProtocolFn) SatisfiesFnType(expected *FnType) bool {
 	for _, impl := range pf.AllImpls {
-		if IsAssignableTo(impl.Sig, expected, false) {
+		if IsAssignableTo(impl.Sig, expected) {
 			return true
 		}
 	}
@@ -598,14 +694,14 @@ func (pf *ProtocolFn) SatisfiesFnType(expected *FnType) bool {
 		if allMatchProto && len(pf.AllImpls) > 0 {
 			// Verify every registered impl is compatible with non-dispatch args and return type.
 			for _, impl := range pf.AllImpls {
-				if !IsAssignableTo(impl.Sig.ReturnType, expected.ReturnType, false) {
+				if !IsAssignableTo(impl.Sig.ReturnType, expected.ReturnType) {
 					return false
 				}
 				for i, expArg := range expected.Args {
 					if isDispatchIndex(pf.Spec.DispatchIndices, i) {
 						continue
 					}
-					if !IsAssignableTo(expArg, impl.Sig.Args[i], false) {
+					if !IsAssignableTo(expArg, impl.Sig.Args[i]) {
 						return false
 					}
 				}

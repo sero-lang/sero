@@ -52,8 +52,10 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 	// Commit staged bindings, annotations, and protocol impls back into flat s.Env.
 	s.commitStage(stage, prep)
 
-	// If the expression returned a staged clone node, remap it to the live original.
+	// If the expression returned a staged clone node, remap it to the live original
+	// and reparent any captured stage frames to s.Env.
 	val = prep.remapToLive(val)
+	reparentClosures(val, stage, s.Env, make(map[ast.Node]bool))
 	return val, staticType, nil
 }
 
@@ -163,17 +165,29 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 		}
 	}
 
-	// Resolve concrete type arguments (read-only) so we can strip any prior conflicting impl
-	// from the staged clone before running strict checkImpl/evalImpl.
+	// Resolve target type arguments (including lowercase type variables for blanket impls)
+	// so we can strip any prior conflicting impl from the staged clone before running strict checkImpl/evalImpl.
 	numParams := len(origProto.TypeParams)
 	if len(rest.Value) < 1+numParams {
 		return
 	}
 
-	typeEnv := ast.ExtendEnvironment(stage)
+	baseTypeEnv := typechecker.FromEnvDirect(stage)
+	implHeadEnv := baseTypeEnv.Extend()
+	headVars := make(map[string]bool)
+	for i := 0; i < numParams; i++ {
+		collectLowercaseSymbols(rest.Value[1+i], headVars)
+	}
+	for name := range headVars {
+		if _, exists := baseTypeEnv.Get(name); !exists {
+			tv := &ast.TypeVar{Name: name}
+			implHeadEnv.SetReplace(name, typechecker.Binding{Kind: typechecker.BindType, Type: tv, Def: tv})
+		}
+	}
+	typeEnv := implHeadEnv.Extend()
 	concreteTypes := make([]ast.TypeAsserter, numParams)
 	for i := 0; i < numParams; i++ {
-		ct, err := evaluator.EvalBuiltInType(nil, rest.Value[1+i], stage, nil)
+		ct, err := typechecker.EvalTypeExpr(nil, rest.Value[1+i], implHeadEnv)
 		if err != nil {
 			// New type defined earlier in this input or invalid type expr: skip removal and let
 			// strict typechecker validate/report normally.
@@ -181,15 +195,14 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 		}
 		concreteTypes[i] = ct
 		ctNode, _ := ct.(ast.Node)
-		typeEnv.Unset(origProto.TypeParams[i].Value)
-		_, _ = typeEnv.Set(origProto.TypeParams[i].Value, ctNode)
+		typeEnv.SetReplace(origProto.TypeParams[i].Value, typechecker.Binding{Kind: typechecker.BindType, Type: ct, Def: ctNode})
 	}
 
 	dispatchKeys := computeMethodDispatchKeys(origProto, typeEnv)
 	sp.clone.RemoveImpl(concreteTypes, dispatchKeys)
 }
 
-func computeMethodDispatchKeys(proto *ast.Protocol, typeEnv *ast.Environment) map[string]string {
+func computeMethodDispatchKeys(proto *ast.Protocol, typeEnv *typechecker.TypeEnv) map[string]string {
 	keys := make(map[string]string, len(proto.MethodList))
 	protoParamSet := make(map[string]bool, len(proto.TypeParams))
 	for _, tp := range proto.TypeParams {
@@ -209,7 +222,7 @@ func computeMethodDispatchKeys(proto *ast.Protocol, typeEnv *ast.Environment) ma
 			}
 			argNode := spec.RawArgs.Value[idx]
 			argEnv := bindMethodLocalTypeVars(argNode, typeEnv, protoParamSet)
-			dt, err := evaluator.EvalBuiltInType(nil, argNode, argEnv, nil)
+			dt, err := typechecker.EvalTypeExpr(nil, argNode, argEnv)
 			if err != nil {
 				okAll = false
 				break
@@ -217,13 +230,13 @@ func computeMethodDispatchKeys(proto *ast.Protocol, typeEnv *ast.Environment) ma
 			dispatchTypes = append(dispatchTypes, dt)
 		}
 		if okAll {
-			keys[spec.Name] = ast.TupleTypeKey(dispatchTypes)
+			keys[spec.Name] = ast.CanonicalTupleTypeKey(dispatchTypes)
 		}
 	}
 	return keys
 }
 
-func bindMethodLocalTypeVars(node ast.Node, parent *ast.Environment, protoParamSet map[string]bool) *ast.Environment {
+func bindMethodLocalTypeVars(node ast.Node, parent *typechecker.TypeEnv, protoParamSet map[string]bool) *typechecker.TypeEnv {
 	vars := make(map[string]bool)
 	collectLowercaseSymbols(node, vars)
 	var extra []string
@@ -238,9 +251,10 @@ func bindMethodLocalTypeVars(node ast.Node, parent *ast.Environment, protoParamS
 	if len(extra) == 0 {
 		return parent
 	}
-	env := ast.ExtendEnvironment(parent)
+	env := parent.Extend()
 	for _, name := range extra {
-		_, _ = env.Set(name, &ast.TypeVar{Name: name})
+		tv := &ast.TypeVar{Name: name}
+		env.SetReplace(name, typechecker.Binding{Kind: typechecker.BindType, Type: tv, Def: tv})
 	}
 	return env
 }
@@ -289,9 +303,17 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		_ = s.Env.SetAnno(name, t)
 	}
 
-	// Atomically copy validated impl tables from staged protocol clones onto live protocols.
+	// Atomically copy validated impl tables from staged protocol clones onto live protocols,
+	// remapping constraint Protocol pointers and reparenting captured stage frames to s.Env.
+	seen := make(map[ast.Node]bool)
 	for _, sp := range prep.stagedProtos {
+		prep.remapProtocolConstraintRefs(sp.clone)
 		sp.orig.CopyImplsFrom(sp.clone)
+		for _, pf := range sp.orig.Fns {
+			for _, impl := range pf.AllImpls {
+				reparentClosures(impl.Fn, stage, s.Env, seen)
+			}
+		}
 	}
 
 	// Commit staged bindings into flat s.Env, skipping temporary staged clone bindings and
@@ -301,6 +323,7 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 			continue
 		}
 		node = prep.remapToLive(node)
+		reparentClosures(node, stage, s.Env, seen)
 		if _, isNewProto := node.(*ast.Protocol); isNewProto {
 			if prev, exists := s.Env.GetLocal(name); exists {
 				if prevProto, wasProto := prev.(*ast.Protocol); wasProto {
@@ -317,6 +340,42 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 	}
 }
 
+// reparentClosures detaches temporary staged REPL frames from committed closures
+// (recursively through containers and nominal values) so committed closures point
+// directly to s.Env and see future top-level REPL redefinitions without retaining
+// temporary cloned protocols.
+func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.Node]bool) {
+	if node == nil || seen[node] {
+		return
+	}
+	seen[node] = true
+
+	switch n := node.(type) {
+	case *ast.Fn:
+		n.Env = n.Env.ReplaceFrame(stage, live)
+	case *ast.NominalValue:
+		reparentClosures(n.Value, stage, live, seen)
+	case *ast.List:
+		for _, elem := range n.Value {
+			reparentClosures(elem, stage, live, seen)
+		}
+	case *ast.Vector:
+		for _, elem := range n.Value {
+			reparentClosures(elem, stage, live, seen)
+		}
+	case *ast.Struct:
+		for _, entry := range n.Entries {
+			reparentClosures(entry.Value, stage, live, seen)
+		}
+	case *ast.Protocol:
+		for _, pf := range n.Fns {
+			for _, impl := range pf.AllImpls {
+				reparentClosures(impl.Fn, stage, live, seen)
+			}
+		}
+	}
+}
+
 func (p *stagePrep) isStagedCloneBinding(name string, node ast.Node) bool {
 	if proto, ok := node.(*ast.Protocol); ok {
 		if orig, mapped := p.cloneProtoToOrig[proto]; mapped && orig.Name.Value == name {
@@ -329,6 +388,31 @@ func (p *stagePrep) isStagedCloneBinding(name string, node ast.Node) bool {
 		}
 	}
 	return false
+}
+
+func (p *stagePrep) remapProtocolConstraintRefs(proto *ast.Protocol) {
+	if proto == nil || len(p.cloneProtoToOrig) == 0 {
+		return
+	}
+	remapConstraints := func(cs []*ast.TypeConstraint) {
+		for _, c := range cs {
+			if c != nil && c.Protocol != nil {
+				if orig, ok := p.cloneProtoToOrig[c.Protocol]; ok {
+					c.Protocol = orig
+				}
+			}
+		}
+	}
+	for _, rule := range proto.ImplRules {
+		remapConstraints(rule.Constraints)
+	}
+	for _, pf := range proto.Fns {
+		for _, impl := range pf.AllImpls {
+			if impl.Sig != nil {
+				remapConstraints(impl.Sig.Constraints)
+			}
+		}
+	}
 }
 
 func (p *stagePrep) remapToLive(node ast.Node) ast.Node {

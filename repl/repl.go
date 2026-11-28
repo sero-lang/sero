@@ -45,35 +45,17 @@ func countCodeLines(code string) int {
 }
 
 // NewSession initializes an lm REPL environment pre-loaded with core macros,
-// core types, exec types, builtins, and top-level redefinition enabled.
+// core types, builtins, and top-level redefinition enabled.
 func NewSession() (*Session, error) {
 	coreMod, err := evaluator.LoadModule("core")
 	if err != nil {
 		return nil, fmt.Errorf("unable to load core module: %w", err)
 	}
 
-	typesModule, err := evaluator.LoadModule("core/types")
-	if err != nil {
-		return nil, fmt.Errorf("unable to load core/types module: %w", err)
-	}
-
 	env := ast.NewEnvironment()
-	if cond, ok := coreMod.Exports["cond"]; ok {
-		env.Set("cond", cond)
-	}
-	if dollar, ok := coreMod.Exports["$"]; ok {
-		env.Set("$", dollar)
-	}
-	if maybe, ok := coreMod.Exports["Maybe"]; ok {
-		env.Set("Maybe", maybe)
-	}
-	if result, ok := coreMod.Exports["Result"]; ok {
-		env.Set("Result", result)
-	}
-	execTypes := []string{"ExecConfig", "ExecResult", "StdOut", "StdErr", "ExitCode", "ExecErr"}
-	for _, typeName := range execTypes {
-		if t, ok := typesModule.Exports[typeName]; ok {
-			env.Set(typeName, t)
+	for _, name := range []string{"cond", "Maybe", "Result", "Ok", "Err"} {
+		if exp, ok := coreMod.Exports[name]; ok {
+			env.Set(name, exp)
 		}
 	}
 	if _, err := evaluator.LoadBuiltins(env); err != nil {

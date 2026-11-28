@@ -57,153 +57,174 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 		first := ast.Car(n)
 		rest := ast.Cdr(n)
 
-		switch first.TokenLiteral() {
-		case "quote", "'", "type", "anno", "protocol":
+		if _, isQuote := first.(*ast.Quote); isQuote {
 			return n, nil
-
-		case "`":
-			// Quasiquote templates are lowered during evaluation; keep intact.
-			return n, nil
-
-		case "defmacro":
-			// Validate and register macro in the expansion-local macroEnv so later forms
-			// in the same program can expand it, while leaving the defmacro node in place
-			// for Phase 3 to register/export in the real env.
-			macro, err := buildMacroNode(n)
-			if err != nil {
-				return nil, err
-			}
-			env.Unset(macro.Name.String())
-			env.Set(macro.Name.String(), macro)
-			return n, nil
-
-		case "import":
-			// Make imported macros available to subsequent forms in the same program.
-			if len(rest.Value) >= 1 {
-				if err := importMacrosForExpansion(rest, env); err != nil {
-					return nil, err
-				}
-			}
-			return n, nil
-
-		case "do":
-			vals := make([]ast.Node, 0, len(n.Value))
-			vals = append(vals, first)
-			for _, elem := range rest.Value {
-				exp, err := macroExpandRec(elem, env, module, depth)
-				if err != nil {
-					return nil, err
-				}
-				vals = append(vals, exp)
-			}
-			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
-
-		case "let":
-			if len(rest.Value) < 2 {
+		}
+		if sym, isSym := first.(*ast.Symbol); isSym {
+			switch sym.TokenLiteral() {
+			case "quote", "type", "struct", "alias", "anno", "protocol":
 				return n, nil
-			}
-			vals := make([]ast.Node, len(n.Value))
-			vals[0] = first
-			vals[1] = rest.Value[0] // binding symbol
-			for i := 1; i < len(rest.Value); i++ {
-				exp, err := macroExpandRec(rest.Value[i], env, module, depth)
-				if err != nil {
-					return nil, err
-				}
-				vals[i+1] = exp
-			}
-			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
-		case "defn":
-			// Keep name and parameter vector verbatim; expand body expressions.
-			if len(rest.Value) < 3 {
+			case "`":
+				// Quasiquote templates are lowered during evaluation; keep intact.
 				return n, nil
-			}
-			vals := make([]ast.Node, len(n.Value))
-			vals[0] = first
-			vals[1] = rest.Value[0] // name
-			vals[2] = rest.Value[1] // param vector
-			for i := 2; i < len(rest.Value); i++ {
-				exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+
+			case "defmacro":
+				// Validate and register macro in the expansion-local macroEnv so later forms
+				// in the same program can expand it, while leaving the defmacro node in place
+				// for Phase 3 to register/export in the real env.
+				macro, err := buildMacroNode(n)
 				if err != nil {
 					return nil, err
 				}
-				vals[i+1] = exp
-			}
-			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+				env.Unset(macro.Name.String())
+				env.Set(macro.Name.String(), macro)
+				return n, nil
 
-		case "impl":
-			// Keep protocol name & concrete type args verbatim; expand each (defn ...) clause.
-			vals := make([]ast.Node, len(n.Value))
-			vals[0] = first
-			for i, item := range rest.Value {
-				if clause, ok := item.(*ast.List); ok && len(clause.Value) > 0 && ast.Car(clause).TokenLiteral() == "defn" {
-					exp, err := macroExpandRec(clause, env, module, depth)
+			case "import":
+				// Make imported macros available to subsequent forms in the same program.
+				if len(rest.Value) >= 1 {
+					if err := importMacrosForExpansion(rest, env); err != nil {
+						return nil, err
+					}
+				}
+				return n, nil
+
+			case "do":
+				vals := make([]ast.Node, 0, len(n.Value))
+				vals = append(vals, first)
+				for _, elem := range rest.Value {
+					exp, err := macroExpandRec(elem, env, module, depth)
+					if err != nil {
+						return nil, err
+					}
+					vals = append(vals, exp)
+				}
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+			case "let":
+				if len(rest.Value) < 2 {
+					return n, nil
+				}
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				vals[1] = rest.Value[0] // binding symbol
+				for i := 1; i < len(rest.Value); i++ {
+					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
 					if err != nil {
 						return nil, err
 					}
 					vals[i+1] = exp
-				} else {
-					vals[i+1] = item
 				}
-			}
-			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
-		case "match":
-			if len(rest.Value) < 2 {
-				return n, nil
-			}
-			vals := make([]ast.Node, len(n.Value))
-			vals[0] = first
-			targetExp, err := macroExpandRec(rest.Value[0], env, module, depth)
-			if err != nil {
-				return nil, err
-			}
-			vals[1] = targetExp
-			for i := 1; i < len(rest.Value); i++ {
-				clauseList, ok := rest.Value[i].(*ast.List)
-				if !ok || len(clauseList.Value) < 2 {
-					vals[i+1] = rest.Value[i]
-					continue
+			case "fn":
+				// Keep parameter vector verbatim; expand body expressions.
+				if len(rest.Value) < 2 {
+					return n, nil
 				}
-				cVals := make([]ast.Node, len(clauseList.Value))
-				cVals[0] = clauseList.Value[0] // keep pattern untouched
-				for j := 1; j < len(clauseList.Value); j++ {
-					exp, err := macroExpandRec(clauseList.Value[j], env, module, depth)
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				vals[1] = rest.Value[0] // param vector
+				for i := 1; i < len(rest.Value); i++ {
+					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
 					if err != nil {
 						return nil, err
 					}
-					cVals[j] = exp
+					vals[i+1] = exp
 				}
-				vals[i+1] = &ast.List{Token: clauseList.Token, Value: cVals, Type: clauseList.Type}
-			}
-			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
-		default:
-			// Check if first symbol resolves to a Macro in env.
-			if sym, ok := first.(*ast.Symbol); ok {
-				if bound, exists := env.Get(sym.Value); exists {
-					if macro, isMacro := bound.(*ast.Macro); isMacro {
-						expanded, err := expandMacroOnce(macro, rest, sym.GetToken(), env)
-						if err != nil {
-							return nil, err
-						}
-						return macroExpandRec(expanded, env, module, depth+1)
+			case "defn":
+				// Keep name and parameter vector verbatim; expand body expressions.
+				if len(rest.Value) < 3 {
+					return n, nil
+				}
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				vals[1] = rest.Value[0] // name
+				vals[2] = rest.Value[1] // param vector
+				for i := 2; i < len(rest.Value); i++ {
+					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+					if err != nil {
+						return nil, err
 					}
+					vals[i+1] = exp
 				}
-			}
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
-			// Otherwise recursively expand all elements of the call expression.
-			vals := make([]ast.Node, len(n.Value))
-			for i, elem := range n.Value {
-				exp, err := macroExpandRec(elem, env, module, depth)
+			case "impl":
+				// Keep protocol name & type args verbatim; expand each (defn ...) clause.
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				for i, item := range rest.Value {
+					if clause, ok := item.(*ast.List); ok && len(clause.Value) > 0 {
+						if headSym, isHeadSym := ast.Car(clause).(*ast.Symbol); isHeadSym && headSym.Value == "defn" {
+							exp, err := macroExpandRec(clause, env, module, depth)
+							if err != nil {
+								return nil, err
+							}
+							vals[i+1] = exp
+							continue
+						}
+					}
+					vals[i+1] = item
+				}
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+			case "match":
+				if len(rest.Value) < 2 {
+					return n, nil
+				}
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				targetExp, err := macroExpandRec(rest.Value[0], env, module, depth)
 				if err != nil {
 					return nil, err
 				}
-				vals[i] = exp
+				vals[1] = targetExp
+				for i := 1; i < len(rest.Value); i++ {
+					clauseList, ok := rest.Value[i].(*ast.List)
+					if !ok || len(clauseList.Value) < 2 {
+						vals[i+1] = rest.Value[i]
+						continue
+					}
+					cVals := make([]ast.Node, len(clauseList.Value))
+					cVals[0] = clauseList.Value[0] // keep pattern untouched
+					for j := 1; j < len(clauseList.Value); j++ {
+						exp, err := macroExpandRec(clauseList.Value[j], env, module, depth)
+						if err != nil {
+							return nil, err
+						}
+						cVals[j] = exp
+					}
+					vals[i+1] = &ast.List{Token: clauseList.Token, Value: cVals, Type: clauseList.Type}
+				}
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 			}
-			return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+			// Check if first symbol resolves to a Macro in env.
+			if bound, exists := env.Get(sym.Value); exists {
+				if macro, isMacro := bound.(*ast.Macro); isMacro {
+					expanded, err := expandMacroOnce(macro, rest, sym.GetToken(), env)
+					if err != nil {
+						return nil, err
+					}
+					return macroExpandRec(expanded, env, module, depth+1)
+				}
+			}
 		}
+
+		// Otherwise recursively expand all elements of the call expression.
+		vals := make([]ast.Node, len(n.Value))
+		for i, elem := range n.Value {
+			exp, err := macroExpandRec(elem, env, module, depth)
+			if err != nil {
+				return nil, err
+			}
+			vals[i] = exp
+		}
+		return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
 	default:
 		return node, nil

@@ -37,7 +37,7 @@ type MyInt Int
 type YourInt Int
 anno +1 [MyInt] MyInt
 defn +1 [num]
-    MyInt (+ num 1)
+    MyInt (+ (unwrap num) 1)
 +1 (MyInt 1)
 `
 		code2 := `
@@ -45,14 +45,14 @@ type MyInt Int
 type YourInt Int
 anno +1 [MyInt] MyInt
 defn +1 [num]
-    MyInt (+ num 1)
+    MyInt (+ (unwrap num) 1)
 +1 (YourInt 1)
 `
 		tests := []struct {
 			code     string
 			expected string
 		}{
-			{code: code1, expected: "2"},
+			{code: code1, expected: "(MyInt 2)"},
 			{code: code2, expected: "TypeError: 7:4: +1: argument 1: expected MyInt, got YourInt\n"},
 		}
 
@@ -163,158 +163,5 @@ cond
 			}
 			assert.Equal(t, test.expected, evaluated.String())
 		}
-	})
-
-	t.Run("exec - simple command", func(t *testing.T) {
-		tests := []struct {
-			code     string
-			expected string
-		}{
-			{code: `exec "echo hello" {}`, expected: "hello\n"},
-			{code: `exec "printf 'hello'" {}`, expected: "hello"},
-			{code: `exec "printf 'test'" {}`, expected: "test"},
-		}
-
-		for _, test := range tests {
-			env := ast.NewEnvironment()
-			mustLoadBuiltins(t, env)
-			p := parser.NewParser(test.code)
-			p.Parse()
-			var emptyErrors []*parser.ParserError
-			assert.Equal(t, emptyErrors, p.Errors)
-			evaluated, err := Eval(p.Program, env, nil)
-			if err != nil {
-				t.Fatalf("Eval error: %s", err)
-			}
-			assert.Equal(t, test.expected, evaluated.String())
-		}
-	})
-
-	t.Run("exec - command with pipes", func(t *testing.T) {
-		code := `exec "echo hello | tr 'h' 'H'" {}`
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		assert.Equal(t, "Hello\n", evaluated.String())
-	})
-
-	t.Run("exec - failing command returns vector", func(t *testing.T) {
-		code := `exec "exit 42" {}`
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		// Should return a vector with [exit_code stderr]
-		vec, ok := evaluated.(*ast.Vector)
-		assert.True(t, ok, "expected a vector on command failure")
-		assert.Equal(t, 2, len(vec.Value), "expected vector with 2 elements")
-		// Check exit code
-		exitCode, ok := vec.Value[0].(*ast.Number)
-		assert.True(t, ok, "expected first element to be a number")
-		assert.Equal(t, int64(42), exitCode.Value)
-	})
-
-	t.Run("exec - with string interpolation", func(t *testing.T) {
-		code := `
-let name "world"
-exec (concat "echo hello " name) {}
-`
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		assert.Equal(t, "hello world\n", evaluated.String())
-	})
-
-	t.Run("$ macro - simple command", func(t *testing.T) {
-		code := `$ "echo hello"`
-
-		module, err := LoadModule("core")
-		if err != nil {
-			log.Fatal("unable to load core module %w", err)
-		}
-
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		env.Set("$", module.Exports["$"])
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		assert.Equal(t, "hello\n", evaluated.String())
-	})
-
-	t.Run("exec - with working directory", func(t *testing.T) {
-		code := `exec "pwd" {:dir "/tmp"}`
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		// On macOS, /tmp is a symlink to /private/tmp
-		result := evaluated.String()
-		assert.True(t, result == "/tmp\n" || result == "/private/tmp\n",
-			"expected /tmp or /private/tmp, got %s", result)
-	})
-
-	t.Run("exec - with environment variables", func(t *testing.T) {
-		code := `exec "echo $MY_TEST_VAR" {:env ["MY_TEST_VAR" "hello_from_env"]}`
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		assert.Equal(t, "hello_from_env\n", evaluated.String())
-	})
-
-	t.Run("exec - with dir and env", func(t *testing.T) {
-		code := `exec "pwd && echo $MY_VAR" {:dir "/tmp" :env ["MY_VAR" "test_value"]}`
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		p := parser.NewParser(code)
-		p.Parse()
-		var emptyErrors []*parser.ParserError
-		assert.Equal(t, emptyErrors, p.Errors)
-		evaluated, err := Eval(p.Program, env, nil)
-		if err != nil {
-			t.Fatalf("Eval error: %s", err)
-		}
-		result := evaluated.String()
-		// Should contain both the directory and the env var
-		assert.Contains(t, result, "tmp")
-		assert.Contains(t, result, "test_value")
 	})
 }

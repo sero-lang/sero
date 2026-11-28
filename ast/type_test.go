@@ -8,10 +8,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newTestNominal(name string, body TypeAsserter, isStruct bool) *NominalType {
+	def := &NominalDef{
+		Name:     &Symbol{Value: name},
+		IsStruct: isStruct,
+		Body:     body,
+	}
+	nt := &NominalType{Def: def}
+	def.ZeroType = nt
+	return nt
+}
+
 func TestTypeKeyAndCycleSafety(t *testing.T) {
 	ConnectCircularReferences()
 
 	assert.Equal(t, "Int", TypeKey(AIntType))
+	assert.Equal(t, "Any", TypeKey(AAnyType))
 	assert.Equal(t, "Expr", TypeKey(ExpType))
 	assert.Equal(t, "(List Expr)", TypeKey(AListType))
 	assert.Equal(t, "(Vec Expr)", TypeKey(AVecType))
@@ -31,51 +43,52 @@ func TestTypeKeyAndCycleSafety(t *testing.T) {
 func TestIsAssignableTo(t *testing.T) {
 	ConnectCircularReferences()
 
-	myInt := &CustomType{Name: &Symbol{Value: "MyInt"}, Def: AIntType}
-	yourInt := &CustomType{Name: &Symbol{Value: "YourInt"}, Def: AIntType}
+	myInt := newTestNominal("MyInt", AIntType, false)
+	yourInt := newTestNominal("YourInt", AIntType, false)
 
-	// Nominal isolation
-	assert.True(t, IsAssignableTo(myInt, myInt, false))
-	assert.False(t, IsAssignableTo(yourInt, myInt, false))
-	assert.False(t, IsAssignableTo(AIntType, myInt, false))
+	// Strict nominal isolation (no silent coercion to underlying primitive)
+	assert.True(t, IsAssignableTo(myInt, myInt))
+	assert.False(t, IsAssignableTo(yourInt, myInt))
+	assert.False(t, IsAssignableTo(AIntType, myInt))
+	assert.False(t, IsAssignableTo(myInt, AIntType))
 
-	// Option P1: strictNominal blocks CustomType -> underlying primitive
-	assert.True(t, IsAssignableTo(myInt, AIntType, false))
-	assert.False(t, IsAssignableTo(myInt, AIntType, true))
+	// Any vs Expr separation
+	assert.True(t, IsAssignableTo(AIntType, ExpType))
+	assert.True(t, IsAssignableTo(AIntType, AAnyType))
+	assert.True(t, IsAssignableTo(myInt, AAnyType))
+	assert.False(t, IsAssignableTo(myInt, ExpType))
+	assert.False(t, IsAssignableTo(AAnyType, ExpType))
+	assert.True(t, IsAssignableTo(ExpType, AAnyType))
+	assert.True(t, IsAssignableTo(&ListType{ElementType: AIntType}, ExpType))
+	assert.False(t, IsAssignableTo(&ListType{ElementType: myInt}, ExpType))
+	assert.True(t, IsAssignableTo(&ListType{ElementType: myInt}, &ListType{ElementType: AAnyType}))
 
 	// Unions
-	errType := &CustomType{Name: &Symbol{Value: "Err"}, Def: AStrType}
+	errType := newTestNominal("Err", AStrType, false)
 	resultType := &Union{Variants: []TypeAsserter{errType, AStrType}}
 	flippedUnion := &Union{Variants: []TypeAsserter{AStrType, errType}}
-	assert.True(t, IsAssignableTo(AStrType, resultType, false))
-	assert.True(t, IsAssignableTo(errType, resultType, false))
-	assert.True(t, IsAssignableTo(flippedUnion, resultType, false))
-	assert.False(t, IsAssignableTo(resultType, AStrType, false))
-
-	// Named union (e.g. ExecResult)
-	execResult := &CustomType{Name: &Symbol{Value: "ExecResult"}, Def: resultType}
-	assert.True(t, IsAssignableTo(AStrType, execResult, false))
-	assert.True(t, IsAssignableTo(errType, execResult, false))
-	assert.True(t, IsAssignableTo(execResult, resultType, false))
-	assert.False(t, IsAssignableTo(execResult, AStrType, false))
+	assert.True(t, IsAssignableTo(AStrType, resultType))
+	assert.True(t, IsAssignableTo(errType, resultType))
+	assert.True(t, IsAssignableTo(flippedUnion, resultType))
+	assert.False(t, IsAssignableTo(resultType, AStrType))
 
 	// VecLiteralType -> VecType
 	vecIntLit := &VecLiteralType{ElementType: []TypeAsserter{AIntType, AIntType}}
 	vecInt := &VecType{ElementType: AIntType}
 	vecStr := &VecType{ElementType: AStrType}
-	assert.True(t, IsAssignableTo(vecIntLit, vecInt, false))
-	assert.False(t, IsAssignableTo(vecIntLit, vecStr, false))
-	assert.True(t, IsAssignableTo(&VecLiteralType{}, vecStr, false)) // empty vec matches any Vec T
+	assert.True(t, IsAssignableTo(vecIntLit, vecInt))
+	assert.False(t, IsAssignableTo(vecIntLit, vecStr))
+	assert.True(t, IsAssignableTo(&VecLiteralType{}, vecStr)) // empty vec matches any Vec T
 
-	// Anonymous Struct -> CustomType(StructType) allowed only when !strictNominal
+	// Unnamed structural structs vs nominal structs
 	cfgStruct := &StructType{
 		Entries: map[string]*FieldType{
 			":dir": {Field: &Keyword{Value: ":dir"}, Type: AStrType},
 		},
 	}
-	execConfig := &CustomType{Name: &Symbol{Value: "ExecConfig"}, Def: cfgStruct}
+	namedConfig := newTestNominal("Config", cfgStruct, true)
 	emptyStruct := &StructType{Entries: map[string]*FieldType{}}
-	validPartial := &StructType{Entries: map[string]*FieldType{
+	exactStruct := &StructType{Entries: map[string]*FieldType{
 		":dir": {Field: &Keyword{Value: ":dir"}, Type: AStrType},
 	}}
 	badField := &StructType{Entries: map[string]*FieldType{
@@ -84,56 +97,71 @@ func TestIsAssignableTo(t *testing.T) {
 	unknownField := &StructType{Entries: map[string]*FieldType{
 		":oops": {Field: &Keyword{Value: ":oops"}, Type: AStrType},
 	}}
-	assert.True(t, IsAssignableTo(emptyStruct, execConfig, false))
-	assert.True(t, IsAssignableTo(validPartial, execConfig, false))
-	assert.False(t, IsAssignableTo(badField, execConfig, false))
-	assert.False(t, IsAssignableTo(unknownField, execConfig, false))
-	assert.False(t, IsAssignableTo(validPartial, execConfig, true)) // Option P1 strict nominal
+	// Structural match requires exact field set
+	assert.True(t, IsAssignableTo(exactStruct, cfgStruct))
+	assert.False(t, IsAssignableTo(emptyStruct, cfgStruct))
+	assert.False(t, IsAssignableTo(badField, cfgStruct))
+	assert.False(t, IsAssignableTo(unknownField, cfgStruct))
+	// Nominal struct is distinct from unnamed struct
+	assert.False(t, IsAssignableTo(exactStruct, namedConfig))
+	assert.False(t, IsAssignableTo(namedConfig, cfgStruct))
+	assert.False(t, IsAssignableTo(namedConfig, AAnyStructType))
+	assert.True(t, IsAssignableTo(exactStruct, AAnyStructType))
+	assert.True(t, IsAssignableTo(exactStruct, ExpType))
+	assert.False(t, IsAssignableTo(namedConfig, ExpType))
+	assert.True(t, IsAssignableTo(namedConfig, AAnyType))
 
 	// Variadic FnType satisfies fixed-arity FnType
 	addType := &FnType{Args: []TypeAsserter{&VariadicType{ElementType: AIntType}}, ReturnType: AIntType}
 	binInt := &FnType{Args: []TypeAsserter{AIntType, AIntType}, ReturnType: AIntType}
 	binStr := &FnType{Args: []TypeAsserter{AStrType, AStrType}, ReturnType: AStrType}
-	assert.True(t, IsAssignableTo(addType, binInt, false))
-	assert.False(t, IsAssignableTo(addType, binStr, false))
+	assert.True(t, IsAssignableTo(addType, binInt))
+	assert.False(t, IsAssignableTo(addType, binStr))
 }
 
-func TestNonMutatingAssertAndMatchesValue(t *testing.T) {
+func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	ConnectCircularReferences()
 
-	myInt := &CustomType{Name: &Symbol{Value: "MyInt"}, Def: AIntType}
+	myInt := newTestNominal("MyInt", AIntType, false)
 	num := &Number{Value: 42, Type: AIntType}
-	require.NoError(t, myInt.ConstructType(num))
-	assert.Equal(t, myInt, num.GetType())
-
-	// AssertType on IntType must NOT strip MyInt tag
-	_, err := AIntType.AssertType(num)
+	wrapped, err := myInt.ConstructValue(num, nil)
 	require.NoError(t, err)
-	assert.Equal(t, myInt, num.GetType())
+	assert.Equal(t, AIntType, num.GetType(), "ConstructValue must never mutate inner node")
+	assert.Equal(t, myInt, wrapped.GetType())
 
-	// MatchesValue respects strictNominal Option P1
-	assert.True(t, MatchesValue(AIntType, num, false))
-	assert.False(t, MatchesValue(AIntType, num, true))
-	assert.True(t, MatchesValue(myInt, num, true))
+	// Strict nominal runtime matching
+	assert.False(t, MatchesValue(AIntType, wrapped))
+	assert.True(t, MatchesValue(myInt, wrapped))
+	assert.True(t, MatchesValue(AAnyType, wrapped))
+	assert.False(t, MatchesValue(ExpType, wrapped))
 
-	// StructType.AssertType must NOT mutate empty struct entries
+	// Nested nominal wrappers preserve both layers
+	okDef := &NominalDef{
+		Name:       &Symbol{Value: "Ok"},
+		TypeParams: []string{"t"},
+		Body:       &TypeVar{Name: "t"},
+	}
+	okMyInt := &NominalType{Def: okDef, TypeArgs: []TypeAsserter{myInt}}
+	okWrapped, err := okMyInt.ConstructValue(wrapped, nil)
+	require.NoError(t, err)
+	assert.True(t, MatchesValue(okMyInt, okWrapped))
+	assert.False(t, MatchesValue(&NominalType{Def: okDef, TypeArgs: []TypeAsserter{AIntType}}, okWrapped))
+	assert.Equal(t, wrapped, okWrapped.Value)
+
+	// Struct construction creates a fresh copy with defaults without mutating input
 	st := &StructType{
 		Entries: map[string]*FieldType{
 			":name": {Field: &Keyword{Value: ":name"}, Type: AStrType},
 		},
 	}
+	userType := newTestNominal("User", st, true)
 	empty := &Struct{Entries: map[string]*StructField{}, Type: AAnyStructType}
-	_, err = st.AssertType(empty)
+	userVal, err := userType.ConstructValue(empty, nil)
 	require.NoError(t, err)
-	assert.Empty(t, empty.Entries)
-
-	// CustomType wrapping Union preserves inner variant tag
-	stdOut := &CustomType{Name: &Symbol{Value: "StdOut"}, Def: AStrType}
-	execRes := &CustomType{Name: &Symbol{Value: "ExecResult"}, Def: &Union{Variants: []TypeAsserter{stdOut}}}
-	outVal := &String{Value: "hello", Type: AStrType}
-	require.NoError(t, stdOut.ConstructType(outVal))
-	require.NoError(t, execRes.ConstructType(outVal))
-	assert.Equal(t, stdOut, outVal.GetType(), "ConstructType on Union CustomType must preserve inner StdOut tag")
+	assert.Empty(t, empty.Entries, "input struct must not be mutated")
+	innerStruct, ok := userVal.Value.(*Struct)
+	require.True(t, ok)
+	assert.Equal(t, "", innerStruct.Entries[":name"].Value.String())
 }
 
 func TestProtocolDispatchStrictNominalP1(t *testing.T) {
@@ -165,9 +193,10 @@ func TestProtocolDispatchStrictNominalP1(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, intImpl, matched)
 
-	// Option P1: SecretId wrapping Int does NOT inherit Int's impl
-	secretId := &CustomType{Name: &Symbol{Value: "SecretId"}, Def: AIntType}
-	secretVal := &Number{Value: 7, Type: secretId}
+	// Strict nominal: SecretId wrapping Int does NOT inherit Int's impl
+	secretId := newTestNominal("SecretId", AIntType, false)
+	secretVal, err := secretId.ConstructValue(&Number{Value: 7, Type: AIntType}, nil)
+	require.NoError(t, err)
 	_, err = pf.Dispatch([]Node{secretVal})
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "no implementation of protocol Printable for SecretId")
@@ -188,7 +217,7 @@ func TestProtocolDispatchStrictNominalP1(t *testing.T) {
 	assert.False(t, proto.HasImplForType(secretId), "mutating cloned Protocol must not affect original")
 }
 
-func TestGenericsHelpersAndEmptyListCombine(t *testing.T) {
+func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 	ConnectCircularReferences()
 
 	tvA := &TypeVar{Name: "a"}
@@ -205,6 +234,16 @@ func TestGenericsHelpersAndEmptyListCombine(t *testing.T) {
 	subExpr := SubstituteType(maybeA, map[string]TypeAsserter{"a": ExpType})
 	assert.Equal(t, ExpType, subExpr)
 
+	// Cyclic parameterized union substitution (e.g. Tree [a] = Union a (List (Tree a)))
+	treeA := &Union{Token: &tokens.Token{Literal: "Union"}}
+	treeA.Variants = []TypeAsserter{tvA, &ListType{ElementType: treeA}}
+	treeInt := SubstituteType(treeA, map[string]TypeAsserter{"a": AIntType})
+	assert.True(t, IsAssignableTo(AIntType, treeInt))
+	assert.True(t, IsAssignableTo(&ListType{ElementType: AIntType}, treeInt))
+	assert.True(t, IsAssignableTo(&ListType{ElementType: &ListType{ElementType: AIntType}}, treeInt))
+	assert.False(t, IsAssignableTo(AStrType, treeInt))
+	assert.False(t, ContainsTypeVar(treeInt))
+
 	// Empty list () subsumed by parameterized (List a) in CombineTypes
 	combined := CombineTypes(AEmptyListType, listA)
 	assert.Equal(t, "(List a)", TypeName(combined))
@@ -217,6 +256,9 @@ func TestGenericsHelpersAndEmptyListCombine(t *testing.T) {
 	correct, isTypo := IsBuiltinTypeTypo("int")
 	assert.True(t, isTypo)
 	assert.Equal(t, "Int", correct)
+	correct, isTypo = IsBuiltinTypeTypo("any")
+	assert.True(t, isTypo)
+	assert.Equal(t, "Any", correct)
 	_, isTypo = IsBuiltinTypeTypo("a")
 	assert.False(t, isTypo)
 }

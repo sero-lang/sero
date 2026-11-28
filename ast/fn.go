@@ -9,7 +9,8 @@ type Fn struct {
 	Name  string
 	Args  Node
 	Body  *List
-	// Module
+	// Env is the lexical environment captured when this function was created.
+	Env       *Environment
 	Type      TypeAsserter
 	NormArgs  []string
 	HasSpread bool

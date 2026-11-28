@@ -28,14 +28,10 @@ func setupTestEnv(t *testing.T) *ast.Environment {
 	mustLoadBuiltins(t, env)
 
 	// Load core exports
-	if defn, ok := module.Exports["defn"]; ok {
-		env.Set("defn", defn)
-	}
-	if maybe, ok := module.Exports["Maybe"]; ok {
-		env.Set("Maybe", maybe)
-	}
-	if result, ok := module.Exports["Result"]; ok {
-		env.Set("Result", result)
+	for _, name := range []string{"cond", "Maybe", "Result", "Ok", "Err"} {
+		if exp, ok := module.Exports[name]; ok {
+			env.Set(name, exp)
+		}
 	}
 
 	return env

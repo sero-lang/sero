@@ -74,10 +74,14 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 		return varElem
 	}
 
-	// Track deferred higher-order arguments (ProtocolMethodType or generic FnType)
-	// so Pass 1 binds concrete data args (e.g. `(List Int)` in `map show xs`) first.
+	// Track deferred higher-order arguments (unannotated anonymous fn, ProtocolMethodType,
+	// or generic FnType) so Pass 1 binds concrete data args (e.g. `(List Int)` in `map (fn [x] ...) xs`) first.
 	var deferred []int
 	for i, argType := range argTypes {
+		if argType == nil {
+			deferred = append(deferred, i)
+			continue
+		}
 		if _, isPM := argType.(*ast.ProtocolMethodType); isPM {
 			deferred = append(deferred, i)
 			continue
@@ -92,10 +96,30 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 		}
 	}
 
-	// Pass 2: resolve deferred ProtocolMethodType and generic FnType arguments.
+	// Pass 2: resolve deferred unannotated fn, ProtocolMethodType, and generic FnType arguments.
 	for _, i := range deferred {
+		resolveSubstTransitive(subst)
 		expected := ast.SubstituteType(paramForArg(i), subst)
 		argType := argTypes[i]
+
+		if argType == nil {
+			fnForm, ok := isAnonymousFnNode(argNodes[i])
+			if !ok {
+				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: internal error: expected anonymous fn", fnName, i+1)
+			}
+			expFn := extractExpectedFnType(expected)
+			if expFn == nil {
+				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got anonymous fn", fnName, i+1, ast.TypeName(expected))
+			}
+			inferredFn, err := c.checkFn(fnForm, ast.Car(fnForm), ast.Cdr(fnForm), expFn, freshVars, env)
+			if err != nil {
+				return nil, err
+			}
+			if err := c.unify(expected, inferredFn, subst, freshVars, emptyContainerVars, env); err != nil {
+				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
+			}
+			continue
+		}
 
 		switch at := argType.(type) {
 		case *ast.ProtocolMethodType:
@@ -155,7 +179,7 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 	if pattern == nil || actual == nil {
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(pattern), ast.TypeName(actual))
 	}
-	if pattern == ast.ExpType {
+	if _, ok := pattern.(*ast.AnyType); ok {
 		return nil
 	}
 
@@ -192,18 +216,48 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return nil
 	}
 
-	// If pattern contains no fresh type variables, delegate to constraint-aware assignability.
-	if !containsAnyFreshVar(pattern, freshVars) {
-		if isAssignableInEnv(actual, pattern, false, env) {
+	// If neither pattern nor actual contains fresh type variables, delegate to constraint-aware assignability.
+	if !containsAnyFreshVar(pattern, freshVars) && !containsAnyFreshVar(actual, freshVars) {
+		if isAssignableInEnv(actual, pattern, env) {
 			return nil
 		}
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(pattern), ast.TypeName(actual))
 	}
 
+	// If actual is a Union containing fresh vars while pattern is not a Union, unify each variant.
+	if actUnion, ok := actual.(*ast.Union); ok && actUnion != ast.ExpType {
+		if _, patIsUnion := pattern.(*ast.Union); !patIsUnion && containsAnyFreshVar(actual, freshVars) {
+			for _, av := range actUnion.Variants {
+				if err := c.unify(pattern, av, subst, freshVars, emptyContainerVars, env); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+
 	switch pat := pattern.(type) {
+	case *ast.NominalType:
+		actNT, ok := actual.(*ast.NominalType)
+		if !ok || actNT.Def != pat.Def || len(actNT.TypeArgs) != len(pat.TypeArgs) {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		for i := range pat.TypeArgs {
+			if err := c.unify(pat.TypeArgs[i], actNT.TypeArgs[i], subst, freshVars, emptyContainerVars, env); err != nil {
+				return err
+			}
+		}
+		return nil
+
 	case *ast.ListType:
-		actList := unwrapListType(actual)
-		if actList == nil {
+		actList, ok := actual.(*ast.ListType)
+		if !ok {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		if pat.ElementType == nil {
+			if actList.ElementType == nil {
+				return nil
+			}
 			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 		}
 		if actList.ElementType == nil {
@@ -214,14 +268,26 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return c.unify(pat.ElementType, actList.ElementType, subst, freshVars, emptyContainerVars, env)
 
 	case *ast.VecType:
-		if actVec, ok := unwrapVecType(actual); ok {
+		if actVec, ok := actual.(*ast.VecType); ok {
+			if pat.ElementType == nil {
+				if actVec.ElementType == nil {
+					return nil
+				}
+				return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+			}
 			if actVec.ElementType == nil {
 				markEmptyContainerVars(pat.ElementType, freshVars, emptyContainerVars)
 				return nil
 			}
 			return c.unify(pat.ElementType, actVec.ElementType, subst, freshVars, emptyContainerVars, env)
 		}
-		if actLit, ok := unwrapVecLiteralType(actual); ok {
+		if actLit, ok := actual.(*ast.VecLiteralType); ok {
+			if pat.ElementType == nil {
+				if len(actLit.ElementType) == 0 {
+					return nil
+				}
+				return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+			}
 			if len(actLit.ElementType) == 0 {
 				markEmptyContainerVars(pat.ElementType, freshVars, emptyContainerVars)
 				return nil
@@ -231,7 +297,7 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 
 	case *ast.VecLiteralType:
-		actLit, ok := unwrapVecLiteralType(actual)
+		actLit, ok := actual.(*ast.VecLiteralType)
 		if !ok || len(actLit.ElementType) != len(pat.ElementType) {
 			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 		}
@@ -243,8 +309,8 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return nil
 
 	case *ast.MapType:
-		actMap := unwrapMapType(actual)
-		if actMap == nil {
+		actMap, ok := actual.(*ast.MapType)
+		if !ok {
 			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 		}
 		if err := c.unify(pat.KeyType, actMap.KeyType, subst, freshVars, emptyContainerVars, env); err != nil {
@@ -253,14 +319,20 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return c.unify(pat.ValueType, actMap.ValueType, subst, freshVars, emptyContainerVars, env)
 
 	case *ast.StructType:
-		actStruct := unwrapStructType(actual)
-		if actStruct == nil || actStruct.Entries == nil {
+		actStruct, ok := actual.(*ast.StructType)
+		if !ok {
 			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 		}
-		for fieldName, actField := range actStruct.Entries {
-			patField, exists := pat.Entries[fieldName]
+		if pat.Entries == nil {
+			return nil
+		}
+		if actStruct.Entries == nil || len(actStruct.Entries) != len(pat.Entries) {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		for fieldName, patField := range pat.Entries {
+			actField, exists := actStruct.Entries[fieldName]
 			if !exists {
-				return fmt.Errorf("unknown field %s for %s", fieldName, ast.TypeName(ast.SubstituteType(pattern, subst)))
+				return fmt.Errorf("missing field %s for %s", fieldName, ast.TypeName(ast.SubstituteType(pattern, subst)))
 			}
 			if err := c.unify(patField.Type, actField.Type, subst, freshVars, emptyContainerVars, env); err != nil {
 				return fmt.Errorf("field %s: %v", fieldName, err)
@@ -279,7 +351,7 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return c.unifyUnion(pat, actual, subst, freshVars, emptyContainerVars, env)
 
 	default:
-		if isAssignableInEnv(actual, ast.SubstituteType(pattern, subst), false, env) {
+		if isAssignableInEnv(actual, ast.SubstituteType(pattern, subst), env) {
 			return nil
 		}
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
@@ -312,16 +384,12 @@ func unifyBoundVar(varName string, bound, actual ast.TypeAsserter, subst map[str
 	}
 
 	// Strict nominal consistency: preserve nominal distinctions like MyInt vs Int.
-	if ast.IsAssignableTo(actual, bound, true) {
+	if ast.IsAssignableTo(actual, bound) {
 		return nil
 	}
-	// Allow upgrading from a narrower variant into a Union (e.g. Int -> (Union Nil Int)).
-	if _, isUnion := actual.(*ast.Union); isUnion && ast.IsAssignableTo(bound, actual, true) {
+	// Allow upgrading from a narrower variant into a wider supertype (e.g. Int -> (Union Nil Int) or (Ok '()) -> (Ok (List Int))).
+	if ast.IsAssignableTo(bound, actual) {
 		subst[varName] = actual
-		return nil
-	}
-	// Allow anonymous struct literal to satisfy struct-backed CustomType (e.g. {} -> ExecConfig).
-	if ast.NeedsStructCoercion(bound) && ast.IsAssignableTo(actual, bound, false) {
 		return nil
 	}
 	return fmt.Errorf("expected %s, got %s", ast.TypeName(bound), ast.TypeName(actual))
@@ -393,7 +461,7 @@ func (c *Checker) unifyUnion(pat *ast.Union, actual ast.TypeAsserter, subst map[
 
 	matchesAnyConcrete := func(t ast.TypeAsserter) bool {
 		for _, cv := range concreteVariants {
-			if isAssignableInEnv(t, cv, false, env) {
+			if isAssignableInEnv(t, cv, env) {
 				return true
 			}
 		}
@@ -454,7 +522,7 @@ func (c *Checker) unifyUnion(pat *ast.Union, actual ast.TypeAsserter, subst map[
 // unifyProtocolMethodArg resolves a first-class protocol method (e.g. `show` in `map show (list 1 2 3)`)
 // against an expected FnType whose argument types have been populated by Pass 1.
 func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.ProtocolMethodType, subst map[string]ast.TypeAsserter, freshVars map[string]bool, env *TypeEnv) error {
-	if expected == ast.ExpType {
+	if _, ok := expected.(*ast.AnyType); ok {
 		return nil
 	}
 	expFn, ok := expected.(*ast.FnType)
@@ -506,7 +574,16 @@ func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.Prot
 		for k := range implFresh {
 			merged[k] = true
 		}
-		return c.unifyFnType(expFn, implInst, subst, merged, make(map[string]bool), env)
+		if err := c.unifyFnType(expFn, implInst, subst, merged, make(map[string]bool), env); err != nil {
+			return err
+		}
+		if len(implInst.Constraints) > 0 {
+			resolveSubstTransitive(subst)
+			if err := c.verifyConstraints(nil, pf.Name, implInst.Constraints, subst, merged, env); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return c.unifyFnType(expFn, impl.Sig, subst, freshVars, make(map[string]bool), env)
 }
@@ -572,49 +649,87 @@ func (c *Checker) verifyConstraints(callTok *tokens.Token, fnName string, constr
 	return nil
 }
 
-// checkConcreteConstraint verifies that proto is satisfied for args (which may be concrete types
-// or rigid enclosing TypeVars covered by active TypeEnv constraints).
+// checkConcreteConstraint verifies that proto is satisfied for args (which may be concrete types,
+// parameterized containers covered by blanket `impl` rules, or rigid enclosing TypeVars covered by
+// active TypeEnv constraints).
 func checkConcreteConstraint(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeEnv) error {
+	return checkConstraintRec(proto, args, env, make(map[string]bool), 0)
+}
+
+const maxConstraintDepth = 32
+
+func checkConstraintRec(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeEnv, visited map[string]bool, depth int) error {
+	if depth > maxConstraintDepth {
+		return fmt.Errorf("constraint resolution depth exceeded for (%s %s)", proto.Name.Value, formatTypeNames(args))
+	}
+
 	// 1. Check active constraints in env (including transitive super-constraints).
 	if envSatisfiesConstraint(proto.Name.Value, args, env) {
 		return nil
 	}
 
-	// 2. If any arg still contains a rigid TypeVar and wasn't in env constraints, it cannot match concrete impls.
-	for _, a := range args {
-		if ast.ContainsTypeVar(a) {
-			return fmt.Errorf("type %s does not satisfy constraint (%s %s)",
-				formatTypeNames(args), proto.Name.Value, formatTypeNames(args))
-		}
+	visitKey := proto.Name.Value + ":" + ast.TupleTypeKey(args)
+	if visited[visitKey] {
+		return fmt.Errorf("cyclic constraint (%s %s)", proto.Name.Value, formatTypeNames(args))
 	}
+	visited[visitKey] = true
+	defer delete(visited, visitKey)
 
-	// 3. Single-parameter protocol: delegate to HasImplForType (handles exact, fallback, unions).
+	// 2. Single-parameter protocol: check concrete fast path and Union variant-by-variant discharge.
 	if len(proto.TypeParams) == 1 && len(args) == 1 {
-		if proto.HasImplForType(args[0]) {
+		if !ast.ContainsTypeVar(args[0]) && proto.HasImplForType(args[0]) {
 			return nil
 		}
-		return fmt.Errorf("type %s does not satisfy constraint (%s %s)",
-			ast.TypeName(args[0]), proto.Name.Value, ast.TypeName(args[0]))
+		if u, ok := args[0].(*ast.Union); ok && u != ast.ExpType && len(u.Variants) > 0 {
+			allMatch := true
+			for _, v := range u.Variants {
+				if err := checkConstraintRec(proto, []ast.TypeAsserter{v}, env, visited, depth+1); err != nil {
+					allMatch = false
+					break
+				}
+			}
+			if allMatch {
+				return nil
+			}
+		}
 	}
 
-	// 4. Multi-parameter protocol: check concrete ImplTuples under strict nominal matching.
-	if proto.ImplTypeKeys[ast.TupleTypeKey(args)] {
+	// 3. Multi-parameter exact concrete key fast path.
+	if len(proto.TypeParams) > 1 && proto.ImplTypeKeys[ast.TupleTypeKey(args)] {
 		return nil
 	}
-	for _, tuple := range proto.ImplTuples {
-		if len(tuple) != len(args) {
+
+	// 4. Match against registered ImplRules (both concrete and blanket/generic rules with `where`).
+	for _, rule := range proto.ImplRules {
+		ruleSubst, matched := matchRuleUnify(rule, args)
+		if !matched {
 			continue
 		}
-		matched := true
-		for i := range args {
-			if !ast.IsAssignableTo(args[i], tuple[i], true) {
-				matched = false
+		if len(rule.Constraints) == 0 {
+			return nil
+		}
+		var subErr error
+		for _, cs := range rule.Constraints {
+			instCS := ast.SubstituteConstraint(cs, ruleSubst)
+			subProto := resolveProtocolInEnv(cs, env)
+			if subProto == nil {
+				subErr = fmt.Errorf("unknown protocol '%s' in impl constraint", cs.ProtocolName)
+				break
+			}
+			if err := checkConstraintRec(subProto, instCS.Args, env, visited, depth+1); err != nil {
+				subErr = err
 				break
 			}
 		}
-		if matched {
+		if subErr == nil {
 			return nil
 		}
+		return subErr
+	}
+
+	if len(args) == 1 {
+		return fmt.Errorf("type %s does not satisfy constraint (%s %s)",
+			ast.TypeName(args[0]), proto.Name.Value, ast.TypeName(args[0]))
 	}
 	return fmt.Errorf("types [%s] do not satisfy constraint (%s %s)",
 		formatTypeNames(args), proto.Name.Value, formatTypeNames(args))
@@ -656,31 +771,94 @@ func solveConstraintOutputVars(proto *ast.Protocol, instArgs []ast.TypeAsserter,
 		}
 	}
 
-	// If any bound position still contains a rigid TypeVar, it can't match concrete ImplTuples.
+	// Match registered ImplRules (both concrete and blanket/generic rules) on bound positions
+	// and solve remaining fresh output vars.
+	type ruleMatch struct {
+		resolvedArgs []ast.TypeAsserter
+		rule         *ast.ProtocolImplRule
+		ruleSubst    map[string]ast.TypeAsserter
+	}
+	hasRigidBound := false
 	for i, a := range instArgs {
 		if boundPositions[i] && ast.ContainsTypeVar(a) {
-			return false, fmt.Errorf("no matching constraint (%s %s) in scope", proto.Name.Value, formatTypeNames(instArgs))
+			hasRigidBound = true
+			break
 		}
 	}
 
-	// Match concrete ImplTuples on bound positions and bind remaining fresh output vars.
-	var matches [][]ast.TypeAsserter
-	for _, tuple := range proto.ImplTuples {
-		if len(tuple) != len(instArgs) {
+	var matches []ruleMatch
+	for _, rule := range proto.ImplRules {
+		if len(rule.Args) != len(instArgs) {
 			continue
 		}
+		if len(rule.TypeParams) == 0 {
+			if hasRigidBound {
+				continue
+			}
+			matched := true
+			for i := range instArgs {
+				if boundPositions[i] && !ast.IsAssignableTo(instArgs[i], rule.Args[i]) {
+					matched = false
+					break
+				}
+			}
+			if matched {
+				matches = append(matches, ruleMatch{resolvedArgs: rule.Args, rule: rule})
+			}
+			continue
+		}
+
+		freshNames := make(map[string]string, len(rule.TypeParams))
+		ruleFresh := make(map[string]bool, len(rule.TypeParams))
+		renameSubst := make(map[string]ast.TypeAsserter, len(rule.TypeParams))
+		for i, tp := range rule.TypeParams {
+			fn := fmt.Sprintf("$srule#%d_%s", i, tp)
+			freshNames[tp] = fn
+			ruleFresh[fn] = true
+			renameSubst[tp] = &ast.TypeVar{Name: fn}
+		}
+		tmp := &Checker{}
+		rSubst := make(map[string]ast.TypeAsserter, len(rule.TypeParams))
+		emptyVars := make(map[string]bool)
 		matched := true
 		for i := range instArgs {
-			if boundPositions[i] && !ast.IsAssignableTo(instArgs[i], tuple[i], true) {
+			if !boundPositions[i] {
+				continue
+			}
+			pat := ast.SubstituteType(rule.Args[i], renameSubst)
+			if err := tmp.unify(pat, instArgs[i], rSubst, ruleFresh, emptyVars, env); err != nil {
 				matched = false
 				break
 			}
 		}
-		if matched {
-			matches = append(matches, tuple)
+		if !matched {
+			continue
 		}
+		resolveSubstTransitive(rSubst)
+		origSubst := make(map[string]ast.TypeAsserter, len(rule.TypeParams))
+		allRuleVarsBound := true
+		for _, tp := range rule.TypeParams {
+			fn := freshNames[tp]
+			bound, ok := rSubst[fn]
+			if !ok || containsAnyFreshVar(bound, ruleFresh) {
+				allRuleVarsBound = false
+				break
+			}
+			origSubst[tp] = bound
+		}
+		if !allRuleVarsBound {
+			continue
+		}
+		resolved := make([]ast.TypeAsserter, len(rule.Args))
+		for i, a := range rule.Args {
+			resolved[i] = ast.SubstituteType(a, origSubst)
+		}
+		matches = append(matches, ruleMatch{resolvedArgs: resolved, rule: rule, ruleSubst: origSubst})
 	}
 	if len(matches) == 0 {
+		if hasRigidBound {
+			return false, fmt.Errorf("no matching constraint (%s %s) in scope", proto.Name.Value, formatTypeNames(instArgs))
+		}
 		return false, fmt.Errorf("no implementation of protocol %s matching (%s %s)",
 			proto.Name.Value, proto.Name.Value, formatTypeNames(instArgs))
 	}
@@ -688,9 +866,24 @@ func solveConstraintOutputVars(proto *ast.Protocol, instArgs []ast.TypeAsserter,
 		// Wait if more positions may get bound in a later pass.
 		return false, nil
 	}
+	m := matches[0]
+	for _, cs := range m.rule.Constraints {
+		instCS := ast.SubstituteConstraint(cs, m.ruleSubst)
+		subProto := resolveProtocolInEnv(cs, env)
+		if subProto == nil {
+			return false, fmt.Errorf("unknown protocol '%s' in impl constraint", cs.ProtocolName)
+		}
+		if err := checkConcreteConstraint(subProto, instCS.Args, env); err != nil {
+			return false, err
+		}
+	}
+	tmp := &Checker{}
+	emptyVars := make(map[string]bool)
 	for i, a := range instArgs {
-		if tv, ok := a.(*ast.TypeVar); ok && freshVars[tv.Name] {
-			subst[tv.Name] = matches[0][i]
+		if !boundPositions[i] {
+			if err := tmp.unify(a, m.resolvedArgs[i], subst, freshVars, emptyVars, env); err != nil {
+				return false, err
+			}
 		}
 	}
 	return true, nil
@@ -750,13 +943,23 @@ func envSatisfiesConstraint(protoName string, args []ast.TypeAsserter, env *Type
 // isAssignableInEnv extends ast.IsAssignableTo with constraint awareness so a rigid
 // TypeVar `a` with `where (Printable a)` can flow to existential parameter `Printable`,
 // and a generic FnType (e.g. `id`) can flow where a compatible concrete FnType is expected.
-func isAssignableInEnv(actual, expected ast.TypeAsserter, strictNominal bool, env *TypeEnv) bool {
-	if ast.IsAssignableTo(actual, expected, strictNominal) {
+func isAssignableInEnv(actual, expected ast.TypeAsserter, env *TypeEnv) bool {
+	if ast.IsAssignableTo(actual, expected) {
 		return true
 	}
 	if expProto, ok := expected.(*ast.Protocol); ok && len(expProto.TypeParams) == 1 {
-		if _, isTV := actual.(*ast.TypeVar); isTV {
-			return envSatisfiesConstraint(expProto.Name.Value, []ast.TypeAsserter{actual}, env)
+		if checkConcreteConstraint(expProto, []ast.TypeAsserter{actual}, env) == nil {
+			return true
+		}
+	}
+	// Allow passing a protocol method (e.g. `show`) where a compatible concrete FnType is expected,
+	// including via blanket/generic protocol impls (e.g. `(Fn [(Box Int)] Str)`).
+	if actPM, ok := actual.(*ast.ProtocolMethodType); ok {
+		if expFn, ok := expected.(*ast.FnType); ok && !expFn.IsGeneric() {
+			tmp := &Checker{}
+			if err := tmp.unifyProtocolMethodArg(expFn, actPM, make(map[string]ast.TypeAsserter), nil, env); err == nil {
+				return true
+			}
 		}
 	}
 	// Allow passing a generic FnType (e.g. `id`) where a compatible concrete FnType is expected.
@@ -855,64 +1058,4 @@ func copySubst(src map[string]ast.TypeAsserter) map[string]ast.TypeAsserter {
 		dst[k] = v
 	}
 	return dst
-}
-
-func unwrapListType(t ast.TypeAsserter) *ast.ListType {
-	if lt, ok := t.(*ast.ListType); ok {
-		return lt
-	}
-	if ct, ok := t.(*ast.CustomType); ok {
-		if lt, ok := ct.Def.(*ast.ListType); ok {
-			return lt
-		}
-	}
-	return nil
-}
-
-func unwrapVecType(t ast.TypeAsserter) (*ast.VecType, bool) {
-	if vt, ok := t.(*ast.VecType); ok {
-		return vt, true
-	}
-	if ct, ok := t.(*ast.CustomType); ok {
-		if vt, ok := ct.Def.(*ast.VecType); ok {
-			return vt, true
-		}
-	}
-	return nil, false
-}
-
-func unwrapVecLiteralType(t ast.TypeAsserter) (*ast.VecLiteralType, bool) {
-	if vl, ok := t.(*ast.VecLiteralType); ok {
-		return vl, true
-	}
-	if ct, ok := t.(*ast.CustomType); ok {
-		if vl, ok := ct.Def.(*ast.VecLiteralType); ok {
-			return vl, true
-		}
-	}
-	return nil, false
-}
-
-func unwrapMapType(t ast.TypeAsserter) *ast.MapType {
-	if mt, ok := t.(*ast.MapType); ok {
-		return mt
-	}
-	if ct, ok := t.(*ast.CustomType); ok {
-		if mt, ok := ct.Def.(*ast.MapType); ok {
-			return mt
-		}
-	}
-	return nil
-}
-
-func unwrapStructType(t ast.TypeAsserter) *ast.StructType {
-	if st, ok := t.(*ast.StructType); ok {
-		return st
-	}
-	if ct, ok := t.(*ast.CustomType); ok {
-		if st, ok := ct.Def.(*ast.StructType); ok {
-			return st
-		}
-	}
-	return nil
 }

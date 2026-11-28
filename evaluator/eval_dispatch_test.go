@@ -155,13 +155,13 @@ defn broken [x]
 		code := `
 type MyInt Int
 let num (MyInt 10)
-let sum (+ num 5)
+let sum (+ (unwrap num) 5)
 
 anno expect_myint [MyInt] Int
 defn expect_myint [m]
-    + m 0
+    + (unwrap m) 0
 
-type Box {:val Int}
+struct Box {:val Int}
 anno make_box [Int] Box
 defn make_box [v]
     Box {:val v}

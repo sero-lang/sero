@@ -23,7 +23,7 @@ func TestProtocol(t *testing.T) {
 		mustLoadBuiltins(t, env)
 
 		code := `
-type User {:name Str :age Int}
+struct User {:name Str :age Int}
 type UserId Int
 
 protocol Printable [a]
@@ -50,7 +50,7 @@ impl Printable User
 
 impl Printable UserId
     defn show [id]
-        concat "User#" (str id)
+        concat "User#" (str (unwrap id))
     defn describe [id prefix]
         concat prefix ": " (show id)
 
@@ -103,7 +103,7 @@ concat (show 42) " / " (show (SecretId 42))
 		mustLoadBuiltins(t, env)
 
 		code := `
-type User {:name Str}
+struct User {:name Str}
 
 protocol Printable [a]
     anno show [a] Str
@@ -262,14 +262,14 @@ anno render_labeled [Printable Str] Str
 defn render_labeled [x label]
     describe x label
 
-anno inspect_val [Expr] Str
+anno inspect_val [Any] Str
 defn inspect_val [v]
     match v
         (Printable p)
             concat "printable:" (show p)
         (SecretId s)
             "secret-hidden"
-        (Expr other)
+        (Any other)
             "other"
 
 concat (render_labeled 99 "n") " | " (render_labeled "hi" "s") " | " (inspect_val 7) " | " (inspect_val (SecretId 7))
@@ -284,32 +284,32 @@ concat (render_labeled 99 "n") " | " (render_labeled "hi" "s") " | " (inspect_va
 		assert.Contains(t, err.Error(), "expected Printable, got SecretId")
 	})
 
-	t.Run("protocol dispatch on Union, Result, and ExecResult preserving inner StdOut/ExecErr tags", func(t *testing.T) {
+	t.Run("protocol dispatch on Union preserving inner nominal tags", func(t *testing.T) {
 		env := setupTestEnv(t)
-		typesMod, err := LoadModule("core/types")
-		require.NoError(t, err)
-		for _, name := range []string{"ExecConfig", "ExecResult", "StdOut", "StdErr", "ExitCode", "ExecErr"} {
-			if exp, ok := typesMod.Exports[name]; ok {
-				env.Set(name, exp)
-			}
-		}
 
 		code := `
+type Good Str
+type Bad [Int Str]
+
 protocol Format [a]
     anno fmt_val [a] Str
 
-impl Format StdOut
+impl Format Good
     defn fmt_val [out]
-        concat "OK:" out
+        concat "OK:" (unwrap out)
 
-impl Format ExecErr
+impl Format Bad
     defn fmt_val [err_vec]
-        match err_vec
+        match (unwrap err_vec)
             [code msg]
                 concat "ERR(" (str code) ")"
 
-let r1 (exec "printf 'hello'" {})
-let r2 (exec "exit 7" {})
+anno make_res [Bool] (Union Bad Good)
+defn make_res [ok]
+    if ok (Good "hello") (Bad [7 "boom"])
+
+let r1 (make_res true)
+let r2 (make_res false)
 concat (fmt_val r1) " | " (fmt_val r2)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -328,8 +328,8 @@ protocol Printable [a]
 
 defmacro derive_printable [type_name prefix]
     ` + "`" + `(impl Printable ~type_name
-        (defn show [x] (concat ~prefix (str x)))
-        (defn describe [x label] (concat label "=" ~prefix (str x))))
+        (defn show [x] (concat ~prefix (str (unwrap x))))
+        (defn describe [x label] (concat label "=" ~prefix (str (unwrap x)))))
 
 defmacro show_pair [a b]
     ` + "`" + `(concat (show ~a) "+" (show ~b))

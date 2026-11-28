@@ -6,6 +6,10 @@ import (
 )
 
 func (c *Checker) checkMatch(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	return c.checkMatchWithExpected(first, rest, nil, env)
+}
+
+func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
 		return nil, typeErr(first.GetToken(), "match requires a target expression and at least one clause")
 	}
@@ -45,7 +49,7 @@ func (c *Checker) checkMatch(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 			},
 			body,
 		)
-		bt, err := c.Check(bodyWithDo, clauseEnv)
+		bt, err := c.checkExprWithExpected(bodyWithDo, expected, clauseEnv)
 		if err != nil {
 			return nil, err
 		}
@@ -63,13 +67,18 @@ func (c *Checker) checkMatch(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 
 func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (map[string]ast.TypeAsserter, ast.TypeAsserter, error) {
 	switch p := pattern.(type) {
-	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Keyword`, `Printable`, `MyType`)
+	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Keyword`, `Printable`, `MyType`, `Ok`, `Box`)
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return map[string]ast.TypeAsserter{}, nil, nil
 		}
 		if ast.IsLowercaseIdent(p.Value) {
 			return map[string]ast.TypeAsserter{p.Value: targetType}, nil, nil
+		}
+		if b, found := env.Get(p.Value); found && b.Kind == BindNominalDef {
+			def := b.Def.(*ast.NominalDef)
+			matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
+			return map[string]ast.TypeAsserter{}, matchedType, nil
 		}
 		patType, err := EvalTypeExpr(nil, p, env)
 		if err != nil {
@@ -80,13 +89,31 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 		}
 		return map[string]ast.TypeAsserter{}, patType, nil
 
-	// Type + binding: (Int n), (Err e), (StdOut out), (List xs), (Printable p)
+	// Type + binding: (Int n), (MyInt n), (Ok val), (User u), (Box b), ((Box Int) b), (Printable p)
 	case *ast.List:
 		if len(p.Value) < 1 || len(p.Value) > 2 {
 			return nil, nil, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
 		}
-		if sym, ok := p.Value[0].(*ast.Symbol); ok && ast.IsLowercaseIdent(sym.Value) {
-			return nil, nil, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
+		if sym, ok := p.Value[0].(*ast.Symbol); ok {
+			if ast.IsLowercaseIdent(sym.Value) {
+				return nil, nil, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
+			}
+			// Bare generic nominal constructor pattern: `(Ok val)`, `(Err e)`, `(Box b)`
+			if b, found := env.Get(sym.Value); found && b.Kind == BindNominalDef {
+				def := b.Def.(*ast.NominalDef)
+				matchedType, bindType := resolveNominalDefPatternTypes(def, targetType)
+				bindings := map[string]ast.TypeAsserter{}
+				if len(p.Value) == 2 {
+					bindSym, ok := p.Value[1].(*ast.Symbol)
+					if !ok {
+						return nil, nil, typeErr(p.Value[1].GetToken(), "expected a binding symbol in match pattern, got %T", p.Value[1])
+					}
+					if bindSym.Value != "_" {
+						bindings[bindSym.Value] = bindType
+					}
+				}
+				return bindings, matchedType, nil
+			}
 		}
 		patType, err := EvalTypeExpr(nil, p.Value[0], env)
 		if err != nil {
@@ -95,13 +122,32 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 		if tv, ok := patType.(*ast.TypeVar); ok {
 			return nil, nil, typeErr(p.Value[0].GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
 		}
+		bindType := patType
+		// Nominal wrapper `type` destructures one wrapper layer: `(MyInt n)` -> `n : Int`, `((Ok Int) n)` -> `n : Int`.
+		// Nominal `struct` binds the struct value directly: `(User u)` -> `u : User`, `((Box Int) b)` -> `b : (Box Int)`.
+		// Bare container patterns `(List xs)` / `(Vec xs)` narrow to the matching container variant(s) in targetType.
+		if nt, ok := patType.(*ast.NominalType); ok && !nt.Def.IsStruct {
+			bindType = nt.InstantiatedBody()
+		} else if patType == ast.AListType {
+			if narrowed := narrowContainerPattern(targetType, true); narrowed != nil {
+				bindType = narrowed
+				patType = narrowed
+			}
+		} else if patType == ast.AVecType {
+			if narrowed := narrowContainerPattern(targetType, false); narrowed != nil {
+				bindType = narrowed
+				patType = narrowed
+			}
+		}
 		bindings := map[string]ast.TypeAsserter{}
 		if len(p.Value) == 2 {
 			bindSym, ok := p.Value[1].(*ast.Symbol)
 			if !ok {
 				return nil, nil, typeErr(p.Value[1].GetToken(), "expected a binding symbol in match pattern, got %T", p.Value[1])
 			}
-			bindings[bindSym.Value] = patType
+			if bindSym.Value != "_" {
+				bindings[bindSym.Value] = bindType
+			}
 		}
 		return bindings, patType, nil
 
@@ -144,10 +190,93 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 	}
 }
 
+// narrowContainerPattern extracts concrete *ListType (when isList) or *VecType/*VecLiteralType
+// variants from targetType so `(List xs)` on `(Union Int (List (Tree Int)))` binds `xs : (List (Tree Int))`.
+func narrowContainerPattern(targetType ast.TypeAsserter, isList bool) ast.TypeAsserter {
+	if targetType == nil || targetType == ast.AAnyType || targetType == ast.ExpType {
+		return nil
+	}
+	var matched []ast.TypeAsserter
+	var collect func(t ast.TypeAsserter)
+	collect = func(t ast.TypeAsserter) {
+		switch v := t.(type) {
+		case *ast.ListType:
+			if isList {
+				matched = append(matched, v)
+			}
+		case *ast.VecType, *ast.VecLiteralType:
+			if !isList {
+				matched = append(matched, v)
+			}
+		case *ast.Union:
+			if v == ast.ExpType {
+				return
+			}
+			for _, variant := range v.Variants {
+				collect(variant)
+			}
+		}
+	}
+	collect(targetType)
+	if len(matched) == 0 {
+		return nil
+	}
+	return ast.CombineTypes(matched...)
+}
+
+// resolveNominalDefPatternTypes infers the matched *NominalType(s) and binding type
+// for a bare generic nominal pattern such as `(Ok val)` or `(Box b)` against targetType.
+func resolveNominalDefPatternTypes(def *ast.NominalDef, targetType ast.TypeAsserter) (matchedType ast.TypeAsserter, bindType ast.TypeAsserter) {
+	var matched []*ast.NominalType
+	var collect func(t ast.TypeAsserter)
+	collect = func(t ast.TypeAsserter) {
+		switch v := t.(type) {
+		case *ast.NominalType:
+			if v.Def == def {
+				matched = append(matched, v)
+			}
+		case *ast.Union:
+			if v == ast.ExpType {
+				return
+			}
+			for _, variant := range v.Variants {
+				collect(variant)
+			}
+		}
+	}
+	collect(targetType)
+
+	if len(matched) == 0 {
+		anyArgs := make([]ast.TypeAsserter, len(def.TypeParams))
+		for i := range anyArgs {
+			anyArgs[i] = ast.AAnyType
+		}
+		fallback := &ast.NominalType{Token: def.Token, Def: def, TypeArgs: anyArgs}
+		if def.IsStruct {
+			return fallback, fallback
+		}
+		return fallback, fallback.InstantiatedBody()
+	}
+
+	matchedAsserters := make([]ast.TypeAsserter, len(matched))
+	for i, m := range matched {
+		matchedAsserters[i] = m
+	}
+	matchedType = ast.CombineTypes(matchedAsserters...)
+	if def.IsStruct {
+		return matchedType, matchedType
+	}
+	bodies := make([]ast.TypeAsserter, len(matched))
+	for i, m := range matched {
+		bodies[i] = m.InstantiatedBody()
+	}
+	return matchedType, ast.CombineTypes(bodies...)
+}
+
 // subtractMatchedType removes a matched concrete variant from a Union target so
 // subsequent catch-all bindings receive the narrowed residual type (e.g. `(Union Nil a)` minus `Nil` -> `a`).
 func subtractMatchedType(remaining, matched ast.TypeAsserter) ast.TypeAsserter {
-	if remaining == nil || matched == nil || remaining == ast.ExpType {
+	if remaining == nil || matched == nil || remaining == ast.ExpType || remaining == ast.AAnyType {
 		return remaining
 	}
 	variants := unwrapUnionVariants(remaining)
@@ -157,7 +286,7 @@ func subtractMatchedType(remaining, matched ast.TypeAsserter) ast.TypeAsserter {
 	var kept []ast.TypeAsserter
 	matchedKey := ast.TypeKey(matched)
 	for _, v := range variants {
-		if ast.TypeKey(v) == matchedKey || ast.IsAssignableTo(v, matched, true) {
+		if ast.TypeKey(v) == matchedKey || ast.IsAssignableTo(v, matched) {
 			continue
 		}
 		kept = append(kept, v)
@@ -177,10 +306,10 @@ func checkLiteralPattern(tok *tokens.Token, litType, targetType ast.TypeAsserter
 }
 
 func isLiteralCompatibleWithTarget(litType, targetType ast.TypeAsserter) bool {
-	if targetType == ast.ExpType {
+	if targetType == ast.AAnyType || targetType == ast.ExpType {
 		return true
 	}
-	if ast.IsAssignableTo(litType, targetType, false) || ast.IsAssignableTo(targetType, litType, false) {
+	if ast.IsAssignableTo(litType, targetType) || ast.IsAssignableTo(targetType, litType) {
 		return true
 	}
 	if u, ok := targetType.(*ast.Union); ok {
@@ -190,23 +319,24 @@ func isLiteralCompatibleWithTarget(litType, targetType ast.TypeAsserter) bool {
 			}
 		}
 	}
-	if ct, ok := targetType.(*ast.CustomType); ok {
-		return isLiteralCompatibleWithTarget(litType, ct.Def)
-	}
 	return false
 }
 
 func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]ast.TypeAsserter, error) {
 	n := len(vec.Value)
+	if targetType == ast.AAnyType {
+		res := make([]ast.TypeAsserter, n)
+		for i := range res {
+			res[i] = ast.AAnyType
+		}
+		return res, nil
+	}
 	if targetType == ast.ExpType {
 		res := make([]ast.TypeAsserter, n)
 		for i := range res {
 			res[i] = ast.ExpType
 		}
 		return res, nil
-	}
-	if ct, ok := targetType.(*ast.CustomType); ok {
-		return resolveVectorPatternTypes(vec, ct.Def)
 	}
 	switch t := targetType.(type) {
 	case *ast.VecLiteralType:

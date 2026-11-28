@@ -119,6 +119,25 @@ func (e *Environment) LocalAnnos() map[string]TypeAsserter {
 	return e.annotations
 }
 
+// ReplaceFrame replaces any reference to oldFrame in e's environment chain with
+// newFrame, returning the updated head frame. Used by REPL staging when committing
+// closures so they attach directly to the live session environment.
+func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment {
+	if e == nil {
+		return nil
+	}
+	if e == oldFrame {
+		return newFrame
+	}
+	for cur := e; cur != nil; cur = cur.outer {
+		if cur.outer == oldFrame {
+			cur.outer = newFrame
+			break
+		}
+	}
+	return e
+}
+
 func NewEnvironment() *Environment {
 	ConnectCircularReferences()
 	return &Environment{
@@ -130,6 +149,7 @@ func NewEnvironment() *Environment {
 			"Symbol":  ASymbolType,
 			"Keyword": AKeywordType,
 			"Expr":    ExpType,
+			"Any":     AAnyType,
 			"List":    AListType,
 			"Vec":     AVecType,
 			"Struct":  AAnyStructType,

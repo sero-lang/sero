@@ -1,5 +1,8 @@
-type Maybe [t]
+alias Maybe [t]
     Union Nil t
 
-type Result [e t]
-    Union e t
+type Ok [t] t
+type Err [e] e
+
+alias Result [e t]
+    Union (Err e) (Ok t)

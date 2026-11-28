@@ -11,7 +11,7 @@ import (
 func TestEvalStruct(t *testing.T) {
 	t.Run("struct", func(t *testing.T) {
 		code := `
-type User {
+struct User {
     :name Str
     :age Int
 }
@@ -43,7 +43,7 @@ get-name user
 	t.Run("struct with default values", func(t *testing.T) {
 		// Test that missing fields get zero values (Go-like behavior)
 		code := `
-type Config {
+struct Config {
     :name Str
     :count Int
     :items (Vec Str)
@@ -73,7 +73,7 @@ config :count
 
 	t.Run("struct default value for vector", func(t *testing.T) {
 		code := `
-type Config {
+struct Config {
     :name Str
     :items (Vec Str)
 }
@@ -101,7 +101,7 @@ config :items
 
 	t.Run("struct default value for bool", func(t *testing.T) {
 		code := `
-type Config {
+struct Config {
     :name Str
     :active Bool
 }
@@ -130,7 +130,7 @@ config :active
 	t.Run("struct with all fields provided", func(t *testing.T) {
 		// Verify that providing all fields still works
 		code := `
-type Point {
+struct Point {
     :x Int
     :y Int
 }

@@ -308,15 +308,18 @@ func (m *StructType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected a struct")
 	}
-	// If Entries is nil, match any struct (generic struct type)
+	// If Entries is nil, match any unnamed struct (generic Struct type)
 	if m.Entries == nil {
 		return mp, nil
 	}
-	// Validate present fields without mutating mp.Entries
-	for fieldName, fieldValue := range mp.Entries {
-		fieldType, ok := m.Entries[fieldName]
+	if len(mp.Entries) != len(m.Entries) {
+		return nil, fmt.Errorf("expected %s", m.String())
+	}
+	// Validate fields without mutating mp.Entries
+	for fieldName, fieldType := range m.Entries {
+		fieldValue, ok := mp.Entries[fieldName]
 		if !ok {
-			return nil, fmt.Errorf("unknown field %s", fieldName)
+			return nil, fmt.Errorf("missing field %s", fieldName)
 		}
 		if _, err := fieldType.Type.AssertType(fieldValue.Value); err != nil {
 			return nil, fmt.Errorf("field %s: %v", fieldName, err)
@@ -380,7 +383,7 @@ func (m *ListType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected list")
 	}
-	if m.ElementType == nil || m.ElementType == ExpType {
+	if m.ElementType == nil || m.ElementType == AAnyType {
 		return args, nil
 	}
 	for _, elem := range args.Value {
@@ -433,7 +436,7 @@ func (v *VecType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected vector")
 	}
-	if v.ElementType == nil || v.ElementType == ExpType {
+	if v.ElementType == nil || v.ElementType == AAnyType {
 		return vecArgs, nil
 	}
 	for _, elem := range vecArgs.Value {
@@ -568,161 +571,16 @@ func (m *MapType) ZeroValue() Node {
 	}
 }
 
-// type <name> <builtin type>
-// type Celcius Int
-// type Fahrenheit Int
-// type foo [Celcius]
-// + (Celcius 1) 1 // is valid
-// foo (Fahrenheit 1) // is invalid
-type CustomType struct {
-	Token *tokens.Token
-	Name  *Symbol
-	Def   TypeAsserter
-}
-
-func (d *CustomType) String() string {
-	return d.Name.String()
-}
-func (d *CustomType) TokenLiteral() string {
-	if d.Token != nil {
-		return d.Token.Literal
-	}
-	return d.Name.String()
-}
-func (d *CustomType) GetToken() *tokens.Token {
-	return d.Token
-}
-func (d *CustomType) SetType(t TypeAsserter) {
-	// no-op
-}
-func (d *CustomType) GetType() TypeAsserter {
-	return d
-}
-func (d *CustomType) ConstructType(node Node) error {
-	// When wrapping a Union (e.g. ExecResult = Result ExecErr StdOut), validate
-	// membership without overwriting the inner variant's concrete Type tag.
-	if _, isUnion := d.Def.(*Union); isUnion {
-		_, err := d.Def.AssertType(node)
-		return err
-	}
-	if st, isStruct := d.Def.(*StructType); isStruct {
-		if err := st.ConstructType(node); err != nil {
-			return err
-		}
-		node.SetType(d)
-		return nil
-	}
-	_, err := d.Def.AssertType(node)
-	if err != nil {
-		return err
-	}
-	node.SetType(d)
-	return nil
-}
-func (d *CustomType) AssertType(node Node) (Node, error) {
-	// Named union: delegate to underlying Union variants
-	if _, isUnion := d.Def.(*Union); isUnion {
-		if nodeAsserter, ok := node.GetType().(*CustomType); ok && d.Name.Value == nodeAsserter.Name.Value {
-			return node, nil
-		}
-		return d.Def.AssertType(node)
-	}
-
-	// First check if node is already typed as this CustomType
-	nodeAsserter, ok := node.GetType().(*CustomType)
-	if ok {
-		if d.Name.Value != nodeAsserter.Name.Value {
-			return nil, fmt.Errorf("expected %s but got %s", d.Name.Value, nodeAsserter.Name.Value)
-		}
-		return node, nil
-	}
-
-	// For struct types: check anonymous structs without mutating node
-	if _, isStructDef := d.Def.(*StructType); isStructDef {
-		if _, isStruct := node.(*Struct); isStruct {
-			_, err := d.Def.AssertType(node)
-			if err != nil {
-				return nil, fmt.Errorf("expected %s: %v", d.Name.Value, err)
-			}
-			return node, nil
-		}
-	}
-
-	// For non-struct types or non-struct values: require explicit typing
-	return nil, fmt.Errorf("expected %s but got %T", d.Name.Value, node)
-}
-
-func (d *CustomType) ZeroValue() Node {
-	// Zero value for custom type is the zero value of its underlying definition
-	val := d.Def.ZeroValue()
-	if _, isUnion := d.Def.(*Union); !isUnion {
-		val.SetType(d)
-	}
-	return val
-}
-
-// typefn <name> <args> <body>
-// typefn Maybe [t]
-//
-//	Union Nil t
-//
-// typefn Result [e t]
-//
-//	Union e t
-type TypeFn struct {
-	Token *tokens.Token
-	Name  *Symbol
-	Args  []*Symbol
-	Body  Node
-}
-
-func (t *TypeFn) String() string {
-	var args []string
-	for _, arg := range t.Args {
-		args = append(args, arg.String())
-	}
-	return fmt.Sprintf("type %s [%s] %s", t.Name.String(), strings.Join(args, " "), t.Body.String())
-}
-
-func (t *TypeFn) TokenLiteral() string {
-	return t.Token.Literal
-}
-
-func (t *TypeFn) GetToken() *tokens.Token {
-	return t.Token
-}
-
-func (t *TypeFn) SetType(ta TypeAsserter) {
-	// no-op
-}
-
-func (t *TypeFn) GetType() TypeAsserter {
-	return nil
-}
-
-// typefn Maybe [t] (Union Nil t)
-// typefn Result [e t] (Union t e)
-// type Exp (Union Nil Int Str Bool Keyword Symbol Struct (List Exp) (Map Str Exp) (Vec Exp))
-// Union cannot create new custom types in place
-// it can only be used to create a union of existing types
+// Union combines multiple existing types into a single untagged union type.
+// e.g. alias Maybe [t] (Union Nil t)
+// e.g. alias Result [e t] (Union (Err e) (Ok t))
 type Union struct {
 	Token    *tokens.Token
 	Variants []TypeAsserter
 }
 
 func (u *Union) String() string {
-	if u == ExpType {
-		return "Expr"
-	}
-	var variants []string
-	for _, v := range u.Variants {
-		if v == u {
-			variants = append(variants, "<self>")
-			continue
-		}
-		variants = append(variants, TypeName(v))
-	}
-	return fmt.Sprintf("(Union %s)", strings.Join(variants, " "))
+	return TypeName(u)
 }
 
 func (u *Union) TokenLiteral() string {
@@ -750,9 +608,6 @@ func (u *Union) ConstructType(node Node) error {
 }
 
 func (u *Union) AssertType(node Node) (Node, error) {
-	if u == ExpType {
-		return node, nil
-	}
 	var lastErr error
 	for _, variant := range u.Variants {
 		val, err := variant.AssertType(node)
@@ -823,17 +678,17 @@ func (d *FnType) GetType() TypeAsserter {
 func (d *FnType) AssertType(node Node) (Node, error) {
 	switch c := node.(type) {
 	case *Fn:
-		if fnT, ok := c.Type.(*FnType); ok && IsAssignableTo(fnT, d, false) {
+		if fnT, ok := c.Type.(*FnType); ok && IsAssignableTo(fnT, d) {
 			return c, nil
 		}
 		return nil, fmt.Errorf("expected %s, got %s", d.String(), TypeName(c.Type))
 	case *BuiltIn:
-		if fnT, ok := c.Type.(*FnType); ok && IsAssignableTo(fnT, d, false) {
+		if fnT, ok := c.Type.(*FnType); ok && IsAssignableTo(fnT, d) {
 			return c, nil
 		}
 		return nil, fmt.Errorf("expected %s, got %s", d.String(), TypeName(c.Type))
 	case *ProtocolFn:
-		if IsAssignableTo(&ProtocolMethodType{Fn: c}, d, false) {
+		if IsAssignableTo(&ProtocolMethodType{Fn: c}, d) {
 			return c, nil
 		}
 		return nil, fmt.Errorf("expected %s, got protocol method %s", d.String(), c.Name)
@@ -885,7 +740,7 @@ func (i *VariadicType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected list but got %T", node)
 	}
-	if i.ElementType == nil || i.ElementType == ExpType {
+	if i.ElementType == nil || i.ElementType == AAnyType {
 		return args, nil
 	}
 	for _, arg := range args.Value {

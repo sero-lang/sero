@@ -1,6 +1,8 @@
 package typechecker
 
 import (
+	"fmt"
+
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
@@ -40,52 +42,72 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	first := ast.Car(form)
 	rest := ast.Cdr(form)
 
-	switch first.TokenLiteral() {
-	case "type":
-		return c.checkType(first, rest, env)
-	case "anno":
-		return c.checkAnno(first, rest, env)
-	case "defn":
-		return c.checkDefn(first, rest, env)
-	case "protocol":
-		return c.checkProtocol(first, rest, env)
-	case "impl":
-		return c.checkImpl(first, rest, env)
-	case "import":
-		return c.checkImport(first, rest, env)
-	case "do":
-		return c.checkDo(rest, env)
-	case "let":
-		return c.checkLet(first, rest, env)
-	case "if":
-		return c.checkIf(first, rest, env)
-	case "match":
-		return c.checkMatch(first, rest, env)
-	case "list":
-		return c.checkList(rest, env)
-	case "quote", "'":
+	if _, isQuote := first.(*ast.Quote); isQuote {
 		if len(rest.Value) == 0 {
 			return ast.ANilType, nil
 		}
 		return quotedNodeType(ast.Car(rest)), nil
-	case "`":
-		if len(rest.Value) == 0 {
-			return ast.AListType, nil
-		}
-		return c.checkSyntaxQuote(ast.Car(rest), env)
-	case "defmacro":
-		return c.checkDefMacro(first, rest)
-	case "eval":
-		if len(rest.Value) != 1 {
-			return nil, typeErr(first.GetToken(), "eval requires 1 argument")
-		}
-		if _, err := c.Check(ast.Car(rest), env); err != nil {
-			return nil, err
-		}
-		return ast.ExpType, nil
-	default:
-		return c.checkCall(form, first, rest, env)
 	}
+
+	if sym, isSym := first.(*ast.Symbol); isSym {
+		switch sym.TokenLiteral() {
+		case "struct":
+			return c.checkStruct(first, rest, env)
+		case "type":
+			return c.checkType(first, rest, env)
+		case "alias":
+			return c.checkAlias(first, rest, env)
+		case "unwrap":
+			return c.checkUnwrap(first, rest, env)
+		case "anno":
+			return c.checkAnno(first, rest, env)
+		case "fn":
+			return c.checkFn(form, first, rest, nil, nil, env)
+		case "defn":
+			return c.checkDefn(first, rest, env)
+		case "protocol":
+			return c.checkProtocol(first, rest, env)
+		case "impl":
+			return c.checkImpl(first, rest, env)
+		case "import":
+			return c.checkImport(first, rest, env)
+		case "do":
+			return c.checkDo(rest, env)
+		case "let":
+			return c.checkLet(first, rest, env)
+		case "if":
+			return c.checkIf(first, rest, env)
+		case "match":
+			return c.checkMatch(first, rest, env)
+		case "list":
+			return c.checkList(rest, env)
+		case "quote":
+			if len(rest.Value) == 0 {
+				return ast.ANilType, nil
+			}
+			return quotedNodeType(ast.Car(rest)), nil
+		case "`":
+			if len(rest.Value) == 0 {
+				return ast.AListType, nil
+			}
+			return c.checkSyntaxQuote(ast.Car(rest), env)
+		case "defmacro":
+			return c.checkDefMacro(first, rest)
+		case "eval":
+			if len(rest.Value) != 1 {
+				return nil, typeErr(first.GetToken(), "eval requires 1 argument")
+			}
+			argType, err := c.Check(ast.Car(rest), env)
+			if err != nil {
+				return nil, err
+			}
+			if !isAssignableInEnv(argType, ast.ExpType, env) {
+				return nil, typeErr(nodeToken(ast.Car(rest), first.GetToken()), "eval: expected Expr, got %s", ast.TypeName(argType))
+			}
+			return ast.AAnyType, nil
+		}
+	}
+	return c.checkCall(form, first, rest, env)
 }
 
 func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -108,6 +130,11 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 		switch b.Kind {
 		case BindValue, BindType, BindProtocol:
 			return b.Type, nil
+		case BindAlias:
+			if b.Type != nil {
+				return b.Type, nil
+			}
+			return nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
 		default:
 			return nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
 		}
@@ -154,136 +181,71 @@ func (c *Checker) checkDo(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error
 	return last, nil
 }
 
-func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 2 || len(rest.Value) > 3 {
-		return nil, typeErr(first.GetToken(), "type requires (type Name TypeExpr) or (type Name [TypeParams] TypeExpr)")
-	}
-	nameSym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "Expected a symbol for type name, got %T", rest.Value[0])
-	}
-	if !ast.IsUppercaseIdent(nameSym.Value) {
-		return nil, typeErr(nameSym.GetToken(), "type name '%s' must start with an uppercase letter", nameSym.Value)
-	}
-	if _, exists := env.GetLocal(nameSym.Value); exists {
-		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s'", nameSym.Value)
-	}
-
-	// Parameterized type: `type Maybe [t] (Union Nil t)`
-	if len(rest.Value) == 3 {
-		argsVec, ok := rest.Value[1].(*ast.Vector)
-		if !ok || len(argsVec.Value) == 0 {
-			return nil, typeErr(rest.Value[1].GetToken(), "parameterized type %s requires a non-empty vector of lowercase type parameters", nameSym.Value)
-		}
-		args := make([]*ast.Symbol, 0, len(argsVec.Value))
-		seen := make(map[string]bool, len(argsVec.Value))
-		for _, a := range argsVec.Value {
-			sym, ok := a.(*ast.Symbol)
-			if !ok {
-				return nil, typeErr(a.GetToken(), "Expected a symbol in type parameters, got %T", a)
-			}
-			if !ast.IsLowercaseIdent(sym.Value) {
-				return nil, typeErr(sym.GetToken(), "type parameter '%s' must start with a lowercase letter", sym.Value)
-			}
-			if seen[sym.Value] {
-				return nil, typeErr(sym.GetToken(), "duplicate type parameter '%s' in type %s", sym.Value, nameSym.Value)
-			}
-			seen[sym.Value] = true
-			args = append(args, sym)
-		}
-		tf := &ast.TypeFn{
-			Token: first.GetToken(),
-			Name:  nameSym,
-			Args:  args,
-			Body:  rest.Value[2],
-		}
-		if err := env.Set(nameSym.Value, Binding{Kind: BindTypeFn, Def: tf}); err != nil {
-			return nil, typeErr(nameSym.GetToken(), "%v", err)
-		}
-		return ast.ANilType, nil
-	}
-
-	typeDef, err := EvalTypeExpr(nameSym, rest.Value[1], env)
+func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	def, err := BuildStructDef(first, rest, env)
 	if err != nil {
 		return nil, err
 	}
+	if err := bindNominalToEnv(def, env); err != nil {
+		return nil, typeErr(def.Name.GetToken(), "%v", err)
+	}
+	if def.ZeroType != nil {
+		return def.ZeroType, nil
+	}
+	return ast.ANilType, nil
+}
 
-	var result ast.TypeAsserter
-	switch el := typeDef.(type) {
-	case *ast.FnType:
-		result = el
-	default:
-		result = &ast.CustomType{
-			Token: first.GetToken(),
-			Name:  nameSym,
-			Def:   typeDef,
-		}
+func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	def, err := BuildNominalTypeDef(first, rest, env)
+	if err != nil {
+		return nil, err
 	}
-	resultNode, _ := result.(ast.Node)
-	if err := env.Set(nameSym.Value, Binding{Kind: BindType, Type: result, Def: resultNode}); err != nil {
-		return nil, typeErr(nameSym.GetToken(), "%v", err)
+	if err := bindNominalToEnv(def, env); err != nil {
+		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}
-	return result, nil
+	if def.ZeroType != nil {
+		return def.ZeroType, nil
+	}
+	return ast.ANilType, nil
+}
+
+func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	al, err := BuildAliasDef(first, rest, env)
+	if err != nil {
+		return nil, err
+	}
+	if err := bindAliasToEnv(al, env); err != nil {
+		return nil, typeErr(al.Name.GetToken(), "%v", err)
+	}
+	if len(al.TypeParams) == 0 {
+		return al.Resolved, nil
+	}
+	return ast.ANilType, nil
+}
+
+func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	if len(rest.Value) != 1 {
+		return nil, typeErr(first.GetToken(), "unwrap requires 1 argument")
+	}
+	argType, err := c.Check(rest.Value[0], env)
+	if err != nil {
+		return nil, err
+	}
+	nt, ok := argType.(*ast.NominalType)
+	if !ok {
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap expects a nominal wrapper type, got %s", ast.TypeName(argType))
+	}
+	if nt.Def.IsStruct {
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on struct type %s; access fields with :field instead", ast.TypeName(nt))
+	}
+	return nt.InstantiatedBody(), nil
 }
 
 func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	sigParts := rest.Value
-	var whereList *ast.List
-	if len(sigParts) >= 3 {
-		if wl, ok := IsWhereClause(sigParts[len(sigParts)-1]); ok {
-			whereList = wl
-			sigParts = sigParts[:len(sigParts)-1]
-		}
+	nameSym, fnType, err := EvalAnnoFnType(first, rest, env)
+	if err != nil {
+		return nil, err
 	}
-
-	if len(sigParts) < 2 || len(sigParts) > 3 {
-		return nil, typeErr(first.GetToken(), "anno requires 2 arguments (name TypeExpr) or 3 arguments (name [ArgTypes] ReturnType), with optional (where ...)")
-	}
-	nameSym, ok := sigParts[0].(*ast.Symbol)
-	if !ok {
-		return nil, typeErr(sigParts[0].GetToken(), "Expected a symbol for function name, got %T", sigParts[0])
-	}
-
-	var fnType *ast.FnType
-	if len(sigParts) == 3 {
-		if _, ok := sigParts[1].(*ast.Vector); !ok {
-			return nil, typeErr(sigParts[1].GetToken(), "Expected a vector of argument types in anno, got %T", sigParts[1])
-		}
-		var err error
-		fnType, err = EvalGenericFnType(first.GetToken(), nameSym, sigParts[1], sigParts[2], whereList, env, nil)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		if fnList, ok := sigParts[1].(*ast.List); ok && len(fnList.Value) == 3 && ast.Car(fnList).TokenLiteral() == "Fn" {
-			var err error
-			fnType, err = EvalGenericFnType(first.GetToken(), nameSym, fnList.Value[1], fnList.Value[2], whereList, env, nil)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			if whereList != nil {
-				return nil, typeErr(whereList.GetToken(), "where clause requires an explicit function signature in anno")
-			}
-			typeDef, err := EvalTypeExpr(nameSym, sigParts[1], env)
-			if err != nil {
-				return nil, err
-			}
-			switch t := typeDef.(type) {
-			case *ast.FnType:
-				fnType = t
-			case *ast.CustomType:
-				innerFn, ok := t.Def.(*ast.FnType)
-				if !ok {
-					return nil, typeErr(sigParts[1].GetToken(), "anno requires a function type, got %s", t.String())
-				}
-				fnType = innerFn
-			default:
-				return nil, typeErr(sigParts[1].GetToken(), "anno requires a function type, got %T", typeDef)
-			}
-		}
-	}
-
 	if err := env.SetAnno(nameSym.Value, fnType); err != nil {
 		return nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
@@ -350,12 +312,12 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 	bodyExprs := ast.Cdr(ast.Cdr(rest))
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
-	bodyType, err := c.Check(body, bodyEnv)
+	bodyType, err := c.checkExprWithExpected(body, fnType.ReturnType, bodyEnv)
 	if err != nil {
 		env.Unset(name)
 		return nil, err
 	}
-	if !isAssignableInEnv(bodyType, fnType.ReturnType, false, bodyEnv) {
+	if !isAssignableInEnv(bodyType, fnType.ReturnType, bodyEnv) {
 		env.Unset(name)
 		retTok := first.GetToken()
 		if len(bodyExprs.Value) > 0 {
@@ -437,6 +399,14 @@ func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 	}
 	if err := env.Set(sym.Value, Binding{Kind: BindValue, Type: valType}); err != nil {
 		return nil, typeErr(sym.GetToken(), "%v", err)
+	}
+	// Record concrete inferred type on the binding symbol so Phase 3 can preserve
+	// concrete FnType / NominalType on values returned from generic functions across REPL lines.
+	if valType != nil && !ast.ContainsTypeVar(valType) {
+		switch valType.(type) {
+		case *ast.FnType, *ast.NominalType:
+			sym.SetType(valType)
+		}
 	}
 	return valType, nil
 }
@@ -581,7 +551,7 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 	callName := first.String()
 	callTok := nodeToken(first, form.GetToken())
 
-	// Check if callee is a type or protocol symbol (type construction).
+	// Check if callee is a type, generic nominal def, alias, or protocol symbol.
 	if sym, ok := first.(*ast.Symbol); ok {
 		b, found := env.Get(sym.Value)
 		if !found {
@@ -589,13 +559,32 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		}
 		switch b.Kind {
 		case BindType:
-			return c.checkTypeConstruction(sym, b.Type, rest, env)
+			return c.checkTypeConstruction(sym.GetToken(), sym.Value, b.Type, rest, env)
+		case BindNominalDef:
+			return c.checkGenericNominalConstruction(sym, b.Def.(*ast.NominalDef), rest, env)
+		case BindAlias:
+			al := b.Def.(*ast.TypeAlias)
+			if len(al.TypeParams) > 0 {
+				return nil, typeErr(sym.GetToken(), "parameterized alias %s cannot be called as a value constructor", sym.Value)
+			}
+			return c.checkTypeConstruction(sym.GetToken(), sym.Value, al.Resolved, rest, env)
 		case BindProtocol:
 			return nil, typeErr(sym.GetToken(), "cannot construct protocol %s directly", sym.Value)
-		case BindTypeFn:
-			return nil, typeErr(sym.GetToken(), "parameterized type %s cannot be called as a value function", sym.Value)
 		case BindModule:
 			return nil, typeErr(sym.GetToken(), "module %s is not callable", sym.Value)
+		}
+	}
+
+	// Explicit parameterized type constructor application, e.g. `((Box Int) {:value 42})` or `((Ok Int) 1)`.
+	if firstList, ok := first.(*ast.List); ok && len(firstList.Value) >= 2 {
+		if headSym, isSym := firstList.Value[0].(*ast.Symbol); isSym {
+			if b, found := env.Get(headSym.Value); found && (b.Kind == BindNominalDef || b.Kind == BindAlias) {
+				targetType, err := EvalTypeExpr(nil, firstList, env)
+				if err != nil {
+					return nil, err
+				}
+				return c.checkTypeConstruction(callTok, ast.TypeName(targetType), targetType, rest, env)
+			}
 		}
 	}
 
@@ -604,19 +593,18 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		return nil, err
 	}
 
-	argTypes := make([]ast.TypeAsserter, len(rest.Value))
-	for i, arg := range rest.Value {
-		at, err := c.Check(arg, env)
-		if err != nil {
-			return nil, err
-		}
-		argTypes[i] = at
-	}
-
 	switch ct := calleeType.(type) {
 	case *ast.FnType:
 		if ct.IsGeneric() {
+			argTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
+			if err != nil {
+				return nil, err
+			}
 			return c.checkGenericCall(callTok, callName, ct, rest.Value, argTypes, env)
+		}
+		argTypes, err := c.checkCallArgsWithExpected(ct, rest.Value, env)
+		if err != nil {
+			return nil, err
 		}
 		if err := checkCallArgs(callTok, callName, ct, rest.Value, argTypes, env); err != nil {
 			return nil, err
@@ -624,14 +612,28 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		return ct.ReturnType, nil
 
 	case *ast.ProtocolMethodType:
+		argTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
+		if err != nil {
+			return nil, err
+		}
 		return c.checkProtocolCall(callTok, ct.Fn, rest.Value, argTypes, env)
 
 	case *ast.StructType:
-		return checkStructAccess(callTok, calleeType, ct, rest.Value, argTypes)
+		argTypes, err := c.checkCallArgsEager(rest.Value, env)
+		if err != nil {
+			return nil, err
+		}
+		return checkStructAccess(callTok, calleeType, ct, rest.Value, argTypes, env)
 
-	case *ast.CustomType:
-		if st, ok := ct.Def.(*ast.StructType); ok {
-			return checkStructAccess(callTok, calleeType, st, rest.Value, argTypes)
+	case *ast.NominalType:
+		if ct.Def.IsStruct {
+			if st, ok := ct.InstantiatedBody().(*ast.StructType); ok {
+				argTypes, err := c.checkCallArgsEager(rest.Value, env)
+				if err != nil {
+					return nil, err
+				}
+				return checkStructAccess(callTok, calleeType, st, rest.Value, argTypes, env)
+			}
 		}
 		return nil, typeErr(callTok, "%s is not callable", callName)
 
@@ -640,7 +642,109 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 	}
 }
 
-func (c *Checker) checkTypeConstruction(sym *ast.Symbol, targetType ast.TypeAsserter, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkCallArgsEager(argNodes []ast.Node, env *TypeEnv) ([]ast.TypeAsserter, error) {
+	argTypes := make([]ast.TypeAsserter, len(argNodes))
+	for i, arg := range argNodes {
+		at, err := c.Check(arg, env)
+		if err != nil {
+			return nil, err
+		}
+		argTypes[i] = at
+	}
+	return argTypes, nil
+}
+
+func (c *Checker) checkCallArgsWithExpected(fnType *ast.FnType, argNodes []ast.Node, env *TypeEnv) ([]ast.TypeAsserter, error) {
+	minArity, isVariadic := ast.FnArity(fnType)
+	var varElem ast.TypeAsserter
+	if isVariadic {
+		varElem = fnType.Args[minArity].(*ast.VariadicType).ElementType
+	}
+	argTypes := make([]ast.TypeAsserter, len(argNodes))
+	for i, arg := range argNodes {
+		var expected ast.TypeAsserter
+		if i < minArity {
+			expected = fnType.Args[i]
+		} else if isVariadic {
+			expected = varElem
+		}
+		at, err := c.checkExprWithExpected(arg, expected, env)
+		if err != nil {
+			return nil, err
+		}
+		argTypes[i] = at
+	}
+	return argTypes, nil
+}
+
+func (c *Checker) checkCallArgsDeferringUnannotatedFns(argNodes []ast.Node, env *TypeEnv) ([]ast.TypeAsserter, error) {
+	argTypes := make([]ast.TypeAsserter, len(argNodes))
+	for i, arg := range argNodes {
+		if fnForm, isFn := isAnonymousFnNode(arg); isFn && hasUnannotatedFnParam(fnForm) {
+			argTypes[i] = nil // deferred until Pass 2 / signature resolution
+			continue
+		}
+		at, err := c.Check(arg, env)
+		if err != nil {
+			return nil, err
+		}
+		argTypes[i] = at
+	}
+	return argTypes, nil
+}
+
+func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetType ast.TypeAsserter, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	if len(rest.Value) != 1 {
+		return nil, typeErr(tok, "%s: type constructor expects 1 argument, got %d", name, len(rest.Value))
+	}
+	var expectedArg ast.TypeAsserter = targetType
+	if nt, ok := targetType.(*ast.NominalType); ok {
+		expectedArg = nt.InstantiatedBody()
+	}
+	argType, err := c.checkExprWithExpected(rest.Value[0], expectedArg, env)
+	if err != nil {
+		return nil, err
+	}
+
+	if nt, ok := targetType.(*ast.NominalType); ok {
+		body := nt.InstantiatedBody()
+		if nt.Def.IsStruct {
+			st, ok := body.(*ast.StructType)
+			if !ok {
+				return nil, typeErr(tok, "internal error: struct %s has non-struct body", nt.Def.Name.Value)
+			}
+			actStruct, ok := argType.(*ast.StructType)
+			if !ok || actStruct.Entries == nil {
+				return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected %s)",
+					name, ast.TypeName(targetType), ast.TypeName(argType), ast.TypeName(st))
+			}
+			for fieldName, actField := range actStruct.Entries {
+				expField, exists := st.Entries[fieldName]
+				if !exists {
+					return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: unknown field %s on %s", name, fieldName, ast.TypeName(targetType))
+				}
+				if !isAssignableInEnv(actField.Type, expField.Type, env) {
+					return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: field %s: expected %s, got %s",
+						name, fieldName, ast.TypeName(expField.Type), ast.TypeName(actField.Type))
+				}
+			}
+			return targetType, nil
+		}
+		if !isAssignableInEnv(argType, body, env) {
+			return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected %s)",
+				name, ast.TypeName(targetType), ast.TypeName(argType), ast.TypeName(body))
+		}
+		return targetType, nil
+	}
+
+	if !isAssignableInEnv(argType, targetType, env) {
+		return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected %s)",
+			name, ast.TypeName(targetType), ast.TypeName(argType), ast.TypeName(targetType))
+	}
+	return targetType, nil
+}
+
+func (c *Checker) checkGenericNominalConstruction(sym *ast.Symbol, def *ast.NominalDef, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) != 1 {
 		return nil, typeErr(sym.GetToken(), "%s: type constructor expects 1 argument, got %d", sym.Value, len(rest.Value))
 	}
@@ -648,15 +752,71 @@ func (c *Checker) checkTypeConstruction(sym *ast.Symbol, targetType ast.TypeAsse
 	if err != nil {
 		return nil, err
 	}
-	expected := targetType
-	if ct, ok := targetType.(*ast.CustomType); ok {
-		expected = ct.Def
+
+	subst := make(map[string]ast.TypeAsserter, len(def.TypeParams))
+	freshVars := make(map[string]bool, len(def.TypeParams))
+	freshNames := make([]string, len(def.TypeParams))
+	paramSubst := make(map[string]ast.TypeAsserter, len(def.TypeParams))
+	for i, tp := range def.TypeParams {
+		fn := fmt.Sprintf("$%s#%d", tp, c.freshVarID())
+		freshNames[i] = fn
+		freshVars[fn] = true
+		paramSubst[tp] = &ast.TypeVar{Name: fn}
 	}
-	if !ast.IsAssignableTo(argType, expected, false) {
-		return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()), "%s: cannot construct %s from %s (expected %s)",
-			sym.Value, ast.TypeName(targetType), ast.TypeName(argType), ast.TypeName(expected))
+	instBody := ast.SubstituteType(def.Body, paramSubst)
+	emptyVars := make(map[string]bool)
+
+	if def.IsStruct {
+		patStruct, ok := instBody.(*ast.StructType)
+		if !ok {
+			return nil, typeErr(sym.GetToken(), "internal error: struct %s has non-struct body", def.Name.Value)
+		}
+		actStruct, ok := argType.(*ast.StructType)
+		if !ok || actStruct.Entries == nil {
+			return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()), "%s: expected a struct literal, got %s", sym.Value, ast.TypeName(argType))
+		}
+		rawStruct := def.Body.(*ast.StructType)
+		for fieldName, actField := range actStruct.Entries {
+			patField, exists := patStruct.Entries[fieldName]
+			if !exists {
+				return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()), "%s: unknown field %s", sym.Value, fieldName)
+			}
+			if err := c.unify(patField.Type, actField.Type, subst, freshVars, emptyVars, env); err != nil {
+				return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()), "%s: field %s: %v", sym.Value, fieldName, err)
+			}
+		}
+		for fieldName, rawField := range rawStruct.Entries {
+			if _, provided := actStruct.Entries[fieldName]; !provided {
+				if ast.HasErasedTypeVarZeroDependency(rawField.Type) {
+					return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()),
+						"%s: omitted field %s depends on a generic type parameter; provide %s or specify explicit type arguments, e.g. ((%s ...) {...})",
+						sym.Value, fieldName, fieldName, sym.Value)
+				}
+			}
+		}
+	} else {
+		if err := c.unify(instBody, argType, subst, freshVars, emptyVars, env); err != nil {
+			return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()), "%s: cannot construct %s from %s: %v",
+				sym.Value, def.Name.Value, ast.TypeName(argType), err)
+		}
 	}
-	return targetType, nil
+
+	resolveSubstTransitive(subst)
+	inferredArgs := make([]ast.TypeAsserter, len(def.TypeParams))
+	for i, fn := range freshNames {
+		bound, ok := subst[fn]
+		if !ok || containsAnyFreshVar(bound, freshVars) {
+			return nil, typeErr(sym.GetToken(),
+				"%s: cannot infer type parameter '%s'; specify type arguments explicitly, e.g. ((%s ...) ...)",
+				sym.Value, def.TypeParams[i], sym.Value)
+		}
+		inferredArgs[i] = bound
+	}
+	return &ast.NominalType{
+		Token:    sym.GetToken(),
+		Def:      def,
+		TypeArgs: inferredArgs,
+	}, nil
 }
 
 func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) error {
@@ -680,7 +840,7 @@ func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, arg
 		if i < minArity {
 			expected = fnType.Args[i]
 		}
-		if !isAssignableInEnv(argType, expected, false, env) {
+		if !isAssignableInEnv(argType, expected, env) {
 			return typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got %s",
 				fnName, i+1, ast.TypeName(expected), ast.TypeName(argType))
 		}
@@ -688,11 +848,11 @@ func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, arg
 	return nil
 }
 
-func checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, st *ast.StructType, argNodes []ast.Node, argTypes []ast.TypeAsserter) (ast.TypeAsserter, error) {
+func checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, st *ast.StructType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(argNodes) != 1 && len(argNodes) != 2 {
 		return nil, typeErr(callTok, "A struct takes 1 or 2 arguments.")
 	}
-	if !ast.IsAssignableTo(argTypes[0], ast.AKeywordType, false) {
+	if !isAssignableInEnv(argTypes[0], ast.AKeywordType, env) {
 		return nil, typeErr(nodeToken(argNodes[0], callTok), "struct field key must be a Keyword, got %s", ast.TypeName(argTypes[0]))
 	}
 	if st.Entries != nil {
@@ -704,7 +864,7 @@ func checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, 
 			if len(argNodes) == 1 {
 				return field.Type, nil
 			}
-			if !ast.IsAssignableTo(argTypes[1], field.Type, false) {
+			if !isAssignableInEnv(argTypes[1], field.Type, env) {
 				return nil, typeErr(nodeToken(argNodes[1], callTok), "field %s: expected %s, got %s",
 					kw.String(), ast.TypeName(field.Type), ast.TypeName(argTypes[1]))
 			}

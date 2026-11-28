@@ -7,12 +7,86 @@ import (
 )
 
 // TypeName returns a concise, human-readable name for a TypeAsserter.
+// Safe on cyclic types such as ExpType or recursive union aliases (e.g. Tree [a]).
 func TypeName(t TypeAsserter) string {
+	return typeNameRec(t, make(map[*Union]bool))
+}
+
+func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 	if t == nil {
 		return "<nil>"
 	}
+	if t == AAnyType {
+		return "Any"
+	}
 	if t == ExpType {
 		return "Expr"
+	}
+	switch v := t.(type) {
+	case *Union:
+		if seen[v] {
+			return "<self>"
+		}
+		seen[v] = true
+		defer delete(seen, v)
+		variants := make([]string, len(v.Variants))
+		for i, variant := range v.Variants {
+			variants[i] = typeNameRec(variant, seen)
+		}
+		return fmt.Sprintf("(Union %s)", strings.Join(variants, " "))
+	case *ListType:
+		if v.ElementType == nil || v.ElementType == ExpType {
+			return "List"
+		}
+		return fmt.Sprintf("(List %s)", typeNameRec(v.ElementType, seen))
+	case *VecType:
+		if v.ElementType == nil || v.ElementType == ExpType {
+			return "Vec"
+		}
+		return fmt.Sprintf("(Vec %s)", typeNameRec(v.ElementType, seen))
+	case *VecLiteralType:
+		elems := make([]string, len(v.ElementType))
+		for i, el := range v.ElementType {
+			elems[i] = typeNameRec(el, seen)
+		}
+		return fmt.Sprintf("[%s]", strings.Join(elems, " "))
+	case *MapType:
+		return fmt.Sprintf("(Map %s %s)", typeNameRec(v.KeyType, seen), typeNameRec(v.ValueType, seen))
+	case *StructType:
+		if v.Entries == nil {
+			return "Struct"
+		}
+		keys := make([]string, 0, len(v.Entries))
+		for k := range v.Entries {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		fields := make([]string, 0, len(keys))
+		for _, k := range keys {
+			kv := v.Entries[k]
+			fields = append(fields, fmt.Sprintf("%s %s", kv.Field.String(), typeNameRec(kv.Type, seen)))
+		}
+		return fmt.Sprintf("{%s}", strings.Join(fields, " "))
+	case *NominalType:
+		if len(v.TypeArgs) == 0 {
+			return v.Def.Name.Value
+		}
+		args := make([]string, len(v.TypeArgs))
+		for i, a := range v.TypeArgs {
+			args[i] = typeNameRec(a, seen)
+		}
+		return fmt.Sprintf("(%s %s)", v.Def.Name.Value, strings.Join(args, " "))
+	case *FnType:
+		args := make([]string, len(v.Args))
+		for i, a := range v.Args {
+			args[i] = typeNameRec(a, seen)
+		}
+		if len(v.Constraints) > 0 {
+			return fmt.Sprintf("(Fn [%s] %s where %s)", strings.Join(args, " "), typeNameRec(v.ReturnType, seen), FormatConstraints(v.Constraints))
+		}
+		return fmt.Sprintf("(Fn [%s] %s)", strings.Join(args, " "), typeNameRec(v.ReturnType, seen))
+	case *VariadicType:
+		return ".." + typeNameRec(v.ElementType, seen)
 	}
 	if n, ok := t.(Node); ok {
 		return n.String()
@@ -30,10 +104,15 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 	if t == nil {
 		return "<nil>"
 	}
+	if t == AAnyType {
+		return "Any"
+	}
 	if t == ExpType {
 		return "Expr"
 	}
 	switch v := t.(type) {
+	case *AnyType:
+		return "Any"
 	case *IntType:
 		return "Int"
 	case *StrType:
@@ -46,8 +125,15 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Symbol"
 	case *KeywordType:
 		return "Keyword"
-	case *CustomType:
-		return "Custom:" + v.Name.Value
+	case *NominalType:
+		if len(v.TypeArgs) == 0 {
+			return "Nominal:" + v.Def.Name.Value
+		}
+		parts := make([]string, len(v.TypeArgs))
+		for i, arg := range v.TypeArgs {
+			parts[i] = typeKeyRec(arg, seen)
+		}
+		return "Nominal:" + v.Def.Name.Value + "[" + strings.Join(parts, " ") + "]"
 	case *Protocol:
 		return "Protocol:" + v.Name.Value
 	case *ProtocolMethodType:
@@ -126,19 +212,43 @@ func TupleTypeKey(types []TypeAsserter) string {
 	return strings.Join(parts, "|")
 }
 
+// CanonicalTupleTypeKey returns TupleTypeKey after alpha-renaming all TypeVars
+// left-to-right to $0, $1, ... so alpha-equivalent patterns (e.g. `(List a)` and `(List x)`)
+// produce identical keys while non-equivalent patterns (e.g. `(List a)` vs `(List Int)`) differ.
+func CanonicalTupleTypeKey(types []TypeAsserter) string {
+	subst := make(map[string]TypeAsserter)
+	nextID := 0
+	for _, t := range types {
+		for _, name := range CollectTypeVars(t) {
+			if _, exists := subst[name]; !exists {
+				subst[name] = &TypeVar{Name: fmt.Sprintf("$%d", nextID)}
+				nextID++
+			}
+		}
+	}
+	if len(subst) == 0 {
+		return TupleTypeKey(types)
+	}
+	norm := make([]TypeAsserter, len(types))
+	for i, t := range types {
+		norm[i] = SubstituteType(t, subst)
+	}
+	return TupleTypeKey(norm)
+}
+
 // RuntimeTypeTag extracts an O(1) runtime dispatch tag for a value node.
-// exact is true when the tag uniquely identifies a primitive or nominal CustomType
-// eligible for O(1) ExactImpls lookup under Option P1 (strict nominal).
+// exact is true when the tag uniquely identifies a primitive or 0-param nominal type
+// eligible for O(1) ExactImpls lookup under strict nominal dispatch.
 func RuntimeTypeTag(n Node) (tag string, exact bool) {
 	if n == nil {
 		return "Nil", true
 	}
-	if ct, ok := n.GetType().(*CustomType); ok {
-		if _, isUnion := ct.Def.(*Union); !isUnion {
-			return "Custom:" + ct.Name.Value, true
+	switch v := n.(type) {
+	case *NominalValue:
+		if len(v.Def.TypeParams) == 0 {
+			return "Nominal:" + v.Def.Name.Value, true
 		}
-	}
-	switch n.(type) {
+		return "Nominal:" + v.Def.Name.Value, false
 	case *Number:
 		return "Int", true
 	case *String:
@@ -165,7 +275,7 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 }
 
 // ExactTagForType returns the O(1) ExactImpls tag for a TypeAsserter if it is an
-// exact dispatch type (primitive or non-Union nominal CustomType).
+// exact dispatch type (primitive or 0-param nominal type).
 func ExactTagForType(t TypeAsserter) (string, bool) {
 	switch v := t.(type) {
 	case *IntType:
@@ -180,11 +290,11 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 		return "Symbol", true
 	case *KeywordType:
 		return "Keyword", true
-	case *CustomType:
-		if _, isUnion := v.Def.(*Union); isUnion {
-			return "", false
+	case *NominalType:
+		if len(v.Def.TypeParams) == 0 {
+			return "Nominal:" + v.Def.Name.Value, true
 		}
-		return "Custom:" + v.Name.Value, true
+		return "", false
 	default:
 		return "", false
 	}
@@ -199,15 +309,21 @@ func IsExactDispatchType(t TypeAsserter) bool {
 // TypeSpecificity ranks types from most specific (highest) to most general (lowest)
 // for deterministic fallback dispatch resolution.
 func TypeSpecificity(t TypeAsserter) int {
-	if t == nil || t == ExpType {
+	if t == nil || t == AAnyType {
 		return 0
 	}
+	if t == ExpType {
+		return 10
+	}
 	switch v := t.(type) {
-	case *CustomType:
-		if u, isUnion := v.Def.(*Union); isUnion {
-			return TypeSpecificity(u) + 5
+	case *NominalType:
+		if len(v.TypeArgs) == 0 {
+			return 100
 		}
-		return 100
+		if ContainsTypeVar(v) {
+			return 85
+		}
+		return 95
 	case *IntType, *StrType, *BoolType, *NilType, *SymbolType, *KeywordType:
 		return 80
 	case *VecLiteralType:
@@ -222,12 +338,12 @@ func TypeSpecificity(t TypeAsserter) int {
 	case *MapType:
 		return 65
 	case *ListType:
-		if v.ElementType == nil || v.ElementType == ExpType {
+		if v.ElementType == nil || v.ElementType == AAnyType || v.ElementType == ExpType {
 			return 40
 		}
 		return 60
 	case *VecType:
-		if v.ElementType == nil || v.ElementType == ExpType {
+		if v.ElementType == nil || v.ElementType == AAnyType || v.ElementType == ExpType {
 			return 40
 		}
 		return 60

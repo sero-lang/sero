@@ -44,13 +44,12 @@ func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.
 		}
 	}
 
-	argsToBind := evaledArgs
-	if fnType, ok := fn.Type.(*ast.FnType); ok {
-		argsToBind = coerceStructArgsIfNeeded(fnType, evaledArgs)
+	parentEnv := fn.Env
+	if parentEnv == nil {
+		parentEnv = env
 	}
-
-	callEnv := ast.ExtendEnvironment(env)
-	bindEvaluatedArgs(callEnv, normArgs, hasSpread, argsToBind)
+	callEnv := ast.ExtendEnvironment(parentEnv)
+	bindEvaluatedArgs(callEnv, normArgs, hasSpread, evaledArgs)
 	return evalRuntime(fn.Body, callEnv, nil)
 }
 
@@ -76,14 +75,13 @@ func applyBuiltIn(b *ast.BuiltIn, evaledArgs []ast.Node, callTok *tokens.Token) 
 		}
 	}
 
-	coerced := coerceStructArgsIfNeeded(fnType, evaledArgs)
 	if !isVariadic {
-		return b.EvalFn(&ast.List{Value: coerced, Type: ast.AListType})
+		return b.EvalFn(&ast.List{Value: evaledArgs, Type: ast.AListType})
 	}
 
 	packed := make([]ast.Node, minArity+1)
-	copy(packed[:minArity], coerced[:minArity])
-	packed[minArity] = &ast.List{Value: coerced[minArity:], Type: ast.AListType}
+	copy(packed[:minArity], evaledArgs[:minArity])
+	packed[minArity] = &ast.List{Value: evaledArgs[minArity:], Type: ast.AListType}
 	return b.EvalFn(&ast.List{Value: packed, Type: ast.AListType})
 }
 
@@ -115,34 +113,4 @@ func bindEvaluatedArgs(callEnv *ast.Environment, normArgs []string, hasSpread bo
 		Value: restSlice,
 		Type:  ast.AListType,
 	})
-}
-
-func coerceStructArgsIfNeeded(fnType *ast.FnType, args []ast.Node) []ast.Node {
-	minArity, isVariadic := ast.FnArity(fnType)
-	var varElem ast.TypeAsserter
-	if isVariadic {
-		varElem = fnType.Args[minArity].(*ast.VariadicType).ElementType
-	}
-	var out []ast.Node
-	for i, arg := range args {
-		expected := varElem
-		if i < minArity {
-			expected = fnType.Args[i]
-		}
-		if !ast.NeedsStructCoercion(expected) {
-			continue
-		}
-		coerced, err := ast.CoerceStructArg(expected, arg)
-		if err == nil && coerced != arg {
-			if out == nil {
-				out = make([]ast.Node, len(args))
-				copy(out, args)
-			}
-			out[i] = coerced
-		}
-	}
-	if out != nil {
-		return out
-	}
-	return args
 }

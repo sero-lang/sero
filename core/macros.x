@@ -6,6 +6,3 @@ defmacro cond [..body]
         ~(if (= nil (car rest))
             nil
             (cons 'cond rest)))
-
-defmacro $ [cmd]
-    `(exec ~cmd {})

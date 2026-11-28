@@ -309,8 +309,31 @@ func EvalFnType(tok *tokens.Token, typeName ast.Node, argsNode ast.Node, returnT
 	}, nil
 }
 
+// aliasRecCtx tracks an in-progress `alias` definition so recursive union aliases
+// (e.g. `alias Tree [a] (Union a (List (Tree a)))`) tie their knot safely while
+// rejecting unguarded or non-regular alias cycles.
+type aliasRecCtx struct {
+	name       string
+	typeParams []string
+	recUnion   *ast.Union
+	guarded    bool
+}
+
+func (c *aliasRecCtx) withGuarded() *aliasRecCtx {
+	if c == nil || c.guarded {
+		return c
+	}
+	cp := *c
+	cp.guarded = true
+	return &cp
+}
+
 // EvalTypeExpr statically evaluates a type expression AST node into an ast.TypeAsserter.
 func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
+	return evalTypeExprRec(typeName, node, env, nil)
+}
+
+func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasRecCtx) (ast.TypeAsserter, error) {
 	if node == nil {
 		return nil, typeErr(nil, "expected a type expression")
 	}
@@ -319,6 +342,19 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 	if !ok {
 		switch n := node.(type) {
 		case *ast.Symbol:
+			if rec != nil && n.Value == rec.name {
+				if rec.recUnion == nil {
+					return nil, typeErr(n.GetToken(), "invalid recursive alias '%s': recursive aliases must be guarded unions (or use 'struct'/'type')", rec.name)
+				}
+				if !rec.guarded {
+					return nil, typeErr(n.GetToken(), "invalid recursive alias '%s': cycle must be guarded by a container (List, Vec, Map, Struct, or Fn)", rec.name)
+				}
+				if len(rec.typeParams) > 0 {
+					return nil, typeErr(n.GetToken(), "parameterized alias %s expects %d type argument(s), e.g. %s",
+						rec.name, len(rec.typeParams), formatExpectedRecursiveAlias(rec.name, rec.typeParams))
+				}
+				return rec.recUnion, nil
+			}
 			b, found := env.Get(n.Value)
 			if !found {
 				return nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
@@ -326,6 +362,19 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 			switch b.Kind {
 			case BindType:
 				return b.Type, nil
+			case BindAlias:
+				al := b.Def.(*ast.TypeAlias)
+				if len(al.TypeParams) > 0 {
+					return nil, typeErr(n.GetToken(), "parameterized alias %s expects %d type argument(s)", al.Name.Value, len(al.TypeParams))
+				}
+				return al.Resolved, nil
+			case BindNominalDef:
+				def := b.Def.(*ast.NominalDef)
+				kind := "type"
+				if def.IsStruct {
+					kind = "struct"
+				}
+				return nil, typeErr(n.GetToken(), "generic %s %s expects %d type argument(s)", kind, def.Name.Value, len(def.TypeParams))
 			case BindProtocol:
 				proto := b.Def.(*ast.Protocol)
 				if len(proto.TypeParams) != 1 {
@@ -336,12 +385,13 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 				return nil, typeErr(n.GetToken(), "Expected a type, got %s", n.Value)
 			}
 		case *ast.Struct:
+			guardedRec := rec.withGuarded()
 			structType := &ast.StructType{
 				Token:   n.Token,
 				Entries: make(map[string]*ast.FieldType, len(n.Entries)),
 			}
 			for name, kv := range n.Entries {
-				typeVal, err := EvalTypeExpr(typeName, kv.Value, env)
+				typeVal, err := evalTypeExprRec(typeName, kv.Value, env, guardedRec)
 				if err != nil {
 					return nil, err
 				}
@@ -354,7 +404,7 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 		case *ast.Vector:
 			elementTypes := make([]ast.TypeAsserter, 0, len(n.Value))
 			for _, elem := range n.Value {
-				ta, err := EvalTypeExpr(typeName, elem, env)
+				ta, err := evalTypeExprRec(typeName, elem, env, rec)
 				if err != nil {
 					return nil, err
 				}
@@ -383,7 +433,7 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 		if len(rest.Value) != 1 {
 			return nil, typeErr(first.GetToken(), "List type requires 1 element type argument")
 		}
-		elemType, err := EvalTypeExpr(typeName, ast.Car(rest), env)
+		elemType, err := evalTypeExprRec(typeName, ast.Car(rest), env, rec.withGuarded())
 		if err != nil {
 			return nil, err
 		}
@@ -395,7 +445,7 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 		if len(rest.Value) != 1 {
 			return nil, typeErr(first.GetToken(), "Vec type requires 1 element type argument")
 		}
-		elemType, err := EvalTypeExpr(typeName, ast.Car(rest), env)
+		elemType, err := evalTypeExprRec(typeName, ast.Car(rest), env, rec.withGuarded())
 		if err != nil {
 			return nil, err
 		}
@@ -407,11 +457,12 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 		if len(rest.Value) != 2 {
 			return nil, typeErr(first.GetToken(), "Map type requires 2 type arguments (key and value)")
 		}
-		keyType, err := EvalTypeExpr(typeName, rest.Value[0], env)
+		guardedRec := rec.withGuarded()
+		keyType, err := evalTypeExprRec(typeName, rest.Value[0], env, guardedRec)
 		if err != nil {
 			return nil, err
 		}
-		valType, err := EvalTypeExpr(typeName, rest.Value[1], env)
+		valType, err := evalTypeExprRec(typeName, rest.Value[1], env, guardedRec)
 		if err != nil {
 			return nil, err
 		}
@@ -425,7 +476,7 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 		if len(rest.Value) >= 2 {
 			returnTypeNode = rest.Value[1]
 		}
-		return EvalFnType(first.GetToken(), typeName, ast.Car(rest), returnTypeNode, env)
+		return evalFnTypeRec(first.GetToken(), typeName, ast.Car(rest), returnTypeNode, env, rec.withGuarded())
 	case "Union":
 		if len(rest.Value) == 0 {
 			return nil, typeErr(first.GetToken(), "Union requires at least 1 variant type")
@@ -434,16 +485,8 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 			Token:    first.GetToken(),
 			Variants: make([]ast.TypeAsserter, 0, len(rest.Value)),
 		}
-		// Bind recursive type name in a child scope so we don't collide with outer env.Set.
-		unionEnv := env
-		if typeName != nil {
-			if sym, ok := typeName.(*ast.Symbol); ok {
-				unionEnv = env.Extend()
-				unionEnv.SetReplace(sym.Value, Binding{Kind: BindType, Type: union, Def: union})
-			}
-		}
 		for _, variant := range rest.Value {
-			vt, err := EvalTypeExpr(typeName, variant, unionEnv)
+			vt, err := evalTypeExprRec(typeName, variant, env, rec)
 			if err != nil {
 				return nil, err
 			}
@@ -452,25 +495,131 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 		return union, nil
 	default:
 		if sym, ok := first.(*ast.Symbol); ok {
-			b, found := env.Get(sym.Value)
-			if found && b.Kind == BindTypeFn {
-				typeFn := b.Def.(*ast.TypeFn)
-				if len(rest.Value) != len(typeFn.Args) {
-					return nil, typeErr(first.GetToken(), "type %s expects %d type arguments, got %d",
-						typeFn.Name.Value, len(typeFn.Args), len(rest.Value))
+			if rec != nil && sym.Value == rec.name {
+				if rec.recUnion == nil {
+					return nil, typeErr(first.GetToken(), "invalid recursive alias '%s': recursive aliases must be guarded unions (or use 'struct'/'type')", rec.name)
 				}
-				typeEnv := env.Extend()
-				for i, argSym := range typeFn.Args {
-					argType, err := EvalTypeExpr(typeName, rest.Value[i], env)
+				if !rec.guarded {
+					return nil, typeErr(first.GetToken(), "invalid recursive alias '%s': cycle must be guarded by a container (List, Vec, Map, Struct, or Fn)", rec.name)
+				}
+				if len(rest.Value) != len(rec.typeParams) {
+					return nil, typeErr(first.GetToken(), "alias %s expects %d type argument(s), got %d",
+						rec.name, len(rec.typeParams), len(rest.Value))
+				}
+				for i, argNode := range rest.Value {
+					argType, err := evalTypeExprRec(typeName, argNode, env, rec)
 					if err != nil {
 						return nil, err
 					}
-					argNode, _ := argType.(ast.Node)
-					typeEnv.SetReplace(argSym.Value, Binding{Kind: BindType, Type: argType, Def: argNode})
+					tv, ok := argType.(*ast.TypeVar)
+					if !ok || tv.Name != rec.typeParams[i] {
+						return nil, typeErr(argNode.GetToken(), "non-regular recursive alias '%s' is not supported (expected %s)",
+							rec.name, formatExpectedRecursiveAlias(rec.name, rec.typeParams))
+					}
 				}
-				return EvalTypeExpr(typeName, typeFn.Body, typeEnv)
+				return rec.recUnion, nil
+			}
+			b, found := env.Get(sym.Value)
+			if found {
+				switch b.Kind {
+				case BindAlias:
+					al := b.Def.(*ast.TypeAlias)
+					if len(al.TypeParams) == 0 {
+						return nil, typeErr(first.GetToken(), "alias %s does not take type arguments", al.Name.Value)
+					}
+					if len(rest.Value) != len(al.TypeParams) {
+						return nil, typeErr(first.GetToken(), "alias %s expects %d type argument(s), got %d",
+							al.Name.Value, len(al.TypeParams), len(rest.Value))
+					}
+					argTypes := make([]ast.TypeAsserter, len(rest.Value))
+					for i, argNode := range rest.Value {
+						at, err := evalTypeExprRec(typeName, argNode, env, rec)
+						if err != nil {
+							return nil, err
+						}
+						argTypes[i] = at
+					}
+					inst, err := al.Instantiate(argTypes)
+					if err != nil {
+						return nil, typeErr(first.GetToken(), "%v", err)
+					}
+					return inst, nil
+
+				case BindNominalDef:
+					def := b.Def.(*ast.NominalDef)
+					if len(rest.Value) != len(def.TypeParams) {
+						kind := "type"
+						if def.IsStruct {
+							kind = "struct"
+						}
+						return nil, typeErr(first.GetToken(), "%s %s expects %d type argument(s), got %d",
+							kind, def.Name.Value, len(def.TypeParams), len(rest.Value))
+					}
+					guardedRec := rec.withGuarded()
+					argTypes := make([]ast.TypeAsserter, len(rest.Value))
+					for i, argNode := range rest.Value {
+						at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
+						if err != nil {
+							return nil, err
+						}
+						argTypes[i] = at
+					}
+					return &ast.NominalType{
+						Token:    first.GetToken(),
+						Def:      def,
+						TypeArgs: argTypes,
+					}, nil
+
+				case BindType:
+					return nil, typeErr(first.GetToken(), "type %s does not take type arguments", sym.Value)
+				}
 			}
 		}
 		return nil, typeErr(first.GetToken(), "Unknown type: %s", first.String())
 	}
+}
+
+func evalFnTypeRec(tok *tokens.Token, typeName ast.Node, argsNode ast.Node, returnTypeNode ast.Node, env *TypeEnv, rec *aliasRecCtx) (*ast.FnType, error) {
+	args, ok := argsNode.(*ast.Vector)
+	if !ok {
+		return nil, typeErr(tok, "Expected a vector of argument types, got %T", argsNode)
+	}
+	argsAsserters := make([]ast.TypeAsserter, 0, len(args.Value))
+	for i := 0; i < len(args.Value); i++ {
+		arg := args.Value[i]
+		if _, isSpread := arg.(*ast.Spread); isSpread {
+			if i+1 >= len(args.Value) {
+				return nil, typeErr(arg.GetToken(), "Expected a type after '..'")
+			}
+			if i+2 != len(args.Value) {
+				return nil, typeErr(arg.GetToken(), "Variadic type '..' must be the last argument type")
+			}
+			elemType, err := evalTypeExprRec(typeName, args.Value[i+1], env, rec)
+			if err != nil {
+				return nil, err
+			}
+			argsAsserters = append(argsAsserters, &ast.VariadicType{
+				Token:       arg.GetToken(),
+				ElementType: elemType,
+			})
+			break
+		}
+		ta, err := evalTypeExprRec(typeName, arg, env, rec)
+		if err != nil {
+			return nil, err
+		}
+		argsAsserters = append(argsAsserters, ta)
+	}
+	if returnTypeNode == nil {
+		return nil, typeErr(tok, "expected a return type.")
+	}
+	returnType, err := evalTypeExprRec(typeName, returnTypeNode, env, rec)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.FnType{
+		Token:      tok,
+		Args:       argsAsserters,
+		ReturnType: returnType,
+	}, nil
 }

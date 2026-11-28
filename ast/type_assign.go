@@ -12,33 +12,37 @@ type typePair struct {
 }
 
 // IsAssignableTo reports whether a value of static type actual can be used where
-// expected is required.
-//
-// When strictNominal is true (Option P1: protocol dispatch and Protocol constraints),
-// a nominal CustomType (e.g. type UserId Int) is NOT assignable to its underlying
-// primitive type (Int), nor can an untagged anonymous Struct satisfy a nominal struct type.
-// When strictNominal is false (regular monomorphic functions/builtins), a nominal
-// CustomType can flow to its underlying definition (e.g. + (MyInt 1) 1) and an
-// anonymous struct literal (e.g. {}) can satisfy a struct-backed CustomType (ExecConfig).
-func IsAssignableTo(actual, expected TypeAsserter, strictNominal bool) bool {
-	return isAssignableRec(actual, expected, strictNominal, false, make(map[typePair]bool))
+// expected is required. Nominal types (`struct` and `type`) are always strictly
+// distinct from their underlying representations and from each other.
+func IsAssignableTo(actual, expected TypeAsserter) bool {
+	return isAssignableRec(actual, expected, false, make(map[typePair]bool))
 }
 
 // MatchesDispatchPattern checks whether actual matches a protocol dispatch pattern,
-// treating any method-local *TypeVar inside pattern as a wildcard (full unification
-// runs immediately afterward in typechecker).
-func MatchesDispatchPattern(actual, pattern TypeAsserter, strictNominal bool) bool {
-	return isAssignableRec(actual, pattern, strictNominal, true, make(map[typePair]bool))
+// treating any *TypeVar inside pattern as a wildcard (full unification runs
+// immediately afterward in typechecker).
+func MatchesDispatchPattern(actual, pattern TypeAsserter) bool {
+	return isAssignableRec(actual, pattern, true, make(map[typePair]bool))
 }
 
-func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcardPatternVars bool, seen map[typePair]bool) bool {
+func isEmptyContainerType(t TypeAsserter) bool {
+	if lt, ok := t.(*ListType); ok && lt.ElementType == nil {
+		return true
+	}
+	if vl, ok := t.(*VecLiteralType); ok && len(vl.ElementType) == 0 {
+		return true
+	}
+	return false
+}
+
+func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, seen map[typePair]bool) bool {
 	if actual == nil || expected == nil {
 		return false
 	}
 	if actual == expected {
 		return true
 	}
-	if expected == ExpType {
+	if _, ok := expected.(*AnyType); ok {
 		return true
 	}
 	if wildcardPatternVars {
@@ -54,45 +58,27 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcard
 	seen[pair] = true
 	defer delete(seen, pair)
 
-	// Source is a Union (including ExpType): every variant must strictly match expected
-	// so e.g. Result Err Str (where Err wraps Str) cannot silently bypass matching as Str.
+	// Source is a Union (including ExpType): every variant must satisfy expected.
 	if actUnion, ok := actual.(*Union); ok {
 		for _, v := range actUnion.Variants {
-			if !isAssignableRec(v, expected, true, wildcardPatternVars, seen) {
+			if !isAssignableRec(v, expected, wildcardPatternVars, seen) {
 				return false
 			}
 		}
 		return true
 	}
 
-	// Source is a named Union (CustomType wrapping *Union, e.g. ExecResult):
-	if actCT, ok := actual.(*CustomType); ok {
-		if _, isUnion := actCT.Def.(*Union); isUnion {
-			if expCT, ok := expected.(*CustomType); ok && actCT.Name.Value == expCT.Name.Value {
-				return true
-			}
-			return isAssignableRec(actCT.Def, expected, strictNominal, wildcardPatternVars, seen)
-		}
-	}
-
-	// Target is a Union: source must be assignable to at least one variant.
+	// Target is a Union (including ExpType): source must satisfy at least one variant.
 	if expUnion, ok := expected.(*Union); ok {
 		for _, v := range expUnion.Variants {
-			if isAssignableRec(actual, v, strictNominal, wildcardPatternVars, seen) {
+			if isAssignableRec(actual, v, wildcardPatternVars, seen) {
 				return true
 			}
 		}
 		return false
 	}
 
-	// Target is a named Union (CustomType wrapping *Union): delegate to underlying Union.
-	if expCT, ok := expected.(*CustomType); ok {
-		if _, isUnion := expCT.Def.(*Union); isUnion {
-			return isAssignableRec(actual, expCT.Def, strictNominal, wildcardPatternVars, seen)
-		}
-	}
-
-	// Target is a 1-parameter Protocol constraint (always strict nominal Option P1).
+	// Target is a 1-parameter Protocol constraint (strict nominal).
 	if expProto, ok := expected.(*Protocol); ok {
 		if len(expProto.TypeParams) != 1 {
 			return false
@@ -103,27 +89,34 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcard
 		return expProto.HasImplForType(actual)
 	}
 
-	// Target is a nominal CustomType (non-Union).
-	if expCT, ok := expected.(*CustomType); ok {
-		if actCT, ok := actual.(*CustomType); ok {
-			return actCT.Name.Value == expCT.Name.Value
+	// Target is a NominalType (`struct` or `type`).
+	if expNT, ok := expected.(*NominalType); ok {
+		actNT, ok := actual.(*NominalType)
+		if !ok || actNT.Def != expNT.Def || len(actNT.TypeArgs) != len(expNT.TypeArgs) {
+			return false
 		}
-		if !strictNominal {
-			if expStruct, isStruct := expCT.Def.(*StructType); isStruct {
-				if actStruct, ok := actual.(*StructType); ok && actStruct.Entries != nil {
-					return structFieldsAssignable(actStruct, expStruct, wildcardPatternVars, seen)
+		for i := range expNT.TypeArgs {
+			if wildcardPatternVars || !expNT.Def.IsStruct {
+				if !isAssignableRec(actNT.TypeArgs[i], expNT.TypeArgs[i], wildcardPatternVars, seen) {
+					return false
+				}
+			} else {
+				// Mutable nominal structs are invariant in their type arguments
+				// (except upgrading empty container literals like '() or []).
+				if !isAssignableRec(actNT.TypeArgs[i], expNT.TypeArgs[i], false, seen) {
+					return false
+				}
+				if !isEmptyContainerType(actNT.TypeArgs[i]) && !isAssignableRec(expNT.TypeArgs[i], actNT.TypeArgs[i], false, seen) {
+					return false
 				}
 			}
 		}
-		return false
+		return true
 	}
 
-	// Source is a nominal CustomType (non-Union), target is a non-CustomType concrete type.
-	if actCT, ok := actual.(*CustomType); ok {
-		if strictNominal {
-			return false
-		}
-		return isAssignableRec(actCT.Def, expected, false, wildcardPatternVars, seen)
+	// Strict nominal isolation: a NominalType never silently coerces to a non-nominal type.
+	if _, ok := actual.(*NominalType); ok {
+		return false
 	}
 
 	switch exp := expected.(type) {
@@ -150,29 +143,29 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcard
 		if !ok {
 			return false
 		}
-		if exp.ElementType == nil || exp.ElementType == ExpType {
-			return true
+		if exp.ElementType == nil {
+			return actList.ElementType == nil
 		}
 		if actList.ElementType == nil {
 			return true
 		}
-		return isAssignableRec(actList.ElementType, exp.ElementType, strictNominal, wildcardPatternVars, seen)
+		return isAssignableRec(actList.ElementType, exp.ElementType, wildcardPatternVars, seen)
 	case *VecType:
 		switch act := actual.(type) {
 		case *VecType:
-			if exp.ElementType == nil || exp.ElementType == ExpType {
-				return true
+			if exp.ElementType == nil {
+				return act.ElementType == nil
 			}
 			if act.ElementType == nil {
 				return true
 			}
-			return isAssignableRec(act.ElementType, exp.ElementType, strictNominal, wildcardPatternVars, seen)
+			return isAssignableRec(act.ElementType, exp.ElementType, wildcardPatternVars, seen)
 		case *VecLiteralType:
-			if exp.ElementType == nil || exp.ElementType == ExpType {
-				return true
+			if exp.ElementType == nil {
+				return len(act.ElementType) == 0
 			}
 			for _, elem := range act.ElementType {
-				if !isAssignableRec(elem, exp.ElementType, strictNominal, wildcardPatternVars, seen) {
+				if !isAssignableRec(elem, exp.ElementType, wildcardPatternVars, seen) {
 					return false
 				}
 			}
@@ -186,7 +179,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcard
 			return false
 		}
 		for i := range exp.ElementType {
-			if !isAssignableRec(actLit.ElementType[i], exp.ElementType[i], strictNominal, wildcardPatternVars, seen) {
+			if !isAssignableRec(actLit.ElementType[i], exp.ElementType[i], wildcardPatternVars, seen) {
 				return false
 			}
 		}
@@ -196,8 +189,8 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcard
 		if !ok {
 			return false
 		}
-		return isAssignableRec(actMap.KeyType, exp.KeyType, strictNominal, wildcardPatternVars, seen) &&
-			isAssignableRec(actMap.ValueType, exp.ValueType, strictNominal, wildcardPatternVars, seen)
+		return isAssignableRec(actMap.KeyType, exp.KeyType, wildcardPatternVars, seen) &&
+			isAssignableRec(actMap.ValueType, exp.ValueType, wildcardPatternVars, seen)
 	case *StructType:
 		actStruct, ok := actual.(*StructType)
 		if !ok {
@@ -234,12 +227,15 @@ func structFieldsAssignable(actual, expected *StructType, wildcardPatternVars bo
 	if expected.Entries == nil {
 		return true
 	}
-	for fieldName, actField := range actual.Entries {
-		expField, exists := expected.Entries[fieldName]
+	if len(actual.Entries) != len(expected.Entries) {
+		return false
+	}
+	for fieldName, expField := range expected.Entries {
+		actField, exists := actual.Entries[fieldName]
 		if !exists {
 			return false
 		}
-		if !isAssignableRec(actField.Type, expField.Type, false, wildcardPatternVars, seen) {
+		if !isAssignableRec(actField.Type, expField.Type, wildcardPatternVars, seen) {
 			return false
 		}
 	}
@@ -247,7 +243,7 @@ func structFieldsAssignable(actual, expected *StructType, wildcardPatternVars bo
 }
 
 func fnTypesAssignable(actual, expected *FnType, wildcardPatternVars bool, seen map[typePair]bool) bool {
-	if !isAssignableRec(actual.ReturnType, expected.ReturnType, false, wildcardPatternVars, seen) {
+	if !isAssignableRec(actual.ReturnType, expected.ReturnType, wildcardPatternVars, seen) {
 		return false
 	}
 	actMin, actVar := FnArity(actual)
@@ -306,7 +302,7 @@ func fnArgCompatible(expectedArg, actualArg TypeAsserter, wildcardPatternVars bo
 			return true
 		}
 	}
-	return isAssignableRec(expectedArg, actualArg, false, wildcardPatternVars, seen)
+	return isAssignableRec(expectedArg, actualArg, wildcardPatternVars, seen)
 }
 
 // CombineTypes merges one or more types into a single canonical TypeAsserter,
@@ -318,6 +314,10 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 	var add func(t TypeAsserter)
 	add = func(t TypeAsserter) {
 		if t == nil {
+			return
+		}
+		if _, ok := t.(*AnyType); ok {
+			seen["Any"] = true
 			return
 		}
 		if t == ExpType {
@@ -343,6 +343,9 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 	for _, t := range types {
 		add(t)
 	}
+	if seen["Any"] {
+		return AAnyType
+	}
 	if len(flat) == 0 {
 		return ANilType
 	}
@@ -350,7 +353,17 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		return flat[0]
 	}
 	if seen["Expr"] {
-		return ExpType
+		// Drop variants already subsumed by Expr while keeping non-Expr types (e.g. NominalType).
+		filtered := flat[:0]
+		for _, t := range flat {
+			if t == ExpType || !IsAssignableTo(t, ExpType) {
+				filtered = append(filtered, t)
+			}
+		}
+		flat = filtered
+		if len(flat) == 1 {
+			return flat[0]
+		}
 	}
 	// Empty list () is a subtype of every (List T); empty vec [] is a subtype of every (Vec T).
 	hasNonEmptyList := false
@@ -390,141 +403,93 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 }
 
 // MatchesValue is a pure, non-mutating runtime predicate checking whether a runtime
-// value node matches type t. It never calls SetType and never mutates Struct.Entries.
-func MatchesValue(t TypeAsserter, n Node, strictNominal bool) bool {
+// value node matches type t. Nominal values (*NominalValue) only match their own
+// NominalDef (or Any / a matching Protocol / a Union containing their type).
+func MatchesValue(t TypeAsserter, n Node) bool {
 	if t == nil || n == nil {
 		return false
 	}
-	if t == ExpType {
+	if _, ok := t.(*AnyType); ok {
 		return true
-	}
-
-	// Helper: check if value is tagged with a nominal (non-Union) CustomType.
-	nodeCustom, isNodeCustom := n.GetType().(*CustomType)
-	if isNodeCustom {
-		if _, isUnion := nodeCustom.Def.(*Union); isUnion {
-			isNodeCustom = false
-			nodeCustom = nil
-		}
 	}
 
 	switch target := t.(type) {
 	case *IntType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		_, ok := n.(*Number)
 		return ok
 	case *StrType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		_, ok := n.(*String)
 		return ok
 	case *BoolType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		_, ok := n.(*Boolean)
 		return ok
 	case *NilType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		_, ok := n.(*Nil)
 		return ok
 	case *SymbolType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		_, ok := n.(*Symbol)
 		return ok
 	case *KeywordType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		_, ok := n.(*Keyword)
 		return ok
-	case *CustomType:
-		if _, isUnion := target.Def.(*Union); isUnion {
-			if isNodeCustom && nodeCustom.Name.Value == target.Name.Value {
-				return true
-			}
-			return MatchesValue(target.Def, n, strictNominal)
+	case *NominalType:
+		nv, ok := n.(*NominalValue)
+		if !ok || nv.Def != target.Def {
+			return false
 		}
-		if isNodeCustom {
-			return nodeCustom.Name.Value == target.Name.Value
+		if len(target.TypeArgs) > 0 {
+			return MatchesValue(target.InstantiatedBody(), nv.Value)
 		}
-		if !strictNominal {
-			if st, isStruct := target.Def.(*StructType); isStruct {
-				if _, ok := n.(*Struct); ok {
-					return MatchesValue(st, n, false)
-				}
-			}
-		}
-		return false
+		return true
 	case *Protocol:
-		// Protocol membership always enforces Option P1 (strict nominal).
 		return target.HasImplForValue(n)
 	case *Union:
 		for _, variant := range target.Variants {
-			if MatchesValue(variant, n, strictNominal) {
+			if MatchesValue(variant, n) {
 				return true
 			}
 		}
 		return false
 	case *ListType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		l, ok := n.(*List)
 		if !ok {
 			return false
 		}
-		if target.ElementType == nil || target.ElementType == ExpType {
+		if target.ElementType == nil || target.ElementType == AAnyType {
 			return true
 		}
 		for _, elem := range l.Value {
-			if !MatchesValue(target.ElementType, elem, strictNominal) {
+			if !MatchesValue(target.ElementType, elem) {
 				return false
 			}
 		}
 		return true
 	case *VecType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		v, ok := n.(*Vector)
 		if !ok {
 			return false
 		}
-		if target.ElementType == nil || target.ElementType == ExpType {
+		if target.ElementType == nil || target.ElementType == AAnyType {
 			return true
 		}
 		for _, elem := range v.Value {
-			if !MatchesValue(target.ElementType, elem, strictNominal) {
+			if !MatchesValue(target.ElementType, elem) {
 				return false
 			}
 		}
 		return true
 	case *VecLiteralType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		v, ok := n.(*Vector)
 		if !ok || len(v.Value) != len(target.ElementType) {
 			return false
 		}
 		for i, elem := range v.Value {
-			if !MatchesValue(target.ElementType[i], elem, strictNominal) {
+			if !MatchesValue(target.ElementType[i], elem) {
 				return false
 			}
 		}
 		return true
 	case *StructType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		s, ok := n.(*Struct)
 		if !ok {
 			return false
@@ -532,27 +497,27 @@ func MatchesValue(t TypeAsserter, n Node, strictNominal bool) bool {
 		if target.Entries == nil {
 			return true
 		}
-		for fieldName, fieldVal := range s.Entries {
-			ft, exists := target.Entries[fieldName]
+		if len(s.Entries) != len(target.Entries) {
+			return false
+		}
+		for fieldName, ft := range target.Entries {
+			fieldVal, exists := s.Entries[fieldName]
 			if !exists {
 				return false
 			}
-			if !MatchesValue(ft.Type, fieldVal.Value, strictNominal) {
+			if !MatchesValue(ft.Type, fieldVal.Value) {
 				return false
 			}
 		}
 		return true
 	case *MapType:
-		if strictNominal && isNodeCustom {
-			return false
-		}
 		s, ok := n.(*Struct)
 		if !ok {
 			return false
 		}
 		for _, kv := range s.Entries {
-			if !MatchesValue(target.KeyType, kv.Key, strictNominal) ||
-				!MatchesValue(target.ValueType, kv.Value, strictNominal) {
+			if !MatchesValue(target.KeyType, kv.Key) ||
+				!MatchesValue(target.ValueType, kv.Value) {
 				return false
 			}
 		}
@@ -564,11 +529,11 @@ func MatchesValue(t TypeAsserter, n Node, strictNominal bool) bool {
 			switch fnNode := n.(type) {
 			case *Fn:
 				if fnT, ok := fnNode.Type.(*FnType); ok {
-					return MatchesDispatchPattern(fnT, target, false)
+					return MatchesDispatchPattern(fnT, target)
 				}
 			case *BuiltIn:
 				if fnT, ok := fnNode.Type.(*FnType); ok {
-					return MatchesDispatchPattern(fnT, target, false)
+					return MatchesDispatchPattern(fnT, target)
 				}
 			case *ProtocolFn:
 				return true
@@ -580,40 +545,6 @@ func MatchesValue(t TypeAsserter, n Node, strictNominal bool) bool {
 	default:
 		_, err := t.AssertType(n)
 		return err == nil
-	}
-}
-
-// CoerceStructArg performs lightweight runtime struct zero-value filling and tagging
-// only when an anonymous *Struct is passed to a parameter expecting a struct-backed
-// CustomType or specific StructType (e.g. exec "echo hi" {}).
-// It returns a fresh *Struct copy so the caller's struct is never mutated in place.
-func CoerceStructArg(expected TypeAsserter, val Node) (Node, error) {
-	s, isStruct := val.(*Struct)
-	if !isStruct {
-		return val, nil
-	}
-	switch exp := expected.(type) {
-	case *CustomType:
-		if ct, ok := s.GetType().(*CustomType); ok && ct.Name.Value == exp.Name.Value {
-			return val, nil
-		}
-		st, isStructDef := exp.Def.(*StructType)
-		if !isStructDef || st.Entries == nil {
-			return val, nil
-		}
-		cloned := cloneStructWithDefaults(s, st, exp)
-		return cloned, nil
-	case *StructType:
-		if exp.Entries == nil {
-			return val, nil
-		}
-		if s.GetType() == exp {
-			return val, nil
-		}
-		cloned := cloneStructWithDefaults(s, exp, exp)
-		return cloned, nil
-	default:
-		return val, nil
 	}
 }
 
@@ -637,29 +568,17 @@ func cloneStructWithDefaults(src *Struct, st *StructType, tag TypeAsserter) *Str
 	}
 }
 
-// NeedsStructCoercion reports in O(1) whether a parameter type may require anonymous
-// struct zero-value filling at runtime.
-func NeedsStructCoercion(t TypeAsserter) bool {
-	switch v := t.(type) {
-	case *CustomType:
-		st, ok := v.Def.(*StructType)
-		return ok && st.Entries != nil
-	case *StructType:
-		return v.Entries != nil
-	default:
-		return false
-	}
-}
-
 // DescribeValueType returns a readable type name for a runtime Node (for diagnostics).
 func DescribeValueType(n Node) string {
 	if n == nil {
 		return "Nil"
 	}
-	if ct, ok := n.GetType().(*CustomType); ok {
-		return ct.Name.Value
-	}
-	switch n.(type) {
+	switch v := n.(type) {
+	case *NominalValue:
+		if v.Type != nil {
+			return TypeName(v.Type)
+		}
+		return v.Def.Name.Value
 	case *Number:
 		return "Int"
 	case *String:

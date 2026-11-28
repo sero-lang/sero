@@ -30,51 +30,61 @@ func newTestTypeEnv() *TypeEnv {
 	env.SetReplace("str", Binding{
 		Kind: BindValue,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.ExpType}},
+			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AAnyType}},
 			ReturnType: ast.AStrType,
 		},
 	})
 	env.SetReplace("=", Binding{
 		Kind: BindValue,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.ExpType, ast.ExpType},
+			Args:       []ast.TypeAsserter{ast.AAnyType, ast.AAnyType},
 			ReturnType: ast.ABoolType,
 		},
 	})
 	env.SetReplace("println", Binding{
 		Kind: BindValue,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.ExpType}},
+			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AAnyType}},
 			ReturnType: ast.ANilType,
 		},
 	})
-	// Also register Maybe and Result parameterized types
-	maybeTF := &ast.TypeFn{
-		Token: &tokens.Token{Literal: "type"},
-		Name:  &ast.Symbol{Value: "Maybe"},
-		Args:  []*ast.Symbol{{Value: "t"}},
-		Body: &ast.List{
-			Value: []ast.Node{
-				&ast.Symbol{Value: "Union", Token: &tokens.Token{Literal: "Union"}},
-				&ast.Symbol{Value: "Nil", Token: &tokens.Token{Literal: "Nil"}},
-				&ast.Symbol{Value: "t", Token: &tokens.Token{Literal: "t"}},
+	// Register Maybe, Ok, Err, and Result matching core/types.x
+	tvT := &ast.TypeVar{Token: &tokens.Token{Literal: "t"}, Name: "t"}
+	tvE := &ast.TypeVar{Token: &tokens.Token{Literal: "e"}, Name: "e"}
+	maybeAlias := &ast.TypeAlias{
+		Token:      &tokens.Token{Literal: "alias"},
+		Name:       &ast.Symbol{Value: "Maybe"},
+		TypeParams: []string{"t"},
+		Resolved:   &ast.Union{Token: &tokens.Token{Literal: "Union"}, Variants: []ast.TypeAsserter{ast.ANilType, tvT}},
+	}
+	okDef := &ast.NominalDef{
+		Token:      &tokens.Token{Literal: "type"},
+		Name:       &ast.Symbol{Value: "Ok"},
+		TypeParams: []string{"t"},
+		Body:       tvT,
+	}
+	errDef := &ast.NominalDef{
+		Token:      &tokens.Token{Literal: "type"},
+		Name:       &ast.Symbol{Value: "Err"},
+		TypeParams: []string{"e"},
+		Body:       tvE,
+	}
+	resultAlias := &ast.TypeAlias{
+		Token:      &tokens.Token{Literal: "alias"},
+		Name:       &ast.Symbol{Value: "Result"},
+		TypeParams: []string{"e", "t"},
+		Resolved: &ast.Union{
+			Token: &tokens.Token{Literal: "Union"},
+			Variants: []ast.TypeAsserter{
+				&ast.NominalType{Def: errDef, TypeArgs: []ast.TypeAsserter{tvE}},
+				&ast.NominalType{Def: okDef, TypeArgs: []ast.TypeAsserter{tvT}},
 			},
 		},
 	}
-	resultTF := &ast.TypeFn{
-		Token: &tokens.Token{Literal: "type"},
-		Name:  &ast.Symbol{Value: "Result"},
-		Args:  []*ast.Symbol{{Value: "e"}, {Value: "t"}},
-		Body: &ast.List{
-			Value: []ast.Node{
-				&ast.Symbol{Value: "Union", Token: &tokens.Token{Literal: "Union"}},
-				&ast.Symbol{Value: "e", Token: &tokens.Token{Literal: "e"}},
-				&ast.Symbol{Value: "t", Token: &tokens.Token{Literal: "t"}},
-			},
-		},
-	}
-	env.SetReplace("Maybe", Binding{Kind: BindTypeFn, Def: maybeTF})
-	env.SetReplace("Result", Binding{Kind: BindTypeFn, Def: resultTF})
+	env.SetReplace("Maybe", Binding{Kind: BindAlias, Def: maybeAlias})
+	env.SetReplace("Ok", Binding{Kind: BindNominalDef, Def: okDef})
+	env.SetReplace("Err", Binding{Kind: BindNominalDef, Def: errDef})
+	env.SetReplace("Result", Binding{Kind: BindAlias, Def: resultAlias})
 	return env
 }
 
@@ -123,28 +133,26 @@ if true 42 (+ 1 "boom")
 		assert.Contains(t, err.Error(), "expected Int, got Str")
 	})
 
-	t.Run("if branches returning Result Err Str pass; un-matched Result fails as Str", func(t *testing.T) {
+	t.Run("if branches returning Result Str Str pass; un-matched Result fails as Str", func(t *testing.T) {
 		good := `
-type Err Str
-anno fetch [Str] (Result Err Str)
+anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") "data" (Err "fail")
+    if (= k "ok") (Ok "data") (Err "fail")
 fetch "ok"
 `
 		typ, err := checkCode(t, good)
 		require.NoError(t, err)
-		assert.Equal(t, "(Union Err Str)", ast.TypeName(typ))
+		assert.Equal(t, "(Union (Err Str) (Ok Str))", ast.TypeName(typ))
 
 		bad := `
-type Err Str
-anno fetch [Str] (Result Err Str)
+anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") "data" (Err "fail")
+    if (= k "ok") (Ok "data") (Err "fail")
 concat "res: " (fetch "ok")
 `
 		_, err = checkCode(t, bad)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "expected Str, got (Union Err Str)")
+		assert.Contains(t, err.Error(), "expected Str, got (Union (Err Str) (Ok Str))")
 	})
 
 	t.Run("recursive defn checks cleanly", func(t *testing.T) {
@@ -183,7 +191,7 @@ anno g [Str] Str
 
 	t.Run("struct getter and setter field validation", func(t *testing.T) {
 		unknownField := `
-type User {:name Str :age Int}
+struct User {:name Str :age Int}
 let u (User {:name "Alice" :age 30})
 u :missing
 `
@@ -192,7 +200,7 @@ u :missing
 		assert.Contains(t, err.Error(), "field :missing does not exist")
 
 		wrongSetterType := `
-type User {:name Str :age Int}
+struct User {:name Str :age Int}
 let u (User {:name "Alice" :age 30})
 u :age "thirty"
 `

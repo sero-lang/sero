@@ -46,7 +46,7 @@ type Headers (Map Keyword Str)
 
 anno label [Status] Str
 defn label [s]
-    match s
+    match (unwrap s)
         :ok
             "good"
         (Keyword k)

@@ -68,8 +68,15 @@ func FormatValue(node ast.Node) string {
 		return fmt.Sprintf("<protocol %s>", v.Name.Value)
 	case *ast.ProtocolFn:
 		return fmt.Sprintf("<protocol-fn %s.%s>", v.Protocol.Name.Value, v.Name)
-	case *ast.TypeFn:
+	case *ast.NominalValue:
+		return fmt.Sprintf("(%s %s)", v.Def.Name.Value, FormatValue(v.Value))
+	case *ast.NominalDef:
+		if v.IsStruct {
+			return fmt.Sprintf("<struct %s>", v.Name.Value)
+		}
 		return fmt.Sprintf("<type %s>", v.Name.Value)
+	case *ast.TypeAlias:
+		return fmt.Sprintf("<alias %s>", v.Name.Value)
 	case *ast.Module:
 		return fmt.Sprintf("<module %s>", v.String())
 	default:
@@ -89,7 +96,7 @@ func FormatResult(val ast.Node, staticType ast.TypeAsserter) string {
 		return valStr
 	}
 	switch val.(type) {
-	case *ast.Protocol, *ast.TypeFn, *ast.Macro, *ast.Module:
+	case *ast.Protocol, *ast.NominalDef, *ast.TypeAlias, *ast.Macro, *ast.Module:
 		return valStr
 	}
 	if _, isTypeAsserter := val.(ast.TypeAsserter); isTypeAsserter {

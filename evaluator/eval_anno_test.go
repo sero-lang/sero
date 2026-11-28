@@ -12,15 +12,14 @@ func TestAnno(t *testing.T) {
 	t.Run("shorthand anno with indented return type", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-type Err Str
 anno check [Str]
-    Result Err Str
+    Result Str Str
 defn check [status]
-    if (= status "ok") "good" (Err "bad")
+    if (= status "ok") (Ok "good") (Err "bad")
 
 match (check "ok")
     (Err e) e
-    (Str s) s
+    (Ok s) s
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -58,7 +57,7 @@ add 3 4
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-type Transform (Fn [Int] Int)
+alias Transform (Fn [Int] Int)
 
 anno add1 Transform
 defn add1 [x]
@@ -189,7 +188,7 @@ anno bad Int
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		p1 := parser.NewParser(`type User {:name Str}`)
+		p1 := parser.NewParser(`struct User {:name Str}`)
 		p1.Parse()
 		var emptyErrors []*parser.ParserError
 		assert.Equal(t, emptyErrors, p1.Errors)

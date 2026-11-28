@@ -178,6 +178,7 @@ type pendingImplMethod struct {
 	spec      *ast.ProtocolMethodSpec
 	pf        *ast.ProtocolFn
 	impl      *ast.ProtocolImpl
+	bodySig   *ast.FnType
 	normArgs  []string
 	hasSpread bool
 	body      *ast.List
@@ -187,7 +188,7 @@ type pendingImplMethod struct {
 
 func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "impl requires a protocol name, concrete type(s), and method definitions")
+		return nil, typeErr(first.GetToken(), "impl requires a protocol name, target type(s), and method definitions")
 	}
 
 	protoSym, ok := rest.Value[0].(*ast.Symbol)
@@ -200,64 +201,43 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 	proto := b.Def.(*ast.Protocol)
 
-	numParams := len(proto.TypeParams)
-	if len(rest.Value) < 1+numParams {
-		return nil, typeErr(first.GetToken(), "impl %s expects %d type argument(s), got %d",
-			proto.Name.Value, numParams, len(rest.Value)-1)
+	hdr, err := ParseImplHeader(first, rest, proto, env)
+	if err != nil {
+		return nil, err
 	}
 
-	// Evaluate concrete type arguments and bind into typeEnv.
-	concreteTypes := make([]ast.TypeAsserter, numParams)
-	psubst := make(map[string]ast.TypeAsserter, numParams)
-	typeEnv := env.Extend()
-	for i := 0; i < numParams; i++ {
-		ct, err := EvalTypeExpr(nil, rest.Value[1+i], env)
-		if err != nil {
-			return nil, err
-		}
-		concreteTypes[i] = ct
-		psubst[proto.TypeParams[i].Value] = ct
-		ctNode, _ := ct.(ast.Node)
-		typeEnv.SetReplace(proto.TypeParams[i].Value, Binding{Kind: BindType, Type: ct, Def: ctNode})
+	// Verify protocol super-constraints (e.g. `protocol Ord [a]\n\twhere (Eq a)`),
+	// with any impl-level `where` constraints active in scope.
+	psubst := make(map[string]ast.TypeAsserter, len(proto.TypeParams))
+	for i, tp := range proto.TypeParams {
+		psubst[tp.Value] = hdr.ArgTypes[i]
 	}
-
-	// Verify protocol super-constraints (e.g. `protocol Ord [a]\n\twhere (Eq a)`).
+	constraintEnv := env
+	if len(hdr.ImplConstraints) > 0 {
+		constraintEnv = env.Extend()
+		constraintEnv.AddConstraints(hdr.ImplConstraints...)
+	}
 	for _, sc := range proto.SuperConstraints {
 		instSC := ast.SubstituteConstraint(sc, psubst)
 		superProto := resolveProtocolInEnv(sc, env)
 		if superProto == nil {
 			return nil, typeErr(first.GetToken(), "impl %s: unknown super-protocol '%s'", proto.Name.Value, sc.ProtocolName)
 		}
-		if err := checkConcreteConstraint(superProto, instSC.Args, env); err != nil {
+		if err := checkConcreteConstraint(superProto, instSC.Args, constraintEnv); err != nil {
 			return nil, typeErr(first.GetToken(), "impl %s %s requires %s: %v",
-				proto.Name.Value, formatTypeNames(concreteTypes), instSC.String(), err)
+				proto.Name.Value, formatTypeNames(hdr.ArgTypes), instSC.String(), err)
 		}
 	}
 
-	methodClauses := rest.Value[1+numParams:]
-	if len(methodClauses) == 0 {
+	if len(hdr.MethodClauses) == 0 {
 		return nil, typeErr(first.GetToken(), "impl %s requires method definitions", proto.Name.Value)
-	}
-
-	// Instantiate FnType for each protocol method (preserving any method-local generic vars & where constraints).
-	protoParamSet := make(map[string]bool, numParams)
-	for _, tp := range proto.TypeParams {
-		protoParamSet[tp.Value] = true
-	}
-	concreteSigs := make(map[string]*ast.FnType, len(proto.MethodList))
-	for _, spec := range proto.MethodList {
-		sig, err := EvalGenericFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, spec.RawWhere, typeEnv, protoParamSet)
-		if err != nil {
-			return nil, err
-		}
-		concreteSigs[spec.Name] = sig
 	}
 
 	// Parse and validate every defn clause before registering anything.
 	seen := make(map[string]bool, len(proto.MethodList))
-	pending := make([]*pendingImplMethod, 0, len(methodClauses))
+	pending := make([]*pendingImplMethod, 0, len(hdr.MethodClauses))
 
-	for _, clause := range methodClauses {
+	for _, clause := range hdr.MethodClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
 			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (defn method [args...] body...)", proto.Name.Value)
@@ -276,9 +256,10 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 		seen[methodSym.Value] = true
 
-		sig := concreteSigs[methodSym.Value]
+		bodySig := hdr.BodySigs[methodSym.Value]
+		callSig := hdr.CallSigs[methodSym.Value]
 		argsNode := defnRest.Value[1]
-		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, sig)
+		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, bodySig)
 		if err != nil {
 			return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", proto.Name.Value, methodSym.Value, err)
 		}
@@ -296,20 +277,27 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			Name:      methodSym.Value,
 			Args:      argsNode,
 			Body:      body,
-			Type:      sig,
+			Type:      callSig,
 			NormArgs:  normArgs,
 			HasSpread: hasSpread,
 		}
-		impl := pf.BuildProtocolImpl(fnNode, sig)
+		impl := pf.BuildProtocolImpl(fnNode, callSig)
 		if pf.HasDispatchKey(impl.DispatchKey) {
 			return nil, typeErr(clauseTok, "duplicate implementation of protocol %s method %s for [%s]",
 				proto.Name.Value, methodSym.Value, formatTypeNames(impl.DispatchTypes))
+		}
+		for _, existing := range pf.AllImpls {
+			if dispatchTuplesOverlap(impl.DispatchTypes, existing.DispatchTypes) {
+				return nil, typeErr(clauseTok, "overlapping implementation of protocol %s method %s for [%s] conflicts with existing implementation for [%s]",
+					proto.Name.Value, methodSym.Value, formatTypeNames(impl.DispatchTypes), formatTypeNames(existing.DispatchTypes))
+			}
 		}
 
 		pending = append(pending, &pendingImplMethod{
 			spec:      spec,
 			pf:        pf,
 			impl:      impl,
+			bodySig:   bodySig,
 			normArgs:  normArgs,
 			hasSpread: hasSpread,
 			body:      body,
@@ -340,24 +328,27 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			return nil, typeErr(pm.tok, "%v", err)
 		}
 	}
-	proto.RegisterImplType(concreteTypes)
+	proto.RegisterImplRule(hdr.ImplTypeParams, hdr.ArgTypes, hdr.ImplConstraints)
 
-	// Statically type-check every method body against its instantiated signature.
+	// Statically type-check every method body against its body signature with impl & method constraints active.
 	for _, pm := range pending {
 		bodyEnv := env.Extend()
-		bindParamsToTypeEnv(bodyEnv, pm.normArgs, pm.impl.Sig)
-		if len(pm.impl.Sig.Constraints) > 0 {
-			bodyEnv.AddConstraints(pm.impl.Sig.Constraints...)
+		bindParamsToTypeEnv(bodyEnv, pm.normArgs, pm.bodySig)
+		if len(hdr.ImplConstraints) > 0 {
+			bodyEnv.AddConstraints(hdr.ImplConstraints...)
 		}
-		bodyType, err := c.Check(pm.body, bodyEnv)
+		if len(pm.bodySig.Constraints) > 0 {
+			bodyEnv.AddConstraints(pm.bodySig.Constraints...)
+		}
+		bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
 		if err != nil {
 			restoreProtocol(proto, rollback)
 			return nil, err
 		}
-		if !isAssignableInEnv(bodyType, pm.impl.Sig.ReturnType, false, bodyEnv) {
+		if !isAssignableInEnv(bodyType, pm.bodySig.ReturnType, bodyEnv) {
 			restoreProtocol(proto, rollback)
 			return nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
-				proto.Name.Value, pm.spec.Name, ast.TypeName(pm.impl.Sig.ReturnType), ast.TypeName(bodyType))
+				proto.Name.Value, pm.spec.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
 		}
 	}
 
@@ -370,6 +361,7 @@ func restoreProtocol(dst, snap *ast.Protocol) {
 	dst.FallbackTypes = snap.FallbackTypes
 	dst.ImplTypeKeys = snap.ImplTypeKeys
 	dst.ImplTuples = snap.ImplTuples
+	dst.ImplRules = snap.ImplRules
 	for name, snapPF := range snap.Fns {
 		if dstPF, ok := dst.Fns[name]; ok {
 			dstPF.ExactImpls = snapPF.ExactImpls
@@ -387,11 +379,72 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 
 	dispatchArgTypes := make([]ast.TypeAsserter, len(pf.Spec.DispatchIndices))
 	hasTypeVarDispatch := false
+	hasNilDispatch := false
+	hasConcreteDispatch := false
 	for i, idx := range pf.Spec.DispatchIndices {
 		dispatchArgTypes[i] = argTypes[idx]
+		if argTypes[idx] == nil {
+			hasNilDispatch = true
+			continue
+		}
+		hasConcreteDispatch = true
 		if ast.ContainsTypeVar(argTypes[idx]) {
 			hasTypeVarDispatch = true
 		}
+	}
+
+	resolveAndCheckSig := func(sig *ast.FnType) (ast.TypeAsserter, error) {
+		if sig.IsGeneric() {
+			return c.checkGenericCall(callTok, pf.Name, sig, argNodes, argTypes, env)
+		}
+		resolvedArgs, err := c.fillDeferredFnArgs(sig, argNodes, argTypes, env)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkCallArgs(callTok, pf.Name, sig, argNodes, resolvedArgs, env); err != nil {
+			return nil, err
+		}
+		return sig.ReturnType, nil
+	}
+
+	// If some dispatch arg is a deferred unannotated fn (e.g. `fold (fn [acc x] ...) 0 xs`
+	// where `xs : IntList` uniquely determines `Foldable IntList Int`), resolve via non-nil positions.
+	if hasNilDispatch {
+		if !hasConcreteDispatch {
+			return nil, typeErr(callTok, "%s: cannot dispatch protocol %s on unannotated anonymous fn; annotate parameter types", pf.Name, pf.Protocol.Name.Value)
+		}
+		if hasTypeVarDispatch {
+			sig, ok, err := c.resolveProtocolSigFromConstraintsPartial(pf, dispatchArgTypes, env)
+			if err != nil {
+				return nil, typeErr(callTok, "%v", err)
+			}
+			if ok {
+				return resolveAndCheckSig(sig)
+			}
+		}
+		var matches []*ast.ProtocolImpl
+		for _, impl := range pf.AllImpls {
+			matched := true
+			for i, dt := range dispatchArgTypes {
+				if dt == nil {
+					continue
+				}
+				if !ast.MatchesDispatchPattern(dt, impl.DispatchTypes[i]) {
+					matched = false
+					break
+				}
+			}
+			if matched {
+				matches = append(matches, impl)
+			}
+		}
+		if len(matches) == 1 {
+			return resolveAndCheckSig(matches[0].Sig)
+		}
+		if len(matches) == 0 {
+			return nil, typeErr(callTok, "%s: no implementation of protocol %s matching known arguments", pf.Name, pf.Protocol.Name.Value)
+		}
+		return nil, typeErr(callTok, "%s: ambiguous dispatch for protocol %s with unannotated anonymous fn; annotate parameter types", pf.Name, pf.Protocol.Name.Value)
 	}
 
 	// Case A0: Generic constraint dispatch (dispatch args contain rigid TypeVars from an enclosing generic fn).
@@ -403,13 +456,7 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 			return nil, typeErr(callTok, "%v", err)
 		}
 		if ok {
-			if sig.IsGeneric() {
-				return c.checkGenericCall(callTok, pf.Name, sig, argNodes, argTypes, env)
-			}
-			if err := checkCallArgs(callTok, pf.Name, sig, argNodes, argTypes, env); err != nil {
-				return nil, err
-			}
-			return sig.ReturnType, nil
+			return resolveAndCheckSig(sig)
 		}
 	}
 
@@ -439,31 +486,19 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 			if err != nil {
 				return nil, err
 			}
-			if abstractSig.IsGeneric() {
-				return c.checkGenericCall(callTok, pf.Name, abstractSig, argNodes, argTypes, env)
-			}
-			if err := checkCallArgs(callTok, pf.Name, abstractSig, argNodes, argTypes, env); err != nil {
-				return nil, err
-			}
-			return abstractSig.ReturnType, nil
+			return resolveAndCheckSig(abstractSig)
 		}
 	}
 
 	// Case B: Try direct static resolution first (covers concrete types AND explicit Union/Expr impls).
 	if impl, err := pf.ResolveStatic(dispatchArgTypes); err == nil {
-		if impl.Sig.IsGeneric() {
-			return c.checkGenericCall(callTok, pf.Name, impl.Sig, argNodes, argTypes, env)
-		}
-		if err := checkCallArgs(callTok, pf.Name, impl.Sig, argNodes, argTypes, env); err != nil {
-			return nil, err
-		}
-		return impl.Sig.ReturnType, nil
+		return resolveAndCheckSig(impl.Sig)
 	} else {
 		dispatchErrTok := callTok
 		if len(pf.Spec.DispatchIndices) == 1 {
 			dispatchErrTok = argToken(argNodes, pf.Spec.DispatchIndices[0], callTok)
 		}
-		// Case C: If any dispatch arg is a Union (or named Union like ExecResult), check every
+		// Case C: If any dispatch arg is a Union, check every
 		// variant combination against registered impls and combine their return types.
 		expanded := expandUnionDispatchTuples(dispatchArgTypes)
 		if expanded == nil {
@@ -489,8 +524,12 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 				retTypes = append(retTypes, rt)
 				continue
 			}
+			resolvedArgs, fErr := c.fillDeferredFnArgs(impl.Sig, argNodes, argTypes, env)
+			if fErr != nil {
+				return nil, fErr
+			}
 			// Check non-dispatch arguments against this impl's signature.
-			if err := checkNonDispatchArgs(callTok, pf, impl.Sig, argNodes, argTypes, env); err != nil {
+			if err := checkNonDispatchArgs(callTok, pf, impl.Sig, argNodes, resolvedArgs, env); err != nil {
 				return nil, err
 			}
 			retTypes = append(retTypes, impl.Sig.ReturnType)
@@ -499,7 +538,48 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 	}
 }
 
+func (c *Checker) fillDeferredFnArgs(sig *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) ([]ast.TypeAsserter, error) {
+	hasNil := false
+	for _, at := range argTypes {
+		if at == nil {
+			hasNil = true
+			break
+		}
+	}
+	if !hasNil {
+		return argTypes, nil
+	}
+	minArity, isVariadic := ast.FnArity(sig)
+	var varElem ast.TypeAsserter
+	if isVariadic {
+		varElem = sig.Args[minArity].(*ast.VariadicType).ElementType
+	}
+	out := make([]ast.TypeAsserter, len(argTypes))
+	copy(out, argTypes)
+	for i, at := range out {
+		if at != nil {
+			continue
+		}
+		var expected ast.TypeAsserter
+		if i < minArity {
+			expected = sig.Args[i]
+		} else if isVariadic {
+			expected = varElem
+		}
+		checked, err := c.checkExprWithExpected(argNodes[i], expected, env)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = checked
+	}
+	return out, nil
+}
+
 func (c *Checker) resolveProtocolSigFromConstraints(pf *ast.ProtocolFn, dispatchArgTypes []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, bool, error) {
+	return c.resolveProtocolSigFromConstraintsPartial(pf, dispatchArgTypes, env)
+}
+
+func (c *Checker) resolveProtocolSigFromConstraintsPartial(pf *ast.ProtocolFn, dispatchArgTypes []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, bool, error) {
 	active := expandAllActiveConstraints(env)
 	for _, cs := range active {
 		if cs.ProtocolName != pf.Protocol.Name.Value || len(cs.Args) != len(pf.Protocol.TypeParams) {
@@ -520,9 +600,41 @@ func (c *Checker) resolveProtocolSigFromConstraints(pf *ast.ProtocolFn, dispatch
 		if err != nil {
 			return nil, false, err
 		}
+		// Instantiate ONLY method-local type variables (sig.TypeParams); rigid type
+		// variables from the active constraint (outerSet) remain rigid and must match
+		// strictly (e.g. active `(Printable a)` matches `a`, NOT `(List a)`).
+		inst, freshVars := c.InstantiateFnType(sig)
+		subst := make(map[string]ast.TypeAsserter, len(freshVars))
+		emptyVars := make(map[string]bool)
 		matched := true
 		for i, idx := range pf.Spec.DispatchIndices {
-			if !ast.MatchesDispatchPattern(dispatchArgTypes[i], sig.Args[idx], true) {
+			dt := dispatchArgTypes[i]
+			if dt == nil {
+				continue
+			}
+			if _, isPM := dt.(*ast.ProtocolMethodType); isPM {
+				if _, isFn := inst.Args[idx].(*ast.FnType); !isFn {
+					matched = false
+					break
+				}
+				continue
+			}
+			if actFn, isFn := dt.(*ast.FnType); isFn && actFn.IsGeneric() {
+				argInst, argFresh := c.InstantiateFnType(actFn)
+				merged := make(map[string]bool, len(freshVars)+len(argFresh))
+				for k := range freshVars {
+					merged[k] = true
+				}
+				for k := range argFresh {
+					merged[k] = true
+				}
+				if err := c.unify(inst.Args[idx], argInst, subst, merged, emptyVars, env); err != nil {
+					matched = false
+					break
+				}
+				continue
+			}
+			if err := c.unify(inst.Args[idx], dt, subst, freshVars, emptyVars, env); err != nil {
 				matched = false
 				break
 			}
@@ -552,7 +664,7 @@ func checkNonDispatchArgs(callTok *tokens.Token, pf *ast.ProtocolFn, sig *ast.Fn
 		} else {
 			return typeErr(callTok, "%s: expected %d arguments, got %d", pf.Name, minArity, len(argTypes))
 		}
-		if !isAssignableInEnv(argTypes[i], expected, false, env) {
+		if !isAssignableInEnv(argTypes[i], expected, env) {
 			return typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got %s",
 				pf.Name, i+1, ast.TypeName(expected), ast.TypeName(argTypes[i]))
 		}
@@ -598,16 +710,11 @@ func expandUnionDispatchTuples(dispatchArgTypes []ast.TypeAsserter) [][]ast.Type
 }
 
 func unwrapUnionVariants(t ast.TypeAsserter) []ast.TypeAsserter {
-	if t == nil || t == ast.ExpType {
+	if t == nil || t == ast.ExpType || t == ast.AAnyType {
 		return nil
 	}
-	switch v := t.(type) {
-	case *ast.Union:
-		return v.Variants
-	case *ast.CustomType:
-		if u, ok := v.Def.(*ast.Union); ok {
-			return u.Variants
-		}
+	if u, ok := t.(*ast.Union); ok {
+		return u.Variants
 	}
 	return nil
 }
