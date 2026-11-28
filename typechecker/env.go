@@ -27,6 +27,28 @@ func typeErr(tok *tokens.Token, format string, args ...any) error {
 	}
 }
 
+// nodeToken returns the most specific source token for node, unwrapping indented
+// list wrappers to their first element when available, or falling back to fallback.
+func nodeToken(node ast.Node, fallback *tokens.Token) *tokens.Token {
+	if node == nil {
+		return fallback
+	}
+	if list, ok := node.(*ast.List); ok && list.Token.Type == tokens.INDENT && len(list.Value) > 0 {
+		return nodeToken(list.Value[0], fallback)
+	}
+	if tok := node.GetToken(); tok != nil && (tok.Line > 0 || tok.Col > 0) {
+		return tok
+	}
+	return fallback
+}
+
+func argToken(argNodes []ast.Node, index int, fallback *tokens.Token) *tokens.Token {
+	if index >= 0 && index < len(argNodes) {
+		return nodeToken(argNodes[index], fallback)
+	}
+	return fallback
+}
+
 // ModuleLoader loads a module by name (injected by evaluator to avoid package cycles).
 type ModuleLoader func(moduleName string) (*ast.Module, error)
 

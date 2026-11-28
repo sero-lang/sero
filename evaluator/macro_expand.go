@@ -66,14 +66,15 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 			return n, nil
 
 		case "defmacro":
-			// Register macro in the expansion-local macroEnv so later forms in the
-			// same program can expand it, while leaving the defmacro node in place
+			// Validate and register macro in the expansion-local macroEnv so later forms
+			// in the same program can expand it, while leaving the defmacro node in place
 			// for Phase 3 to register/export in the real env.
-			if len(n.Value) >= 4 {
-				macro := buildMacroNode(n)
-				env.Unset(macro.Name.String())
-				env.Set(macro.Name.String(), macro)
+			macro, err := buildMacroNode(n)
+			if err != nil {
+				return nil, err
 			}
+			env.Unset(macro.Name.String())
+			env.Set(macro.Name.String(), macro)
 			return n, nil
 
 		case "import":
@@ -183,7 +184,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 			if sym, ok := first.(*ast.Symbol); ok {
 				if bound, exists := env.Get(sym.Value); exists {
 					if macro, isMacro := bound.(*ast.Macro); isMacro {
-						expanded, err := expandMacroOnce(macro, rest, env)
+						expanded, err := expandMacroOnce(macro, rest, sym.GetToken(), env)
 						if err != nil {
 							return nil, err
 						}
@@ -209,23 +210,60 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 	}
 }
 
-func buildMacroNode(form *ast.List) *ast.Macro {
-	name := ast.Car(ast.Cdr(form))
-	return &ast.Macro{
-		Token: &tokens.Token{Literal: "defmacro"},
-		Name:  name,
-		Args:  ast.Car(ast.Cdr(ast.Cdr(form))),
-		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(ast.Cdr(form)))),
+func nodeToken(node ast.Node, fallback *tokens.Token) *tokens.Token {
+	if node == nil {
+		return fallback
 	}
+	if list, ok := node.(*ast.List); ok && list.Token.Type == tokens.INDENT && len(list.Value) > 0 {
+		return nodeToken(list.Value[0], fallback)
+	}
+	if tok := node.GetToken(); tok != nil && (tok.Line > 0 || tok.Col > 0) {
+		return tok
+	}
+	return fallback
+}
+
+func buildMacroNode(form *ast.List) (*ast.Macro, error) {
+	first := ast.Car(form)
+	rest := ast.Cdr(form)
+	if len(rest.Value) >= 1 {
+		if _, ok := rest.Value[0].(*ast.Symbol); !ok {
+			return nil, &EvalError{
+				Token:    nodeToken(rest.Value[0], first.GetToken()),
+				ErrorMsg: fmt.Sprintf("Expected a symbol for defmacro name, got %T", rest.Value[0]),
+			}
+		}
+	}
+	if len(rest.Value) < 3 {
+		return nil, &EvalError{
+			Token:    first.GetToken(),
+			ErrorMsg: "defmacro requires a name, parameter vector, and body",
+		}
+	}
+	nameSym := rest.Value[0].(*ast.Symbol)
+	argsNode := rest.Value[1]
+	if _, _, err := ast.ParseDefnParams(argsNode, nil); err != nil {
+		return nil, &EvalError{
+			Token:    nodeToken(argsNode, first.GetToken()),
+			ErrorMsg: fmt.Sprintf("defmacro %s: %v", nameSym.Value, err),
+		}
+	}
+	return &ast.Macro{
+		Token: first.GetToken(),
+		Name:  nameSym,
+		Args:  argsNode,
+		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(rest))),
+	}, nil
 }
 
 func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
-	moduleName := ast.Car(rest).String()
+	modNode := ast.Car(rest)
+	moduleName := modNode.String()
 	mod, ok := moduleRegistery[moduleName]
 	if !ok {
 		loaded, err := LoadModule(moduleName)
 		if err != nil {
-			return err
+			return &EvalError{Token: modNode.GetToken(), ErrorMsg: err.Error()}
 		}
 		moduleRegistery[moduleName] = loaded
 		mod = loaded
@@ -250,17 +288,21 @@ func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
 
 // expandMacroOnce runs macro.Body ONCE in an extended runtime environment with raw
 // unevaluated argument AST nodes bound, returning the expanded AST node.
-func expandMacroOnce(macro *ast.Macro, params *ast.List, env *ast.Environment) (ast.Node, error) {
+func expandMacroOnce(macro *ast.Macro, params *ast.List, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
+	errTok := callTok
+	if errTok == nil || (errTok.Line == 0 && errTok.Col == 0) {
+		errTok = macro.GetToken()
+	}
 	args, ok := macro.Args.(*ast.Vector)
 	if !ok {
 		return nil, &EvalError{
-			Token:    macro.GetToken(),
+			Token:    errTok,
 			ErrorMsg: fmt.Sprintf("macro %s has invalid parameter list", macro.Name.String()),
 		}
 	}
 	normArgs, hasSpread, err := ast.ParseDefnParams(args, nil)
 	if err != nil {
-		return nil, &EvalError{Token: macro.GetToken(), ErrorMsg: err.Error()}
+		return nil, &EvalError{Token: errTok, ErrorMsg: err.Error()}
 	}
 	minArgs := len(normArgs)
 	if hasSpread {
@@ -268,7 +310,7 @@ func expandMacroOnce(macro *ast.Macro, params *ast.List, env *ast.Environment) (
 	}
 	if len(params.Value) < minArgs || (!hasSpread && len(params.Value) != minArgs) {
 		return nil, &EvalError{
-			Token:    macro.GetToken(),
+			Token:    errTok,
 			ErrorMsg: fmt.Sprintf("macro %s: expected %d argument(s), got %d", macro.Name.String(), minArgs, len(params.Value)),
 		}
 	}

@@ -84,17 +84,17 @@ typefn Box [t] {:value t}
 			},
 			{
 				name:    "uppercase parameterized type param",
-				code:    "type Box [T]\n\t{:value T}",
+				code:    "type Box [T]\n    {:value T}",
 				wantErr: "must start with a lowercase letter",
 			},
 			{
 				name:    "lowercase protocol name",
-				code:    "protocol printable [a]\n\tanno show [a] Str",
+				code:    "protocol printable [a]\n    anno show [a] Str",
 				wantErr: "must start with an uppercase letter",
 			},
 			{
 				name:    "uppercase protocol type param",
-				code:    "protocol Printable [A]\n\tanno show [A] Str",
+				code:    "protocol Printable [A]\n    anno show [A] Str",
 				wantErr: "must start with a lowercase letter",
 			},
 		}
@@ -113,11 +113,11 @@ func TestGenericsAnnoAndUnification(t *testing.T) {
 		code := `
 anno id [a] a
 defn id [x]
-	x
+    x
 
 anno id2 (Fn [a] a)
 defn id2 [x]
-	x
+    x
 
 let n (+ (id 41) 1)
 concat (id2 "n=") (str n)
@@ -131,7 +131,7 @@ concat (id2 "n=") (str n)
 		code := `
 anno bad [a] Int
 defn bad [x]
-	+ x 1
+    + x 1
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -142,7 +142,7 @@ defn bad [x]
 		code := `
 anno add_one [int] Int
 defn add_one [x]
-	+ x 1
+    + x 1
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -185,7 +185,7 @@ append ys empty_cons
 type MyInt Int
 anno same [a a] a
 defn same [x y]
-	x
+    x
 
 same (MyInt 1) 2
 `
@@ -198,31 +198,31 @@ same (MyInt 1) 2
 		code := `
 anno unwrap_or [(Maybe a) a] a
 defn unwrap_or [m fallback]
-	match m
-		Nil
-			fallback
-		val
-			val
+    match m
+        Nil
+            fallback
+        val
+            val
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-	match (car xs)
-		Nil
-			'()
-		head
-			cons (f head) (map f (cdr xs))
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
-	match (car xs)
-		Nil
-			acc
-		head
-			reduce f (f acc head) (cdr xs)
+    match (car xs)
+        Nil
+            acc
+        head
+            reduce f (f acc head) (cdr xs)
 
 anno inc [Int] Int
 defn inc [n]
-	+ n 1
+    + n 1
 
 let mapped (map inc (list 1 2 3))
 let first (unwrap_or (car mapped) 0)
@@ -239,11 +239,11 @@ let total (reduce + 0 mapped)
 		code := `
 anno bad_unwrap [(Maybe a) a] a
 defn bad_unwrap [m fallback]
-	match m
-		Nil
-			fallback
-		(a val)
-			val
+    match m
+        Nil
+            fallback
+        (a val)
+            val
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -255,16 +255,16 @@ func TestGenericsWhereConstraintsAndProtocols(t *testing.T) {
 	t.Run("where constraint preserves concrete return type and rejects missing impl", func(t *testing.T) {
 		good := `
 protocol Combinable [a]
-	anno combine [a a] a
+    anno combine [a a] a
 
 impl Combinable Int
-	defn combine [x y]
-		+ x y
+    defn combine [x y]
+        + x y
 
 anno double [a] a
-	where (Combinable a)
+    where (Combinable a)
 defn double [x]
-	combine x x
+    combine x x
 
 + (double 21) 0
 `
@@ -274,16 +274,16 @@ defn double [x]
 
 		missingImpl := `
 protocol Combinable [a]
-	anno combine [a a] a
+    anno combine [a a] a
 
 impl Combinable Int
-	defn combine [x y]
-		+ x y
+    defn combine [x y]
+        + x y
 
 anno double [a] a
-	where (Combinable a)
+    where (Combinable a)
 defn double [x]
-	combine x x
+    combine x x
 
 double "nope"
 `
@@ -295,23 +295,23 @@ double "nope"
 	t.Run("multi-param where constraint propagates output var into chained constraint", func(t *testing.T) {
 		code := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 protocol Merge [a b out]
-	anno merge [a b] out
+    anno merge [a b] out
 
 impl Printable Str
-	defn show [s]
-		s
+    defn show [s]
+        s
 
 impl Merge Str Int Str
-	defn merge [s n]
-		concat s (str n)
+    defn merge [s n]
+        concat s (str n)
 
 anno merge_and_show [a b] Str
-	where (Merge a b out) (Printable out)
+    where (Merge a b out) (Printable out)
 defn merge_and_show [x y]
-	show (merge x y)
+    show (merge x y)
 
 merge_and_show "v" 2
 `
@@ -323,19 +323,19 @@ merge_and_show "v" 2
 	t.Run("two-pass unification allows passing protocol method to generic map", func(t *testing.T) {
 		code := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Int
-	defn show [n]
-		str n
+    defn show [n]
+        str n
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-	match (car xs)
-		Nil
-			'()
-		head
-			cons (f head) (map f (cdr xs))
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
 
 map show (list 1 2 3)
 `
@@ -347,15 +347,15 @@ map show (list 1 2 3)
 	t.Run("protocol super-constraints checked at impl and implied in where", func(t *testing.T) {
 		missingSuper := `
 protocol Eq [a]
-	anno eq [a a] Bool
+    anno eq [a a] Bool
 
 protocol Ord [a]
-	where (Eq a)
-	anno cmp [a a] Int
+    where (Eq a)
+    anno cmp [a a] Int
 
 impl Ord Int
-	defn cmp [x y]
-		0
+    defn cmp [x y]
+        0
 `
 		_, err := checkGenericsCode(t, missingSuper)
 		require.Error(t, err)
@@ -363,24 +363,24 @@ impl Ord Int
 
 		withSuper := `
 protocol Eq [a]
-	anno eq [a a] Bool
+    anno eq [a a] Bool
 
 protocol Ord [a]
-	where (Eq a)
-	anno cmp [a a] Int
+    where (Eq a)
+    anno cmp [a a] Int
 
 impl Eq Int
-	defn eq [x y]
-		= x y
+    defn eq [x y]
+        = x y
 
 impl Ord Int
-	defn cmp [x y]
-		if (= x y) 0 1
+    defn cmp [x y]
+        if (= x y) 0 1
 
 anno same_ord [a a] Bool
-	where (Ord a)
+    where (Ord a)
 defn same_ord [x y]
-	eq x y
+    eq x y
 
 same_ord 3 3
 `
@@ -394,15 +394,15 @@ same_ord 3 3
 type IntList (List Int)
 
 protocol Foldable [c a]
-	anno fold [(Fn [b a] b) b c] b
+    anno fold [(Fn [b a] b) b c] b
 
 impl Foldable IntList Int
-	defn fold [f acc xs]
-		match (car xs)
-			Nil
-				acc
-			head
-				fold f (f acc head) (IntList (cdr xs))
+    defn fold [f acc xs]
+        match (car xs)
+            Nil
+                acc
+            head
+                fold f (f acc head) (IntList (cdr xs))
 
 fold + 0 (IntList (list 1 2 3))
 `
@@ -414,19 +414,19 @@ fold + 0 (IntList (list 1 2 3))
 type IntList (List Int)
 
 protocol Foldable [c a]
-	anno fold [(Fn [b a] b) b c] b
+    anno fold [(Fn [b a] b) b c] b
 
 impl Foldable IntList Int
-	defn fold [f acc xs]
-		match (car xs)
-			Nil
-				acc
-			head
-				fold f (f acc head) (IntList (cdr xs))
+    defn fold [f acc xs]
+        match (car xs)
+            Nil
+                acc
+            head
+                fold f (f acc head) (IntList (cdr xs))
 
 anno str_acc [Str Int] Str
 defn str_acc [s n]
-	concat s (str n)
+    concat s (str n)
 
 fold str_acc 0 (IntList (list 1 2 3))
 `
@@ -438,19 +438,19 @@ fold str_acc 0 (IntList (list 1 2 3))
 	t.Run("existential multi-dispatch protocol soundness hole is rejected statically", func(t *testing.T) {
 		code := `
 protocol Combinable [a]
-	anno combine [a a] a
+    anno combine [a a] a
 
 impl Combinable Int
-	defn combine [x y]
-		+ x y
+    defn combine [x y]
+        + x y
 
 impl Combinable Str
-	defn combine [x y]
-		concat x y
+    defn combine [x y]
+        concat x y
 
 anno pair_combine [Combinable Combinable] Combinable
 defn pair_combine [x y]
-	combine x y
+    combine x y
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)

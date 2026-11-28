@@ -8,7 +8,6 @@ package evaluator
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,7 +164,7 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	switch el := callee.(type) {
 	case *ast.Macro:
-		expanded, err := expandMacroOnce(el, params, env)
+		expanded, err := expandMacroOnce(el, params, callTok, env)
 		if err != nil {
 			return nil, err
 		}
@@ -194,7 +193,7 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 	case *ast.Struct:
 		numberOfArgs := len(params.Value)
 		if numberOfArgs != 1 && numberOfArgs != 2 {
-			return nil, &EvalError{Token: el.Token, ErrorMsg: "A struct takes 1 or 2 arguments."}
+			return nil, &EvalError{Token: callTok, ErrorMsg: "A struct takes 1 or 2 arguments."}
 		}
 		arg1, err := evalRuntime(ast.Car(params), env, module)
 		if err != nil {
@@ -203,7 +202,11 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		fieldName := arg1.String()
 		keyVal, ok := el.Entries[fieldName]
 		if !ok {
-			return nil, &EvalError{Token: el.Token, ErrorMsg: fmt.Sprintf("field %s does not exist", fieldName)}
+			fieldTok := arg1.GetToken()
+			if fieldTok == nil || (fieldTok.Line == 0 && fieldTok.Col == 0) {
+				fieldTok = callTok
+			}
+			return nil, &EvalError{Token: fieldTok, ErrorMsg: fmt.Sprintf("field %s does not exist", fieldName)}
 		}
 		// get
 		if numberOfArgs == 1 {
@@ -409,7 +412,7 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	module := ast.NewModule(moduleName)
 	files, err := os.ReadDir(filepath.Join(projectRoot, moduleName))
 	if err != nil {
-		log.Fatal(err)
+		return nil, fmt.Errorf("cannot load module %s: %w", moduleName, err)
 	}
 
 	for _, file := range files {
@@ -570,7 +573,10 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node
 }
 
 func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	macro := buildMacroNode(form)
+	macro, err := buildMacroNode(form)
+	if err != nil {
+		return nil, err
+	}
 	env.Unset(macro.Name.String())
 	env.Set(macro.Name.String(), macro)
 

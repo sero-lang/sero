@@ -1,0 +1,103 @@
+package repl
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/sero-lang/lm/ast"
+)
+
+// FormatValue pretty-prints a runtime AST node for REPL display without mutating
+// or changing the existing ast.Node.String() behavior relied on by tests.
+func FormatValue(node ast.Node) string {
+	if node == nil {
+		return "nil"
+	}
+	switch v := node.(type) {
+	case *ast.Nil:
+		return "nil"
+	case *ast.String:
+		return strconv.Quote(v.Value)
+	case *ast.Number:
+		return v.String()
+	case *ast.Boolean:
+		return v.String()
+	case *ast.Keyword:
+		return v.String()
+	case *ast.Symbol:
+		return v.String()
+	case *ast.Vector:
+		parts := make([]string, len(v.Value))
+		for i, elem := range v.Value {
+			parts[i] = FormatValue(elem)
+		}
+		return "[" + strings.Join(parts, " ") + "]"
+	case *ast.List:
+		if len(v.Value) == 0 {
+			return "()"
+		}
+		parts := make([]string, len(v.Value))
+		for i, elem := range v.Value {
+			parts[i] = FormatValue(elem)
+		}
+		return "( " + strings.Join(parts, " ") + " )"
+	case *ast.Struct:
+		keys := make([]string, 0, len(v.Entries))
+		for k := range v.Entries {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			entry := v.Entries[k]
+			parts = append(parts, entry.Key.String()+" "+FormatValue(entry.Value))
+		}
+		return "{" + strings.Join(parts, " ") + "}"
+	case *ast.Fn:
+		if v.Name != "" {
+			return fmt.Sprintf("<fn %s>", v.Name)
+		}
+		return "<fn>"
+	case *ast.BuiltIn:
+		return fmt.Sprintf("<builtin %s>", v.TokenLiteral())
+	case *ast.Macro:
+		return fmt.Sprintf("<macro %s>", v.Name.String())
+	case *ast.Protocol:
+		return fmt.Sprintf("<protocol %s>", v.Name.Value)
+	case *ast.ProtocolFn:
+		return fmt.Sprintf("<protocol-fn %s.%s>", v.Protocol.Name.Value, v.Name)
+	case *ast.TypeFn:
+		return fmt.Sprintf("<type %s>", v.Name.Value)
+	case *ast.Module:
+		return fmt.Sprintf("<module %s>", v.String())
+	default:
+		if ta, ok := node.(ast.TypeAsserter); ok {
+			return ast.TypeName(ta)
+		}
+		return node.String()
+	}
+}
+
+// FormatResult formats an evaluated REPL value together with its inferred static type.
+// For compile-time definition nodes (types, protocols, macros, modules) the type suffix
+// is omitted when it would be redundant.
+func FormatResult(val ast.Node, staticType ast.TypeAsserter) string {
+	valStr := FormatValue(val)
+	if staticType == nil {
+		return valStr
+	}
+	switch val.(type) {
+	case *ast.Protocol, *ast.TypeFn, *ast.Macro, *ast.Module:
+		return valStr
+	}
+	if _, isTypeAsserter := val.(ast.TypeAsserter); isTypeAsserter {
+		return valStr
+	}
+	typeStr := ast.TypeName(staticType)
+	if typeStr == "" || typeStr == "<nil>" {
+		return valStr
+	}
+	return fmt.Sprintf("%s : %s", valStr, typeStr)
+}

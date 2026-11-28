@@ -96,7 +96,7 @@ func TestStaticCheckerCatchesUncalledDefnAndReturnErrors(t *testing.T) {
 		code := `
 anno bad [Int] Int
 defn bad [x]
-	+ x "not-an-int"
+    + x "not-an-int"
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
@@ -107,7 +107,7 @@ defn bad [x]
 		code := `
 anno greet [Str] Int
 defn greet [name]
-	concat "hi " name
+    concat "hi " name
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
@@ -128,7 +128,7 @@ if true 42 (+ 1 "boom")
 type Err Str
 anno fetch [Str] (Result Err Str)
 defn fetch [k]
-	if (= k "ok") "data" (Err "fail")
+    if (= k "ok") "data" (Err "fail")
 fetch "ok"
 `
 		typ, err := checkCode(t, good)
@@ -139,7 +139,7 @@ fetch "ok"
 type Err Str
 anno fetch [Str] (Result Err Str)
 defn fetch [k]
-	if (= k "ok") "data" (Err "fail")
+    if (= k "ok") "data" (Err "fail")
 concat "res: " (fetch "ok")
 `
 		_, err = checkCode(t, bad)
@@ -151,7 +151,7 @@ concat "res: " (fetch "ok")
 		code := `
 anno countup [Int] Int
 defn countup [n]
-	if (= n 10) n (countup (+ n 1))
+    if (= n 10) n (countup (+ n 1))
 countup 5
 `
 		typ, err := checkCode(t, code)
@@ -163,10 +163,10 @@ countup 5
 		dupDefn := `
 anno f [Int] Int
 defn f [x]
-	x
+    x
 anno f [Str] Str
 defn f [x]
-	x
+    x
 `
 		_, err := checkCode(t, dupDefn)
 		require.Error(t, err)
@@ -205,11 +205,11 @@ u :age "thirty"
 		good := `
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f x]
-	f x
+    f x
 
 anno inc [Int] Int
 defn inc [n]
-	+ n 1
+    + n 1
 
 apply_int inc 41
 `
@@ -220,11 +220,11 @@ apply_int inc 41
 		bad := `
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f x]
-	f x
+    f x
 
 anno to_str [Int] Str
 defn to_str [n]
-	str n
+    str n
 
 apply_int to_str 41
 `
@@ -237,8 +237,8 @@ apply_int to_str 41
 		code := `
 let pair [10 "ten"]
 match pair
-	[n s]
-		concat s ": " (str (+ n 1))
+    [n s]
+        concat s ": " (str (+ n 1))
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)

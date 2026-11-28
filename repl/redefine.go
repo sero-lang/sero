@@ -1,0 +1,361 @@
+package repl
+
+import (
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/evaluator"
+	"github.com/sero-lang/lm/typechecker"
+)
+
+type stagedProtocol struct {
+	orig  *ast.Protocol
+	clone *ast.Protocol
+}
+
+type stagePrep struct {
+	annoInInput      map[string]bool
+	copiedAnnos      map[string]bool
+	stagedProtos     map[string]*stagedProtocol
+	cloneProtoToOrig map[*ast.Protocol]*ast.Protocol
+	cloneFnToOrig    map[*ast.ProtocolFn]*ast.ProtocolFn
+}
+
+// evalStaged runs the 3-phase pipeline for a REPL input inside an isolated child frame
+// (ast.ExtendEnvironment(s.Env)) so core ast/typechecker/evaluator code stays 100% strict
+// with zero redefinition flags or runtime overhead in script/compile mode.
+//
+// If Phase 1, 2, or 3 returns an error, the staged frame and any cloned protocols are
+// discarded, leaving s.Env and live protocol dispatch tables completely untouched.
+func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, error) {
+	stage := ast.ExtendEnvironment(s.Env)
+
+	// Phase 1: Macro expansion (runs in its own internal extended env).
+	expanded, err := evaluator.MacroExpand(program, stage, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// REPL-only staging: prepare annotations, reused defn signatures, and cloned protocols.
+	prep := s.prepareStage(expanded, stage)
+
+	// Phase 2: Strict static type checking (zero REPL flags).
+	staticType, err := typechecker.New(evaluator.LoadModule).Check(expanded, typechecker.FromEnv(stage))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Phase 3: Strict runtime evaluation (zero REPL flags).
+	val, err := evaluator.EvalExpanded(expanded, stage, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Commit staged bindings, annotations, and protocol impls back into flat s.Env.
+	s.commitStage(stage, prep)
+
+	// If the expression returned a staged clone node, remap it to the live original.
+	val = prep.remapToLive(val)
+	return val, staticType, nil
+}
+
+func (s *Session) prepareStage(expanded ast.Node, stage *ast.Environment) *stagePrep {
+	prep := &stagePrep{
+		annoInInput:      make(map[string]bool),
+		copiedAnnos:      make(map[string]bool),
+		stagedProtos:     make(map[string]*stagedProtocol),
+		cloneProtoToOrig: make(map[*ast.Protocol]*ast.Protocol),
+		cloneFnToOrig:    make(map[*ast.ProtocolFn]*ast.ProtocolFn),
+	}
+
+	forms := flattenTopForms(expanded)
+	protoInInput := make(map[string]bool)
+
+	// First pass: identify names with explicit `anno` or `protocol` declarations in this input.
+	for _, form := range forms {
+		if len(form.Value) < 2 {
+			continue
+		}
+		head := ast.Car(form).TokenLiteral()
+		switch head {
+		case "anno":
+			if sym, ok := form.Value[1].(*ast.Symbol); ok {
+				prep.annoInInput[sym.Value] = true
+			}
+		case "protocol":
+			if sym, ok := form.Value[1].(*ast.Symbol); ok {
+				protoInInput[sym.Value] = true
+			}
+		}
+	}
+
+	// Copy pending annotations from s.Env into stage unless overwritten by a new `anno` in this input.
+	for name, t := range s.Env.LocalAnnos() {
+		if !prep.annoInInput[name] {
+			_ = stage.SetAnno(name, t)
+			prep.copiedAnnos[name] = true
+		}
+	}
+
+	// Second pass: seed reused signatures for `defn` edits and stage cloned protocols for `impl` edits.
+	for _, form := range forms {
+		if len(form.Value) < 2 {
+			continue
+		}
+		head := ast.Car(form).TokenLiteral()
+		switch head {
+		case "defn":
+			sym, ok := form.Value[1].(*ast.Symbol)
+			if !ok {
+				continue
+			}
+			if prep.annoInInput[sym.Value] || prep.copiedAnnos[sym.Value] {
+				continue
+			}
+			if prev, exists := s.Env.GetLocal(sym.Value); exists {
+				if prevFn, isFn := prev.(*ast.Fn); isFn && prevFn.Type != nil {
+					_ = stage.SetAnno(sym.Value, prevFn.Type)
+				}
+			}
+
+		case "impl":
+			s.stageImplForm(form, stage, protoInInput, prep)
+		}
+	}
+
+	return prep
+}
+
+func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInInput map[string]bool, prep *stagePrep) {
+	rest := ast.Cdr(form)
+	if len(rest.Value) < 2 {
+		return
+	}
+	protoSym, ok := rest.Value[0].(*ast.Symbol)
+	if !ok || protoInInput[protoSym.Value] {
+		return
+	}
+
+	origVal, exists := s.Env.GetLocal(protoSym.Value)
+	if !exists {
+		return
+	}
+	origProto, ok := origVal.(*ast.Protocol)
+	if !ok {
+		return
+	}
+
+	// Clone origProto once per input and bind the clone + its method Fns into stage so
+	// failed edits leave origProto completely untouched.
+	sp, alreadyCloned := prep.stagedProtos[protoSym.Value]
+	if !alreadyCloned {
+		clone := origProto.Clone()
+		sp = &stagedProtocol{orig: origProto, clone: clone}
+		prep.stagedProtos[protoSym.Value] = sp
+		prep.cloneProtoToOrig[clone] = origProto
+
+		stage.Unset(protoSym.Value)
+		_, _ = stage.Set(protoSym.Value, clone)
+		for mName, clonePF := range clone.Fns {
+			if origPF, ok := origProto.Fns[mName]; ok {
+				prep.cloneFnToOrig[clonePF] = origPF
+			}
+			stage.Unset(mName)
+			_, _ = stage.Set(mName, clonePF)
+		}
+	}
+
+	// Resolve concrete type arguments (read-only) so we can strip any prior conflicting impl
+	// from the staged clone before running strict checkImpl/evalImpl.
+	numParams := len(origProto.TypeParams)
+	if len(rest.Value) < 1+numParams {
+		return
+	}
+
+	typeEnv := ast.ExtendEnvironment(stage)
+	concreteTypes := make([]ast.TypeAsserter, numParams)
+	for i := 0; i < numParams; i++ {
+		ct, err := evaluator.EvalBuiltInType(nil, rest.Value[1+i], stage, nil)
+		if err != nil {
+			// New type defined earlier in this input or invalid type expr: skip removal and let
+			// strict typechecker validate/report normally.
+			return
+		}
+		concreteTypes[i] = ct
+		ctNode, _ := ct.(ast.Node)
+		typeEnv.Unset(origProto.TypeParams[i].Value)
+		_, _ = typeEnv.Set(origProto.TypeParams[i].Value, ctNode)
+	}
+
+	dispatchKeys := computeMethodDispatchKeys(origProto, typeEnv)
+	sp.clone.RemoveImpl(concreteTypes, dispatchKeys)
+}
+
+func computeMethodDispatchKeys(proto *ast.Protocol, typeEnv *ast.Environment) map[string]string {
+	keys := make(map[string]string, len(proto.MethodList))
+	protoParamSet := make(map[string]bool, len(proto.TypeParams))
+	for _, tp := range proto.TypeParams {
+		protoParamSet[tp.Value] = true
+	}
+
+	for _, spec := range proto.MethodList {
+		if spec.RawArgs == nil || len(spec.DispatchIndices) == 0 {
+			continue
+		}
+		dispatchTypes := make([]ast.TypeAsserter, 0, len(spec.DispatchIndices))
+		okAll := true
+		for _, idx := range spec.DispatchIndices {
+			if idx >= len(spec.RawArgs.Value) {
+				okAll = false
+				break
+			}
+			argNode := spec.RawArgs.Value[idx]
+			argEnv := bindMethodLocalTypeVars(argNode, typeEnv, protoParamSet)
+			dt, err := evaluator.EvalBuiltInType(nil, argNode, argEnv, nil)
+			if err != nil {
+				okAll = false
+				break
+			}
+			dispatchTypes = append(dispatchTypes, dt)
+		}
+		if okAll {
+			keys[spec.Name] = ast.TupleTypeKey(dispatchTypes)
+		}
+	}
+	return keys
+}
+
+func bindMethodLocalTypeVars(node ast.Node, parent *ast.Environment, protoParamSet map[string]bool) *ast.Environment {
+	vars := make(map[string]bool)
+	collectLowercaseSymbols(node, vars)
+	var extra []string
+	for name := range vars {
+		if protoParamSet[name] {
+			continue
+		}
+		if _, exists := parent.Get(name); !exists {
+			extra = append(extra, name)
+		}
+	}
+	if len(extra) == 0 {
+		return parent
+	}
+	env := ast.ExtendEnvironment(parent)
+	for _, name := range extra {
+		_, _ = env.Set(name, &ast.TypeVar{Name: name})
+	}
+	return env
+}
+
+func collectLowercaseSymbols(node ast.Node, out map[string]bool) {
+	if node == nil {
+		return
+	}
+	switch n := node.(type) {
+	case *ast.Symbol:
+		if ast.IsLowercaseIdent(n.Value) {
+			out[n.Value] = true
+		}
+	case *ast.List:
+		for _, el := range n.Value {
+			collectLowercaseSymbols(el, out)
+		}
+	case *ast.Vector:
+		for _, el := range n.Value {
+			collectLowercaseSymbols(el, out)
+		}
+	case *ast.Struct:
+		for _, kv := range n.Entries {
+			collectLowercaseSymbols(kv.Value, out)
+		}
+	}
+}
+
+func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
+	stageAnnos := stage.LocalAnnos()
+
+	// Remove any pending annotations in s.Env that were consumed during this evaluation.
+	for name := range prep.copiedAnnos {
+		if _, stillPending := stageAnnos[name]; !stillPending {
+			s.Env.PopAnno(name)
+		}
+	}
+	for name := range prep.annoInInput {
+		if _, stillPending := stageAnnos[name]; !stillPending {
+			s.Env.PopAnno(name)
+		}
+	}
+	// Commit any new or overwritten pending annotations into s.Env.
+	for name, t := range stageAnnos {
+		s.Env.PopAnno(name)
+		_ = s.Env.SetAnno(name, t)
+	}
+
+	// Atomically copy validated impl tables from staged protocol clones onto live protocols.
+	for _, sp := range prep.stagedProtos {
+		sp.orig.CopyImplsFrom(sp.clone)
+	}
+
+	// Commit staged bindings into flat s.Env, skipping temporary staged clone bindings and
+	// cleaning up stale methods if a protocol itself was redefined.
+	for name, node := range stage.LocalStore() {
+		if prep.isStagedCloneBinding(name, node) {
+			continue
+		}
+		node = prep.remapToLive(node)
+		if _, isNewProto := node.(*ast.Protocol); isNewProto {
+			if prev, exists := s.Env.GetLocal(name); exists {
+				if prevProto, wasProto := prev.(*ast.Protocol); wasProto {
+					for _, oldSpec := range prevProto.MethodList {
+						if cur, ok := s.Env.GetLocal(oldSpec.Name); ok && cur == prevProto.Fns[oldSpec.Name] {
+							s.Env.Unset(oldSpec.Name)
+						}
+					}
+				}
+			}
+		}
+		s.Env.Unset(name)
+		_, _ = s.Env.Set(name, node)
+	}
+}
+
+func (p *stagePrep) isStagedCloneBinding(name string, node ast.Node) bool {
+	if proto, ok := node.(*ast.Protocol); ok {
+		if orig, mapped := p.cloneProtoToOrig[proto]; mapped && orig.Name.Value == name {
+			return true
+		}
+	}
+	if pf, ok := node.(*ast.ProtocolFn); ok {
+		if origPF, mapped := p.cloneFnToOrig[pf]; mapped && origPF.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *stagePrep) remapToLive(node ast.Node) ast.Node {
+	if proto, ok := node.(*ast.Protocol); ok {
+		if orig, mapped := p.cloneProtoToOrig[proto]; mapped {
+			return orig
+		}
+	}
+	if pf, ok := node.(*ast.ProtocolFn); ok {
+		if origPF, mapped := p.cloneFnToOrig[pf]; mapped {
+			return origPF
+		}
+	}
+	return node
+}
+
+func flattenTopForms(node ast.Node) []*ast.List {
+	list, ok := node.(*ast.List)
+	if !ok || len(list.Value) == 0 {
+		return nil
+	}
+	if ast.Car(list).TokenLiteral() == "do" {
+		var out []*ast.List
+		for _, elem := range list.Value[1:] {
+			out = append(out, flattenTopForms(elem)...)
+		}
+		return out
+	}
+	return []*ast.List{list}
+}

@@ -2,13 +2,15 @@ package lexer
 
 import (
 	"fmt"
-	"regexp"
 
 	"github.com/sero-lang/lm/tokens"
 )
 
+const IndentWidth = 4
+
 type Lexer interface {
 	NextToken() *tokens.Token
+	Errors() []*LexerError
 }
 
 type LexerError struct {
@@ -27,17 +29,22 @@ type lexer struct {
 	col          int
 	ch           byte
 	indentLevel  int
+	parenDepth   int
 	errors       []*LexerError
 }
 
 func NewLexer(input string) Lexer {
-	normalizedInput := fmt.Sprintf("%s\n", input)
+	return NewLexerWithStartLine(input, 1)
+}
 
-	re := regexp.MustCompile(`\t+\n`)
-	normalizedInput = re.ReplaceAllString(normalizedInput, "\n")
+func NewLexerWithStartLine(input string, startLine int) Lexer {
+	if startLine < 1 {
+		startLine = 1
+	}
+	normalizedInput := fmt.Sprintf("%s\n", input)
 	l := &lexer{
 		input:        normalizedInput,
-		line:         1,
+		line:         startLine,
 		col:          0,
 		position:     0,
 		readPosition: 0,
@@ -47,14 +54,12 @@ func NewLexer(input string) Lexer {
 	return l
 }
 
-func (l *lexer) addError(err string) {
-	l.errors = append(l.errors, &LexerError{Line: l.line, Col: l.col, Error: err})
+func (l *lexer) addErrorAt(line, col int, err string) {
+	l.errors = append(l.errors, &LexerError{Line: line, Col: col, Error: err})
 }
 
-func (l *lexer) skipWhitespace() {
-	for isWhitespace(l.ch) {
-		l.readChar()
-	}
+func (l *lexer) Errors() []*LexerError {
+	return l.errors
 }
 
 func (l *lexer) readChar() {
@@ -82,7 +87,54 @@ func (l *lexer) read(checker Checker) string {
 }
 
 func (l *lexer) NextToken() *tokens.Token {
-	l.skipWhitespace()
+	for {
+		// Skip newlines; inside delimiters ()[]{} or past column 1 also skip spaces and commas.
+		for l.ch == '\n' || ((l.col > 1 || l.parenDepth > 0) && (l.ch == ' ' || l.ch == ',')) {
+			l.readChar()
+		}
+		// At column 1 outside delimiters, a leading comma continues the previous line.
+		if l.col == 1 && l.parenDepth == 0 && l.ch == ',' {
+			l.readChar()
+			continue
+		}
+		// At column 1 outside delimiters, leading spaces are indentation (unless blank or ',').
+		if l.col == 1 && l.parenDepth == 0 && l.ch == ' ' {
+			startLine, startCol := l.line, l.col
+			spaces := l.read(isSpace)
+			if l.ch == '\n' || l.ch == 0 {
+				continue
+			}
+			if l.ch == ',' {
+				l.readChar()
+				continue
+			}
+			if l.ch == '\t' {
+				l.addErrorAt(l.line, l.col, "Tabs are not allowed; use 4 spaces for indentation.")
+				return nil
+			}
+			if len(spaces)%IndentWidth != 0 {
+				l.addErrorAt(startLine, startCol, fmt.Sprintf("Invalid indent. Indentation must be a multiple of %d spaces, got %d.", IndentWidth, len(spaces)))
+				return nil
+			}
+			curIndentLevel := len(spaces) / IndentWidth
+			if curIndentLevel-l.indentLevel > 1 {
+				l.addErrorAt(startLine, startCol, "Invalid increase in indent level. Should increase by 1.")
+				return nil
+			}
+			l.indentLevel = curIndentLevel
+			return &tokens.Token{
+				Type:    tokens.INDENT,
+				Line:    startLine,
+				Col:     startCol,
+				Literal: spaces,
+			}
+		}
+		break
+	}
+
+	if l.col == 1 && l.parenDepth == 0 && l.ch != 0 {
+		l.indentLevel = 0
+	}
 
 	token := tokens.Token{
 		Line: l.line,
@@ -90,21 +142,33 @@ func (l *lexer) NextToken() *tokens.Token {
 	}
 
 	if l.ch == '(' {
+		l.parenDepth++
 		token.Type = tokens.LPAREN
 		token.Literal = tokens.LPAREN
 	} else if l.ch == ')' {
+		if l.parenDepth > 0 {
+			l.parenDepth--
+		}
 		token.Type = tokens.RPAREN
 		token.Literal = tokens.RPAREN
 	} else if l.ch == '[' {
+		l.parenDepth++
 		token.Type = tokens.LBRACKET
 		token.Literal = tokens.LBRACKET
 	} else if l.ch == ']' {
+		if l.parenDepth > 0 {
+			l.parenDepth--
+		}
 		token.Type = tokens.RBRACKET
 		token.Literal = tokens.RBRACKET
 	} else if l.ch == '{' {
+		l.parenDepth++
 		token.Type = tokens.LBRACE
 		token.Literal = tokens.LBRACE
 	} else if l.ch == '}' {
+		if l.parenDepth > 0 {
+			l.parenDepth--
+		}
 		token.Type = tokens.RBRACE
 		token.Literal = tokens.RBRACE
 	} else if l.ch == '\'' {
@@ -123,7 +187,7 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if l.ch == '.' {
 		l.readChar()
 		if l.ch != '.' {
-			l.addError("Expected .")
+			l.addErrorAt(token.Line, token.Col, "Expected .")
 			return nil
 		}
 		token.Type = tokens.SPREAD
@@ -132,33 +196,18 @@ func (l *lexer) NextToken() *tokens.Token {
 		l.readChar()
 		token.Type = tokens.STRING
 		token.Literal = l.read(notStringEnd)
+		if l.ch != '"' {
+			l.addErrorAt(token.Line, token.Col, "Unterminated string literal")
+			return nil
+		}
 		// even though we stoped at " and didn't capture it, we do want to move past it
 	} else if l.ch == ':' {
 		token.Type = tokens.KEYWORD
 		token.Literal = l.read(isSymbol)
 		return &token
 	} else if l.ch == '\t' {
-		if l.col != 1 {
-			l.addError("Invalid indent. Indent must not mix with other constructs.")
-			return nil
-		}
-		indents := l.read(isIndent)
-		curIndentLevel := len(indents)
-		indentLevelDiff := curIndentLevel - l.indentLevel
-		if indentLevelDiff >= 0 {
-			if indentLevelDiff > 1 {
-				l.addError("Invalid increase in indent level. Should increase by 1.")
-				return nil
-			}
-			if indentLevelDiff == 1 {
-				l.indentLevel += 1
-			}
-		} else {
-			l.indentLevel += indentLevelDiff
-		}
-		token.Type = tokens.INDENT
-		token.Literal = indents
-		return &token
+		l.addErrorAt(token.Line, token.Col, "Tabs are not allowed; use 4 spaces for indentation.")
+		return nil
 	} else if l.ch == 0 {
 		token.Type = tokens.EOF
 		token.Literal = tokens.EOF
@@ -195,22 +244,22 @@ func (l *lexer) NextToken() *tokens.Token {
 
 type Checker = func(byte) bool
 
+func isSpace(ch byte) bool {
+	return ch == ' '
+}
+
 func isWhitespace(ch byte) bool {
 	return ch == ' ' || ch == ',' || ch == '\n'
 }
 
 func isSymbol(ch byte) bool {
-	return !isWhitespace(ch) && ch != ')' && ch != ']' && ch != '}'
+	return !isWhitespace(ch) && ch != '\t' && ch != 0 && ch != ')' && ch != ']' && ch != '}'
 }
 
 func notStringEnd(ch byte) bool {
-	return ch != '"'
+	return ch != '"' && ch != 0
 }
 
 func isDigit(ch byte) bool {
 	return ch >= '0' && ch <= '9'
-}
-
-func isIndent(ch byte) bool {
-	return ch == '\t'
 }

@@ -12,7 +12,7 @@ func TestParameterizedType(t *testing.T) {
 	t.Run("basic parameterized type definition", func(t *testing.T) {
 		code := `
 type Maybe [t]
-	Union Nil t
+    Union Nil t
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -30,7 +30,7 @@ type Maybe [t]
 	t.Run("parameterized type with type application", func(t *testing.T) {
 		code := `
 type Maybe [t]
-	Union Nil t
+    Union Nil t
 type MaybeInt (Maybe Int)
 `
 		env := ast.NewEnvironment()
@@ -50,7 +50,7 @@ type MaybeInt (Maybe Int)
 	t.Run("parameterized Result with two type params", func(t *testing.T) {
 		code := `
 type Result [e t]
-	Union e t
+    Union e t
 type StringResult (Result Str Int)
 `
 		env := ast.NewEnvironment()

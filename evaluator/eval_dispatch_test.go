@@ -17,19 +17,19 @@ func TestDispatchAndStaticPipeline(t *testing.T) {
 		code := `
 anno inc [Int] Int
 defn inc [x]
-	+ x 1
+    + x 1
 
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f x]
-	f x
+    f x
 
 anno apply_bin [(Fn [Int Int] Int) Int Int] Int
 defn apply_bin [f a b]
-	f a b
+    f a b
 
 anno get_inc [] (Fn [Int] Int)
 defn get_inc []
-	inc
+    inc
 
 let f inc
 let g (get_inc)
@@ -49,7 +49,7 @@ let g (get_inc)
 		code := `
 anno double [Int] Int
 defn double [x]
-	+ x x
+    + x x
 `
 		_, err := evalTestCode(t, env, mod, code)
 		require.NoError(t, err)
@@ -68,7 +68,7 @@ let x 100
 
 anno use_shadow [Int] Int
 defn use_shadow [x]
-	+ x 1
+    + x 1
 
 + x (use_shadow 5)
 `
@@ -84,15 +84,15 @@ defn use_shadow [x]
 		code := `
 anno head_or_zero [..Int] Expr
 defn head_or_zero [..xs]
-	car xs
+    car xs
 
 anno join_with_prefix [Str ..Str] Str
 defn join_with_prefix [prefix ..parts]
-	match (car parts)
-		(Str first)
-			concat prefix ":" first
-		Nil
-			prefix
+    match (car parts)
+        (Str first)
+            concat prefix ":" first
+        Nil
+            prefix
 
 concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_prefix "tag" "a" "b") "," (join_with_prefix "empty")
 `
@@ -119,12 +119,12 @@ concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_pref
 		mustLoadBuiltins(t, env)
 
 		// anno vs defn arity mismatch
-		_, err := evalTestCode(t, env, nil, "anno bad [Int Int] Int\ndefn bad [x]\n\tx\n")
+		_, err := evalTestCode(t, env, nil, "anno bad [Int Int] Int\ndefn bad [x]\n    x\n")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "parameter count mismatch")
 
 		// explicit 0-arg call to 2-arg function
-		_, err = evalTestCode(t, env, nil, "anno add2 [Int Int] Int\ndefn add2 [a b]\n\t+ a b\n(add2)\n")
+		_, err = evalTestCode(t, env, nil, "anno add2 [Int Int] Int\ndefn add2 [a b]\n    + a b\n(add2)\n")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expected 2 arguments, got 0")
 	})
@@ -137,7 +137,7 @@ concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_pref
 let sentinel 123
 anno broken [Int] Str
 defn broken [x]
-	+ x 1
+    + x 1
 `
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)
@@ -159,12 +159,12 @@ let sum (+ num 5)
 
 anno expect_myint [MyInt] Int
 defn expect_myint [m]
-	+ m 0
+    + m 0
 
 type Box {:val Int}
 anno make_box [Int] Box
 defn make_box [v]
-	Box {:val v}
+    Box {:val v}
 
 let b1 (make_box 1)
 let b2 (make_box 2)
@@ -180,7 +180,7 @@ let b2 (make_box 2)
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		_, err := evalTestCode(t, env, nil, "anno add1 [Int] Int\ndefn add1 [x]\n\t+ x 1\n")
+		_, err := evalTestCode(t, env, nil, "anno add1 [Int] Int\ndefn add1 [x]\n    + x 1\n")
 		require.NoError(t, err)
 
 		add1Node, ok := env.Get("add1")
@@ -203,15 +203,15 @@ func BenchmarkProtocolDispatch(b *testing.B) {
 	}
 	setup := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Int
-	defn show [n]
-		str n
+    defn show [n]
+        str n
 
 impl Printable Str
-	defn show [s]
-		s
+    defn show [s]
+        s
 `
 	p := parser.NewParser(setup)
 	p.Parse()

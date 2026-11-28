@@ -27,32 +27,32 @@ type User {:name Str :age Int}
 type UserId Int
 
 protocol Printable [a]
-	anno show [a] Str
-	anno describe [a Str] Str
+    anno show [a] Str
+    anno describe [a Str] Str
 
 impl Printable Int
-	defn show [n]
-		str n
-	defn describe [n prefix]
-		concat prefix ": Int(" (str n) ")"
+    defn show [n]
+        str n
+    defn describe [n prefix]
+        concat prefix ": Int(" (str n) ")"
 
 impl Printable Str
-	defn show [s]
-		s
-	defn describe [s prefix]
-		concat prefix ": Str(" s ")"
+    defn show [s]
+        s
+    defn describe [s prefix]
+        concat prefix ": Str(" s ")"
 
 impl Printable User
-	defn show [u]
-		u :name
-	defn describe [u prefix]
-		concat prefix ": User(" (u :name) ")"
+    defn show [u]
+        u :name
+    defn describe [u prefix]
+        concat prefix ": User(" (u :name) ")"
 
 impl Printable UserId
-	defn show [id]
-		concat "User#" (str id)
-	defn describe [id prefix]
-		concat prefix ": " (show id)
+    defn show [id]
+        concat "User#" (str id)
+    defn describe [id prefix]
+        concat prefix ": " (show id)
 
 let u (User {:name "Alice" :age 30})
 let id (UserId 42)
@@ -69,11 +69,11 @@ concat (describe 7 "n") " | " (describe "hi" "s") " | " (describe u "u") " | " (
 
 		setup := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Int
-	defn show [n]
-		str n
+    defn show [n]
+        str n
 
 type SecretId Int
 `
@@ -88,8 +88,8 @@ type SecretId Int
 		// Explicitly opting in makes SecretId work without affecting Int
 		optIn := `
 impl Printable SecretId
-	defn show [s]
-		"***"
+    defn show [s]
+        "***"
 
 concat (show 42) " / " (show (SecretId 42))
 `
@@ -106,11 +106,11 @@ concat (show 42) " / " (show (SecretId 42))
 type User {:name Str}
 
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable User
-	defn show [u]
-		u :name
+    defn show [u]
+        u :name
 
 show {:name "Alice"}
 `
@@ -125,20 +125,20 @@ show {:name "Alice"}
 
 		code := `
 protocol Combinable [a]
-	anno combine [a a] a
-	anno is_empty [a] Bool
+    anno combine [a a] a
+    anno is_empty [a] Bool
 
 impl Combinable Int
-	defn combine [x y]
-		+ x y
-	defn is_empty [x]
-		= x 0
+    defn combine [x y]
+        + x y
+    defn is_empty [x]
+        = x 0
 
 impl Combinable Str
-	defn combine [x y]
-		concat x y
-	defn is_empty [x]
-		= x ""
+    defn combine [x y]
+        concat x y
+    defn is_empty [x]
+        = x ""
 
 concat (str (combine 10 32)) ":" (combine "a" "b") ":" (str (is_empty 0)) ":" (str (is_empty "x"))
 `
@@ -158,15 +158,15 @@ concat (str (combine 10 32)) ":" (combine "a" "b") ":" (str (is_empty 0)) ":" (s
 
 		code := `
 protocol Merge [a b out]
-	anno merge [a b] out
+    anno merge [a b] out
 
 impl Merge Str Int Str
-	defn merge [s n]
-		concat s (str n)
+    defn merge [s n]
+        concat s (str n)
 
 impl Merge Int Str Str
-	defn merge [n s]
-		concat (str n) s
+    defn merge [n s]
+        concat (str n) s
 
 concat (merge "v" 2) "," (merge 3 "x")
 `
@@ -177,8 +177,8 @@ concat (merge "v" 2) "," (merge 3 "x")
 		// Conflicting impl with same dispatch args [Str Int] and different return type must fail
 		conflict := `
 impl Merge Str Int Int
-	defn merge [s n]
-		n
+    defn merge [s n]
+        n
 `
 		_, err = evalTestCode(t, env, nil, conflict)
 		require.Error(t, err)
@@ -191,14 +191,14 @@ impl Merge Str Int Int
 
 		setup := `
 protocol Printable [a]
-	anno show [a] Str
-	anno describe [a Str] Str
+    anno show [a] Str
+    anno describe [a Str] Str
 
 impl Printable Int
-	defn show [n]
-		str n
-	defn describe [n prefix]
-		concat prefix ":" (str n)
+    defn show [n]
+        str n
+    defn describe [n prefix]
+        concat prefix ":" (str n)
 `
 		_, err := evalTestCode(t, env, nil, setup)
 		require.NoError(t, err)
@@ -206,10 +206,10 @@ impl Printable Int
 		// Second method has wrong return type -> entire impl Str must roll back cleanly
 		badImpl := `
 impl Printable Str
-	defn show [s]
-		s
-	defn describe [s prefix]
-		42
+    defn show [s]
+        s
+    defn describe [s prefix]
+        42
 `
 		_, err = evalTestCode(t, env, nil, badImpl)
 		require.Error(t, err)
@@ -223,10 +223,10 @@ impl Printable Str
 		// Now valid impl Str succeeds cleanly (no stale duplicate)
 		goodImpl := `
 impl Printable Str
-	defn show [s]
-		s
-	defn describe [s prefix]
-		concat prefix ":" s
+    defn show [s]
+        s
+    defn describe [s prefix]
+        concat prefix ":" s
 
 describe "ok" "status"
 `
@@ -241,36 +241,36 @@ describe "ok" "status"
 
 		code := `
 protocol Printable [a]
-	anno show [a] Str
-	anno describe [a Str] Str
+    anno show [a] Str
+    anno describe [a Str] Str
 
 impl Printable Int
-	defn show [n]
-		str n
-	defn describe [n prefix]
-		concat prefix "=" (str n)
+    defn show [n]
+        str n
+    defn describe [n prefix]
+        concat prefix "=" (str n)
 
 impl Printable Str
-	defn show [s]
-		s
-	defn describe [s prefix]
-		concat prefix "=" s
+    defn show [s]
+        s
+    defn describe [s prefix]
+        concat prefix "=" s
 
 type SecretId Int
 
 anno render_labeled [Printable Str] Str
 defn render_labeled [x label]
-	describe x label
+    describe x label
 
 anno inspect_val [Expr] Str
 defn inspect_val [v]
-	match v
-		(Printable p)
-			concat "printable:" (show p)
-		(SecretId s)
-			"secret-hidden"
-		(Expr other)
-			"other"
+    match v
+        (Printable p)
+            concat "printable:" (show p)
+        (SecretId s)
+            "secret-hidden"
+        (Expr other)
+            "other"
 
 concat (render_labeled 99 "n") " | " (render_labeled "hi" "s") " | " (inspect_val 7) " | " (inspect_val (SecretId 7))
 `
@@ -296,17 +296,17 @@ concat (render_labeled 99 "n") " | " (render_labeled "hi" "s") " | " (inspect_va
 
 		code := `
 protocol Format [a]
-	anno fmt_val [a] Str
+    anno fmt_val [a] Str
 
 impl Format StdOut
-	defn fmt_val [out]
-		concat "OK:" out
+    defn fmt_val [out]
+        concat "OK:" out
 
 impl Format ExecErr
-	defn fmt_val [err_vec]
-		match err_vec
-			[code msg]
-				concat "ERR(" (str code) ")"
+    defn fmt_val [err_vec]
+        match err_vec
+            [code msg]
+                concat "ERR(" (str code) ")"
 
 let r1 (exec "printf 'hello'" {})
 let r2 (exec "exit 7" {})
@@ -323,16 +323,16 @@ concat (fmt_val r1) " | " (fmt_val r2)
 
 		code := `
 protocol Printable [a]
-	anno show [a] Str
-	anno describe [a Str] Str
+    anno show [a] Str
+    anno describe [a Str] Str
 
 defmacro derive_printable [type_name prefix]
-	` + "`" + `(impl Printable ~type_name
-		(defn show [x] (concat ~prefix (str x)))
-		(defn describe [x label] (concat label "=" ~prefix (str x))))
+    ` + "`" + `(impl Printable ~type_name
+        (defn show [x] (concat ~prefix (str x)))
+        (defn describe [x label] (concat label "=" ~prefix (str x))))
 
 defmacro show_pair [a b]
-	` + "`" + `(concat (show ~a) "+" (show ~b))
+    ` + "`" + `(concat (show ~a) "+" (show ~b))
 
 type UserId Int
 type OrderId Int
@@ -349,9 +349,9 @@ concat (show_pair (UserId 1) (OrderId 2)) " | " (describe (UserId 1) "id")
 		// Macro generating a type-invalid impl must be caught statically in Phase 2
 		badMacro := `
 defmacro bad_derive [type_name]
-	` + "`" + `(impl Printable ~type_name
-		(defn show [x] 123)
-		(defn describe [x label] label))
+    ` + "`" + `(impl Printable ~type_name
+        (defn show [x] 123)
+        (defn describe [x label] label))
 
 type BadId Int
 bad_derive BadId
@@ -368,23 +368,23 @@ bad_derive BadId
 
 		code := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Int
-	defn show [n]
-		str n
+    defn show [n]
+        str n
 
 impl Printable Str
-	defn show [s]
-		s
+    defn show [s]
+        s
 
 anno apply_int_fmt [(Fn [Int] Str) Int] Str
 defn apply_int_fmt [f x]
-	f x
+    f x
 
 anno apply_any_fmt [(Fn [Printable] Str) Printable] Str
 defn apply_any_fmt [f x]
-	f x
+    f x
 
 let f show
 concat (f 10) "," (f "ten") "," (apply_int_fmt show 20) "," (apply_any_fmt show "hi")

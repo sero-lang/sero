@@ -78,21 +78,21 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 	for _, clause := range bodyClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 || ast.Car(clauseList).TokenLiteral() != "anno" {
-			return nil, typeErr(clause.GetToken(), "protocol %s body clauses must be 'anno' method declarations", nameSym.Value)
+			return nil, typeErr(nodeToken(clause, first.GetToken()), "protocol %s body clauses must be 'anno' method declarations", nameSym.Value)
 		}
 		spec, err := parseProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet, placeholderEnv)
 		if err != nil {
 			return nil, err
 		}
 		if _, dup := proto.Methods[spec.Name]; dup {
-			return nil, typeErr(clauseList.GetToken(), "duplicate method '%s' in protocol %s", spec.Name, nameSym.Value)
+			return nil, typeErr(nodeToken(clauseList, first.GetToken()), "duplicate method '%s' in protocol %s", spec.Name, nameSym.Value)
 		}
 		if _, exists := env.GetLocal(spec.Name); exists {
-			return nil, typeErr(clauseList.GetToken(), "protocol method '%s' collides with existing binding in scope", spec.Name)
+			return nil, typeErr(nodeToken(clauseList, first.GetToken()), "protocol method '%s' collides with existing binding in scope", spec.Name)
 		}
 		proto.MethodList = append(proto.MethodList, spec)
 		proto.Methods[spec.Name] = spec
-		proto.Fns[spec.Name] = ast.NewProtocolFn(clauseList.GetToken(), proto, spec)
+		proto.Fns[spec.Name] = ast.NewProtocolFn(nodeToken(clauseList, first.GetToken()), proto, spec)
 	}
 
 	// Commit protocol and all protocol methods atomically into env.
@@ -120,7 +120,7 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 		}
 	}
 	if len(sigParts) < 2 || len(sigParts) > 3 {
-		return nil, typeErr(clause.GetToken(), "protocol method anno requires (anno name [ArgTypes] ReturnType) or (anno name (Fn [ArgTypes] ReturnType))")
+		return nil, typeErr(nodeToken(clause, nil), "protocol method anno requires (anno name [ArgTypes] ReturnType) or (anno name (Fn [ArgTypes] ReturnType))")
 	}
 	methodSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
@@ -182,6 +182,7 @@ type pendingImplMethod struct {
 	hasSpread bool
 	body      *ast.List
 	tok       *tokens.Token
+	retTok    *tokens.Token
 }
 
 func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -259,7 +260,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	for _, clause := range methodClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
-			return nil, typeErr(clause.GetToken(), "impl %s clauses must be (defn method [args...] body...)", proto.Name.Value)
+			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (defn method [args...] body...)", proto.Name.Value)
 		}
 		defnRest := ast.Cdr(clauseList)
 		methodSym, ok := defnRest.Value[0].(*ast.Symbol)
@@ -283,9 +284,15 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 
 		pf := proto.Fns[methodSym.Value]
-		body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(defnRest)))
+		bodyExprs := ast.Cdr(ast.Cdr(defnRest))
+		body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
+		clauseTok := nodeToken(clauseList, first.GetToken())
+		retTok := clauseTok
+		if len(bodyExprs.Value) > 0 {
+			retTok = nodeToken(bodyExprs.Value[len(bodyExprs.Value)-1], clauseTok)
+		}
 		fnNode := &ast.Fn{
-			Token:     clauseList.GetToken(),
+			Token:     clauseTok,
 			Name:      methodSym.Value,
 			Args:      argsNode,
 			Body:      body,
@@ -295,7 +302,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 		impl := pf.BuildProtocolImpl(fnNode, sig)
 		if pf.HasDispatchKey(impl.DispatchKey) {
-			return nil, typeErr(clauseList.GetToken(), "duplicate implementation of protocol %s method %s for [%s]",
+			return nil, typeErr(clauseTok, "duplicate implementation of protocol %s method %s for [%s]",
 				proto.Name.Value, methodSym.Value, formatTypeNames(impl.DispatchTypes))
 		}
 
@@ -306,7 +313,8 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			normArgs:  normArgs,
 			hasSpread: hasSpread,
 			body:      body,
-			tok:       clauseList.GetToken(),
+			tok:       clauseTok,
+			retTok:    retTok,
 		})
 	}
 
@@ -348,7 +356,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 		if !isAssignableInEnv(bodyType, pm.impl.Sig.ReturnType, false, bodyEnv) {
 			restoreProtocol(proto, rollback)
-			return nil, typeErr(pm.tok, "impl %s.%s: return type mismatch: expected %s, got %s",
+			return nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
 				proto.Name.Value, pm.spec.Name, ast.TypeName(pm.impl.Sig.ReturnType), ast.TypeName(bodyType))
 		}
 	}
@@ -451,17 +459,21 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		}
 		return impl.Sig.ReturnType, nil
 	} else {
+		dispatchErrTok := callTok
+		if len(pf.Spec.DispatchIndices) == 1 {
+			dispatchErrTok = argToken(argNodes, pf.Spec.DispatchIndices[0], callTok)
+		}
 		// Case C: If any dispatch arg is a Union (or named Union like ExecResult), check every
 		// variant combination against registered impls and combine their return types.
 		expanded := expandUnionDispatchTuples(dispatchArgTypes)
 		if expanded == nil {
-			return nil, typeErr(callTok, "%v", err)
+			return nil, typeErr(dispatchErrTok, "%v", err)
 		}
 		var retTypes []ast.TypeAsserter
 		for _, tuple := range expanded {
 			impl, uErr := pf.ResolveStatic(tuple)
 			if uErr != nil {
-				return nil, typeErr(callTok, "%v", uErr)
+				return nil, typeErr(dispatchErrTok, "%v", uErr)
 			}
 			if impl.Sig.IsGeneric() {
 				// Substitute the concrete variant tuple into a copy of argTypes for generic checking.
@@ -541,7 +553,7 @@ func checkNonDispatchArgs(callTok *tokens.Token, pf *ast.ProtocolFn, sig *ast.Fn
 			return typeErr(callTok, "%s: expected %d arguments, got %d", pf.Name, minArity, len(argTypes))
 		}
 		if !isAssignableInEnv(argTypes[i], expected, false, env) {
-			return typeErr(callTok, "%s: argument %d: expected %s, got %s",
+			return typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got %s",
 				pf.Name, i+1, ast.TypeName(expected), ast.TypeName(argTypes[i]))
 		}
 	}

@@ -2,7 +2,7 @@
 
 A statically typed Lisp implemented in Go where **indentation replaces outer parentheses**.
 
-- **Indentation-based syntax**: tabs create nested lists; inline `(...)` lists are still allowed.
+- **Indentation-based syntax**: 4-space indentation creates nested lists; inline `(...)` lists are still allowed.
 - **3-phase static pipeline**: macro expansion (`MacroExpand`) → separate static evaluator (`typechecker/`) → lean runtime evaluator (`evaluator/`).
 - **Simple, Elm-inspired types**: unified `type` for nominal wrappers and parameterized types (`type Maybe [t]`), structs, type unions, rank-1 erased generics with `where` constraints, and `protocol`/`impl` polymorphism.
 - **No OOP**: data lives in keyword-keyed structs and collections, operated on by single-definition functions and protocols with strict nominal dispatch.
@@ -25,7 +25,7 @@ make build
 make test       # or: go test ./...
 ```
 
-> **Note:** Run commands from inside the repository so the interpreter can locate `core/` modules relative to `main.go`. The REPL evaluates one line at a time, so omit outer parentheses at the top level (e.g. `+ 1 (+ 2 3)`) and use inline `(...)` only for nested sub-expressions; multi-line indented forms work in `.x` source files and tests.
+> **Note:** Run commands from inside the repository so the interpreter can locate `core/` modules relative to `main.go`. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.
 
 ---
 
@@ -42,14 +42,14 @@ concat "Hello " "world"
 
 ### Indentation and Nested Lists
 
-Each increase in indentation opens a nested list inside the enclosing form. **Only tab characters (`\t`) are valid indentation**, and indentation may only increase by one level at a time:
+Each increase in indentation opens a nested list inside the enclosing form. **Indentation uses 4 spaces per level** (tabs outside string literals are not allowed), and indentation may only increase by one level at a time:
 
 ```lisp
 anno greet [Str] Str
 defn greet [name]
-	let greeting
-		if (= name "alice") "Yo" "Hello"
-	concat greeting " " name
+    let greeting
+        if (= name "alice") "Yo" "Hello"
+    concat greeting " " name
 ```
 
 The block above parses equivalently to:
@@ -72,7 +72,7 @@ Standard Lisp parentheses `(...)` can be used anywhere inline for nested lists:
 
 ### Line Continuation
 
-Spaces and commas (`,`) are treated as whitespace, so starting a subsequent line with `,` or a space continues the current expression without starting a new top-level list:
+Inside delimiters (`(...)`, `[...]`, `{...}`), leading spaces on subsequent lines are treated as whitespace for free alignment. Outside delimiters, starting a line with `,` (optionally preceded by spaces) continues the previous expression without starting a new top-level list:
 
 ```lisp
 [ 1 2
@@ -108,7 +108,7 @@ Binds a symbol in the current scope (and exports it automatically when at module
 ```lisp
 let name "alice"
 let greeting
-	if (= name "alice") "Yo" "Hello"
+    if (= name "alice") "Yo" "Hello"
 ```
 
 ### `do`
@@ -117,8 +117,8 @@ Evaluates a sequence of expressions in order and returns the last value:
 
 ```lisp
 do
-	let x 10
-	+ x 5
+    let x 10
+    + x 5
 ```
 
 ### `if`
@@ -136,9 +136,9 @@ Multi-branch conditional provided as a macro in [core/macros.x](core/macros.x) (
 
 ```lisp
 cond
-	(= 1 2) "first"
-	(= 1 3) "second"
-	(= 1 1) "matched"
+    (= 1 2) "first"
+    (= 1 3) "second"
+    (= 1 1) "matched"
 ```
 
 ---
@@ -150,7 +150,7 @@ Every `defn` must be preceded by an `anno` declaration specifying its signature 
 ```lisp
 anno add [Int Int] Int
 defn add [x y]
-	+ x y
+    + x y
 
 add 2 3
 ```
@@ -161,11 +161,11 @@ add 2 3
 ```lisp
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f x]
-	f x
+    f x
 
 anno inc [Int] Int
 defn inc [n]
-	+ n 1
+    + n 1
 
 let f inc
 apply_int f 41
@@ -177,20 +177,20 @@ Polymorphism is provided through `protocol` and `impl`. A `protocol` declares on
 
 ```lisp
 protocol Printable [a]
-	anno show [a] Str
-	anno describe [a Str] Str
+    anno show [a] Str
+    anno describe [a Str] Str
 
 impl Printable Int
-	defn show [n]
-		str n
-	defn describe [n prefix]
-		concat prefix ": Int(" (str n) ")"
+    defn show [n]
+        str n
+    defn describe [n prefix]
+        concat prefix ": Int(" (str n) ")"
 
 impl Printable Str
-	defn show [s]
-		s
-	defn describe [s prefix]
-		concat prefix ": Str(" s ")"
+    defn show [s]
+        s
+    defn describe [s prefix]
+        concat prefix ": Str(" s ")"
 
 show 42
 describe "hello" "msg"
@@ -200,11 +200,11 @@ Multi-parameter protocols are also supported (dispatching on the argument positi
 
 ```lisp
 protocol Merge [a b out]
-	anno merge [a b] out
+    anno merge [a b] out
 
 impl Merge Str Int Str
-	defn merge [s n]
-		concat s (str n)
+    defn merge [s n]
+        concat s (str n)
 
 merge "v" 2
 ```
@@ -216,7 +216,7 @@ merge "v" 2
 ```lisp
 anno render_labeled [Printable Str] Str
 defn render_labeled [x label]
-	describe x label
+    describe x label
 ```
 
 ### Generics & `where` Constraints
@@ -229,36 +229,36 @@ defn render_labeled [x label]
 ```lisp
 anno id [a] a
 defn id [x]
-	x
+    x
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-	match (car xs)
-		Nil
-			'()
-		head
-			cons (f head) (map f (cdr xs))
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
 
 anno double [a] a
-	where (Combinable a)
+    where (Combinable a)
 defn double [x]
-	combine x x
+    combine x x
 
 anno merge_and_show [a b] Str
-	where (Merge a b out) (Printable out)
+    where (Merge a b out) (Printable out)
 defn merge_and_show [x y]
-	show (merge x y)
+    show (merge x y)
 ```
 
 Protocols also support **super-constraints** (`where`) and **method-level generic type variables**:
 
 ```lisp
 protocol Ord [a]
-	where (Eq a)
-	anno cmp [a a] Int
+    where (Eq a)
+    anno cmp [a a] Int
 
 protocol Foldable [c a]
-	anno fold [(Fn [b a] b) b c] b
+    anno fold [(Fn [b a] b) b c] b
 ```
 
 ### Variadic Arguments
@@ -268,11 +268,11 @@ Spread syntax `..` represents a trailing variadic parameter in type signatures (
 ```lisp
 anno join_tagged [Str ..Str] Str
 defn join_tagged [tag ..parts]
-	match (car parts)
-		(Str first)
-			concat tag ":" first
-		Nil
-			tag
+    match (car parts)
+        (Str first)
+            concat tag ":" first
+        Nil
+            tag
 
 + 1 2 3 4
 concat "a" "b" "c"
@@ -294,7 +294,7 @@ type YourInt Int
 
 anno inc [MyInt] MyInt
 defn inc [num]
-	MyInt (+ num 1)
+    MyInt (+ num 1)
 
 inc (MyInt 1)
 ```
@@ -328,7 +328,7 @@ let a (Id 1)
 let b (Id "abc")
 
 type ExprTree
-	Union Int Str (List ExprTree)
+    Union Int Str (List ExprTree)
 ```
 
 ### Parameterized Types
@@ -337,10 +337,10 @@ type ExprTree
 
 ```lisp
 type Maybe [t]
-	Union Nil t
+    Union Nil t
 
 type Result [e t]
-	Union e t
+    Union e t
 
 type MaybeInt (Maybe Int)
 let none (MaybeInt nil)
@@ -355,13 +355,13 @@ Structs are keyword-keyed records defined with `{:field Type}`:
 
 ```lisp
 type User {
-	:name Str
-	:age Int
+    :name Str
+    :age Int
 }
 
 anno get_name [User] Str
 defn get_name [user]
-	user :name
+    user :name
 
 let user (User {:name "alice" :age 30})
 user :name
@@ -375,10 +375,10 @@ get_name user
 
 ```lisp
 type Config {
-	:name Str
-	:count Int
-	:items (Vec Str)
-	:active Bool
+    :name Str
+    :count Int
+    :items (Vec Str)
+    :active Bool
 }
 
 let cfg (Config {:name "app"})
@@ -400,12 +400,12 @@ cfg :count
 ```lisp
 let v 42
 match v
-	1
-		"one"
-	(Int n)
-		+ n 1
-	(Str s)
-		concat "str: " s
+    1
+        "one"
+    (Int n)
+        + n 1
+    (Str s)
+        concat "str: " s
 ```
 
 Vector destructuring:
@@ -413,8 +413,8 @@ Vector destructuring:
 ```lisp
 let pair [10 20]
 match pair
-	[a b]
-		+ a b
+    [a b]
+        + a b
 ```
 
 Matching on a `Result` union:
@@ -424,13 +424,13 @@ type Err Str
 
 anno check_status [Str] (Result Err Str)
 defn check_status [status]
-	if (= status "ok") "success" (Err "something went wrong")
+    if (= status "ok") "success" (Err "something went wrong")
 
 match (check_status "ok")
-	(Err e)
-		concat "error: " e
-	(Str val)
-		val
+    (Err e)
+        concat "error: " e
+    (Str val)
+        val
 ```
 
 > **Note:** `match` panics at runtime if no clause matches.
@@ -462,7 +462,7 @@ Macros expand in **Phase 1** (before static type checking and runtime evaluation
 
 ```lisp
 defmacro unless [condition ..body]
-	`(if ~condition nil (do ~..body))
+    `(if ~condition nil (do ~..body))
 
 unless false (+ 1 2)
 ```
@@ -471,9 +471,9 @@ Macros work seamlessly with `protocol` and `impl` (for example, generating boile
 
 ```lisp
 defmacro derive_printable [type_name prefix]
-	`(impl Printable ~type_name
-		(defn show [x] (concat ~prefix (str x)))
-		(defn describe [x label] (concat label "=" ~prefix (str x))))
+    `(impl Printable ~type_name
+        (defn show [x] (concat ~prefix (str x)))
+        (defn describe [x label] (concat label "=" ~prefix (str x))))
 ```
 
 ---

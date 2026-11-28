@@ -1,0 +1,146 @@
+package repl
+
+import (
+	"bytes"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/sero-lang/lm/evaluator"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
+	session, err := NewSession()
+	require.NoError(t, err)
+
+	eval := func(code string) string {
+		var out bytes.Buffer
+		session.EvalInput(code, &out)
+		return strings.TrimSpace(out.String())
+	}
+
+	// Basic expression with static type
+	assert.Equal(t, "3 : Int", eval("+ 1 2"))
+	assert.Equal(t, `"hello" : Str`, eval(`"hello"`))
+
+	// Struct formatting (sorted keys, clean spacing)
+	assert.Equal(t, `{:age 30 :name "alice"} : {:age Int :name Str}`, eval(`{:name "alice" :age 30}`))
+
+	// Define anno + buggy defn, call it, then fix defn without repeating anno
+	assert.Equal(t, "(Fn [Int Int] Int)", eval("anno add [Int Int] Int"))
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    + x 1"))
+	assert.Equal(t, "3 : Int", eval("add 2 3"))
+
+	// Failing edit preserves previous working defn
+	errOut := eval("defn add [x y]\n    \"oops\"")
+	assert.Contains(t, errOut, "TypeError")
+	assert.Equal(t, "3 : Int", eval("add 2 3"))
+
+	// Fix defn directly
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    + x y"))
+	assert.Equal(t, "5 : Int", eval("add 2 3"))
+
+	// Define protocol and impl, then edit impl in place
+	assert.Equal(t, "<protocol Printable>", eval("protocol Printable [a]\n    anno show [a] Str"))
+	assert.Equal(t, "nil : Nil", eval("impl Printable Int\n    defn show [n]\n        concat \"bad:\" (str n)"))
+	assert.Equal(t, `"bad:42" : Str`, eval("show 42"))
+
+	assert.Equal(t, "nil : Nil", eval("impl Printable Int\n    defn show [n]\n        concat \"ok:\" (str n)"))
+	assert.Equal(t, `"ok:42" : Str`, eval("show 42"))
+
+	// Verify REPL definitions do NOT pollute core module Exports
+	coreMod, err := evaluator.LoadModule("core")
+	require.NoError(t, err)
+	_, leakedAdd := coreMod.Exports["add"]
+	_, leakedProto := coreMod.Exports["Printable"]
+	assert.False(t, leakedAdd)
+	assert.False(t, leakedProto)
+}
+
+func TestSessionRecoversFromLexerParserAndRuntimePanics(t *testing.T) {
+	session, err := NewSession()
+	require.NoError(t, err)
+
+	eval := func(code string) string {
+		var out bytes.Buffer
+		session.EvalInput(code, &out)
+		return out.String()
+	}
+
+	// Lexer errors should not panic
+	assert.Contains(t, eval(`let s "unclosed`), "Unterminated string")
+	assert.Contains(t, eval("do\n        + 1 2"), "Invalid increase in indent")
+
+	// Missing module import should return error instead of log.Fatal
+	assert.Contains(t, eval(`import non_existent_mod_abc`), "cannot load module")
+
+	// Non-exhaustive match runtime panic should be caught cleanly
+	out := eval("match 99\n    1\n        \"one\"")
+	assert.Contains(t, out, "Runtime panic:")
+
+	// Session remains usable after errors/panics
+	assert.Equal(t, "42 : Int\n", eval("+ 40 2"))
+}
+
+func TestEditorReadLoopHistoryArrowEditingAndBackspace(t *testing.T) {
+	history := NewHistory("")
+	var renderOut bytes.Buffer
+
+	runEditor := func(keys string, startLine int) (string, int, error) {
+		renderOut.Reset()
+		ed := &Editor{
+			out:     &renderOut,
+			history: history,
+			buf:     NewBuffer(),
+		}
+		kr := NewKeyReader(strings.NewReader(keys))
+		ren := NewRenderer(&renderOut, func() int { return 80 }, startLine)
+		return ed.readLoop(kr, ren)
+	}
+
+	// 1. Type a multi-line defn with a typo ("oops") using auto-indent and Enter on blank line.
+	code1, drawn1, err := runEditor("defn add [x y]\r+ x \"oops\"\r\r", 1)
+	require.NoError(t, err)
+	assert.Equal(t, "defn add [x y]\n    + x \"oops\"", code1)
+	assert.Equal(t, 2, drawn1)
+	history.Add(code1)
+
+	// 2. Press Up on empty prompt -> recalls whole multi-line defn; edit with Backspace/Rune -> submit.
+	code2, drawn2, err := runEditor("\x1b[A\x7f\x7f\x7f\x7f\x7f\x7fy\r\r", 3)
+	require.NoError(t, err)
+	assert.Equal(t, "defn add [x y]\n    + x y", code2)
+	assert.Equal(t, 2, drawn2)
+	history.Add(code2)
+
+	// 3. Test Backspace on a new line with 2 indent levels (8 spaces) dedents 4 spaces per press and walks back.
+	code3, drawn3, err := runEditor("impl Printable Int\rdefn show [n]\rstr n\r\x7f\x7f\x7f\x7fm\r\r", 5)
+	require.NoError(t, err)
+	assert.Equal(t, "impl Printable Int\n    defn show [n]\n        str m", code3)
+	assert.Equal(t, 3, drawn3)
+
+	// 4. Ctrl+C cancels cleanly without returning EOF.
+	_, drawn4, err := runEditor("let x 1\x03", 8)
+	assert.ErrorIs(t, err, ErrInterrupted)
+	assert.Equal(t, 1, drawn4)
+
+	// 5. Ctrl+D on empty buffer returns io.EOF.
+	_, _, err = runEditor("\x04", 9)
+	assert.ErrorIs(t, err, io.EOF)
+}
+
+func TestRunNonTTYPipedMultiline(t *testing.T) {
+	session, err := NewSession()
+	require.NoError(t, err)
+
+	input := "anno add [Int Int] Int\ndefn add [x y]\n    + x y\n\nadd 2 3\n"
+	var out bytes.Buffer
+	runNonTTY(session, strings.NewReader(input), &out)
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	require.Equal(t, 3, len(lines))
+	assert.Equal(t, "(Fn [Int Int] Int)", lines[0])
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", lines[1])
+	assert.Equal(t, "5 : Int", lines[2])
+}

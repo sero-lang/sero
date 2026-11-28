@@ -46,11 +46,11 @@ type Headers (Map Keyword Str)
 
 anno label [Status] Str
 defn label [s]
-	match s
-		:ok
-			"good"
-		(Keyword k)
-			"other"
+    match s
+        :ok
+            "good"
+        (Keyword k)
+            "other"
 
 let s (Status :ok)
 if (= :a :a) (label s) "fail"
@@ -74,32 +74,32 @@ if (= :a :a) (label s) "fail"
 			{
 				code: `
 match :hello
-	Keyword
-		"kw"
+    Keyword
+        "kw"
 `,
 				expected: "kw",
 			},
 			{
 				code: `
 match '(1 2)
-	(List xs)
-		car xs
+    (List xs)
+        car xs
 `,
 				expected: "1",
 			},
 			{
 				code: `
 match [1 2]
-	Vec
-		"vec"
+    Vec
+        "vec"
 `,
 				expected: "vec",
 			},
 			{
 				code: `
 match {:a 1}
-	Struct
-		"struct"
+    Struct
+        "struct"
 `,
 				expected: "struct",
 			},

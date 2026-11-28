@@ -15,19 +15,19 @@ func TestGenerics(t *testing.T) {
 		code := `
 anno id [a] a
 defn id [x]
-	x
+    x
 
 anno first_of [a b] a
 defn first_of [x y]
-	x
+    x
 
 anno unwrap_or [(Maybe a) a] a
 defn unwrap_or [m fallback]
-	match m
-		Nil
-			fallback
-		val
-			val
+    match m
+        Nil
+            fallback
+        val
+            val
 
 let a (+ (id 40) 2)
 let b (first_of "ok" 999)
@@ -46,39 +46,39 @@ concat (str a) ":" b ":" (str c) ":" (str d)
 		code := `
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-	match (car xs)
-		Nil
-			'()
-		head
-			cons (f head) (map f (cdr xs))
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
 
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
-	match (car xs)
-		Nil
-			'()
-		head
-			if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+    match (car xs)
+        Nil
+            '()
+        head
+            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
-	match (car xs)
-		Nil
-			acc
-		head
-			reduce f (f acc head) (cdr xs)
+    match (car xs)
+        Nil
+            acc
+        head
+            reduce f (f acc head) (cdr xs)
 
 anno id [a] a
 defn id [x]
-	x
+    x
 
 anno inc [Int] Int
 defn inc [n]
-	+ n 1
+    + n 1
 
 anno is_two [Int] Bool
 defn is_two [n]
-	= n 2
+    = n 2
 
 let nums (list 1 2 3)
 let bumped (map inc nums)
@@ -98,27 +98,27 @@ concat (str sum) "|" joined "|" (str twos)
 
 		code := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Int
-	defn show [n]
-		concat "#" (str n)
+    defn show [n]
+        concat "#" (str n)
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-	match (car xs)
-		Nil
-			'()
-		head
-			cons (f head) (map f (cdr xs))
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
-	match (car xs)
-		Nil
-			acc
-		head
-			reduce f (f acc head) (cdr xs)
+    match (car xs)
+        Nil
+            acc
+        head
+            reduce f (f acc head) (cdr xs)
 
 reduce concat "" (map show (list 1 2 3))
 `
@@ -132,44 +132,44 @@ reduce concat "" (map show (list 1 2 3))
 
 		code := `
 protocol Combinable [a]
-	anno combine [a a] a
+    anno combine [a a] a
 
 impl Combinable Int
-	defn combine [x y]
-		+ x y
+    defn combine [x y]
+        + x y
 
 impl Combinable Str
-	defn combine [x y]
-		concat x y
+    defn combine [x y]
+        concat x y
 
 anno double [a] a
-	where (Combinable a)
+    where (Combinable a)
 defn double [x]
-	combine x x
+    combine x x
 
 anno quadruple [a] a
-	where (Combinable a)
+    where (Combinable a)
 defn quadruple [x]
-	double (double x)
+    double (double x)
 
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Str
-	defn show [s]
-		concat "[" s "]"
+    defn show [s]
+        concat "[" s "]"
 
 protocol Merge [a b out]
-	anno merge [a b] out
+    anno merge [a b] out
 
 impl Merge Str Int Str
-	defn merge [s n]
-		concat s (str n)
+    defn merge [s n]
+        concat s (str n)
 
 anno merge_and_show [a b] Str
-	where (Merge a b out) (Printable out)
+    where (Merge a b out) (Printable out)
 defn merge_and_show [x y]
-	show (merge x y)
+    show (merge x y)
 
 let n (+ (quadruple 5) 2)
 let s (double "ha")
@@ -186,41 +186,41 @@ concat (str n) ":" s ":" m
 
 		code := `
 protocol Eq [a]
-	anno eq [a a] Bool
+    anno eq [a a] Bool
 
 protocol Ord [a]
-	where (Eq a)
-	anno cmp [a a] Int
+    where (Eq a)
+    anno cmp [a a] Int
 
 impl Eq Int
-	defn eq [x y]
-		= x y
+    defn eq [x y]
+        = x y
 
 impl Ord Int
-	defn cmp [x y]
-		if (= x y) 0 1
+    defn cmp [x y]
+        if (= x y) 0 1
 
 anno same_ord [a a] Bool
-	where (Ord a)
+    where (Ord a)
 defn same_ord [x y]
-	eq x y
+    eq x y
 
 type IntList (List Int)
 
 protocol Foldable [c a]
-	anno fold [(Fn [b a] b) b c] b
+    anno fold [(Fn [b a] b) b c] b
 
 impl Foldable IntList Int
-	defn fold [f acc xs]
-		match (car xs)
-			Nil
-				acc
-			head
-				fold f (f acc head) (IntList (cdr xs))
+    defn fold [f acc xs]
+        match (car xs)
+            Nil
+                acc
+            head
+                fold f (f acc head) (IntList (cdr xs))
 
 anno append_num [Str Int] Str
 defn append_num [acc n]
-	concat acc (str n)
+    concat acc (str n)
 
 let s1 (fold + 0 (IntList (list 10 20 12)))
 let s2 (fold append_num "nums:" (IntList (list 1 2 3)))
@@ -237,19 +237,19 @@ concat (str (same_ord 4 4)) "|" (str s1) "|" s2
 
 		setup := `
 protocol Combinable [a]
-	anno combine [a a] a
+    anno combine [a a] a
 
 impl Combinable Int
-	defn combine [x y]
-		+ x y
+    defn combine [x y]
+        + x y
 
 impl Combinable Str
-	defn combine [x y]
-		concat x y
+    defn combine [x y]
+        concat x y
 
 anno double [a] a (where (Combinable a))
 defn double [x]
-	combine x x
+    combine x x
 `
 		_, err := evalTestCode(t, env, mod, setup)
 		require.NoError(t, err)
@@ -277,40 +277,40 @@ defn double [x]
 
 		code := `
 protocol Printable [a]
-	anno show [a] Str
+    anno show [a] Str
 
 impl Printable Int
-	defn show [n]
-		str n
+    defn show [n]
+        str n
 
 anno render_ex [Printable Str] Str
 defn render_ex [x prefix]
-	concat prefix ":" (show x)
+    concat prefix ":" (show x)
 
 anno render_gen [a Str] Str
-	where (Printable a)
+    where (Printable a)
 defn render_gen [x prefix]
-	render_ex x prefix
+    render_ex x prefix
 
 anno id [a] a
 defn id [x]
-	x
+    x
 
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f n]
-	f n
+    f n
 
 let picked
-	match [10 20]
-		[first _]
-			first
+    match [10 20]
+        [first _]
+            first
 
 let fallback
-	match 99
-		1
-			"one"
-		_
-			"other"
+    match 99
+        1
+            "one"
+        _
+            "other"
 
 concat (render_gen (apply_int id picked) "val") "|" fallback
 `

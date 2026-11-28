@@ -15,6 +15,9 @@ type ParserError struct {
 }
 
 func (p *ParserError) String() string {
+	if p.Token == nil {
+		return fmt.Sprintf("Parser error: %s\n", p.Error)
+	}
 	return fmt.Sprintf("Parser error at %d:%d: %s %s\n", p.Token.Line, p.Token.Col, p.Error, p.Token.Literal)
 }
 
@@ -27,10 +30,14 @@ type Parser struct {
 }
 
 func NewParser(input string) *Parser {
+	return NewParserWithStartLine(input, 1)
+}
+
+func NewParserWithStartLine(input string, startLine int) *Parser {
 	ast.ConnectCircularReferences()
-	lexer := lexer.NewLexer(input)
+	l := lexer.NewLexerWithStartLine(input, startLine)
 	return &Parser{
-		lexer: lexer,
+		lexer: l,
 		Program: &ast.List{
 			Value: []ast.Node{
 				&ast.Symbol{
@@ -56,7 +63,7 @@ func isIndent(token *tokens.Token) bool {
 }
 
 func getIndentLevel(token *tokens.Token) int {
-	return len(token.Literal)
+	return len(token.Literal) / lexer.IndentWidth
 }
 
 // indent form
@@ -120,7 +127,7 @@ func (p *Parser) parseClassicList() *ast.List {
 	for p.token.Type != tokens.RPAREN {
 		var node ast.Node
 		if p.token.Type == tokens.EOF {
-			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected )."})
+			p.Errors = append(p.Errors, &ParserError{Token: &lparenTok, Error: "Expected )."})
 			// break may be ?
 			return nil
 		}
@@ -147,8 +154,12 @@ func (p *Parser) parseVector() *ast.Vector {
 
 	for p.token.Type != tokens.RBRACKET {
 		if p.token.Type == tokens.EOF {
-			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ]."})
+			p.Errors = append(p.Errors, &ParserError{Token: lbracketTok, Error: "Expected ]."})
 			return nil
+		}
+		if p.token.Type == tokens.INDENT {
+			p.NextToken()
+			continue
 		}
 
 		if p.token.Type == tokens.LPAREN {
@@ -213,19 +224,20 @@ func (p *Parser) parseNode() ast.Node {
 	} else if p.token.Type == tokens.LBRACE {
 		return p.parseStruct()
 	} else if p.token.Type == tokens.BACKQUOTE {
-		node := ast.List{Type: ast.AListType}
+		node := ast.List{Token: *p.token, Type: ast.AListType}
 		node.Value = append(node.Value, &ast.Symbol{
 			Token: p.token,
 			Type:  ast.ASymbolType})
 		nextToken := p.NextToken()
 		if nextToken.Type != tokens.LPAREN {
 			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ("})
+			return nil
 		}
 		node.Value = append(node.Value, p.parseClassicList())
 		return &node
 		// 'sym and '(+ 1 2)
 	} else if p.token.Type == tokens.QUOTE {
-		node := ast.List{Type: ast.AListType}
+		node := ast.List{Token: *p.token, Type: ast.AListType}
 		node.Value = append(node.Value, &ast.Quote{Token: p.token})
 		nextToken := p.NextToken()
 		if nextToken.Type == tokens.LPAREN {
@@ -247,10 +259,33 @@ func (p *Parser) parseNode() ast.Node {
 func (p *Parser) NextToken() *tokens.Token {
 	if p.realToken == nil {
 		token := p.lexer.NextToken()
+		if token == nil {
+			errs := p.lexer.Errors()
+			if len(errs) > 0 {
+				last := errs[len(errs)-1]
+				p.Errors = append(p.Errors, &ParserError{
+					Token: &tokens.Token{Line: last.Line, Col: last.Col},
+					Error: last.Error,
+				})
+			} else {
+				p.Errors = append(p.Errors, &ParserError{
+					Token: &tokens.Token{},
+					Error: "Lexer error",
+				})
+			}
+			p.token = &tokens.Token{Type: tokens.EOF, Literal: tokens.EOF}
+			p.realToken = nil
+			return p.token
+		}
 
 		// insert a phony indent to make our life easier while parsing lists
 		if token.Col == 1 && !isIndent(token) {
-			p.token = &tokens.Token{Type: tokens.INDENT, Literal: ""}
+			p.token = &tokens.Token{
+				Type:    tokens.INDENT,
+				Literal: "",
+				Line:    token.Line,
+				Col:     token.Col,
+			}
 			p.realToken = token
 			return p.token
 		}
@@ -278,7 +313,7 @@ func (p *Parser) parseStruct() *ast.Struct {
 		}
 		count++
 		if p.token.Type == tokens.EOF {
-			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected }."})
+			p.Errors = append(p.Errors, &ParserError{Token: lbraceTok, Error: "Expected }."})
 			return nil
 		}
 		var node ast.Node

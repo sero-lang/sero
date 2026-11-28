@@ -22,7 +22,7 @@ func (c *Checker) checkMatch(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 	for _, clause := range clauses.Value {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 2 {
-			return nil, typeErr(clause.GetToken(), "match clause must have a pattern and a body")
+			return nil, typeErr(nodeToken(clause, first.GetToken()), "match clause must have a pattern and a body")
 		}
 		pattern := ast.Car(clauseList)
 		body := ast.Cdr(clauseList)
@@ -83,7 +83,7 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 	// Type + binding: (Int n), (Err e), (StdOut out), (List xs), (Printable p)
 	case *ast.List:
 		if len(p.Value) < 1 || len(p.Value) > 2 {
-			return nil, nil, typeErr(p.GetToken(), "invalid match type pattern: expected (Type) or (Type binding)")
+			return nil, nil, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
 		}
 		if sym, ok := p.Value[0].(*ast.Symbol); ok && ast.IsLowercaseIdent(sym.Value) {
 			return nil, nil, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)

@@ -1,0 +1,156 @@
+package typechecker_test
+
+import (
+	"testing"
+
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/evaluator"
+	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/lm/typechecker"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func checkWithStartLine(t *testing.T, code string, startLine int) error {
+	t.Helper()
+	env := ast.NewEnvironment()
+	_, err := evaluator.LoadBuiltins(env)
+	require.NoError(t, err)
+
+	p := parser.NewParserWithStartLine(code, startLine)
+	p.Parse()
+	require.Empty(t, p.Errors)
+
+	expanded, err := evaluator.MacroExpand(p.Program, env, nil)
+	require.NoError(t, err)
+
+	_, err = typechecker.New(evaluator.LoadModule).Check(expanded, typechecker.FromEnv(env))
+	return err
+}
+
+func TestTypeErrorLocations(t *testing.T) {
+	cases := []struct {
+		name      string
+		code      string
+		startLine int
+		wantLine  int
+		wantCol   int
+		wantSub   string
+	}{
+		{
+			name:      "call argument mismatch points to offending arg",
+			code:      `+ 1 "a"`,
+			startLine: 1,
+			wantLine:  1,
+			wantCol:   5,
+			wantSub:   "argument 2: expected Int, got Str",
+		},
+		{
+			name:      "call argument mismatch with startLine offset",
+			code:      "let x 1\n+ x \"bad\"",
+			startLine: 10,
+			wantLine:  11,
+			wantCol:   5,
+			wantSub:   "argument 2: expected Int, got Str",
+		},
+		{
+			name:      "indented call argument mismatch points to exact visual col",
+			code:      "anno add [Int Int] Int\ndefn add [x y]\n    + x \"bad\"",
+			startLine: 1,
+			wantLine:  3,
+			wantCol:   9,
+			wantSub:   "argument 2: expected Int, got Str",
+		},
+		{
+			name:      "defn return type mismatch points to final body expression",
+			code:      "anno add [Int Int] Int\ndefn add [x y]\n    let z (+ x y)\n    \"oops\"",
+			startLine: 4,
+			wantLine:  7,
+			wantCol:   5,
+			wantSub:   "return type mismatch: expected Int, got Str",
+		},
+		{
+			name:      "defn missing anno points to function name",
+			code:      "defn foo [x]\n    x",
+			startLine: 3,
+			wantLine:  3,
+			wantCol:   6,
+			wantSub:   "Undeclared function foo",
+		},
+		{
+			name:      "generic call arg mismatch points to offending arg",
+			code:      `cons 1 (list "a")`,
+			startLine: 2,
+			wantLine:  2,
+			wantCol:   8,
+			wantSub:   "cons: argument 2",
+		},
+		{
+			name:      "type construction mismatch points to bad value",
+			code:      "type MyInt Int\nMyInt \"bad\"",
+			startLine: 5,
+			wantLine:  6,
+			wantCol:   7,
+			wantSub:   "cannot construct MyInt from Str",
+		},
+		{
+			name: "impl return type mismatch points to method body expression",
+			code: `protocol Printable [a]
+    anno show [a] Str
+impl Printable Int
+    defn show [n]
+        + n 1`,
+			startLine: 1,
+			wantLine:  5,
+			wantCol:   9,
+			wantSub:   "impl Printable.show: return type mismatch: expected Str, got Int",
+		},
+		{
+			name: "single-dispatch protocol call without impl points to dispatch arg",
+			code: `protocol Printable [a]
+    anno show [a] Str
+impl Printable Int
+    defn show [n]
+        str n
+show true`,
+			startLine: 1,
+			wantLine:  6,
+			wantCol:   6,
+			wantSub:   "no implementation",
+		},
+		{
+			name: "protocol non-dispatch arg mismatch points to offending arg",
+			code: `protocol Printable [a]
+    anno describe [a Str] Str
+impl Printable Int
+    defn describe [n prefix]
+        concat prefix (str n)
+describe 42 99`,
+			startLine: 1,
+			wantLine:  6,
+			wantCol:   13,
+			wantSub:   "describe: argument 2: expected Str, got Int",
+		},
+		{
+			name:      "struct missing field points to field keyword",
+			code:      "let u {:name \"alice\"}\nu :age",
+			startLine: 1,
+			wantLine:  2,
+			wantCol:   3,
+			wantSub:   "field :age does not exist",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkWithStartLine(t, tc.code, tc.startLine)
+			require.Error(t, err)
+			te, ok := err.(*typechecker.TypeError)
+			require.True(t, ok, "expected *typechecker.TypeError, got %T (%v)", err, err)
+			require.NotNil(t, te.Token)
+			assert.Equal(t, tc.wantLine, te.Token.Line, "error was: %s", err.Error())
+			assert.Equal(t, tc.wantCol, te.Token.Col, "error was: %s", err.Error())
+			assert.Contains(t, err.Error(), tc.wantSub)
+		})
+	}
+}

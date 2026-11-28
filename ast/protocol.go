@@ -187,6 +187,90 @@ func (p *Protocol) Clone() *Protocol {
 	return cp
 }
 
+// RemoveImpl removes an existing implementation from a cloned Protocol (used by the
+// interactive REPL when staging a replacement `impl` without adding branches to hot paths).
+func (p *Protocol) RemoveImpl(concreteTypes []TypeAsserter, dispatchKeys map[string]string) {
+	if len(p.MethodList) == 0 {
+		return
+	}
+
+	targetTupleKey := TupleTypeKey(concreteTypes)
+	removeIdx := make(map[int]bool)
+	for i, tuple := range p.ImplTuples {
+		if TupleTypeKey(tuple) == targetTupleKey {
+			removeIdx[i] = true
+		}
+	}
+	for methodName, key := range dispatchKeys {
+		pf, ok := p.Fns[methodName]
+		if !ok {
+			continue
+		}
+		for i, impl := range pf.AllImpls {
+			if impl.DispatchKey == key {
+				removeIdx[i] = true
+			}
+		}
+	}
+	if len(removeIdx) == 0 {
+		return
+	}
+
+	for _, pf := range p.Fns {
+		newAll := make([]*ProtocolImpl, 0, len(pf.AllImpls))
+		for i, impl := range pf.AllImpls {
+			if removeIdx[i] {
+				delete(pf.ByDispatchKey, impl.DispatchKey)
+				if impl.ExactKey != "" {
+					delete(pf.ExactImpls, impl.ExactKey)
+				}
+				continue
+			}
+			newAll = append(newAll, impl)
+		}
+		pf.AllImpls = newAll
+
+		newFallback := make([]*ProtocolImpl, 0, len(pf.FallbackImpls))
+		for _, impl := range pf.FallbackImpls {
+			if _, stillPresent := pf.ByDispatchKey[impl.DispatchKey]; stillPresent {
+				newFallback = append(newFallback, impl)
+			}
+		}
+		pf.FallbackImpls = newFallback
+	}
+
+	remaining := make([][]TypeAsserter, 0, len(p.ImplTuples))
+	for i, tuple := range p.ImplTuples {
+		if !removeIdx[i] {
+			remaining = append(remaining, tuple)
+		}
+	}
+	p.ImplTuples = nil
+	p.ImplTypeKeys = make(map[string]bool, len(remaining))
+	p.ExactTypes = make(map[string]bool, len(remaining))
+	p.FallbackTypes = nil
+	for _, tuple := range remaining {
+		p.RegisterImplType(tuple)
+	}
+}
+
+// CopyImplsFrom atomically replaces this Protocol's implementation tables with those from src
+// (used by the interactive REPL to commit a validated staged Protocol clone in place).
+func (p *Protocol) CopyImplsFrom(src *Protocol) {
+	p.ExactTypes = src.ExactTypes
+	p.FallbackTypes = src.FallbackTypes
+	p.ImplTypeKeys = src.ImplTypeKeys
+	p.ImplTuples = src.ImplTuples
+	for name, srcPF := range src.Fns {
+		if dstPF, ok := p.Fns[name]; ok {
+			dstPF.ExactImpls = srcPF.ExactImpls
+			dstPF.FallbackImpls = srcPF.FallbackImpls
+			dstPF.ByDispatchKey = srcPF.ByDispatchKey
+			dstPF.AllImpls = srcPF.AllImpls
+		}
+	}
+}
+
 // ProtocolImpl holds one concrete method implementation registered onto a ProtocolFn.
 type ProtocolImpl struct {
 	Fn            *Fn

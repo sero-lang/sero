@@ -15,7 +15,7 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 | Single test | `go test ./evaluator -run 'TestEval/quote'` |
 | Format | `make fmt` (`go fmt ./...`) |
 
-**Test baseline:** `evaluator` and `parser` pass. `lexer` fails (`TestNextToken`): `NewLexer` strips trailing tabs on whitespace-only lines, so the test's expected `INDENT` token on line 5 is never emitted. Do not assume CI is green, and do not "fix" this test as a side effect of unrelated work.
+**Test baseline:** All packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`) pass `go test ./...`.
 
 **Working directory matters:** `evaluator.GetProjectRoot()` walks up from the cwd until it finds `main.go`, and the `.x` modules are loaded relative to that directory. If run outside the repo, `LoadBuiltins` and `LoadModule` fail, and `LoadModule` calls `log.Fatal` on a missing directory.
 
@@ -23,13 +23,13 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 `source → lexer → tokens → parser → ast.List (do ...) → evaluator.Eval`
 
 - `tokens/`: token type constants and the `Token` struct (`Type, Line, Col, Literal, FilePath`).
-- `lexer/`: byte-based lexer.
-  - Whitespace is ` `, `,` and `\n`. **Only tabs are indentation**, and an indent may only grow by one level at a time.
+- `lexer/`: byte-based lexer (`NewLexer` / `NewLexerWithStartLine`).
+  - **4 spaces (`lexer.IndentWidth = 4`) is one indent level**, and an indent may only grow by one level at a time. Tabs (`\t`) outside string literals are rejected. Inside delimiters `()[]{}` or on lines starting with `,` (with optional leading spaces), leading spaces act as line continuation.
   - Only `true`/`false`/`nil` literals get dedicated token types. All type names (`Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Map`, `Expr`, etc.) and every other bare word lex as `SYMBOL` and resolve uniformly from the environment.
   - **There is no comment syntax yet.** `;` is lexed as a symbol.
   - `\` line breaks are **not implemented** (the `SLASH` constant exists but nothing uses it).
 - `parser/`: wraps the whole program in `(do ...)`.
-  - A token at column 1 starts a new top-level list (the parser inserts a phony empty `INDENT` token to mark it). A deeper indent opens a nested list.
+  - A token at column 1 starts a new top-level list (the parser inserts a phony empty `INDENT` token carrying that token's `Line:Col`). A deeper indent opens a nested list.
   - `( )` gives a classic list, `[ ]` a `Vector`, and `{ }` a `Struct` (keys must be keywords).
   - `'x` becomes `(' x)` and `` `(...) `` becomes ``(` (...))``. `~` is parsed as a plain symbol and `..` as `Spread`.
   - Errors are collected in `p.Errors` rather than returned.
@@ -39,14 +39,14 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
   - `Apply` handles calls to `Symbol`, `Macro`, `Fn`, `BuiltIn` and `Struct`, plus type construction through `TypeAsserter`.
   - `EvalBuiltInType` turns type expressions into asserters.
 - `evaluator/builtin.go`: `LoadBuiltins(env)` registers `append = car cdr cons concat str print println + exec`. The type of `exec` comes from `core/types/exec.x`.
-- `repl/`: loads the `core` and `core/types` modules, injects `cond`, `$`, `Maybe`, `Result` and the exec types into the env, then evaluates **one line at a time**, so multi-line indented forms cannot be entered in the REPL.
+- `repl/`: multi-line interactive raw-terminal REPL with cumulative `[N] ` line prompts (padded per multi-line block), 4-space auto-indent / smart `Tab` / `Shift+Tab` / `Backspace`, block-level history, staged top-level redefinition, and piped non-TTY mode with exact input line tracking. Loads `core` and `core/types` (`cond`, `$`, `Maybe`, `Result`, and exec types).
 - `core/*.x`: the Lisp-side stdlib. `macros.x` defines `cond` and `$`, `types.x` defines `Maybe` and `Result`, and `types/exec.x` defines the exec types. `ast/syntax.x` is a scratch example and is never loaded.
 
 ## Core design constraints (do not violate)
 - **Clean up parentheses `()` so code reads like Python or Ruby.**
   - Top-level expressions omit outer parentheses (`+ 1 2`, **not** `(+ 1 2)`).
-  - **Every indent level (`0, 1, 2, ...`) is a list `(...)`.** For example, `quote\n\t1` intentionally parses as `(quote (1))` and evaluates to `( 1 )`.
-  - **Values evaluate to themselves.** A single value on an indented line (e.g., `u` in `defn id [u]\n\tu`) parses as `(u)` and resolves to `u`.
+  - **Every indent level (`0, 1, 2, ...`) is a list `(...)`.** For example, `quote\n    1` intentionally parses as `(quote (1))` and evaluates to `( 1 )`.
+  - **Values evaluate to themselves.** A single value on an indented line (e.g., `u` in `defn id [u]\n    u`) parses as `(u)` and resolves to `u`.
 - **The AST is the runtime value.** In the words of `evaluator/eval.go`: "Lisp AST is combination of List, Symbol, Values. End of it. Lisp is a different language! Do not try to make it look like other langauges."
   - There is no separate object layer (unlike *Writing an Interpreter in Go*). `Eval` takes and returns `ast.Node`.
   - New value kinds must implement `ast.Node` (`TokenLiteral, String, GetToken, SetType, GetType`).
@@ -67,9 +67,9 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
   ```
   anno greet [Str] Str
   defn greet [name]
-  	concat "Hello " name
+      concat "Hello " name
   ```
-  `anno` also accepts a 2-arg form for named function types or indented `Fn` forms (`anno my_exec Exec`, `anno greet\n\tFn [Str] Str`). Variadic parameters are written `[..xs]` and their types `anno f [..Str] Str` / `(Fn [..Str] Str)`.
+  `anno` also accepts a 2-arg form for named function types or indented `Fn` forms (`anno my_exec Exec`, `anno greet\n    Fn [Str] Str`). Variadic parameters are written `[..xs]` and their types `anno f [..Str] Str` / `(Fn [..Str] Str)`.
 - **Multi-function dispatch on the first argument type.** `Environment.Set` stores `Fn`/`BuiltIn` values in `functionStore[name][firstArgType]`, and `GetFunc` dispatches on the first evaluated argument. Only functions may be redefined. Rebinding any other name returns a "redefinition" error, but most call sites ignore that return value.
 - **Type construction:** `(MyInt 1)` or `(User {...})`. Struct fields that are missing get filled with `ZeroValue()`.
 - **Truthiness:** only `false` and `nil` are falsy.
@@ -79,8 +79,8 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 ## Gotchas
 - `ast.ConnectCircularReferences()` adds `List`, `Vec` and `Struct` to `ExpType`; it is guarded with `sync.Once` (idempotent) and called automatically by `ast.NewEnvironment()`, `NewParser`, and `LoadBuiltins`.
 - Leftover debug output: `Apply` prints `"at macro"` and the REPL logs `module.Exports` at startup.
-- Tests compare exact error strings, such as `"Eval: 7:1: Undeclared function +1\n"`. If you change `EvalError.Error()` or `ParserError.String()`, update the tests that depend on them.
-- Source code needs real tab characters for indentation. Inside Go raw-string test fixtures, keep the tabs literal.
+- Tests compare exact error strings, such as `"TypeError: 7:4: +1: argument 1: expected MyInt, got YourInt\n"`. If you change `TypeError.Error()`, `EvalError.Error()`, or `ParserError.String()`, update the tests that depend on them.
+- Source code uses 4 spaces per indentation level (tabs outside string literals are rejected). Inside Go raw-string test fixtures, use 4 spaces per indent level.
 
 ## Testing conventions
 - Tests use `testify/assert`. Programs live in Go raw strings and are parsed with `parser.NewParser(code)` + `p.Parse()`. Assert that `p.Errors` is empty, then run `Eval(p.Program, env, nil)` and compare against `evaluated.String()`.
@@ -92,7 +92,7 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 | In `note.txt` / planned | Actual state |
 |---|---|
 | `anno name [Args] Ret` | Implemented (also supports 2-arg `anno name TypeExpr`). |
-| `\` line continuation | Not implemented. Lines starting with a space or `,` continue the previous line. |
+| `\` line continuation | Not implemented. Lines starting with `,` (with optional leading spaces) or inside `()[]{}` continue the previous line. |
 | `;` comments | Not lexed. |
 | `Map` literals and runtime maps | `Map k v` exists only as a type. `{}` produces a `Struct`. |
 | `note.txt`: "no struct, use map instead" | Structs exist, as keyword-keyed records that use the `{}` syntax. |

@@ -9,7 +9,7 @@ const (
 	KEYWORD   = "KEYWORD"
 	NEW_LINE  = "\n"
 	SPACE     = " "
-	INDENT    = "\t"
+	INDENT    = "INDENT"
 	LPAREN    = "("
 	RPAREN    = ")"
 	LBRACE    = "{"

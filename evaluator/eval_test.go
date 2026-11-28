@@ -14,12 +14,12 @@ func TestEval(t *testing.T) {
 		code := `
 anno greet [Str] Str
 defn greet [name]
-	let greeting
-		if (= name "alice") "Yo" "Hello"
-	concat greeting " " name
+    let greeting
+        if (= name "alice") "Yo" "Hello"
+    concat greeting " " name
 
 greet "alice"
-	`
+    `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		p := parser.NewParser(code)
@@ -37,7 +37,7 @@ type MyInt Int
 type YourInt Int
 anno +1 [MyInt] MyInt
 defn +1 [num]
-	MyInt (+ num 1)
+    MyInt (+ num 1)
 +1 (MyInt 1)
 `
 		code2 := `
@@ -45,7 +45,7 @@ type MyInt Int
 type YourInt Int
 anno +1 [MyInt] MyInt
 defn +1 [num]
-	MyInt (+ num 1)
+    MyInt (+ num 1)
 +1 (YourInt 1)
 `
 		tests := []struct {
@@ -53,7 +53,7 @@ defn +1 [num]
 			expected string
 		}{
 			{code: code1, expected: "2"},
-			{code: code2, expected: "TypeError: 7:1: +1: argument 1: expected MyInt, got YourInt\n"},
+			{code: code2, expected: "TypeError: 7:4: +1: argument 1: expected MyInt, got YourInt\n"},
 		}
 
 		for _, test := range tests {
@@ -133,9 +133,9 @@ defn +1 [num]
 	t.Run("cond", func(t *testing.T) {
 		cond := `
 cond
-	(= 1 2) "it is false"
-	(= 1 3) "it is false"
-	(= 1 1) "it is true"
+    (= 1 2) "it is false"
+    (= 1 3) "it is false"
+    (= 1 1) "it is true"
 `
 		tests := []struct {
 			code     string

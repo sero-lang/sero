@@ -12,18 +12,18 @@ func TestEvalStruct(t *testing.T) {
 	t.Run("struct", func(t *testing.T) {
 		code := `
 type User {
-	:name Str
-	:age Int
+    :name Str
+    :age Int
 }
 
 anno get-name [User] Str
 defn get-name [user]
-	user :name
+    user :name
 
 let user (User {:name "alice" :age 30})
 user :name "alicia"
 get-name user
-	`
+    `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
 			t.Fatal(err)
@@ -44,15 +44,15 @@ get-name user
 		// Test that missing fields get zero values (Go-like behavior)
 		code := `
 type Config {
-	:name Str
-	:count Int
-	:items (Vec Str)
-	:active Bool
+    :name Str
+    :count Int
+    :items (Vec Str)
+    :active Bool
 }
 
 let config (Config {:name "test"})
 config :count
-	`
+    `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
 			t.Fatal(err)
@@ -74,13 +74,13 @@ config :count
 	t.Run("struct default value for vector", func(t *testing.T) {
 		code := `
 type Config {
-	:name Str
-	:items (Vec Str)
+    :name Str
+    :items (Vec Str)
 }
 
 let config (Config {:name "test"})
 config :items
-	`
+    `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
 			t.Fatal(err)
@@ -102,13 +102,13 @@ config :items
 	t.Run("struct default value for bool", func(t *testing.T) {
 		code := `
 type Config {
-	:name Str
-	:active Bool
+    :name Str
+    :active Bool
 }
 
 let config (Config {:name "test"})
 config :active
-	`
+    `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
 			t.Fatal(err)
@@ -131,13 +131,13 @@ config :active
 		// Verify that providing all fields still works
 		code := `
 type Point {
-	:x Int
-	:y Int
+    :x Int
+    :y Int
 }
 
 let p (Point {:x 10 :y 20})
 + (p :x) (p :y)
-	`
+    `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
 			t.Fatal(err)

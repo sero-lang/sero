@@ -74,8 +74,7 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 		}
 		return c.checkSyntaxQuote(ast.Car(rest), env)
 	case "defmacro":
-		// Macros are compile-time AST transformers handled in Phase 1 (MacroExpand).
-		return ast.ANilType, nil
+		return c.checkDefMacro(first, rest)
 	case "eval":
 		if len(rest.Value) != 1 {
 			return nil, typeErr(first.GetToken(), "eval requires 1 argument")
@@ -291,23 +290,42 @@ func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	return fnType, nil
 }
 
+func (c *Checker) checkDefMacro(first ast.Node, rest *ast.List) (ast.TypeAsserter, error) {
+	if len(rest.Value) >= 1 {
+		if _, ok := rest.Value[0].(*ast.Symbol); !ok {
+			return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "Expected a symbol for defmacro name, got %T", rest.Value[0])
+		}
+	}
+	if len(rest.Value) < 3 {
+		return nil, typeErr(first.GetToken(), "defmacro requires a name, parameter vector, and body")
+	}
+	nameSym := rest.Value[0].(*ast.Symbol)
+	argsNode := rest.Value[1]
+	if _, _, err := ast.ParseDefnParams(argsNode, nil); err != nil {
+		return nil, typeErr(nodeToken(argsNode, first.GetToken()), "defmacro %s: %v", nameSym.Value, err)
+	}
+	return ast.ANilType, nil
+}
+
 func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	if len(rest.Value) >= 1 {
+		if _, ok := rest.Value[0].(*ast.Symbol); !ok {
+			return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "Expected a symbol for defn name, got %T", rest.Value[0])
+		}
+	}
 	if len(rest.Value) < 3 {
 		return nil, typeErr(first.GetToken(), "defn requires a name, parameter vector, and body")
 	}
-	nameSym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "Expected a symbol for defn name, got %T", rest.Value[0])
-	}
+	nameSym := rest.Value[0].(*ast.Symbol)
 	name := nameSym.Value
 
 	annoType, ok := env.PopAnno(name)
 	if !ok {
-		return nil, typeErr(first.GetToken(), "Undeclared function %s, define its type first using 'anno'", name)
+		return nil, typeErr(nameSym.GetToken(), "Undeclared function %s, define its type first using 'anno'", name)
 	}
 	fnType, ok := annoType.(*ast.FnType)
 	if !ok {
-		return nil, typeErr(first.GetToken(), "Expected a function type asserter for %s, got %T", name, annoType)
+		return nil, typeErr(nameSym.GetToken(), "Expected a function type asserter for %s, got %T", name, annoType)
 	}
 	if _, exists := env.GetLocal(name); exists {
 		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s' (plain defn is single-definition; use protocol/impl for polymorphism)", name)
@@ -330,7 +348,8 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		bodyEnv.AddConstraints(fnType.Constraints...)
 	}
 
-	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(rest)))
+	bodyExprs := ast.Cdr(ast.Cdr(rest))
+	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 	bodyType, err := c.Check(body, bodyEnv)
 	if err != nil {
 		env.Unset(name)
@@ -338,7 +357,11 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 	if !isAssignableInEnv(bodyType, fnType.ReturnType, false, bodyEnv) {
 		env.Unset(name)
-		return nil, typeErr(first.GetToken(), "defn %s: return type mismatch: expected %s, got %s",
+		retTok := first.GetToken()
+		if len(bodyExprs.Value) > 0 {
+			retTok = nodeToken(bodyExprs.Value[len(bodyExprs.Value)-1], retTok)
+		}
+		return nil, typeErr(retTok, "defn %s: return type mismatch: expected %s, got %s",
 			name, ast.TypeName(fnType.ReturnType), ast.TypeName(bodyType))
 	}
 	return fnType, nil
@@ -556,7 +579,7 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 
 	// Explicit call or call with >= 1 argument.
 	callName := first.String()
-	callTok := first.GetToken()
+	callTok := nodeToken(first, form.GetToken())
 
 	// Check if callee is a type or protocol symbol (type construction).
 	if sym, ok := first.(*ast.Symbol); ok {
@@ -630,7 +653,7 @@ func (c *Checker) checkTypeConstruction(sym *ast.Symbol, targetType ast.TypeAsse
 		expected = ct.Def
 	}
 	if !ast.IsAssignableTo(argType, expected, false) {
-		return nil, typeErr(sym.GetToken(), "%s: cannot construct %s from %s (expected %s)",
+		return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()), "%s: cannot construct %s from %s (expected %s)",
 			sym.Value, ast.TypeName(targetType), ast.TypeName(argType), ast.TypeName(expected))
 	}
 	return targetType, nil
@@ -658,7 +681,7 @@ func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, arg
 			expected = fnType.Args[i]
 		}
 		if !isAssignableInEnv(argType, expected, false, env) {
-			return typeErr(callTok, "%s: argument %d: expected %s, got %s",
+			return typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got %s",
 				fnName, i+1, ast.TypeName(expected), ast.TypeName(argType))
 		}
 	}
@@ -670,7 +693,7 @@ func checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, 
 		return nil, typeErr(callTok, "A struct takes 1 or 2 arguments.")
 	}
 	if !ast.IsAssignableTo(argTypes[0], ast.AKeywordType, false) {
-		return nil, typeErr(argNodes[0].GetToken(), "struct field key must be a Keyword, got %s", ast.TypeName(argTypes[0]))
+		return nil, typeErr(nodeToken(argNodes[0], callTok), "struct field key must be a Keyword, got %s", ast.TypeName(argTypes[0]))
 	}
 	if st.Entries != nil {
 		if kw, ok := argNodes[0].(*ast.Keyword); ok {
@@ -682,7 +705,7 @@ func checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, 
 				return field.Type, nil
 			}
 			if !ast.IsAssignableTo(argTypes[1], field.Type, false) {
-				return nil, typeErr(argNodes[1].GetToken(), "field %s: expected %s, got %s",
+				return nil, typeErr(nodeToken(argNodes[1], callTok), "field %s: expected %s, got %s",
 					kw.String(), ast.TypeName(field.Type), ast.TypeName(argTypes[1]))
 			}
 			return structOwnerType, nil

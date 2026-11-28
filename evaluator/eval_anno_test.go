@@ -14,13 +14,13 @@ func TestAnno(t *testing.T) {
 		code := `
 type Err Str
 anno check [Str]
-	Result Err Str
+    Result Err Str
 defn check [status]
-	if (= status "ok") "good" (Err "bad")
+    if (= status "ok") "good" (Err "bad")
 
 match (check "ok")
-	(Err e) e
-	(Str s) s
+    (Err e) e
+    (Str s) s
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -38,9 +38,9 @@ match (check "ok")
 		mustLoadBuiltins(t, env)
 		code := `
 anno add
-	Fn [Int Int] Int
+    Fn [Int Int] Int
 defn add [a b]
-	+ a b
+    + a b
 add 3 4
 `
 		p := parser.NewParser(code)
@@ -62,11 +62,11 @@ type Transform (Fn [Int] Int)
 
 anno add1 Transform
 defn add1 [x]
-	+ x 1
+    + x 1
 
 anno add2 Transform
 defn add2 [x]
-	+ x 2
+    + x 2
 
 + (add1 10) (add2 10)
 `
@@ -89,15 +89,15 @@ defn add2 [x]
 		mustLoadBuiltins(t, env)
 		code := `
 protocol Describable [a]
-	anno describe [a] Str
+    anno describe [a] Str
 
 impl Describable Int
-	defn describe [x]
-		"an int"
+    defn describe [x]
+        "an int"
 
 impl Describable Str
-	defn describe [x]
-		"a str"
+    defn describe [x]
+        "a str"
 
 concat (describe 42) " and " (describe "hi")
 `
@@ -118,11 +118,11 @@ concat (describe 42) " and " (describe "hi")
 		code := `
 anno describe [Int] Str
 defn describe [x]
-	"an int"
+    "an int"
 
 anno describe [Str] Str
 defn describe [x]
-	"a str"
+    "a str"
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -139,7 +139,7 @@ defn describe [x]
 		code := `
 anno answer [] Int
 defn answer []
-	42
+    42
 answer
 `
 		p := parser.NewParser(code)
@@ -158,7 +158,7 @@ answer
 		mustLoadBuiltins(t, env)
 		code := `
 defn missing [x]
-	x
+    x
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -198,7 +198,7 @@ anno bad Int
 			t.Fatalf("Eval error: %s", err)
 		}
 
-		p2 := parser.NewParser("defn User [x]\n\tx\n")
+		p2 := parser.NewParser("defn User [x]\n    x\n")
 		p2.Parse()
 		assert.Equal(t, emptyErrors, p2.Errors)
 		_, err = Eval(p2.Program, env, nil)

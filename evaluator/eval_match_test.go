@@ -13,10 +13,10 @@ func TestMatch(t *testing.T) {
 		code := `
 let x 1
 match x
-	1
-		"one"
-	2
-		"two"
+    1
+        "one"
+    2
+        "two"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -35,10 +35,10 @@ match x
 		code := `
 let x "hello"
 match x
-	"world"
-		"wrong"
-	"hello"
-		"correct"
+    "world"
+        "wrong"
+    "hello"
+        "correct"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -57,8 +57,8 @@ match x
 		code := `
 let x 42
 match x
-	(Int n)
-		+ n 1
+    (Int n)
+        + n 1
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -78,8 +78,8 @@ match x
 type UserId Int
 let id (UserId 123)
 match id
-	(UserId n)
-		+ n 1
+    (UserId n)
+        + n 1
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -98,8 +98,8 @@ match id
 		code := `
 let v [1 2]
 match v
-	[a b]
-		+ a b
+    [a b]
+        + a b
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -118,10 +118,10 @@ match v
 		code := `
 let x nil
 match x
-	Nil
-		"is nil"
-	(Int n)
-		"is int"
+    Nil
+        "is nil"
+    (Int n)
+        "is int"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -141,24 +141,24 @@ match x
 type Err Str
 anno do-something [Str] (Result Err Str)
 defn do-something [switch]
-	if (= switch "ok") "success" (Err "something went wrong")
+    if (= switch "ok") "success" (Err "something went wrong")
 
 match (do-something "ok")
-	(Err e)
-		concat "error: " e
-	(Str val) val
+    (Err e)
+        concat "error: " e
+    (Str val) val
 `
 
 		code2 := `
 type Err Str
 anno do-something [Str] (Result Err Str)
 defn do-something [switch]
-	if (= switch "ok") "success" (Err "something went wrong")
+    if (= switch "ok") "success" (Err "something went wrong")
 
 match (do-something "not ok")
-	(Err e)
-		concat "error: " e
-	(Str val) val
+    (Err e)
+        concat "error: " e
+    (Str val) val
 `
 		tests := []struct {
 			code     string

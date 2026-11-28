@@ -88,7 +88,7 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 		}
 		expected := paramForArg(i)
 		if err := c.unify(expected, argType, subst, freshVars, emptyContainerVars, env); err != nil {
-			return nil, typeErr(callTok, "%s: argument %d: %v", fnName, i+1, err)
+			return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 		}
 	}
 
@@ -100,7 +100,7 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 		switch at := argType.(type) {
 		case *ast.ProtocolMethodType:
 			if err := c.unifyProtocolMethodArg(expected, at, subst, freshVars, env); err != nil {
-				return nil, typeErr(callTok, "%s: argument %d: %v", fnName, i+1, err)
+				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
 		case *ast.FnType:
 			// Alpha-rename the generic function argument so its own type vars unify cleanly.
@@ -113,7 +113,7 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 				mergedFresh[k] = true
 			}
 			if err := c.unify(expected, argInst, subst, mergedFresh, emptyContainerVars, env); err != nil {
-				return nil, typeErr(callTok, "%s: argument %d: %v", fnName, i+1, err)
+				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
 			// Verify any constraints carried by the passed generic function argument.
 			if len(argInst.Constraints) > 0 {
