@@ -16,6 +16,9 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 	if !ok {
 		return nil, typeErr(rest.Value[0].GetToken(), "expected a symbol for protocol name, got %T", rest.Value[0])
 	}
+	if !ast.IsUppercaseIdent(nameSym.Value) {
+		return nil, typeErr(nameSym.GetToken(), "protocol name '%s' must start with an uppercase letter", nameSym.Value)
+	}
 	if _, exists := env.GetLocal(nameSym.Value); exists {
 		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s'", nameSym.Value)
 	}
@@ -33,13 +36,16 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		if !ok {
 			return nil, typeErr(p.GetToken(), "expected a symbol in protocol type parameters, got %T", p)
 		}
+		if !ast.IsLowercaseIdent(sym.Value) {
+			return nil, typeErr(sym.GetToken(), "protocol type parameter '%s' must start with a lowercase letter", sym.Value)
+		}
 		if typeParamSet[sym.Value] {
 			return nil, typeErr(sym.GetToken(), "duplicate type parameter '%s' in protocol %s", sym.Value, nameSym.Value)
 		}
 		typeParamSet[sym.Value] = true
 		typeParams = append(typeParams, sym)
-		ph := &ast.CustomType{Token: sym.GetToken(), Name: sym, Def: ast.ExpType}
-		placeholderEnv.SetReplace(sym.Value, Binding{Kind: BindType, Type: ph, Def: ph})
+		tv := &ast.TypeVar{Token: sym.GetToken(), Name: sym.Value}
+		placeholderEnv.SetReplace(sym.Value, Binding{Kind: BindType, Type: tv, Def: tv})
 	}
 
 	proto := &ast.Protocol{
@@ -52,7 +58,24 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		ImplTypeKeys: make(map[string]bool),
 	}
 
-	for _, clause := range rest.Value[2:] {
+	bodyClauses := rest.Value[2:]
+	for len(bodyClauses) > 0 {
+		whereList, isWhere := IsWhereClause(bodyClauses[0])
+		if !isWhere {
+			break
+		}
+		superConstraints, err := ParseWhereClause(whereList, placeholderEnv)
+		if err != nil {
+			return nil, err
+		}
+		proto.SuperConstraints = append(proto.SuperConstraints, superConstraints...)
+		bodyClauses = bodyClauses[1:]
+	}
+	if len(bodyClauses) == 0 {
+		return nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
+	}
+
+	for _, clause := range bodyClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 || ast.Car(clauseList).TokenLiteral() != "anno" {
 			return nil, typeErr(clause.GetToken(), "protocol %s body clauses must be 'anno' method declarations", nameSym.Value)
@@ -88,29 +111,36 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 
 // parseProtocolMethodAnno validates one `anno` clause inside a `protocol` block.
 func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet map[string]bool, placeholderEnv *TypeEnv) (*ast.ProtocolMethodSpec, error) {
-	rest := ast.Cdr(clause)
-	if len(rest.Value) < 2 || len(rest.Value) > 3 {
+	sigParts := ast.Cdr(clause).Value
+	var rawWhere *ast.List
+	if len(sigParts) >= 3 {
+		if wl, ok := IsWhereClause(sigParts[len(sigParts)-1]); ok {
+			rawWhere = wl
+			sigParts = sigParts[:len(sigParts)-1]
+		}
+	}
+	if len(sigParts) < 2 || len(sigParts) > 3 {
 		return nil, typeErr(clause.GetToken(), "protocol method anno requires (anno name [ArgTypes] ReturnType) or (anno name (Fn [ArgTypes] ReturnType))")
 	}
-	methodSym, ok := rest.Value[0].(*ast.Symbol)
+	methodSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "expected a symbol for protocol method name, got %T", rest.Value[0])
+		return nil, typeErr(sigParts[0].GetToken(), "expected a symbol for protocol method name, got %T", sigParts[0])
 	}
 
 	var rawArgs *ast.Vector
 	var rawReturn ast.Node
 
-	if len(rest.Value) == 3 {
-		argsVec, ok := rest.Value[1].(*ast.Vector)
+	if len(sigParts) == 3 {
+		argsVec, ok := sigParts[1].(*ast.Vector)
 		if !ok {
-			return nil, typeErr(rest.Value[1].GetToken(), "expected a vector of argument types in protocol method anno, got %T", rest.Value[1])
+			return nil, typeErr(sigParts[1].GetToken(), "expected a vector of argument types in protocol method anno, got %T", sigParts[1])
 		}
 		rawArgs = argsVec
-		rawReturn = rest.Value[2]
+		rawReturn = sigParts[2]
 	} else {
-		fnList, ok := rest.Value[1].(*ast.List)
+		fnList, ok := sigParts[1].(*ast.List)
 		if !ok || len(fnList.Value) != 3 || ast.Car(fnList).TokenLiteral() != "Fn" {
-			return nil, typeErr(rest.Value[1].GetToken(), "2-arg protocol method anno requires (Fn [ArgTypes] ReturnType)")
+			return nil, typeErr(sigParts[1].GetToken(), "2-arg protocol method anno requires (Fn [ArgTypes] ReturnType)")
 		}
 		argsVec, ok := fnList.Value[1].(*ast.Vector)
 		if !ok {
@@ -120,8 +150,8 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 		rawReturn = fnList.Value[2]
 	}
 
-	// Validate all non-parameter type references eagerly using placeholderEnv.
-	if _, err := EvalFnType(clause.GetToken(), methodSym, rawArgs, rawReturn, placeholderEnv); err != nil {
+	// Validate all type references, method-local lowercase type vars, and optional where clauses eagerly.
+	if _, err := EvalGenericFnType(clause.GetToken(), methodSym, rawArgs, rawReturn, rawWhere, placeholderEnv, typeParamSet); err != nil {
 		return nil, err
 	}
 
@@ -137,6 +167,7 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 		Name:            methodSym.Value,
 		RawArgs:         rawArgs,
 		RawReturn:       rawReturn,
+		RawWhere:        rawWhere,
 		DispatchIndices: dispatchIndices,
 		MinArity:        minArity,
 		IsVariadic:      isVariadic,
@@ -176,6 +207,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 	// Evaluate concrete type arguments and bind into typeEnv.
 	concreteTypes := make([]ast.TypeAsserter, numParams)
+	psubst := make(map[string]ast.TypeAsserter, numParams)
 	typeEnv := env.Extend()
 	for i := 0; i < numParams; i++ {
 		ct, err := EvalTypeExpr(nil, rest.Value[1+i], env)
@@ -183,8 +215,22 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			return nil, err
 		}
 		concreteTypes[i] = ct
+		psubst[proto.TypeParams[i].Value] = ct
 		ctNode, _ := ct.(ast.Node)
 		typeEnv.SetReplace(proto.TypeParams[i].Value, Binding{Kind: BindType, Type: ct, Def: ctNode})
+	}
+
+	// Verify protocol super-constraints (e.g. `protocol Ord [a]\n\twhere (Eq a)`).
+	for _, sc := range proto.SuperConstraints {
+		instSC := ast.SubstituteConstraint(sc, psubst)
+		superProto := resolveProtocolInEnv(sc, env)
+		if superProto == nil {
+			return nil, typeErr(first.GetToken(), "impl %s: unknown super-protocol '%s'", proto.Name.Value, sc.ProtocolName)
+		}
+		if err := checkConcreteConstraint(superProto, instSC.Args, env); err != nil {
+			return nil, typeErr(first.GetToken(), "impl %s %s requires %s: %v",
+				proto.Name.Value, formatTypeNames(concreteTypes), instSC.String(), err)
+		}
 	}
 
 	methodClauses := rest.Value[1+numParams:]
@@ -192,10 +238,14 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, typeErr(first.GetToken(), "impl %s requires method definitions", proto.Name.Value)
 	}
 
-	// Instantiate concrete FnType for each protocol method.
+	// Instantiate FnType for each protocol method (preserving any method-local generic vars & where constraints).
+	protoParamSet := make(map[string]bool, numParams)
+	for _, tp := range proto.TypeParams {
+		protoParamSet[tp.Value] = true
+	}
 	concreteSigs := make(map[string]*ast.FnType, len(proto.MethodList))
 	for _, spec := range proto.MethodList {
-		sig, err := EvalFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, typeEnv)
+		sig, err := EvalGenericFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, spec.RawWhere, typeEnv, protoParamSet)
 		if err != nil {
 			return nil, err
 		}
@@ -284,16 +334,19 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 	proto.RegisterImplType(concreteTypes)
 
-	// Statically type-check every method body against its instantiated concrete signature.
+	// Statically type-check every method body against its instantiated signature.
 	for _, pm := range pending {
 		bodyEnv := env.Extend()
 		bindParamsToTypeEnv(bodyEnv, pm.normArgs, pm.impl.Sig)
+		if len(pm.impl.Sig.Constraints) > 0 {
+			bodyEnv.AddConstraints(pm.impl.Sig.Constraints...)
+		}
 		bodyType, err := c.Check(pm.body, bodyEnv)
 		if err != nil {
 			restoreProtocol(proto, rollback)
 			return nil, err
 		}
-		if !ast.IsAssignableTo(bodyType, pm.impl.Sig.ReturnType, false) {
+		if !isAssignableInEnv(bodyType, pm.impl.Sig.ReturnType, false, bodyEnv) {
 			restoreProtocol(proto, rollback)
 			return nil, typeErr(pm.tok, "impl %s.%s: return type mismatch: expected %s, got %s",
 				proto.Name.Value, pm.spec.Name, ast.TypeName(pm.impl.Sig.ReturnType), ast.TypeName(bodyType))
@@ -304,9 +357,11 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 }
 
 func restoreProtocol(dst, snap *ast.Protocol) {
+	dst.SuperConstraints = snap.SuperConstraints
 	dst.ExactTypes = snap.ExactTypes
 	dst.FallbackTypes = snap.FallbackTypes
 	dst.ImplTypeKeys = snap.ImplTypeKeys
+	dst.ImplTuples = snap.ImplTuples
 	for name, snapPF := range snap.Fns {
 		if dstPF, ok := dst.Fns[name]; ok {
 			dstPF.ExactImpls = snapPF.ExactImpls
@@ -323,8 +378,31 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 	}
 
 	dispatchArgTypes := make([]ast.TypeAsserter, len(pf.Spec.DispatchIndices))
+	hasTypeVarDispatch := false
 	for i, idx := range pf.Spec.DispatchIndices {
 		dispatchArgTypes[i] = argTypes[idx]
+		if ast.ContainsTypeVar(argTypes[idx]) {
+			hasTypeVarDispatch = true
+		}
+	}
+
+	// Case A0: Generic constraint dispatch (dispatch args contain rigid TypeVars from an enclosing generic fn).
+	// If no active constraint matches, fall through to Case B (e.g. recursive call inside a concrete impl
+	// whose method introduces a method-local TypeVar like `fold [(Fn [b Int] b) b IntList] b`).
+	if hasTypeVarDispatch {
+		sig, ok, err := c.resolveProtocolSigFromConstraints(pf, dispatchArgTypes, env)
+		if err != nil {
+			return nil, typeErr(callTok, "%v", err)
+		}
+		if ok {
+			if sig.IsGeneric() {
+				return c.checkGenericCall(callTok, pf.Name, sig, argNodes, argTypes, env)
+			}
+			if err := checkCallArgs(callTok, pf.Name, sig, argNodes, argTypes, env); err != nil {
+				return nil, err
+			}
+			return sig.ReturnType, nil
+		}
 	}
 
 	// Case A: 1-parameter protocol value (e.g. x : Printable passed to show/describe).
@@ -337,17 +415,26 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 			}
 		}
 		if hasProtocolArg {
+			if len(pf.Spec.DispatchIndices) > 1 {
+				return nil, typeErr(callTok,
+					"%s: cannot call multi-position protocol method %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
+					pf.Name, pf.Protocol.Name.Value, pf.Name, pf.Protocol.Name.Value, pf.Protocol.Name.Value)
+			}
 			typeEnv := env.Extend()
+			protoParamSet := map[string]bool{pf.Protocol.TypeParams[0].Value: true}
 			typeEnv.SetReplace(pf.Protocol.TypeParams[0].Value, Binding{
 				Kind: BindProtocol,
 				Type: pf.Protocol,
 				Def:  pf.Protocol,
 			})
-			abstractSig, err := EvalFnType(callTok, &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, typeEnv)
+			abstractSig, err := EvalGenericFnType(callTok, &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, protoParamSet)
 			if err != nil {
 				return nil, err
 			}
-			if err := checkCallArgs(callTok, pf.Name, abstractSig, argNodes, argTypes); err != nil {
+			if abstractSig.IsGeneric() {
+				return c.checkGenericCall(callTok, pf.Name, abstractSig, argNodes, argTypes, env)
+			}
+			if err := checkCallArgs(callTok, pf.Name, abstractSig, argNodes, argTypes, env); err != nil {
 				return nil, err
 			}
 			return abstractSig.ReturnType, nil
@@ -356,7 +443,10 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 
 	// Case B: Try direct static resolution first (covers concrete types AND explicit Union/Expr impls).
 	if impl, err := pf.ResolveStatic(dispatchArgTypes); err == nil {
-		if err := checkCallArgs(callTok, pf.Name, impl.Sig, argNodes, argTypes); err != nil {
+		if impl.Sig.IsGeneric() {
+			return c.checkGenericCall(callTok, pf.Name, impl.Sig, argNodes, argTypes, env)
+		}
+		if err := checkCallArgs(callTok, pf.Name, impl.Sig, argNodes, argTypes, env); err != nil {
 			return nil, err
 		}
 		return impl.Sig.ReturnType, nil
@@ -373,8 +463,22 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 			if uErr != nil {
 				return nil, typeErr(callTok, "%v", uErr)
 			}
+			if impl.Sig.IsGeneric() {
+				// Substitute the concrete variant tuple into a copy of argTypes for generic checking.
+				variantArgTypes := make([]ast.TypeAsserter, len(argTypes))
+				copy(variantArgTypes, argTypes)
+				for i, idx := range pf.Spec.DispatchIndices {
+					variantArgTypes[idx] = tuple[i]
+				}
+				rt, gErr := c.checkGenericCall(callTok, pf.Name, impl.Sig, argNodes, variantArgTypes, env)
+				if gErr != nil {
+					return nil, gErr
+				}
+				retTypes = append(retTypes, rt)
+				continue
+			}
 			// Check non-dispatch arguments against this impl's signature.
-			if err := checkNonDispatchArgs(callTok, pf, impl.Sig, argNodes, argTypes); err != nil {
+			if err := checkNonDispatchArgs(callTok, pf, impl.Sig, argNodes, argTypes, env); err != nil {
 				return nil, err
 			}
 			retTypes = append(retTypes, impl.Sig.ReturnType)
@@ -383,7 +487,42 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 	}
 }
 
-func checkNonDispatchArgs(callTok *tokens.Token, pf *ast.ProtocolFn, sig *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter) error {
+func (c *Checker) resolveProtocolSigFromConstraints(pf *ast.ProtocolFn, dispatchArgTypes []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, bool, error) {
+	active := expandAllActiveConstraints(env)
+	for _, cs := range active {
+		if cs.ProtocolName != pf.Protocol.Name.Value || len(cs.Args) != len(pf.Protocol.TypeParams) {
+			continue
+		}
+		typeEnv := env.Extend()
+		outerSet := make(map[string]bool)
+		for i, tp := range pf.Protocol.TypeParams {
+			arg := cs.Args[i]
+			argNode, _ := arg.(ast.Node)
+			typeEnv.SetReplace(tp.Value, Binding{Kind: BindType, Type: arg, Def: argNode})
+			outerSet[tp.Value] = true
+			for _, tvName := range ast.CollectTypeVars(arg) {
+				outerSet[tvName] = true
+			}
+		}
+		sig, err := EvalGenericFnType(pf.GetToken(), &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, outerSet)
+		if err != nil {
+			return nil, false, err
+		}
+		matched := true
+		for i, idx := range pf.Spec.DispatchIndices {
+			if !ast.MatchesDispatchPattern(dispatchArgTypes[i], sig.Args[idx], true) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return sig, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+func checkNonDispatchArgs(callTok *tokens.Token, pf *ast.ProtocolFn, sig *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) error {
 	isDispatch := make(map[int]bool, len(pf.Spec.DispatchIndices))
 	for _, idx := range pf.Spec.DispatchIndices {
 		isDispatch[idx] = true
@@ -401,7 +540,7 @@ func checkNonDispatchArgs(callTok *tokens.Token, pf *ast.ProtocolFn, sig *ast.Fn
 		} else {
 			return typeErr(callTok, "%s: expected %d arguments, got %d", pf.Name, minArity, len(argTypes))
 		}
-		if !ast.IsAssignableTo(argTypes[i], expected, false) {
+		if !isAssignableInEnv(argTypes[i], expected, false, env) {
 			return typeErr(callTok, "%s: argument %d: expected %s, got %s",
 				pf.Name, i+1, ast.TypeName(expected), ast.TypeName(argTypes[i]))
 		}

@@ -9,6 +9,12 @@ import (
 // It maps expressions to static types without executing runtime side effects.
 type Checker struct {
 	LoadModule ModuleLoader
+	nextVarID  int
+}
+
+func (c *Checker) freshVarID() int {
+	c.nextVarID++
+	return c.nextVarID
 }
 
 // New creates a new Checker with an optional ModuleLoader for resolving `import`.
@@ -28,7 +34,7 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	}
 
 	if len(form.Value) == 0 {
-		return ast.AListType, nil
+		return ast.AEmptyListType, nil
 	}
 
 	first := ast.Car(form)
@@ -37,8 +43,6 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	switch first.TokenLiteral() {
 	case "type":
 		return c.checkType(first, rest, env)
-	case "typefn":
-		return c.checkTypeFn(first, rest, env)
 	case "anno":
 		return c.checkAnno(first, rest, env)
 	case "defn":
@@ -152,16 +156,54 @@ func (c *Checker) checkDo(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error
 }
 
 func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "type requires at least 2 arguments")
+	if len(rest.Value) < 2 || len(rest.Value) > 3 {
+		return nil, typeErr(first.GetToken(), "type requires (type Name TypeExpr) or (type Name [TypeParams] TypeExpr)")
 	}
 	nameSym, ok := rest.Value[0].(*ast.Symbol)
 	if !ok {
 		return nil, typeErr(rest.Value[0].GetToken(), "Expected a symbol for type name, got %T", rest.Value[0])
 	}
+	if !ast.IsUppercaseIdent(nameSym.Value) {
+		return nil, typeErr(nameSym.GetToken(), "type name '%s' must start with an uppercase letter", nameSym.Value)
+	}
 	if _, exists := env.GetLocal(nameSym.Value); exists {
 		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s'", nameSym.Value)
 	}
+
+	// Parameterized type: `type Maybe [t] (Union Nil t)`
+	if len(rest.Value) == 3 {
+		argsVec, ok := rest.Value[1].(*ast.Vector)
+		if !ok || len(argsVec.Value) == 0 {
+			return nil, typeErr(rest.Value[1].GetToken(), "parameterized type %s requires a non-empty vector of lowercase type parameters", nameSym.Value)
+		}
+		args := make([]*ast.Symbol, 0, len(argsVec.Value))
+		seen := make(map[string]bool, len(argsVec.Value))
+		for _, a := range argsVec.Value {
+			sym, ok := a.(*ast.Symbol)
+			if !ok {
+				return nil, typeErr(a.GetToken(), "Expected a symbol in type parameters, got %T", a)
+			}
+			if !ast.IsLowercaseIdent(sym.Value) {
+				return nil, typeErr(sym.GetToken(), "type parameter '%s' must start with a lowercase letter", sym.Value)
+			}
+			if seen[sym.Value] {
+				return nil, typeErr(sym.GetToken(), "duplicate type parameter '%s' in type %s", sym.Value, nameSym.Value)
+			}
+			seen[sym.Value] = true
+			args = append(args, sym)
+		}
+		tf := &ast.TypeFn{
+			Token: first.GetToken(),
+			Name:  nameSym,
+			Args:  args,
+			Body:  rest.Value[2],
+		}
+		if err := env.Set(nameSym.Value, Binding{Kind: BindTypeFn, Def: tf}); err != nil {
+			return nil, typeErr(nameSym.GetToken(), "%v", err)
+		}
+		return ast.ANilType, nil
+	}
+
 	typeDef, err := EvalTypeExpr(nameSym, rest.Value[1], env)
 	if err != nil {
 		return nil, err
@@ -185,76 +227,61 @@ func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	return result, nil
 }
 
-func (c *Checker) checkTypeFn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 3 {
-		return nil, typeErr(first.GetToken(), "typefn requires at least 2 arguments: name, args, and body")
-	}
-	nameSym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "Expected a symbol for typefn name, got %T", rest.Value[0])
-	}
-	if _, exists := env.GetLocal(nameSym.Value); exists {
-		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s'", nameSym.Value)
-	}
-	argsVec, ok := rest.Value[1].(*ast.Vector)
-	if !ok {
-		return nil, typeErr(rest.Value[1].GetToken(), "Expected a vector for typefn args, got %T", rest.Value[1])
-	}
-	args := make([]*ast.Symbol, 0, len(argsVec.Value))
-	for _, a := range argsVec.Value {
-		sym, ok := a.(*ast.Symbol)
-		if !ok {
-			return nil, typeErr(a.GetToken(), "Expected a symbol in typefn args, got %T", a)
-		}
-		args = append(args, sym)
-	}
-	tf := &ast.TypeFn{
-		Token: first.GetToken(),
-		Name:  nameSym,
-		Args:  args,
-		Body:  rest.Value[2],
-	}
-	if err := env.Set(nameSym.Value, Binding{Kind: BindTypeFn, Def: tf}); err != nil {
-		return nil, typeErr(nameSym.GetToken(), "%v", err)
-	}
-	return ast.ANilType, nil
-}
-
 func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 2 || len(rest.Value) > 3 {
-		return nil, typeErr(first.GetToken(), "anno requires 2 arguments (name TypeExpr) or 3 arguments (name [ArgTypes] ReturnType)")
+	sigParts := rest.Value
+	var whereList *ast.List
+	if len(sigParts) >= 3 {
+		if wl, ok := IsWhereClause(sigParts[len(sigParts)-1]); ok {
+			whereList = wl
+			sigParts = sigParts[:len(sigParts)-1]
+		}
 	}
-	nameSym, ok := rest.Value[0].(*ast.Symbol)
+
+	if len(sigParts) < 2 || len(sigParts) > 3 {
+		return nil, typeErr(first.GetToken(), "anno requires 2 arguments (name TypeExpr) or 3 arguments (name [ArgTypes] ReturnType), with optional (where ...)")
+	}
+	nameSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "Expected a symbol for function name, got %T", rest.Value[0])
+		return nil, typeErr(sigParts[0].GetToken(), "Expected a symbol for function name, got %T", sigParts[0])
 	}
 
 	var fnType *ast.FnType
-	if len(rest.Value) == 3 {
-		if _, ok := rest.Value[1].(*ast.Vector); !ok {
-			return nil, typeErr(rest.Value[1].GetToken(), "Expected a vector of argument types in anno, got %T", rest.Value[1])
+	if len(sigParts) == 3 {
+		if _, ok := sigParts[1].(*ast.Vector); !ok {
+			return nil, typeErr(sigParts[1].GetToken(), "Expected a vector of argument types in anno, got %T", sigParts[1])
 		}
 		var err error
-		fnType, err = EvalFnType(first.GetToken(), nameSym, rest.Value[1], rest.Value[2], env)
+		fnType, err = EvalGenericFnType(first.GetToken(), nameSym, sigParts[1], sigParts[2], whereList, env, nil)
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		typeDef, err := EvalTypeExpr(nameSym, rest.Value[1], env)
-		if err != nil {
-			return nil, err
-		}
-		switch t := typeDef.(type) {
-		case *ast.FnType:
-			fnType = t
-		case *ast.CustomType:
-			innerFn, ok := t.Def.(*ast.FnType)
-			if !ok {
-				return nil, typeErr(rest.Value[1].GetToken(), "anno requires a function type, got %s", t.String())
+		if fnList, ok := sigParts[1].(*ast.List); ok && len(fnList.Value) == 3 && ast.Car(fnList).TokenLiteral() == "Fn" {
+			var err error
+			fnType, err = EvalGenericFnType(first.GetToken(), nameSym, fnList.Value[1], fnList.Value[2], whereList, env, nil)
+			if err != nil {
+				return nil, err
 			}
-			fnType = innerFn
-		default:
-			return nil, typeErr(rest.Value[1].GetToken(), "anno requires a function type, got %T", typeDef)
+		} else {
+			if whereList != nil {
+				return nil, typeErr(whereList.GetToken(), "where clause requires an explicit function signature in anno")
+			}
+			typeDef, err := EvalTypeExpr(nameSym, sigParts[1], env)
+			if err != nil {
+				return nil, err
+			}
+			switch t := typeDef.(type) {
+			case *ast.FnType:
+				fnType = t
+			case *ast.CustomType:
+				innerFn, ok := t.Def.(*ast.FnType)
+				if !ok {
+					return nil, typeErr(sigParts[1].GetToken(), "anno requires a function type, got %s", t.String())
+				}
+				fnType = innerFn
+			default:
+				return nil, typeErr(sigParts[1].GetToken(), "anno requires a function type, got %T", typeDef)
+			}
 		}
 	}
 
@@ -299,6 +326,9 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 	bodyEnv := env.Extend()
 	bindParamsToTypeEnv(bodyEnv, normArgs, fnType)
+	if len(fnType.Constraints) > 0 {
+		bodyEnv.AddConstraints(fnType.Constraints...)
+	}
 
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(rest)))
 	bodyType, err := c.Check(body, bodyEnv)
@@ -306,7 +336,7 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		env.Unset(name)
 		return nil, err
 	}
-	if !ast.IsAssignableTo(bodyType, fnType.ReturnType, false) {
+	if !isAssignableInEnv(bodyType, fnType.ReturnType, false, bodyEnv) {
 		env.Unset(name)
 		return nil, typeErr(first.GetToken(), "defn %s: return type mismatch: expected %s, got %s",
 			name, ast.TypeName(fnType.ReturnType), ast.TypeName(bodyType))
@@ -411,7 +441,7 @@ func (c *Checker) checkIf(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Typ
 
 func (c *Checker) checkList(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) == 0 {
-		return ast.AListType, nil
+		return ast.AEmptyListType, nil
 	}
 	elemTypes := make([]ast.TypeAsserter, len(rest.Value))
 	for i, elem := range rest.Value {
@@ -474,7 +504,7 @@ func (c *Checker) checkUnquotes(node ast.Node, env *TypeEnv) error {
 }
 
 func quotedNodeType(n ast.Node) ast.TypeAsserter {
-	switch n.(type) {
+	switch n := n.(type) {
 	case *ast.Number:
 		return ast.AIntType
 	case *ast.String:
@@ -488,6 +518,9 @@ func quotedNodeType(n ast.Node) ast.TypeAsserter {
 	case *ast.Symbol:
 		return ast.ASymbolType
 	case *ast.List:
+		if len(n.Value) == 0 {
+			return ast.AEmptyListType
+		}
 		return ast.AListType
 	case *ast.Vector:
 		return ast.AVecType
@@ -537,7 +570,7 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		case BindProtocol:
 			return nil, typeErr(sym.GetToken(), "cannot construct protocol %s directly", sym.Value)
 		case BindTypeFn:
-			return nil, typeErr(sym.GetToken(), "typefn %s cannot be called as a value function", sym.Value)
+			return nil, typeErr(sym.GetToken(), "parameterized type %s cannot be called as a value function", sym.Value)
 		case BindModule:
 			return nil, typeErr(sym.GetToken(), "module %s is not callable", sym.Value)
 		}
@@ -559,7 +592,10 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 
 	switch ct := calleeType.(type) {
 	case *ast.FnType:
-		if err := checkCallArgs(callTok, callName, ct, rest.Value, argTypes); err != nil {
+		if ct.IsGeneric() {
+			return c.checkGenericCall(callTok, callName, ct, rest.Value, argTypes, env)
+		}
+		if err := checkCallArgs(callTok, callName, ct, rest.Value, argTypes, env); err != nil {
 			return nil, err
 		}
 		return ct.ReturnType, nil
@@ -600,7 +636,7 @@ func (c *Checker) checkTypeConstruction(sym *ast.Symbol, targetType ast.TypeAsse
 	return targetType, nil
 }
 
-func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter) error {
+func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) error {
 	minArity, isVariadic := ast.FnArity(fnType)
 	if isVariadic {
 		if len(argTypes) < minArity {
@@ -621,7 +657,7 @@ func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, arg
 		if i < minArity {
 			expected = fnType.Args[i]
 		}
-		if !ast.IsAssignableTo(argType, expected, false) {
+		if !isAssignableInEnv(argType, expected, false, env) {
 			return typeErr(callTok, "%s: argument %d: expected %s, got %s",
 				fnName, i+1, ast.TypeName(expected), ast.TypeName(argType))
 		}

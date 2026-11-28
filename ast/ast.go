@@ -681,7 +681,7 @@ func (t *TypeFn) String() string {
 	for _, arg := range t.Args {
 		args = append(args, arg.String())
 	}
-	return fmt.Sprintf("typefn %s [%s] %s", t.Name.String(), strings.Join(args, " "), t.Body.String())
+	return fmt.Sprintf("type %s [%s] %s", t.Name.String(), strings.Join(args, " "), t.Body.String())
 }
 
 func (t *TypeFn) TokenLiteral() string {
@@ -773,17 +773,27 @@ func (u *Union) ZeroValue() Node {
 	return &Nil{Token: &tokens.Token{Type: "nil", Literal: "nil"}, Type: ANilType}
 }
 
-// Fn [Int Int] Int)
+// Fn [Int Int] Int
 type FnType struct {
-	Token      *tokens.Token
-	Args       []TypeAsserter
-	ReturnType TypeAsserter
+	Token       *tokens.Token
+	TypeParams  []string
+	Constraints []*TypeConstraint
+	Args        []TypeAsserter
+	ReturnType  TypeAsserter
+}
+
+// IsGeneric reports whether this function type introduces quantified type variables.
+func (d *FnType) IsGeneric() bool {
+	return len(d.TypeParams) > 0
 }
 
 func (d *FnType) String() string {
 	var args []string
 	for _, arg := range d.Args {
 		args = append(args, TypeName(arg))
+	}
+	if len(d.Constraints) > 0 {
+		return fmt.Sprintf("(Fn [%s] %s where %s)", strings.Join(args, " "), TypeName(d.ReturnType), FormatConstraints(d.Constraints))
 	}
 	return fmt.Sprintf("(Fn [%s] %s)", strings.Join(args, " "), TypeName(d.ReturnType))
 }

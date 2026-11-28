@@ -8,18 +8,22 @@ decisions
   - reason? keeps environment store, anno signatures, higher-order functions, and future deep destructuring simple and unambiguous
   - trailing variadic `[..xs]` is supported
   - for optional values, use `Maybe` (`Union Nil t`) or options `Struct`
-- polymorphism via `protocol` and `impl` (multiple methods per protocol, single and multi-parameter protocols)
+- polymorphism via `protocol`, `impl`, and Elm-style rank-1 erased generics
   - strict nominal dispatch (Option P1): `type UserId Int` creates a distinct concrete type (not an alias) and does NOT inherit `Int`'s protocol impls — it must opt in explicitly via `impl Proto UserId`
-  - 1-parameter protocols also act as types in `anno` and `match`
+  - 1-parameter protocols also act as existential types in `anno` and `match` (single-dispatch methods only; multi-position methods like `combine [a a] a` require a constrained generic with `where`)
+  - Elm-style capitalization is enforced: Capitalized (`A-Z`) for types and protocols, lowercase (`a-z`) for type variables and `match` catch-all bindings
+  - generic functions use lowercase type variables in `anno` with optional `where` protocol constraints (e.g. `anno double [a] a\n\twhere (Combinable a)`), erased after Phase 2 with zero runtime overhead
+  - `protocol` supports super-constraints (`where (Eq a)`) and method-level generic type variables
+  - unified `type` handles both concrete (`type UserId Int`) and parameterized (`type Maybe [t] (Union Nil t)`) definitions (`typefn` removed)
 - enum [:int Int] [:str Str], does not work. How will the compiler differentiate between a normal
   vector [:int 1] and enum initialisation [:int 1]?
 - no more ocaml like enums. To support it we will need to change the ast and objects to enum too. It makes working with macros difficult.
   - how do we return early when types don't match?
   - do macro return list wrapped in enum too? How would that work with car and cdr?
 - type union, incurs tiny memory to store type info during runtime
-  typefn Result [e t]
+  type Result [e t]
     Union e t
-  typefn Maybe [t]
+  type Maybe [t]
     Union Nil t
   type Expr
     Union Nil Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct
@@ -43,7 +47,12 @@ decisions
     + x y
 
 todo
-- match exhaustiveness checking on Union types
+- blanket / generic `impl` (e.g. `impl Printable (List a)\n\twhere (Printable a)`) with overlap/coherence checking
+- tighten `=` from `(Fn [Expr Expr] Bool)` to `Eq` protocol / generic `[a a] Bool` once `Eq` and nil-safe comparisons are in place
+- anonymous functions (`fn`) and lexical closures (capture defining env on `ast.Fn`)
+- typed core stdlib modules (`core/list`, `core/vec`, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or`) and arithmetic/comparison/boolean builtins
+- CLI `.x` file runner and multi-line REPL
+- match exhaustiveness checking on Union types (builds on residual union narrowing in `typechecker/match.go`)
 - deep destructuring in defn, let, and match
 - nil, empty list, falsy values
   - nil == ()

@@ -321,16 +321,21 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		return nil, fmt.Errorf("LoadBuiltins: %w", err)
 	}
 
+	tvA := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
+	listOfA := &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: tvA}
+	maybeOfA := &ast.Union{Token: &tokens.Token{Literal: "Union"}, Variants: []ast.TypeAsserter{ast.ANilType, tvA}}
+
 	env.Set("append", &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "append"},
 		Type: &ast.FnType{
+			TypeParams: []string{"a"},
 			Args: []ast.TypeAsserter{
 				&ast.VariadicType{
 					Token:       &tokens.Token{Literal: ".."},
-					ElementType: ast.AListType,
+					ElementType: listOfA,
 				},
 			},
-			ReturnType: ast.AListType,
+			ReturnType: listOfA,
 		},
 		EvalFn: Append,
 	})
@@ -350,24 +355,27 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Token:  &tokens.Token{Type: "builtin", Literal: "car"},
 		EvalFn: Car,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.AListType},
-			ReturnType: ast.ExpType,
+			TypeParams: []string{"a"},
+			Args:       []ast.TypeAsserter{listOfA},
+			ReturnType: maybeOfA,
 		},
 	})
 	env.Set("cdr", &ast.BuiltIn{
 		Token:  &tokens.Token{Type: "builtin", Literal: "cdr"},
 		EvalFn: Cdr,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.AListType},
-			ReturnType: ast.AListType,
+			TypeParams: []string{"a"},
+			Args:       []ast.TypeAsserter{listOfA},
+			ReturnType: listOfA,
 		},
 	})
 	env.Set("cons", &ast.BuiltIn{
 		Token:  &tokens.Token{Type: "builtin", Literal: "cons"},
 		EvalFn: Cons,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.ExpType, ast.AListType},
-			ReturnType: ast.AListType,
+			TypeParams: []string{"a"},
+			Args:       []ast.TypeAsserter{tvA, listOfA},
+			ReturnType: listOfA,
 		},
 	})
 	// string

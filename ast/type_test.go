@@ -187,3 +187,36 @@ func TestProtocolDispatchStrictNominalP1(t *testing.T) {
 	assert.True(t, cloned.HasImplForType(secretId))
 	assert.False(t, proto.HasImplForType(secretId), "mutating cloned Protocol must not affect original")
 }
+
+func TestGenericsHelpersAndEmptyListCombine(t *testing.T) {
+	ConnectCircularReferences()
+
+	tvA := &TypeVar{Name: "a"}
+	listA := &ListType{ElementType: tvA}
+	maybeA := &Union{Variants: []TypeAsserter{ANilType, tvA}}
+
+	assert.Equal(t, []string{"a"}, CollectTypeVars(maybeA))
+	assert.True(t, ContainsTypeVar(listA))
+	assert.False(t, ContainsTypeVar(AIntType))
+
+	// Substitution replaces TypeVars cleanly and simplifies Unions
+	subInt := SubstituteType(maybeA, map[string]TypeAsserter{"a": AIntType})
+	assert.Equal(t, "(Union Nil Int)", TypeName(subInt))
+	subExpr := SubstituteType(maybeA, map[string]TypeAsserter{"a": ExpType})
+	assert.Equal(t, ExpType, subExpr)
+
+	// Empty list () subsumed by parameterized (List a) in CombineTypes
+	combined := CombineTypes(AEmptyListType, listA)
+	assert.Equal(t, "(List a)", TypeName(combined))
+
+	// Identifier capitalization & built-in typo checks
+	assert.True(t, IsUppercaseIdent("Maybe"))
+	assert.False(t, IsUppercaseIdent("maybe"))
+	assert.True(t, IsLowercaseIdent("item"))
+	assert.False(t, IsLowercaseIdent("Item"))
+	correct, isTypo := IsBuiltinTypeTypo("int")
+	assert.True(t, isTypo)
+	assert.Equal(t, "Int", correct)
+	_, isTypo = IsBuiltinTypeTypo("a")
+	assert.False(t, isTypo)
+}

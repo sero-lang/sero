@@ -12,6 +12,7 @@ type ProtocolMethodSpec struct {
 	Name            string
 	RawArgs         *Vector
 	RawReturn       Node
+	RawWhere        *List
 	DispatchIndices []int
 	MinArity        int
 	IsVariadic      bool
@@ -26,15 +27,17 @@ type ProtocolMethodSpec struct {
 // A 1-parameter Protocol also implements TypeAsserter so it can be used directly
 // in anno signatures and match patterns under Option P1 (strict nominal).
 type Protocol struct {
-	Token         *tokens.Token
-	Name          *Symbol
-	TypeParams    []*Symbol
-	MethodList    []*ProtocolMethodSpec
-	Methods       map[string]*ProtocolMethodSpec
-	Fns           map[string]*ProtocolFn
-	ExactTypes    map[string]bool
-	FallbackTypes []TypeAsserter
-	ImplTypeKeys  map[string]bool
+	Token            *tokens.Token
+	Name             *Symbol
+	TypeParams       []*Symbol
+	SuperConstraints []*TypeConstraint
+	MethodList       []*ProtocolMethodSpec
+	Methods          map[string]*ProtocolMethodSpec
+	Fns              map[string]*ProtocolFn
+	ExactTypes       map[string]bool
+	FallbackTypes    []TypeAsserter
+	ImplTypeKeys     map[string]bool
+	ImplTuples       [][]TypeAsserter
 }
 
 func (p *Protocol) String() string {
@@ -84,6 +87,9 @@ func (p *Protocol) RegisterImplType(concreteTypes []TypeAsserter) {
 		p.ImplTypeKeys = make(map[string]bool)
 	}
 	p.ImplTypeKeys[TupleTypeKey(concreteTypes)] = true
+	tupleCopy := make([]TypeAsserter, len(concreteTypes))
+	copy(tupleCopy, concreteTypes)
+	p.ImplTuples = append(p.ImplTuples, tupleCopy)
 
 	if len(p.TypeParams) == 1 && len(concreteTypes) == 1 {
 		t := concreteTypes[0]
@@ -155,15 +161,17 @@ func (p *Protocol) HasImplForValue(n Node) bool {
 // dispatch tables so static type checking never mutates runtime protocol state.
 func (p *Protocol) Clone() *Protocol {
 	cp := &Protocol{
-		Token:         p.Token,
-		Name:          p.Name,
-		TypeParams:    p.TypeParams,
-		MethodList:    p.MethodList,
-		Methods:       p.Methods,
-		Fns:           make(map[string]*ProtocolFn, len(p.Fns)),
-		ExactTypes:    make(map[string]bool, len(p.ExactTypes)),
-		FallbackTypes: make([]TypeAsserter, len(p.FallbackTypes)),
-		ImplTypeKeys:  make(map[string]bool, len(p.ImplTypeKeys)),
+		Token:            p.Token,
+		Name:             p.Name,
+		TypeParams:       p.TypeParams,
+		SuperConstraints: append([]*TypeConstraint(nil), p.SuperConstraints...),
+		MethodList:       p.MethodList,
+		Methods:          p.Methods,
+		Fns:              make(map[string]*ProtocolFn, len(p.Fns)),
+		ExactTypes:       make(map[string]bool, len(p.ExactTypes)),
+		FallbackTypes:    make([]TypeAsserter, len(p.FallbackTypes)),
+		ImplTypeKeys:     make(map[string]bool, len(p.ImplTypeKeys)),
+		ImplTuples:       make([][]TypeAsserter, len(p.ImplTuples)),
 	}
 	for k, v := range p.ExactTypes {
 		cp.ExactTypes[k] = v
@@ -172,6 +180,7 @@ func (p *Protocol) Clone() *Protocol {
 	for k, v := range p.ImplTypeKeys {
 		cp.ImplTypeKeys[k] = v
 	}
+	copy(cp.ImplTuples, p.ImplTuples)
 	for name, pf := range p.Fns {
 		cp.Fns[name] = pf.cloneWithProtocol(cp)
 	}
@@ -425,7 +434,7 @@ func (pf *ProtocolFn) ResolveStatic(dispatchArgTypes []TypeAsserter) (*ProtocolI
 	for _, impl := range pf.FallbackImpls {
 		matched := true
 		for i, argType := range dispatchArgTypes {
-			if !IsAssignableTo(argType, impl.DispatchTypes[i], true) {
+			if !MatchesDispatchPattern(argType, impl.DispatchTypes[i], true) {
 				matched = false
 				break
 			}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/lm/typechecker"
 )
 
 func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
@@ -21,6 +22,12 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		return nil, &EvalError{
 			Token:    rest.Value[0].GetToken(),
 			ErrorMsg: fmt.Sprintf("expected a symbol for protocol name, got %T", rest.Value[0]),
+		}
+	}
+	if !ast.IsUppercaseIdent(nameSym.Value) {
+		return nil, &EvalError{
+			Token:    nameSym.GetToken(),
+			ErrorMsg: fmt.Sprintf("protocol name '%s' must start with an uppercase letter", nameSym.Value),
 		}
 	}
 	if _, exists := env.GetLocal(nameSym.Value); exists {
@@ -40,12 +47,19 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 
 	typeParams := make([]*ast.Symbol, 0, len(paramsVec.Value))
 	typeParamSet := make(map[string]bool, len(paramsVec.Value))
+	placeholderEnv := ast.ExtendEnvironment(env)
 	for _, p := range paramsVec.Value {
 		sym, ok := p.(*ast.Symbol)
 		if !ok {
 			return nil, &EvalError{
 				Token:    p.GetToken(),
 				ErrorMsg: fmt.Sprintf("expected a symbol in protocol type parameters, got %T", p),
+			}
+		}
+		if !ast.IsLowercaseIdent(sym.Value) {
+			return nil, &EvalError{
+				Token:    sym.GetToken(),
+				ErrorMsg: fmt.Sprintf("protocol type parameter '%s' must start with a lowercase letter", sym.Value),
 			}
 		}
 		if typeParamSet[sym.Value] {
@@ -56,6 +70,8 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		}
 		typeParamSet[sym.Value] = true
 		typeParams = append(typeParams, sym)
+		placeholderEnv.Unset(sym.Value)
+		placeholderEnv.Set(sym.Value, &ast.TypeVar{Token: sym.GetToken(), Name: sym.Value})
 	}
 
 	proto := &ast.Protocol{
@@ -68,7 +84,27 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		ImplTypeKeys: make(map[string]bool),
 	}
 
-	for _, clause := range rest.Value[2:] {
+	bodyClauses := rest.Value[2:]
+	for len(bodyClauses) > 0 {
+		whereList, isWhere := typechecker.IsWhereClause(bodyClauses[0])
+		if !isWhere {
+			break
+		}
+		superConstraints, err := parseRuntimeWhereClause(whereList, placeholderEnv)
+		if err != nil {
+			return nil, err
+		}
+		proto.SuperConstraints = append(proto.SuperConstraints, superConstraints...)
+		bodyClauses = bodyClauses[1:]
+	}
+	if len(bodyClauses) == 0 {
+		return nil, &EvalError{
+			Token:    first.GetToken(),
+			ErrorMsg: fmt.Sprintf("protocol %s requires at least one method anno", nameSym.Value),
+		}
+	}
+
+	for _, clause := range bodyClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 || ast.Car(clauseList).TokenLiteral() != "anno" {
 			return nil, &EvalError{
@@ -117,38 +153,45 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 }
 
 func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet map[string]bool) (*ast.ProtocolMethodSpec, error) {
-	rest := ast.Cdr(clause)
-	if len(rest.Value) < 2 || len(rest.Value) > 3 {
+	sigParts := ast.Cdr(clause).Value
+	var rawWhere *ast.List
+	if len(sigParts) >= 3 {
+		if wl, ok := typechecker.IsWhereClause(sigParts[len(sigParts)-1]); ok {
+			rawWhere = wl
+			sigParts = sigParts[:len(sigParts)-1]
+		}
+	}
+	if len(sigParts) < 2 || len(sigParts) > 3 {
 		return nil, &EvalError{
 			Token:    clause.GetToken(),
 			ErrorMsg: "protocol method anno requires (anno name [ArgTypes] ReturnType) or (anno name (Fn [ArgTypes] ReturnType))",
 		}
 	}
-	methodSym, ok := rest.Value[0].(*ast.Symbol)
+	methodSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
 		return nil, &EvalError{
-			Token:    rest.Value[0].GetToken(),
-			ErrorMsg: fmt.Sprintf("expected a symbol for protocol method name, got %T", rest.Value[0]),
+			Token:    sigParts[0].GetToken(),
+			ErrorMsg: fmt.Sprintf("expected a symbol for protocol method name, got %T", sigParts[0]),
 		}
 	}
 
 	var rawArgs *ast.Vector
 	var rawReturn ast.Node
-	if len(rest.Value) == 3 {
-		argsVec, ok := rest.Value[1].(*ast.Vector)
+	if len(sigParts) == 3 {
+		argsVec, ok := sigParts[1].(*ast.Vector)
 		if !ok {
 			return nil, &EvalError{
-				Token:    rest.Value[1].GetToken(),
-				ErrorMsg: fmt.Sprintf("expected a vector of argument types in protocol method anno, got %T", rest.Value[1]),
+				Token:    sigParts[1].GetToken(),
+				ErrorMsg: fmt.Sprintf("expected a vector of argument types in protocol method anno, got %T", sigParts[1]),
 			}
 		}
 		rawArgs = argsVec
-		rawReturn = rest.Value[2]
+		rawReturn = sigParts[2]
 	} else {
-		fnList, ok := rest.Value[1].(*ast.List)
+		fnList, ok := sigParts[1].(*ast.List)
 		if !ok || len(fnList.Value) != 3 || ast.Car(fnList).TokenLiteral() != "Fn" {
 			return nil, &EvalError{
-				Token:    rest.Value[1].GetToken(),
+				Token:    sigParts[1].GetToken(),
 				ErrorMsg: "2-arg protocol method anno requires (Fn [ArgTypes] ReturnType)",
 			}
 		}
@@ -181,6 +224,7 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 		Name:            methodSym.Value,
 		RawArgs:         rawArgs,
 		RawReturn:       rawReturn,
+		RawWhere:        rawWhere,
 		DispatchIndices: dispatchIndices,
 		MinArity:        minArity,
 		IsVariadic:      isVariadic,
@@ -238,9 +282,13 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 		typeEnv.Set(proto.TypeParams[i].Value, ctNode)
 	}
 
+	protoParamSet := make(map[string]bool, numParams)
+	for _, tp := range proto.TypeParams {
+		protoParamSet[tp.Value] = true
+	}
 	concreteSigs := make(map[string]*ast.FnType, len(proto.MethodList))
 	for _, spec := range proto.MethodList {
-		sig, err := evalFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, typeEnv, nil)
+		sig, err := evalGenericFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, spec.RawWhere, typeEnv, protoParamSet)
 		if err != nil {
 			return nil, err
 		}

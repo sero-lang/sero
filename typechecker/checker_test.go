@@ -48,9 +48,9 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.ANilType,
 		},
 	})
-	// Also register Maybe and Result typefns
+	// Also register Maybe and Result parameterized types
 	maybeTF := &ast.TypeFn{
-		Token: &tokens.Token{Literal: "typefn"},
+		Token: &tokens.Token{Literal: "type"},
 		Name:  &ast.Symbol{Value: "Maybe"},
 		Args:  []*ast.Symbol{{Value: "t"}},
 		Body: &ast.List{
@@ -62,7 +62,7 @@ func newTestTypeEnv() *TypeEnv {
 		},
 	}
 	resultTF := &ast.TypeFn{
-		Token: &tokens.Token{Literal: "typefn"},
+		Token: &tokens.Token{Literal: "type"},
 		Name:  &ast.Symbol{Value: "Result"},
 		Args:  []*ast.Symbol{{Value: "e"}, {Value: "t"}},
 		Body: &ast.List{
@@ -80,10 +80,15 @@ func newTestTypeEnv() *TypeEnv {
 
 func checkCode(t *testing.T, code string) (ast.TypeAsserter, error) {
 	t.Helper()
+	return checkParsedWithEnv(t, code, newTestTypeEnv())
+}
+
+func checkParsedWithEnv(t *testing.T, code string, env *TypeEnv) (ast.TypeAsserter, error) {
+	t.Helper()
 	p := parser.NewParser(code)
 	p.Parse()
 	require.Empty(t, p.Errors, "parse errors: %v", p.Errors)
-	return New(nil).Check(p.Program, newTestTypeEnv())
+	return New(nil).Check(p.Program, env)
 }
 
 func TestStaticCheckerCatchesUncalledDefnAndReturnErrors(t *testing.T) {

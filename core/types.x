@@ -1,5 +1,5 @@
-typefn Maybe [t]
+type Maybe [t]
 	Union Nil t
 
-typefn Result [e t]
+type Result [e t]
 	Union e t

@@ -4,7 +4,7 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
 
 - **Indentation-based syntax**: tabs create nested lists; inline `(...)` lists are still allowed.
 - **3-phase static pipeline**: macro expansion (`MacroExpand`) → separate static evaluator (`typechecker/`) → lean runtime evaluator (`evaluator/`).
-- **Simple, Elm-inspired types**: nominal `type` wrappers, structs, type unions, parameterized `typefn` definitions, and `protocol`/`impl` polymorphism.
+- **Simple, Elm-inspired types**: unified `type` for nominal wrappers and parameterized types (`type Maybe [t]`), structs, type unions, rank-1 erased generics with `where` constraints, and `protocol`/`impl` polymorphism.
 - **No OOP**: data lives in keyword-keyed structs and collections, operated on by single-definition functions and protocols with strict nominal dispatch.
 - **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked.
 
@@ -211,12 +211,54 @@ merge "v" 2
 
 - **Strict nominal dispatch**: a nominal `type` wrapping another type (e.g., `type SecretId Int`) does **not** inherit the underlying type's protocol implementations — it must opt in explicitly with `impl Printable SecretId`.
 - **Completeness & static verification**: every `impl` must implement all methods declared in the protocol with matching arities and statically verified return types.
-- **1-parameter protocols as types**: a single-parameter protocol like `Printable` can be used directly in `anno` and `match`:
+- **1-parameter protocols as existential types**: a single-parameter protocol like `Printable` can be used directly in `anno` and `match` for single-dispatch methods (multi-position methods like `combine [a a] a` require a constrained generic with `where`):
 
 ```lisp
 anno render_labeled [Printable Str] Str
 defn render_labeled [x label]
 	describe x label
+```
+
+### Generics & `where` Constraints
+
+`lm` supports **Elm-style rank-1 erased generics** (checked statically in Phase 2 with zero runtime overhead):
+
+- **Capitalization rule**: `type` and `protocol` names must start with an uppercase letter (`A-Z`); lowercase symbols (`a-z`) in `anno` automatically introduce generic type variables.
+- **Protocol constraints (`where`)**: constrain type variables with one or more `(Protocol ...)` clauses (indented or inline):
+
+```lisp
+anno id [a] a
+defn id [x]
+	x
+
+anno map [(Fn [a] b) (List a)] (List b)
+defn map [f xs]
+	match (car xs)
+		Nil
+			'()
+		head
+			cons (f head) (map f (cdr xs))
+
+anno double [a] a
+	where (Combinable a)
+defn double [x]
+	combine x x
+
+anno merge_and_show [a b] Str
+	where (Merge a b out) (Printable out)
+defn merge_and_show [x y]
+	show (merge x y)
+```
+
+Protocols also support **super-constraints** (`where`) and **method-level generic type variables**:
+
+```lisp
+protocol Ord [a]
+	where (Eq a)
+	anno cmp [a a] Int
+
+protocol Foldable [c a]
+	anno fold [(Fn [b a] b) b c] b
 ```
 
 ### Variadic Arguments
@@ -289,15 +331,15 @@ type ExprTree
 	Union Int Str (List ExprTree)
 ```
 
-### Parameterized Types (`typefn`)
+### Parameterized Types
 
-`typefn` defines generic type constructors. `Maybe` and `Result` are defined in [core/types.x](core/types.x) and auto-imported in the REPL:
+`type` also defines parameterized type constructors by adding a lowercase type parameter vector `[...]`. `Maybe` and `Result` are defined in [core/types.x](core/types.x) and auto-imported in the REPL:
 
 ```lisp
-typefn Maybe [t]
+type Maybe [t]
 	Union Nil t
 
-typefn Result [e t]
+type Result [e t]
 	Union e t
 
 type MaybeInt (Maybe Int)
@@ -352,7 +394,8 @@ cfg :count
 - **Literals**: integers (`1`), strings (`"hello"`), keywords (`:ok`), booleans (`true`/`false`), `nil`
 - **Bare types**: `Nil`, `Int`, `Str`, `Bool`, custom type names, or 1-parameter protocols
 - **Typed bindings**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`, `(Printable p)`
-- **Vector destructuring**: `[a b]`
+- **Wildcard & catch-all bindings**: `_` ignores the value; a bare lowercase symbol (`val`) binds the value with its **narrowed residual union type** (for example, matching `Nil` then `val` on `(Maybe a)` gives `val : a`)
+- **Vector destructuring**: `[a b]` (supports `_` to ignore elements)
 
 ```lisp
 let v 42
@@ -437,7 +480,7 @@ defmacro derive_printable [type_name prefix]
 
 ## 9. Modules
 
-Modules are directory-based and resolved relative to the project root (the directory containing `main.go`). Every `.x` file in a module directory is loaded when imported, and top-level `let`, `defn`, `type`, `typefn`, `protocol` (including its methods), and `defmacro` definitions are exported automatically.
+Modules are directory-based and resolved relative to the project root (the directory containing `main.go`). Every `.x` file in a module directory is loaded when imported, and top-level `let`, `defn`, `type` (concrete or parameterized), `protocol` (including its methods), and `defmacro` definitions are exported automatically.
 
 ```lisp
 import core/types my_types
@@ -477,10 +520,10 @@ $ "echo hello"
 | `=` | `(Fn [Expr Expr] Bool)` — equality comparison |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `str` | `(Fn [..Expr] Str)` — stringify and concatenate values |
-| `car` | `(Fn [List] Expr)` — first element of a list |
-| `cdr` | `(Fn [List] List)` — rest of a list |
-| `cons` | `(Fn [Expr List] List)` — prepend element to a list |
-| `append` | `(Fn [..List] List)` — concatenate lists |
+| `car` | `(Fn [(List a)] (Maybe a))` — first element of a list (or `nil` if empty) |
+| `cdr` | `(Fn [(List a)] (List a))` — rest of a list |
+| `cons` | `(Fn [a (List a)] (List a))` — prepend element to a list |
+| `append` | `(Fn [..(List a)] (List a))` — concatenate lists |
 | `print` | `(Fn [..Expr] Nil)` — print values without a trailing newline |
 | `println` | `(Fn [..Expr] Nil)` — print values with a trailing newline |
 | `exec` | `(Fn [Str ExecConfig] ExecResult)` — execute a shell command |
@@ -498,10 +541,13 @@ $ "echo hello"
 
 The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, and are **not yet implemented**:
 
+- Blanket / generic `impl` (e.g. `impl Printable (List a)` with `where (Printable a)`)
+- Tightening `=` from `[Expr Expr] Bool` to an `Eq` protocol / generic `[a a] Bool`
+- Anonymous functions (`fn`) and lexical closures
 - `match` exhaustiveness checking on `Union` types
 - Deep destructuring in `defn`, `let`, and `match`
 - `;` comment syntax
 - `\` explicit line-continuation operator
 - Runtime `Map` literals and operations (`Map` is currently type-only)
-- Multi-line indented input in the interactive REPL
+- Multi-line indented input in the interactive REPL and CLI `.x` file execution
 - Extended shell interpolation syntax for the `$` macro

@@ -52,8 +52,13 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Protocol:" + v.Name.Value
 	case *ProtocolMethodType:
 		return "ProtocolMethod:" + v.Fn.Name
+	case *TypeVar:
+		return "Var:" + v.Name
 	case *ListType:
-		if v.ElementType == nil || v.ElementType == ExpType {
+		if v.ElementType == nil {
+			return "(EmptyList)"
+		}
+		if v.ElementType == ExpType {
 			return "(List Expr)"
 		}
 		return "(List " + typeKeyRec(v.ElementType, seen) + ")"
@@ -228,6 +233,8 @@ func TypeSpecificity(t TypeAsserter) int {
 		return 60
 	case *Protocol:
 		return 30
+	case *TypeVar:
+		return 5
 	case *Union:
 		// Narrower unions are more specific than wider unions
 		score := 25 - len(v.Variants)

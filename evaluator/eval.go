@@ -78,8 +78,6 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 	switch first.TokenLiteral() {
 	case "type":
 		return evalType(first, rest, env, module)
-	case "typefn":
-		return evalTypeFn(first, rest, env, module)
 	case "anno":
 		return evalAnno(first, rest, env)
 	case "protocol":
@@ -254,14 +252,23 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 // anno greet (Fn [Str] Str)
 // anno my_exec Exec
 func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
-	if len(rest.Value) < 2 || len(rest.Value) > 3 {
-		return nil, &EvalError{
-			Token:    node.GetToken(),
-			ErrorMsg: "anno requires 2 arguments (name TypeExpr) or 3 arguments (name [ArgTypes] ReturnType)",
+	sigParts := rest.Value
+	var whereList *ast.List
+	if len(sigParts) >= 3 {
+		if wl, ok := typechecker.IsWhereClause(sigParts[len(sigParts)-1]); ok {
+			whereList = wl
+			sigParts = sigParts[:len(sigParts)-1]
 		}
 	}
 
-	nameNode := ast.Car(rest)
+	if len(sigParts) < 2 || len(sigParts) > 3 {
+		return nil, &EvalError{
+			Token:    node.GetToken(),
+			ErrorMsg: "anno requires 2 arguments (name TypeExpr) or 3 arguments (name [ArgTypes] ReturnType), with optional (where ...)",
+		}
+	}
+
+	nameNode := sigParts[0]
 	nameSym, ok := nameNode.(*ast.Symbol)
 	if !ok {
 		return nil, &EvalError{
@@ -271,8 +278,8 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 	}
 
 	var fnType *ast.FnType
-	if len(rest.Value) == 3 {
-		argsNode := rest.Value[1]
+	if len(sigParts) == 3 {
+		argsNode := sigParts[1]
 		if _, ok := argsNode.(*ast.Vector); !ok {
 			return nil, &EvalError{
 				Token:    argsNode.GetToken(),
@@ -280,31 +287,45 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 			}
 		}
 		var err error
-		fnType, err = evalFnType(node.GetToken(), nameSym, argsNode, rest.Value[2], env, nil)
+		fnType, err = evalGenericFnType(node.GetToken(), nameSym, argsNode, sigParts[2], whereList, env, nil)
 		if err != nil {
 			return nil, err
 		}
 	} else {
-		typeDef, err := EvalBuiltInType(nameSym, rest.Value[1], env, nil)
-		if err != nil {
-			return nil, err
-		}
-		switch t := typeDef.(type) {
-		case *ast.FnType:
-			fnType = t
-		case *ast.CustomType:
-			innerFn, ok := t.Def.(*ast.FnType)
-			if !ok {
+		if fnList, ok := sigParts[1].(*ast.List); ok && len(fnList.Value) == 3 && ast.Car(fnList).TokenLiteral() == "Fn" {
+			var err error
+			fnType, err = evalGenericFnType(node.GetToken(), nameSym, fnList.Value[1], fnList.Value[2], whereList, env, nil)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			if whereList != nil {
 				return nil, &EvalError{
-					Token:    rest.Value[1].GetToken(),
-					ErrorMsg: fmt.Sprintf("anno requires a function type, got %s", t.String()),
+					Token:    whereList.GetToken(),
+					ErrorMsg: "where clause requires an explicit function signature in anno",
 				}
 			}
-			fnType = innerFn
-		default:
-			return nil, &EvalError{
-				Token:    rest.Value[1].GetToken(),
-				ErrorMsg: fmt.Sprintf("anno requires a function type, got %T", typeDef),
+			typeDef, err := EvalBuiltInType(nameSym, sigParts[1], env, nil)
+			if err != nil {
+				return nil, err
+			}
+			switch t := typeDef.(type) {
+			case *ast.FnType:
+				fnType = t
+			case *ast.CustomType:
+				innerFn, ok := t.Def.(*ast.FnType)
+				if !ok {
+					return nil, &EvalError{
+						Token:    sigParts[1].GetToken(),
+						ErrorMsg: fmt.Sprintf("anno requires a function type, got %s", t.String()),
+					}
+				}
+				fnType = innerFn
+			default:
+				return nil, &EvalError{
+					Token:    sigParts[1].GetToken(),
+					ErrorMsg: fmt.Sprintf("anno requires a function type, got %T", typeDef),
+				}
 			}
 		}
 	}
@@ -723,8 +744,14 @@ func lookupType(sym *ast.Symbol, env *ast.Environment) (ast.TypeAsserter, error)
 func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[string]ast.Node, bool) {
 	switch p := pattern.(type) {
 
-	// Bare type symbol: Int, Str, Bool, Nil, Keyword, MyCustomType, Printable, etc.
+	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Int`, `Str`, `Nil`, `MyType`, `Printable`)
 	case *ast.Symbol:
+		if p.Value == "_" {
+			return map[string]ast.Node{}, true
+		}
+		if ast.IsLowercaseIdent(p.Value) {
+			return map[string]ast.Node{p.Value: value}, true
+		}
 		typeAsserter, err := lookupType(p, env)
 		if err != nil {
 			return nil, false
@@ -783,7 +810,9 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 				// Not a binding symbol, could be a literal - for now skip
 				return nil, false
 			}
-			bindings[sym.String()] = vec.Value[i]
+			if sym.Value != "_" {
+				bindings[sym.String()] = vec.Value[i]
+			}
 		}
 		return bindings, true
 
@@ -1094,11 +1123,127 @@ func EvalBuiltInType(typeName ast.Node, node ast.Node, env *ast.Environment, mod
 	}
 }
 
+func evalGenericFnType(tok *tokens.Token, nameSym *ast.Symbol, argsNode ast.Node, returnTypeNode ast.Node, whereList *ast.List, env *ast.Environment, outerTypeParams map[string]bool) (*ast.FnType, error) {
+	seen := make(map[string]bool)
+	var discovered []string
+	collectRuntimeLowercaseVars(argsNode, seen, &discovered)
+	collectRuntimeLowercaseVars(returnTypeNode, seen, &discovered)
+	if whereList != nil {
+		for _, item := range whereList.Value[1:] {
+			if clause, ok := item.(*ast.List); ok && len(clause.Value) >= 2 {
+				for _, arg := range clause.Value[1:] {
+					collectRuntimeLowercaseVars(arg, seen, &discovered)
+				}
+			}
+		}
+	}
+
+	var localTypeParams []string
+	genEnv := env
+	if len(discovered) > 0 {
+		genEnv = ast.ExtendEnvironment(env)
+		for _, name := range discovered {
+			if outerTypeParams != nil && outerTypeParams[name] {
+				continue
+			}
+			localTypeParams = append(localTypeParams, name)
+			genEnv.Unset(name)
+			genEnv.Set(name, &ast.TypeVar{Token: tok, Name: name})
+		}
+	}
+
+	fnType, err := evalFnType(tok, nameSym, argsNode, returnTypeNode, genEnv, nil)
+	if err != nil {
+		return nil, err
+	}
+	fnType.TypeParams = localTypeParams
+
+	if whereList != nil {
+		constraints, err := parseRuntimeWhereClause(whereList, genEnv)
+		if err != nil {
+			return nil, err
+		}
+		fnType.Constraints = constraints
+	}
+	return fnType, nil
+}
+
+func collectRuntimeLowercaseVars(node ast.Node, seen map[string]bool, out *[]string) {
+	if node == nil {
+		return
+	}
+	switch n := node.(type) {
+	case *ast.Symbol:
+		if ast.IsLowercaseIdent(n.Value) && !seen[n.Value] {
+			seen[n.Value] = true
+			*out = append(*out, n.Value)
+		}
+	case *ast.Vector:
+		for _, elem := range n.Value {
+			if _, isSpread := elem.(*ast.Spread); isSpread {
+				continue
+			}
+			collectRuntimeLowercaseVars(elem, seen, out)
+		}
+	case *ast.Struct:
+		for _, kv := range n.Entries {
+			collectRuntimeLowercaseVars(kv.Value, seen, out)
+		}
+	case *ast.List:
+		if len(n.Value) <= 1 {
+			return
+		}
+		for _, elem := range n.Value[1:] {
+			collectRuntimeLowercaseVars(elem, seen, out)
+		}
+	}
+}
+
+func parseRuntimeWhereClause(whereList *ast.List, env *ast.Environment) ([]*ast.TypeConstraint, error) {
+	if len(whereList.Value) < 2 {
+		return nil, &EvalError{Token: whereList.GetToken(), ErrorMsg: "where requires at least one protocol constraint"}
+	}
+	constraints := make([]*ast.TypeConstraint, 0, len(whereList.Value)-1)
+	for _, item := range whereList.Value[1:] {
+		clause, ok := item.(*ast.List)
+		if !ok || len(clause.Value) < 2 {
+			return nil, &EvalError{Token: item.GetToken(), ErrorMsg: "where constraint must be (Protocol TypeArg...)"}
+		}
+		protoSym, ok := clause.Value[0].(*ast.Symbol)
+		if !ok {
+			return nil, &EvalError{Token: clause.Value[0].GetToken(), ErrorMsg: "expected protocol name in where constraint"}
+		}
+		val, found := env.Get(protoSym.Value)
+		if !found {
+			return nil, &EvalError{Token: protoSym.GetToken(), ErrorMsg: fmt.Sprintf("unknown protocol '%s' in where constraint", protoSym.Value)}
+		}
+		proto, ok := val.(*ast.Protocol)
+		if !ok {
+			return nil, &EvalError{Token: protoSym.GetToken(), ErrorMsg: fmt.Sprintf("'%s' is not a protocol", protoSym.Value)}
+		}
+		args := make([]ast.TypeAsserter, len(clause.Value)-1)
+		for i, an := range clause.Value[1:] {
+			ta, err := EvalBuiltInType(nil, an, env, nil)
+			if err != nil {
+				return nil, err
+			}
+			args[i] = ta
+		}
+		constraints = append(constraints, &ast.TypeConstraint{
+			Token:        clause.GetToken(),
+			ProtocolName: proto.Name.Value,
+			Protocol:     proto,
+			Args:         args,
+		})
+	}
+	return constraints, nil
+}
+
 func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	if len(rest.Value) < 2 {
+	if len(rest.Value) < 2 || len(rest.Value) > 3 {
 		return nil, &EvalError{
 			Token:    node.GetToken(),
-			ErrorMsg: "type requires at least 2 arguments",
+			ErrorMsg: "type requires (type Name TypeExpr) or (type Name [TypeParams] TypeExpr)",
 		}
 	}
 
@@ -1110,6 +1255,55 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 			ErrorMsg: fmt.Sprintf("Expected a symbol for type name, got %T", typeName),
 		}
 	}
+	if !ast.IsUppercaseIdent(typeNameSymbol.Value) {
+		return nil, &EvalError{
+			Token:    typeNameSymbol.GetToken(),
+			ErrorMsg: fmt.Sprintf("type name '%s' must start with an uppercase letter", typeNameSymbol.Value),
+		}
+	}
+
+	// Parameterized type: `type Maybe [t] (Union Nil t)`
+	if len(rest.Value) == 3 {
+		argsNode := rest.Value[1]
+		argsVec, ok := argsNode.(*ast.Vector)
+		if !ok || len(argsVec.Value) == 0 {
+			return nil, &EvalError{
+				Token:    argsNode.GetToken(),
+				ErrorMsg: fmt.Sprintf("parameterized type %s requires a non-empty vector of lowercase type parameters", typeNameSymbol.Value),
+			}
+		}
+		args := make([]*ast.Symbol, 0, len(argsVec.Value))
+		for _, arg := range argsVec.Value {
+			sym, ok := arg.(*ast.Symbol)
+			if !ok {
+				return nil, &EvalError{
+					Token:    arg.GetToken(),
+					ErrorMsg: fmt.Sprintf("Expected a symbol in type parameters, got %T", arg),
+				}
+			}
+			if !ast.IsLowercaseIdent(sym.Value) {
+				return nil, &EvalError{
+					Token:    sym.GetToken(),
+					ErrorMsg: fmt.Sprintf("type parameter '%s' must start with a lowercase letter", sym.Value),
+				}
+			}
+			args = append(args, sym)
+		}
+		typeFn := &ast.TypeFn{
+			Token: node.GetToken(),
+			Name:  typeNameSymbol,
+			Args:  args,
+			Body:  rest.Value[2],
+		}
+		if _, err := env.Set(typeNameSymbol.Value, typeFn); err != nil {
+			return nil, &EvalError{Token: typeNameSymbol.GetToken(), ErrorMsg: err.Error()}
+		}
+		if module != nil {
+			module.Exports[typeNameSymbol.Value] = typeFn
+		}
+		return typeFn, nil
+	}
+
 	typeDef, err := EvalBuiltInType(typeName, ast.Car(ast.Cdr(rest)), env, module)
 	if err != nil {
 		return nil, err
@@ -1139,79 +1333,11 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	if _, err := env.Set(typeName.String(), n); err != nil {
 		return nil, &EvalError{Token: typeName.GetToken(), ErrorMsg: err.Error()}
 	}
-	// Export type to module (like typefn does)
+	// Export type to module
 	if module != nil {
 		module.Exports[typeName.String()] = n
 	}
 	return n, nil
-}
-
-// typefn Maybe [t]
-//
-//	Union Nil t
-func evalTypeFn(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	if len(rest.Value) < 2 {
-		return nil, &EvalError{
-			Token:    first.GetToken(),
-			ErrorMsg: "typefn requires at least 2 arguments: name, args, and body",
-		}
-	}
-
-	// Parse name
-	nameNode := ast.Car(rest)
-	name, ok := nameNode.(*ast.Symbol)
-	if !ok {
-		return nil, &EvalError{
-			Token:    nameNode.GetToken(),
-			ErrorMsg: fmt.Sprintf("Expected a symbol for typefn name, got %T", nameNode),
-		}
-	}
-
-	// Parse args vector [t] or [e t]
-	argsNode := ast.Car(ast.Cdr(rest))
-	argsVec, ok := argsNode.(*ast.Vector)
-	if !ok {
-		return nil, &EvalError{
-			Token:    argsNode.GetToken(),
-			ErrorMsg: fmt.Sprintf("Expected a vector for typefn args, got %T", argsNode),
-		}
-	}
-
-	args := []*ast.Symbol{}
-	for _, arg := range argsVec.Value {
-		sym, ok := arg.(*ast.Symbol)
-		if !ok {
-			return nil, &EvalError{
-				Token:    arg.GetToken(),
-				ErrorMsg: fmt.Sprintf("Expected a symbol in typefn args, got %T", arg),
-			}
-		}
-		args = append(args, sym)
-	}
-
-	// Parse body (Union Nil t)
-	body := ast.Car(ast.Cdr(ast.Cdr(rest)))
-	if body == nil {
-		return nil, &EvalError{
-			Token:    first.GetToken(),
-			ErrorMsg: "typefn requires a body",
-		}
-	}
-
-	typeFn := &ast.TypeFn{
-		Token: first.GetToken(),
-		Name:  name,
-		Args:  args,
-		Body:  body,
-	}
-
-	if _, err := env.Set(name.String(), typeFn); err != nil {
-		return nil, &EvalError{Token: name.GetToken(), ErrorMsg: err.Error()}
-	}
-	if module != nil {
-		module.Exports[name.String()] = typeFn
-	}
-	return typeFn, nil
 }
 
 func evalStruct(node *ast.Struct, env *ast.Environment, module *ast.Module) (ast.Node, error) {

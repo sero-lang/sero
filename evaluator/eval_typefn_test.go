@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestTypeFn(t *testing.T) {
-	t.Run("basic typefn definition", func(t *testing.T) {
+func TestParameterizedType(t *testing.T) {
+	t.Run("basic parameterized type definition", func(t *testing.T) {
 		code := `
-typefn Maybe [t]
+type Maybe [t]
 	Union Nil t
 `
 		env := ast.NewEnvironment()
@@ -24,12 +24,12 @@ typefn Maybe [t]
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Contains(t, evaluated.String(), "typefn Maybe")
+		assert.Contains(t, evaluated.String(), "type Maybe")
 	})
 
-	t.Run("typefn with type application", func(t *testing.T) {
+	t.Run("parameterized type with type application", func(t *testing.T) {
 		code := `
-typefn Maybe [t]
+type Maybe [t]
 	Union Nil t
 type MaybeInt (Maybe Int)
 `
@@ -47,9 +47,9 @@ type MaybeInt (Maybe Int)
 		assert.Contains(t, evaluated.String(), "MaybeInt")
 	})
 
-	t.Run("typefn Result with two type params", func(t *testing.T) {
+	t.Run("parameterized Result with two type params", func(t *testing.T) {
 		code := `
-typefn Result [e t]
+type Result [e t]
 	Union e t
 type StringResult (Result Str Int)
 `

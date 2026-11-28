@@ -5,6 +5,264 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
+// IsWhereClause reports whether node is a `(where ...)` constraint list.
+func IsWhereClause(node ast.Node) (*ast.List, bool) {
+	l, ok := node.(*ast.List)
+	if !ok || len(l.Value) == 0 {
+		return nil, false
+	}
+	if ast.Car(l).TokenLiteral() == "where" {
+		return l, true
+	}
+	return nil, false
+}
+
+// EvalGenericFnType evaluates a function signature `[ArgTypes...] ReturnType` with optional
+// `(where (Proto ...) ...)` constraints, automatically introducing Elm-style lowercase
+// type variables. Any names in outerTypeParams (e.g. enclosing protocol type parameters)
+// are reused from env rather than added to the returned FnType.TypeParams.
+func EvalGenericFnType(
+	tok *tokens.Token,
+	nameSym *ast.Symbol,
+	argsNode ast.Node,
+	returnTypeNode ast.Node,
+	whereList *ast.List,
+	env *TypeEnv,
+	outerTypeParams map[string]bool,
+) (*ast.FnType, error) {
+	seen := make(map[string]bool)
+	var discovered []string
+	if err := collectLowercaseTypeVars(argsNode, seen, &discovered); err != nil {
+		return nil, err
+	}
+	if err := collectLowercaseTypeVars(returnTypeNode, seen, &discovered); err != nil {
+		return nil, err
+	}
+	if whereList != nil {
+		if err := collectWhereTypeVars(whereList, seen, &discovered); err != nil {
+			return nil, err
+		}
+	}
+
+	var localTypeParams []string
+	genEnv := env
+	if len(discovered) > 0 {
+		genEnv = env.Extend()
+		for _, name := range discovered {
+			if outerTypeParams != nil && outerTypeParams[name] {
+				continue
+			}
+			localTypeParams = append(localTypeParams, name)
+			tv := &ast.TypeVar{Token: tok, Name: name}
+			genEnv.SetReplace(name, Binding{Kind: BindType, Type: tv, Def: tv})
+		}
+	}
+
+	fnType, err := EvalFnType(tok, nameSym, argsNode, returnTypeNode, genEnv)
+	if err != nil {
+		return nil, err
+	}
+	fnType.TypeParams = localTypeParams
+
+	if whereList != nil {
+		constraints, err := ParseWhereClause(whereList, genEnv)
+		if err != nil {
+			return nil, err
+		}
+		fnType.Constraints = constraints
+	}
+
+	// Verify every local type variable can be inferred from argument types (directly or via
+	// output positions of a multi-parameter protocol constraint such as `Merge a b out`).
+	if len(localTypeParams) > 0 {
+		if err := validateTypeVarsGrounded(tok, nameSym.Value, fnType, outerTypeParams, env); err != nil {
+			return nil, err
+		}
+	}
+
+	return fnType, nil
+}
+
+// ParseWhereClause validates and parses a `(where (Proto arg...) ...)` clause in typeEnv.
+func ParseWhereClause(whereList *ast.List, typeEnv *TypeEnv) ([]*ast.TypeConstraint, error) {
+	if len(whereList.Value) < 2 {
+		return nil, typeErr(whereList.GetToken(), "where requires at least one protocol constraint, e.g. (where (Printable a))")
+	}
+	constraints := make([]*ast.TypeConstraint, 0, len(whereList.Value)-1)
+	for _, item := range whereList.Value[1:] {
+		clause, ok := item.(*ast.List)
+		if !ok || len(clause.Value) < 2 {
+			return nil, typeErr(item.GetToken(), "where constraint must be (Protocol TypeArg...), e.g. (Printable a)")
+		}
+		protoSym, ok := clause.Value[0].(*ast.Symbol)
+		if !ok {
+			return nil, typeErr(clause.Value[0].GetToken(), "expected a protocol name in where constraint, got %T", clause.Value[0])
+		}
+		b, found := typeEnv.Get(protoSym.Value)
+		if !found || b.Kind != BindProtocol {
+			return nil, typeErr(protoSym.GetToken(), "unknown protocol '%s' in where constraint", protoSym.Value)
+		}
+		proto := b.Def.(*ast.Protocol)
+		argNodes := clause.Value[1:]
+		if len(argNodes) != len(proto.TypeParams) {
+			return nil, typeErr(clause.GetToken(), "protocol %s expects %d type argument(s) in where constraint, got %d",
+				proto.Name.Value, len(proto.TypeParams), len(argNodes))
+		}
+		args := make([]ast.TypeAsserter, len(argNodes))
+		for i, an := range argNodes {
+			ta, err := EvalTypeExpr(nil, an, typeEnv)
+			if err != nil {
+				return nil, err
+			}
+			args[i] = ta
+		}
+		constraints = append(constraints, &ast.TypeConstraint{
+			Token:        clause.GetToken(),
+			ProtocolName: proto.Name.Value,
+			Protocol:     proto,
+			Args:         args,
+		})
+	}
+	return constraints, nil
+}
+
+func collectWhereTypeVars(whereList *ast.List, seen map[string]bool, out *[]string) error {
+	for _, item := range whereList.Value[1:] {
+		clause, ok := item.(*ast.List)
+		if !ok || len(clause.Value) < 2 {
+			continue
+		}
+		for _, arg := range clause.Value[1:] {
+			if err := collectLowercaseTypeVars(arg, seen, out); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func collectLowercaseTypeVars(node ast.Node, seen map[string]bool, out *[]string) error {
+	if node == nil {
+		return nil
+	}
+	switch n := node.(type) {
+	case *ast.Symbol:
+		if ast.IsLowercaseIdent(n.Value) {
+			if correct, isTypo := ast.IsBuiltinTypeTypo(n.Value); isTypo {
+				return typeErr(n.GetToken(), "unknown lowercase type variable '%s'; did you mean built-in type '%s'?", n.Value, correct)
+			}
+			if !seen[n.Value] {
+				seen[n.Value] = true
+				*out = append(*out, n.Value)
+			}
+		}
+	case *ast.Vector:
+		for _, elem := range n.Value {
+			if _, isSpread := elem.(*ast.Spread); isSpread {
+				continue
+			}
+			if err := collectLowercaseTypeVars(elem, seen, out); err != nil {
+				return err
+			}
+		}
+	case *ast.Struct:
+		for _, kv := range n.Entries {
+			if err := collectLowercaseTypeVars(kv.Value, seen, out); err != nil {
+				return err
+			}
+		}
+	case *ast.List:
+		if len(n.Value) == 0 {
+			return nil
+		}
+		// Skip the type constructor head (List, Vec, Map, Fn, Union, Maybe, Result, etc.).
+		for _, elem := range n.Value[1:] {
+			if err := collectLowercaseTypeVars(elem, seen, out); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateTypeVarsGrounded(tok *tokens.Token, fnName string, fnType *ast.FnType, outerTypeParams map[string]bool, env *TypeEnv) error {
+	grounded := make(map[string]bool)
+	for name := range outerTypeParams {
+		grounded[name] = true
+	}
+	for _, arg := range fnType.Args {
+		for _, name := range ast.CollectTypeVars(arg) {
+			grounded[name] = true
+		}
+	}
+
+	// Propagate groundedness across multi-parameter protocol constraints whose input/dispatch
+	// positions are all grounded (e.g. `Merge a b out` grounds `out` once `a` and `b` are grounded).
+	for pass := 0; pass < len(fnType.Constraints); pass++ {
+		changed := false
+		for _, cs := range fnType.Constraints {
+			proto := resolveProtocolInEnv(cs, env)
+			if proto == nil {
+				continue
+			}
+			inputIdx := protocolInputParamIndices(proto)
+			allInputsGrounded := true
+			for i, arg := range cs.Args {
+				if !inputIdx[i] {
+					continue
+				}
+				for _, tv := range ast.CollectTypeVars(arg) {
+					if !grounded[tv] {
+						allInputsGrounded = false
+						break
+					}
+				}
+				if !allInputsGrounded {
+					break
+				}
+			}
+			if allInputsGrounded {
+				for i, arg := range cs.Args {
+					if inputIdx[i] {
+						continue
+					}
+					for _, tv := range ast.CollectTypeVars(arg) {
+						if !grounded[tv] {
+							grounded[tv] = true
+							changed = true
+						}
+					}
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+
+	for _, tp := range fnType.TypeParams {
+		if !grounded[tp] {
+			return typeErr(tok, "anno %s: type variable '%s' cannot be inferred from argument types", fnName, tp)
+		}
+	}
+	return nil
+}
+
+func protocolInputParamIndices(proto *ast.Protocol) map[int]bool {
+	inputs := make(map[int]bool)
+	for i, tp := range proto.TypeParams {
+		set := map[string]bool{tp.Value: true}
+		for _, spec := range proto.MethodList {
+			indices, _, _, err := ast.FindDispatchIndices(spec.RawArgs, set)
+			if err == nil && len(indices) > 0 {
+				inputs[i] = true
+				break
+			}
+		}
+	}
+	return inputs
+}
+
 // EvalFnType evaluates a function type annotation `[ArgTypes...] ReturnType` into *ast.FnType.
 func EvalFnType(tok *tokens.Token, typeName ast.Node, argsNode ast.Node, returnTypeNode ast.Node, env *TypeEnv) (*ast.FnType, error) {
 	args, ok := argsNode.(*ast.Vector)
@@ -198,7 +456,7 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 			if found && b.Kind == BindTypeFn {
 				typeFn := b.Def.(*ast.TypeFn)
 				if len(rest.Value) != len(typeFn.Args) {
-					return nil, typeErr(first.GetToken(), "typefn %s expects %d type arguments, got %d",
+					return nil, typeErr(first.GetToken(), "type %s expects %d type arguments, got %d",
 						typeFn.Name.Value, len(typeFn.Args), len(rest.Value))
 				}
 				typeEnv := env.Extend()

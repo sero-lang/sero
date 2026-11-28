@@ -58,7 +58,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 		rest := ast.Cdr(n)
 
 		switch first.TokenLiteral() {
-		case "quote", "'", "type", "typefn", "anno", "protocol":
+		case "quote", "'", "type", "anno", "protocol":
 			return n, nil
 
 		case "`":

@@ -17,6 +17,7 @@ var ABoolType = &BoolType{Token: &tokens.Token{Literal: "Bool"}}
 var ASymbolType = &SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
 var AKeywordType = &KeywordType{Token: &tokens.Token{Literal: "Keyword"}}
 var AListType = &ListType{Token: &tokens.Token{Literal: "List"}, ElementType: ExpType}
+var AEmptyListType = &ListType{Token: &tokens.Token{Literal: "List"}, ElementType: nil}
 var AVecType = &VecType{Token: &tokens.Token{Literal: "Vec"}, ElementType: ExpType}
 
 // AnyStructType matches any struct (map/record)

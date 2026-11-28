@@ -21,10 +21,17 @@ type typePair struct {
 // CustomType can flow to its underlying definition (e.g. + (MyInt 1) 1) and an
 // anonymous struct literal (e.g. {}) can satisfy a struct-backed CustomType (ExecConfig).
 func IsAssignableTo(actual, expected TypeAsserter, strictNominal bool) bool {
-	return isAssignableRec(actual, expected, strictNominal, make(map[typePair]bool))
+	return isAssignableRec(actual, expected, strictNominal, false, make(map[typePair]bool))
 }
 
-func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map[typePair]bool) bool {
+// MatchesDispatchPattern checks whether actual matches a protocol dispatch pattern,
+// treating any method-local *TypeVar inside pattern as a wildcard (full unification
+// runs immediately afterward in typechecker).
+func MatchesDispatchPattern(actual, pattern TypeAsserter, strictNominal bool) bool {
+	return isAssignableRec(actual, pattern, strictNominal, true, make(map[typePair]bool))
+}
+
+func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, wildcardPatternVars bool, seen map[typePair]bool) bool {
 	if actual == nil || expected == nil {
 		return false
 	}
@@ -33,6 +40,11 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 	}
 	if expected == ExpType {
 		return true
+	}
+	if wildcardPatternVars {
+		if _, ok := expected.(*TypeVar); ok {
+			return true
+		}
 	}
 
 	pair := typePair{actual, expected}
@@ -46,7 +58,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 	// so e.g. Result Err Str (where Err wraps Str) cannot silently bypass matching as Str.
 	if actUnion, ok := actual.(*Union); ok {
 		for _, v := range actUnion.Variants {
-			if !isAssignableRec(v, expected, true, seen) {
+			if !isAssignableRec(v, expected, true, wildcardPatternVars, seen) {
 				return false
 			}
 		}
@@ -59,14 +71,14 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 			if expCT, ok := expected.(*CustomType); ok && actCT.Name.Value == expCT.Name.Value {
 				return true
 			}
-			return isAssignableRec(actCT.Def, expected, strictNominal, seen)
+			return isAssignableRec(actCT.Def, expected, strictNominal, wildcardPatternVars, seen)
 		}
 	}
 
 	// Target is a Union: source must be assignable to at least one variant.
 	if expUnion, ok := expected.(*Union); ok {
 		for _, v := range expUnion.Variants {
-			if isAssignableRec(actual, v, strictNominal, seen) {
+			if isAssignableRec(actual, v, strictNominal, wildcardPatternVars, seen) {
 				return true
 			}
 		}
@@ -76,7 +88,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 	// Target is a named Union (CustomType wrapping *Union): delegate to underlying Union.
 	if expCT, ok := expected.(*CustomType); ok {
 		if _, isUnion := expCT.Def.(*Union); isUnion {
-			return isAssignableRec(actual, expCT.Def, strictNominal, seen)
+			return isAssignableRec(actual, expCT.Def, strictNominal, wildcardPatternVars, seen)
 		}
 	}
 
@@ -99,7 +111,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 		if !strictNominal {
 			if expStruct, isStruct := expCT.Def.(*StructType); isStruct {
 				if actStruct, ok := actual.(*StructType); ok && actStruct.Entries != nil {
-					return structFieldsAssignable(actStruct, expStruct, seen)
+					return structFieldsAssignable(actStruct, expStruct, wildcardPatternVars, seen)
 				}
 			}
 		}
@@ -111,7 +123,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 		if strictNominal {
 			return false
 		}
-		return isAssignableRec(actCT.Def, expected, false, seen)
+		return isAssignableRec(actCT.Def, expected, false, wildcardPatternVars, seen)
 	}
 
 	switch exp := expected.(type) {
@@ -144,7 +156,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 		if actList.ElementType == nil {
 			return true
 		}
-		return isAssignableRec(actList.ElementType, exp.ElementType, strictNominal, seen)
+		return isAssignableRec(actList.ElementType, exp.ElementType, strictNominal, wildcardPatternVars, seen)
 	case *VecType:
 		switch act := actual.(type) {
 		case *VecType:
@@ -154,13 +166,13 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 			if act.ElementType == nil {
 				return true
 			}
-			return isAssignableRec(act.ElementType, exp.ElementType, strictNominal, seen)
+			return isAssignableRec(act.ElementType, exp.ElementType, strictNominal, wildcardPatternVars, seen)
 		case *VecLiteralType:
 			if exp.ElementType == nil || exp.ElementType == ExpType {
 				return true
 			}
 			for _, elem := range act.ElementType {
-				if !isAssignableRec(elem, exp.ElementType, strictNominal, seen) {
+				if !isAssignableRec(elem, exp.ElementType, strictNominal, wildcardPatternVars, seen) {
 					return false
 				}
 			}
@@ -174,7 +186,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 			return false
 		}
 		for i := range exp.ElementType {
-			if !isAssignableRec(actLit.ElementType[i], exp.ElementType[i], strictNominal, seen) {
+			if !isAssignableRec(actLit.ElementType[i], exp.ElementType[i], strictNominal, wildcardPatternVars, seen) {
 				return false
 			}
 		}
@@ -184,8 +196,8 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 		if !ok {
 			return false
 		}
-		return isAssignableRec(actMap.KeyType, exp.KeyType, strictNominal, seen) &&
-			isAssignableRec(actMap.ValueType, exp.ValueType, strictNominal, seen)
+		return isAssignableRec(actMap.KeyType, exp.KeyType, strictNominal, wildcardPatternVars, seen) &&
+			isAssignableRec(actMap.ValueType, exp.ValueType, strictNominal, wildcardPatternVars, seen)
 	case *StructType:
 		actStruct, ok := actual.(*StructType)
 		if !ok {
@@ -197,16 +209,19 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 		if actStruct.Entries == nil {
 			return false
 		}
-		return structFieldsAssignable(actStruct, exp, seen)
+		return structFieldsAssignable(actStruct, exp, wildcardPatternVars, seen)
 	case *FnType:
 		switch act := actual.(type) {
 		case *FnType:
-			return fnTypesAssignable(act, exp, seen)
+			return fnTypesAssignable(act, exp, wildcardPatternVars, seen)
 		case *ProtocolMethodType:
 			return act.Fn.SatisfiesFnType(exp)
 		default:
 			return false
 		}
+	case *TypeVar:
+		actTV, ok := actual.(*TypeVar)
+		return ok && actTV.Name == exp.Name
 	case *ProtocolMethodType:
 		actPM, ok := actual.(*ProtocolMethodType)
 		return ok && actPM.Fn == exp.Fn
@@ -215,7 +230,7 @@ func isAssignableRec(actual, expected TypeAsserter, strictNominal bool, seen map
 	}
 }
 
-func structFieldsAssignable(actual, expected *StructType, seen map[typePair]bool) bool {
+func structFieldsAssignable(actual, expected *StructType, wildcardPatternVars bool, seen map[typePair]bool) bool {
 	if expected.Entries == nil {
 		return true
 	}
@@ -224,15 +239,15 @@ func structFieldsAssignable(actual, expected *StructType, seen map[typePair]bool
 		if !exists {
 			return false
 		}
-		if !isAssignableRec(actField.Type, expField.Type, false, seen) {
+		if !isAssignableRec(actField.Type, expField.Type, false, wildcardPatternVars, seen) {
 			return false
 		}
 	}
 	return true
 }
 
-func fnTypesAssignable(actual, expected *FnType, seen map[typePair]bool) bool {
-	if !isAssignableRec(actual.ReturnType, expected.ReturnType, false, seen) {
+func fnTypesAssignable(actual, expected *FnType, wildcardPatternVars bool, seen map[typePair]bool) bool {
+	if !isAssignableRec(actual.ReturnType, expected.ReturnType, false, wildcardPatternVars, seen) {
 		return false
 	}
 	actMin, actVar := FnArity(actual)
@@ -244,7 +259,7 @@ func fnTypesAssignable(actual, expected *FnType, seen map[typePair]bool) bool {
 				return false
 			}
 			for i := 0; i < expMin; i++ {
-				if !isAssignableRec(expected.Args[i], actual.Args[i], false, seen) {
+				if !fnArgCompatible(expected.Args[i], actual.Args[i], wildcardPatternVars, seen) {
 					return false
 				}
 			}
@@ -260,7 +275,7 @@ func fnTypesAssignable(actual, expected *FnType, seen map[typePair]bool) bool {
 			if i < actMin {
 				actParam = actual.Args[i]
 			}
-			if !isAssignableRec(expected.Args[i], actParam, false, seen) {
+			if !fnArgCompatible(expected.Args[i], actParam, wildcardPatternVars, seen) {
 				return false
 			}
 		}
@@ -278,11 +293,20 @@ func fnTypesAssignable(actual, expected *FnType, seen map[typePair]bool) bool {
 		if i < actMin {
 			actParam = actual.Args[i]
 		}
-		if !isAssignableRec(expected.Args[i], actParam, false, seen) {
+		if !fnArgCompatible(expected.Args[i], actParam, wildcardPatternVars, seen) {
 			return false
 		}
 	}
-	return isAssignableRec(expVarElem, actVarElem, false, seen)
+	return fnArgCompatible(expVarElem, actVarElem, wildcardPatternVars, seen)
+}
+
+func fnArgCompatible(expectedArg, actualArg TypeAsserter, wildcardPatternVars bool, seen map[typePair]bool) bool {
+	if wildcardPatternVars {
+		if _, ok := expectedArg.(*TypeVar); ok {
+			return true
+		}
+	}
+	return isAssignableRec(expectedArg, actualArg, false, wildcardPatternVars, seen)
 }
 
 // CombineTypes merges one or more types into a single canonical TypeAsserter,
@@ -327,6 +351,37 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 	}
 	if seen["Expr"] {
 		return ExpType
+	}
+	// Empty list () is a subtype of every (List T); empty vec [] is a subtype of every (Vec T).
+	hasNonEmptyList := false
+	hasVecType := false
+	for _, t := range flat {
+		if lt, ok := t.(*ListType); ok && lt.ElementType != nil {
+			hasNonEmptyList = true
+		}
+		if _, ok := t.(*VecType); ok {
+			hasVecType = true
+		}
+	}
+	if hasNonEmptyList || hasVecType {
+		filtered := flat[:0]
+		for _, t := range flat {
+			if hasNonEmptyList {
+				if lt, ok := t.(*ListType); ok && lt.ElementType == nil {
+					continue
+				}
+			}
+			if hasVecType {
+				if vl, ok := t.(*VecLiteralType); ok && len(vl.ElementType) == 0 {
+					continue
+				}
+			}
+			filtered = append(filtered, t)
+		}
+		flat = filtered
+	}
+	if len(flat) == 1 {
+		return flat[0]
 	}
 	return &Union{
 		Token:    &tokens.Token{Literal: "Union"},
@@ -502,7 +557,24 @@ func MatchesValue(t TypeAsserter, n Node, strictNominal bool) bool {
 			}
 		}
 		return true
+	case *TypeVar:
+		return true
 	case *FnType:
+		if ContainsTypeVar(target) {
+			switch fnNode := n.(type) {
+			case *Fn:
+				if fnT, ok := fnNode.Type.(*FnType); ok {
+					return MatchesDispatchPattern(fnT, target, false)
+				}
+			case *BuiltIn:
+				if fnT, ok := fnNode.Type.(*FnType); ok {
+					return MatchesDispatchPattern(fnT, target, false)
+				}
+			case *ProtocolFn:
+				return true
+			}
+			return false
+		}
 		_, err := target.AssertType(n)
 		return err == nil
 	default:

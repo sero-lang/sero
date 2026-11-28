@@ -1,0 +1,321 @@
+package evaluator
+
+import (
+	"testing"
+
+	"github.com/sero-lang/lm/ast"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestGenerics(t *testing.T) {
+	t.Run("generic id, const, and unwrap_or with Maybe catch-all narrowing", func(t *testing.T) {
+		env := setupTestEnv(t)
+
+		code := `
+anno id [a] a
+defn id [x]
+	x
+
+anno first_of [a b] a
+defn first_of [x y]
+	x
+
+anno unwrap_or [(Maybe a) a] a
+defn unwrap_or [m fallback]
+	match m
+		Nil
+			fallback
+		val
+			val
+
+let a (+ (id 40) 2)
+let b (first_of "ok" 999)
+let c (unwrap_or (car (list 10 20)) 0)
+let d (unwrap_or nil 7)
+concat (str a) ":" b ":" (str c) ":" (str d)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "42:ok:10:7", val.String())
+	})
+
+	t.Run("recursive map, filter, and reduce in pure lm", func(t *testing.T) {
+		env := setupTestEnv(t)
+
+		code := `
+anno map [(Fn [a] b) (List a)] (List b)
+defn map [f xs]
+	match (car xs)
+		Nil
+			'()
+		head
+			cons (f head) (map f (cdr xs))
+
+anno filter [(Fn [a] Bool) (List a)] (List a)
+defn filter [pred xs]
+	match (car xs)
+		Nil
+			'()
+		head
+			if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+
+anno reduce [(Fn [b a] b) b (List a)] b
+defn reduce [f acc xs]
+	match (car xs)
+		Nil
+			acc
+		head
+			reduce f (f acc head) (cdr xs)
+
+anno id [a] a
+defn id [x]
+	x
+
+anno inc [Int] Int
+defn inc [n]
+	+ n 1
+
+anno is_two [Int] Bool
+defn is_two [n]
+	= n 2
+
+let nums (list 1 2 3)
+let bumped (map inc nums)
+let same (map id bumped)
+let sum (reduce + 0 same)
+let joined (reduce concat "" (list "a" "b" "c"))
+let twos (filter is_two (list 1 2 3 2))
+concat (str sum) "|" joined "|" (str twos)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "9|abc|( 2 2 )", val.String())
+	})
+
+	t.Run("two-pass map with protocol method show", func(t *testing.T) {
+		env := setupTestEnv(t)
+
+		code := `
+protocol Printable [a]
+	anno show [a] Str
+
+impl Printable Int
+	defn show [n]
+		concat "#" (str n)
+
+anno map [(Fn [a] b) (List a)] (List b)
+defn map [f xs]
+	match (car xs)
+		Nil
+			'()
+		head
+			cons (f head) (map f (cdr xs))
+
+anno reduce [(Fn [b a] b) b (List a)] b
+defn reduce [f acc xs]
+	match (car xs)
+		Nil
+			acc
+		head
+			reduce f (f acc head) (cdr xs)
+
+reduce concat "" (map show (list 1 2 3))
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "#1#2#3", val.String())
+	})
+
+	t.Run("constrained generic double preserves concrete return type and multi-param Merge", func(t *testing.T) {
+		env := setupTestEnv(t)
+
+		code := `
+protocol Combinable [a]
+	anno combine [a a] a
+
+impl Combinable Int
+	defn combine [x y]
+		+ x y
+
+impl Combinable Str
+	defn combine [x y]
+		concat x y
+
+anno double [a] a
+	where (Combinable a)
+defn double [x]
+	combine x x
+
+anno quadruple [a] a
+	where (Combinable a)
+defn quadruple [x]
+	double (double x)
+
+protocol Printable [a]
+	anno show [a] Str
+
+impl Printable Str
+	defn show [s]
+		concat "[" s "]"
+
+protocol Merge [a b out]
+	anno merge [a b] out
+
+impl Merge Str Int Str
+	defn merge [s n]
+		concat s (str n)
+
+anno merge_and_show [a b] Str
+	where (Merge a b out) (Printable out)
+defn merge_and_show [x y]
+	show (merge x y)
+
+let n (+ (quadruple 5) 2)
+let s (double "ha")
+let m (merge_and_show "v" 7)
+concat (str n) ":" s ":" m
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "22:haha:[v7]", val.String())
+	})
+
+	t.Run("protocol super-constraints and method-level generics at runtime", func(t *testing.T) {
+		env := setupTestEnv(t)
+
+		code := `
+protocol Eq [a]
+	anno eq [a a] Bool
+
+protocol Ord [a]
+	where (Eq a)
+	anno cmp [a a] Int
+
+impl Eq Int
+	defn eq [x y]
+		= x y
+
+impl Ord Int
+	defn cmp [x y]
+		if (= x y) 0 1
+
+anno same_ord [a a] Bool
+	where (Ord a)
+defn same_ord [x y]
+	eq x y
+
+type IntList (List Int)
+
+protocol Foldable [c a]
+	anno fold [(Fn [b a] b) b c] b
+
+impl Foldable IntList Int
+	defn fold [f acc xs]
+		match (car xs)
+			Nil
+				acc
+			head
+				fold f (f acc head) (IntList (cdr xs))
+
+anno append_num [Str Int] Str
+defn append_num [acc n]
+	concat acc (str n)
+
+let s1 (fold + 0 (IntList (list 10 20 12)))
+let s2 (fold append_num "nums:" (IntList (list 1 2 3)))
+concat (str (same_ord 4 4)) "|" (str s1) "|" s2
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "true|42|nums:123", val.String())
+	})
+
+	t.Run("generic definitions persist across separate Eval calls and module exports", func(t *testing.T) {
+		env := setupTestEnv(t)
+		mod := ast.NewModule("genmod")
+
+		setup := `
+protocol Combinable [a]
+	anno combine [a a] a
+
+impl Combinable Int
+	defn combine [x y]
+		+ x y
+
+impl Combinable Str
+	defn combine [x y]
+		concat x y
+
+anno double [a] a (where (Combinable a))
+defn double [x]
+	combine x x
+`
+		_, err := evalTestCode(t, env, mod, setup)
+		require.NoError(t, err)
+		_, exported := mod.Exports["double"]
+		assert.True(t, exported, "generic defn should be exported on module")
+
+		// Separate Eval call #2 (simulating REPL line 2)
+		v1, err := evalTestCode(t, env, nil, `+ (double 20) 2`)
+		require.NoError(t, err)
+		assert.Equal(t, "42", v1.String())
+
+		// Separate Eval call #3 (simulating REPL line 3 with Str)
+		v2, err := evalTestCode(t, env, nil, `concat (double "ab") "!"`)
+		require.NoError(t, err)
+		assert.Equal(t, "abab!", v2.String())
+
+		// Separate Eval call #4 with unimplemented type fails statically
+		_, err = evalTestCode(t, env, nil, `double true`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not satisfy constraint (Combinable Bool)")
+	})
+
+	t.Run("constrained TypeVar flows to existential protocol, generic fn to monomorphic HOF, and _ wildcard in match", func(t *testing.T) {
+		env := setupTestEnv(t)
+
+		code := `
+protocol Printable [a]
+	anno show [a] Str
+
+impl Printable Int
+	defn show [n]
+		str n
+
+anno render_ex [Printable Str] Str
+defn render_ex [x prefix]
+	concat prefix ":" (show x)
+
+anno render_gen [a Str] Str
+	where (Printable a)
+defn render_gen [x prefix]
+	render_ex x prefix
+
+anno id [a] a
+defn id [x]
+	x
+
+anno apply_int [(Fn [Int] Int) Int] Int
+defn apply_int [f n]
+	f n
+
+let picked
+	match [10 20]
+		[first _]
+			first
+
+let fallback
+	match 99
+		1
+			"one"
+		_
+			"other"
+
+concat (render_gen (apply_int id picked) "val") "|" fallback
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "val:10|other", val.String())
+	})
+}

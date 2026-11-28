@@ -1,0 +1,360 @@
+package ast
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/sero-lang/lm/tokens"
+)
+
+// TypeVar represents a quantified or rigid generic type variable (e.g. a, b, item).
+// Type variables are erased after Phase 2 static checking and carry no runtime overhead.
+type TypeVar struct {
+	Token *tokens.Token
+	Name  string
+}
+
+func (v *TypeVar) String() string {
+	return v.Name
+}
+
+func (v *TypeVar) TokenLiteral() string {
+	if v.Token != nil && v.Token.Literal != "" {
+		return v.Token.Literal
+	}
+	return v.Name
+}
+
+func (v *TypeVar) GetToken() *tokens.Token {
+	return v.Token
+}
+
+func (v *TypeVar) SetType(t TypeAsserter) {
+	// no-op
+}
+
+func (v *TypeVar) GetType() TypeAsserter {
+	return v
+}
+
+func (v *TypeVar) AssertType(node Node) (Node, error) {
+	// Type variables are erased after static checking.
+	return node, nil
+}
+
+func (v *TypeVar) ConstructType(node Node) error {
+	return fmt.Errorf("cannot construct type variable '%s' directly", v.Name)
+}
+
+func (v *TypeVar) ZeroValue() Node {
+	return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
+}
+
+// TypeConstraint represents a single protocol constraint inside a `where` clause,
+// such as `(Combinable a)` or `(Merge a b out)`.
+type TypeConstraint struct {
+	Token        *tokens.Token
+	ProtocolName string
+	Protocol     *Protocol
+	Args         []TypeAsserter
+}
+
+func (c *TypeConstraint) String() string {
+	return fmt.Sprintf("(%s %s)", c.ProtocolName, formatTypeList(c.Args))
+}
+
+func (c *TypeConstraint) Key() string {
+	return c.ProtocolName + ":" + TupleTypeKey(c.Args)
+}
+
+// IsUppercaseIdent reports whether name begins with an ASCII uppercase letter (A-Z).
+func IsUppercaseIdent(name string) bool {
+	return len(name) > 0 && name[0] >= 'A' && name[0] <= 'Z'
+}
+
+// IsLowercaseIdent reports whether name begins with an ASCII lowercase letter (a-z).
+func IsLowercaseIdent(name string) bool {
+	return len(name) > 0 && name[0] >= 'a' && name[0] <= 'z'
+}
+
+var builtinTypeTypos = map[string]string{
+	"int":     "Int",
+	"str":     "Str",
+	"bool":    "Bool",
+	"nil":     "Nil",
+	"list":    "List",
+	"vec":     "Vec",
+	"map":     "Map",
+	"struct":  "Struct",
+	"expr":    "Expr",
+	"symbol":  "Symbol",
+	"keyword": "Keyword",
+	"fn":      "Fn",
+	"union":   "Union",
+}
+
+// IsBuiltinTypeTypo reports whether a lowercase symbol looks like a typo for a
+// capitalized built-in type (e.g. `int` instead of `Int`).
+func IsBuiltinTypeTypo(name string) (string, bool) {
+	correct, ok := builtinTypeTypos[name]
+	return correct, ok
+}
+
+// SubstituteType replaces every *TypeVar in t matching a key in subst with its
+// mapped TypeAsserter. Safe on cyclic types such as ExpType or recursive unions.
+func SubstituteType(t TypeAsserter, subst map[string]TypeAsserter) TypeAsserter {
+	if t == nil || len(subst) == 0 || t == ExpType {
+		return t
+	}
+	return substituteTypeRec(t, subst, make(map[TypeAsserter]bool))
+}
+
+func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, seen map[TypeAsserter]bool) TypeAsserter {
+	if t == nil || t == ExpType {
+		return t
+	}
+	switch v := t.(type) {
+	case *TypeVar:
+		if rep, ok := subst[v.Name]; ok {
+			return rep
+		}
+		return v
+	case *ListType:
+		if v.ElementType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ElementType, subst, seen)
+		if sub == v.ElementType {
+			return v
+		}
+		return &ListType{Token: v.Token, ElementType: sub}
+	case *VecType:
+		if v.ElementType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ElementType, subst, seen)
+		if sub == v.ElementType {
+			return v
+		}
+		return &VecType{Token: v.Token, ElementType: sub}
+	case *VecLiteralType:
+		changed := false
+		elems := make([]TypeAsserter, len(v.ElementType))
+		for i, el := range v.ElementType {
+			sub := substituteTypeRec(el, subst, seen)
+			elems[i] = sub
+			if sub != el {
+				changed = true
+			}
+		}
+		if !changed {
+			return v
+		}
+		return &VecLiteralType{Token: v.Token, ElementType: elems}
+	case *MapType:
+		k := substituteTypeRec(v.KeyType, subst, seen)
+		val := substituteTypeRec(v.ValueType, subst, seen)
+		if k == v.KeyType && val == v.ValueType {
+			return v
+		}
+		return &MapType{Token: v.Token, KeyType: k, ValueType: val}
+	case *StructType:
+		if v.Entries == nil {
+			return v
+		}
+		changed := false
+		entries := make(map[string]*FieldType, len(v.Entries))
+		for k, ft := range v.Entries {
+			sub := substituteTypeRec(ft.Type, subst, seen)
+			entries[k] = &FieldType{Field: ft.Field, Type: sub}
+			if sub != ft.Type {
+				changed = true
+			}
+		}
+		if !changed {
+			return v
+		}
+		return &StructType{Token: v.Token, Entries: entries}
+	case *Union:
+		if seen[v] {
+			return v
+		}
+		seen[v] = true
+		defer delete(seen, v)
+		changed := false
+		subs := make([]TypeAsserter, len(v.Variants))
+		for i, variant := range v.Variants {
+			sub := substituteTypeRec(variant, subst, seen)
+			subs[i] = sub
+			if sub != variant {
+				changed = true
+			}
+		}
+		if !changed {
+			return v
+		}
+		return CombineTypes(subs...)
+	case *VariadicType:
+		sub := substituteTypeRec(v.ElementType, subst, seen)
+		if sub == v.ElementType {
+			return v
+		}
+		return &VariadicType{Token: v.Token, ElementType: sub}
+	case *FnType:
+		activeSubst := subst
+		if len(v.TypeParams) > 0 {
+			shadowed := make(map[string]bool, len(v.TypeParams))
+			for _, tp := range v.TypeParams {
+				shadowed[tp] = true
+			}
+			filtered := make(map[string]TypeAsserter, len(subst))
+			for k, val := range subst {
+				if !shadowed[k] {
+					filtered[k] = val
+				}
+			}
+			if len(filtered) == 0 {
+				return v
+			}
+			activeSubst = filtered
+		}
+		changed := false
+		args := make([]TypeAsserter, len(v.Args))
+		for i, a := range v.Args {
+			sub := substituteTypeRec(a, activeSubst, seen)
+			args[i] = sub
+			if sub != a {
+				changed = true
+			}
+		}
+		ret := substituteTypeRec(v.ReturnType, activeSubst, seen)
+		if ret != v.ReturnType {
+			changed = true
+		}
+		var constraints []*TypeConstraint
+		if len(v.Constraints) > 0 {
+			constraints = make([]*TypeConstraint, len(v.Constraints))
+			for i, c := range v.Constraints {
+				sc := SubstituteConstraint(c, activeSubst)
+				constraints[i] = sc
+				if sc != c {
+					changed = true
+				}
+			}
+		}
+		if !changed {
+			return v
+		}
+		return &FnType{
+			Token:       v.Token,
+			TypeParams:  v.TypeParams,
+			Constraints: constraints,
+			Args:        args,
+			ReturnType:  ret,
+		}
+	default:
+		return v
+	}
+}
+
+// SubstituteConstraint replaces type variables in a TypeConstraint's arguments.
+func SubstituteConstraint(c *TypeConstraint, subst map[string]TypeAsserter) *TypeConstraint {
+	if c == nil || len(subst) == 0 {
+		return c
+	}
+	changed := false
+	args := make([]TypeAsserter, len(c.Args))
+	for i, a := range c.Args {
+		sub := SubstituteType(a, subst)
+		args[i] = sub
+		if sub != a {
+			changed = true
+		}
+	}
+	if !changed {
+		return c
+	}
+	return &TypeConstraint{
+		Token:        c.Token,
+		ProtocolName: c.ProtocolName,
+		Protocol:     c.Protocol,
+		Args:         args,
+	}
+}
+
+// CollectTypeVars returns all distinct *TypeVar names referenced in t in left-to-right order.
+func CollectTypeVars(t TypeAsserter) []string {
+	var out []string
+	CollectTypeVarsInto(t, make(map[string]bool), &out)
+	return out
+}
+
+// CollectTypeVarsInto appends distinct *TypeVar names from t into out.
+func CollectTypeVarsInto(t TypeAsserter, seenNames map[string]bool, out *[]string) {
+	collectTypeVarsRec(t, make(map[TypeAsserter]bool), seenNames, out)
+}
+
+func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNames map[string]bool, out *[]string) {
+	if t == nil || t == ExpType {
+		return
+	}
+	switch v := t.(type) {
+	case *TypeVar:
+		if !seenNames[v.Name] {
+			seenNames[v.Name] = true
+			*out = append(*out, v.Name)
+		}
+	case *ListType:
+		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
+	case *VecType:
+		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
+	case *VecLiteralType:
+		for _, el := range v.ElementType {
+			collectTypeVarsRec(el, seenNodes, seenNames, out)
+		}
+	case *MapType:
+		collectTypeVarsRec(v.KeyType, seenNodes, seenNames, out)
+		collectTypeVarsRec(v.ValueType, seenNodes, seenNames, out)
+	case *StructType:
+		if v.Entries != nil {
+			for _, ft := range v.Entries {
+				collectTypeVarsRec(ft.Type, seenNodes, seenNames, out)
+			}
+		}
+	case *Union:
+		if seenNodes[v] {
+			return
+		}
+		seenNodes[v] = true
+		defer delete(seenNodes, v)
+		for _, variant := range v.Variants {
+			collectTypeVarsRec(variant, seenNodes, seenNames, out)
+		}
+	case *VariadicType:
+		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
+	case *FnType:
+		for _, a := range v.Args {
+			collectTypeVarsRec(a, seenNodes, seenNames, out)
+		}
+		collectTypeVarsRec(v.ReturnType, seenNodes, seenNames, out)
+		for _, c := range v.Constraints {
+			for _, ca := range c.Args {
+				collectTypeVarsRec(ca, seenNodes, seenNames, out)
+			}
+		}
+	}
+}
+
+// ContainsTypeVar reports whether t contains any *TypeVar.
+func ContainsTypeVar(t TypeAsserter) bool {
+	return len(CollectTypeVars(t)) > 0
+}
+
+// FormatConstraints formats a slice of TypeConstraint for diagnostic/display output.
+func FormatConstraints(constraints []*TypeConstraint) string {
+	parts := make([]string, len(constraints))
+	for i, c := range constraints {
+		parts[i] = c.String()
+	}
+	return strings.Join(parts, " ")
+}

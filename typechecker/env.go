@@ -52,6 +52,7 @@ type Binding struct {
 type TypeEnv struct {
 	bindings    map[string]Binding
 	annotations map[string]ast.TypeAsserter
+	constraints []*ast.TypeConstraint
 	outer       *TypeEnv
 }
 
@@ -134,6 +135,20 @@ func (e *TypeEnv) PopAnno(name string) (ast.TypeAsserter, bool) {
 		return t, true
 	}
 	return nil, false
+}
+
+// AddConstraints records active protocol constraints (from `where` clauses) in this scope.
+func (e *TypeEnv) AddConstraints(cs ...*ast.TypeConstraint) {
+	e.constraints = append(e.constraints, cs...)
+}
+
+// Constraints returns all active protocol constraints visible from this scope outward.
+func (e *TypeEnv) Constraints() []*ast.TypeConstraint {
+	var out []*ast.TypeConstraint
+	for cur := e; cur != nil; cur = cur.outer {
+		out = append(out, cur.constraints...)
+	}
+	return out
 }
 
 // FromEnv constructs an isolated TypeEnv snapshot from a runtime ast.Environment.
