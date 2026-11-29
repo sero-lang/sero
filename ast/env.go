@@ -15,9 +15,24 @@ func NewModule(name string) *Module {
 
 type Module struct {
 	// TODO
-	Token   *tokens.Token
-	name    string
-	Exports map[string]Node
+	Token     *tokens.Token
+	name      string
+	Exports   map[string]Node
+	Protocols []*Protocol
+}
+
+// RegisterProtocol records a protocol defined or implemented in this module so
+// importing from the module makes its built-in/container impls visible for dot dispatch.
+func (m *Module) RegisterProtocol(p *Protocol) {
+	if p == nil {
+		return
+	}
+	for _, existing := range m.Protocols {
+		if existing == p {
+			return
+		}
+	}
+	m.Protocols = append(m.Protocols, p)
 }
 
 func (m *Module) TokenLiteral() string {
@@ -39,9 +54,94 @@ func (m *Module) GetType() TypeAsserter {
 }
 
 type Environment struct {
-	store       map[string]Node
-	annotations map[string]TypeAsserter
-	outer       *Environment
+	store        map[string]Node
+	annotations  map[string]TypeAsserter
+	protocols    []*Protocol
+	hiddenProtos map[*Protocol]bool
+	outer        *Environment
+}
+
+// RegisterProtocol records a protocol whose impls are visible in this scope
+// (e.g. from an imported module) without binding its name into store.
+func (e *Environment) RegisterProtocol(p *Protocol) {
+	if p == nil {
+		return
+	}
+	for _, existing := range e.protocols {
+		if existing == p {
+			return
+		}
+	}
+	e.protocols = append(e.protocols, p)
+}
+
+// UnregisterProtocol removes p from this frame's local protocol registry.
+func (e *Environment) UnregisterProtocol(p *Protocol) {
+	if p == nil || len(e.protocols) == 0 {
+		return
+	}
+	kept := e.protocols[:0]
+	for _, existing := range e.protocols {
+		if existing != p {
+			kept = append(kept, existing)
+		}
+	}
+	e.protocols = kept
+}
+
+// HideProtocol suppresses an outer-frame protocol from AllProtocols lookups
+// within this frame (used by staged REPL redefinition).
+func (e *Environment) HideProtocol(p *Protocol) {
+	if p == nil {
+		return
+	}
+	if e.hiddenProtos == nil {
+		e.hiddenProtos = make(map[*Protocol]bool)
+	}
+	e.hiddenProtos[p] = true
+}
+
+// LocalHiddenProtocols returns protocols suppressed on this frame.
+func (e *Environment) LocalHiddenProtocols() map[*Protocol]bool {
+	return e.hiddenProtos
+}
+
+// LocalProtocols returns protocols registered directly on this frame.
+func (e *Environment) LocalProtocols() []*Protocol {
+	return e.protocols
+}
+
+// AllProtocols returns all distinct *Protocol values visible across this environment chain
+// (directly bound, registered via import, or attached to bound modules).
+func (e *Environment) AllProtocols() []*Protocol {
+	seen := make(map[*Protocol]bool)
+	hidden := make(map[*Protocol]bool)
+	var out []*Protocol
+	add := func(p *Protocol) {
+		if p != nil && !hidden[p] && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for cur := e; cur != nil; cur = cur.outer {
+		for p := range cur.hiddenProtos {
+			hidden[p] = true
+		}
+		for _, p := range cur.protocols {
+			add(p)
+		}
+		for _, node := range cur.store {
+			switch n := node.(type) {
+			case *Protocol:
+				add(n)
+			case *Module:
+				for _, p := range n.Protocols {
+					add(p)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func (e *Environment) Get(name string) (Node, bool) {
@@ -142,17 +242,16 @@ func NewEnvironment() *Environment {
 	ConnectCircularReferences()
 	return &Environment{
 		store: map[string]Node{
-			"Int":     AIntType,
-			"Str":     AStrType,
-			"Bool":    ABoolType,
-			"Nil":     ANilType,
-			"Symbol":  ASymbolType,
-			"Keyword": AKeywordType,
-			"Expr":    ExpType,
-			"Any":     AAnyType,
-			"List":    AListType,
-			"Vec":     AVecType,
-			"Struct":  AAnyStructType,
+			"Int":    AIntType,
+			"Str":    AStrType,
+			"Bool":   ABoolType,
+			"Nil":    ANilType,
+			"Symbol": ASymbolType,
+			"Expr":   ExpType,
+			"Any":    AAnyType,
+			"List":   AListType,
+			"Vec":    AVecType,
+			"Struct": AAnyStructType,
 		},
 	}
 }

@@ -18,7 +18,7 @@ func TestUnifiedTypeSymbols(t *testing.T) {
 			{code: `= 'Str 'Str`, expected: "true"},
 			{code: `= 'Bool 'Bool`, expected: "true"},
 			{code: `= 'Nil 'Nil`, expected: "true"},
-			{code: `= 'Keyword 'Keyword`, expected: "true"},
+			{code: `= 'Symbol 'Symbol`, expected: "true"},
 			{code: `= 'Int 'Str`, expected: "false"},
 			{code: `= 'List 'List`, expected: "true"},
 		}
@@ -37,23 +37,21 @@ func TestUnifiedTypeSymbols(t *testing.T) {
 		}
 	})
 
-	t.Run("Keyword type in equality, type aliases, map types, and match", func(t *testing.T) {
+	t.Run("Symbol type in equality, type aliases, map types, and match", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-type Status Keyword
-type Headers (Map Keyword Str)
+type Status Symbol
+type Headers (Map Symbol Str)
 
 anno label [Status] Str
 defn label [s]
     match (unwrap s)
-        :ok
-            "good"
-        (Keyword k)
-            "other"
+        (Symbol k)
+            if (= k 'ok) "good" "other"
 
-let s (Status :ok)
-if (= :a :a) (label s) "fail"
+let s (Status 'ok)
+if (= 'a 'a) (label s) "fail"
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -73,11 +71,11 @@ if (= :a :a) (label s) "fail"
 		}{
 			{
 				code: `
-match :hello
-    Keyword
-        "kw"
+match 'hello
+    Symbol
+        "sym"
 `,
-				expected: "kw",
+				expected: "sym",
 			},
 			{
 				code: `
@@ -97,7 +95,7 @@ match [1 2]
 			},
 			{
 				code: `
-match {:a 1}
+match {a 1}
     Struct
         "struct"
 `,
@@ -124,8 +122,8 @@ match {:a 1}
 		mustLoadBuiltins(t, env)
 		code := `
 let n (Int 42)
-let k (Keyword :ok)
-if (= k :ok) n 0
+let s (Str "ok")
+if (= s "ok") n 0
 `
 		p := parser.NewParser(code)
 		p.Parse()

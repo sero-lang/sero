@@ -191,22 +191,22 @@ anno g [Str] Str
 
 	t.Run("struct getter and setter field validation", func(t *testing.T) {
 		unknownField := `
-struct User {:name Str :age Int}
-let u (User {:name "Alice" :age 30})
-u :missing
+struct User {name Str age Int}
+let u (User {name "Alice" age 30})
+u.missing
 `
 		_, err := checkCode(t, unknownField)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "field :missing does not exist")
+		assert.Contains(t, err.Error(), "field or message 'missing' does not exist on User")
 
 		wrongSetterType := `
-struct User {:name Str :age Int}
-let u (User {:name "Alice" :age 30})
-u :age "thirty"
+struct User {name Str age Int}
+let u (User {name "Alice" age 30})
+set u.age "thirty"
 `
 		_, err = checkCode(t, wrongSetterType)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "field :age: expected Int, got Str")
+		assert.Contains(t, err.Error(), "field age: expected Int, got Str")
 	})
 
 	t.Run("higher-order function signature checking", func(t *testing.T) {

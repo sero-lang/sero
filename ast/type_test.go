@@ -83,19 +83,19 @@ func TestIsAssignableTo(t *testing.T) {
 	// Unnamed structural structs vs nominal structs
 	cfgStruct := &StructType{
 		Entries: map[string]*FieldType{
-			":dir": {Field: &Keyword{Value: ":dir"}, Type: AStrType},
+			"dir": {Field: &Symbol{Value: "dir"}, Type: AStrType},
 		},
 	}
 	namedConfig := newTestNominal("Config", cfgStruct, true)
 	emptyStruct := &StructType{Entries: map[string]*FieldType{}}
 	exactStruct := &StructType{Entries: map[string]*FieldType{
-		":dir": {Field: &Keyword{Value: ":dir"}, Type: AStrType},
+		"dir": {Field: &Symbol{Value: "dir"}, Type: AStrType},
 	}}
 	badField := &StructType{Entries: map[string]*FieldType{
-		":dir": {Field: &Keyword{Value: ":dir"}, Type: AIntType},
+		"dir": {Field: &Symbol{Value: "dir"}, Type: AIntType},
 	}}
 	unknownField := &StructType{Entries: map[string]*FieldType{
-		":oops": {Field: &Keyword{Value: ":oops"}, Type: AStrType},
+		"oops": {Field: &Symbol{Value: "oops"}, Type: AStrType},
 	}}
 	// Structural match requires exact field set
 	assert.True(t, IsAssignableTo(exactStruct, cfgStruct))
@@ -151,7 +151,7 @@ func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	// Struct construction creates a fresh copy with defaults without mutating input
 	st := &StructType{
 		Entries: map[string]*FieldType{
-			":name": {Field: &Keyword{Value: ":name"}, Type: AStrType},
+			"name": {Field: &Symbol{Value: "name"}, Type: AStrType},
 		},
 	}
 	userType := newTestNominal("User", st, true)
@@ -161,7 +161,7 @@ func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	assert.Empty(t, empty.Entries, "input struct must not be mutated")
 	innerStruct, ok := userVal.Value.(*Struct)
 	require.True(t, ok)
-	assert.Equal(t, "", innerStruct.Entries[":name"].Value.String())
+	assert.Equal(t, "", innerStruct.Entries["name"].Value.String())
 }
 
 func TestProtocolDispatchStrictNominalP1(t *testing.T) {

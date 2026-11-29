@@ -26,7 +26,11 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	assert.Equal(t, `"hello" : Str`, eval(`"hello"`))
 
 	// Struct formatting (sorted keys, clean spacing)
-	assert.Equal(t, `{:age 30 :name "alice"} : {:age Int :name Str}`, eval(`{:name "alice" :age 30}`))
+	assert.Equal(t, `{age 30 name "alice"} : {age Int name Str}`, eval(`{name "alice" age 30}`))
+
+	// Threading macros -> and ->> are auto-imported in REPL sessions
+	assert.Equal(t, "10 : Int", eval(`-> 1 (+ 2) (+ 7)`))
+	assert.Equal(t, `"a-b-c" : Str`, eval(`->> "c" (concat "b-") (concat "a-")`))
 
 	// Define anno + buggy defn, call it, then fix defn without repeating anno
 	assert.Equal(t, "(Fn [Int Int] Int)", eval("anno add [Int Int] Int"))
@@ -44,11 +48,11 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 
 	// Define protocol and impl, then edit impl in place
 	assert.Equal(t, "<protocol Printable>", eval("protocol Printable [a]\n    anno show [a] Str"))
-	assert.Equal(t, "nil : Nil", eval("impl Printable Int\n    defn show [n]\n        concat \"bad:\" (str n)"))
-	assert.Equal(t, `"bad:42" : Str`, eval("show 42"))
+	assert.Equal(t, "nil : Nil", eval("impl Printable Int\n    msg show [n]\n        concat \"bad:\" (str n)"))
+	assert.Equal(t, `"bad:42" : Str`, eval("42.show"))
 
-	assert.Equal(t, "nil : Nil", eval("impl Printable Int\n    defn show [n]\n        concat \"ok:\" (str n)"))
-	assert.Equal(t, `"ok:42" : Str`, eval("show 42"))
+	assert.Equal(t, "nil : Nil", eval("impl Printable Int\n    msg show [n]\n        concat \"ok:\" (str n)"))
+	assert.Equal(t, `"ok:42" : Str`, eval("42.show"))
 
 	// Verify REPL definitions do NOT pollute core module Exports
 	coreMod, err := evaluator.LoadModule("core")
@@ -115,9 +119,9 @@ func TestEditorReadLoopHistoryArrowEditingAndBackspace(t *testing.T) {
 	history.Add(code2)
 
 	// 3. Test Backspace on a new line with 2 indent levels (8 spaces) dedents 4 spaces per press and walks back.
-	code3, drawn3, err := runEditor("impl Printable Int\rdefn show [n]\rstr n\r\x7f\x7f\x7f\x7fm\r\r", 5)
+	code3, drawn3, err := runEditor("impl Printable Int\rmsg show [n]\rstr n\r\x7f\x7f\x7f\x7fm\r\r", 5)
 	require.NoError(t, err)
-	assert.Equal(t, "impl Printable Int\n    defn show [n]\n        str m", code3)
+	assert.Equal(t, "impl Printable Int\n    msg show [n]\n        str m", code3)
 	assert.Equal(t, 3, drawn3)
 
 	// 4. Ctrl+C cancels cleanly without returning EOF.

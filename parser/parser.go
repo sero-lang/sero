@@ -22,6 +22,7 @@ func (p *ParserError) String() string {
 }
 
 type Parser struct {
+	peeked    *tokens.Token
 	realToken *tokens.Token
 	token     *tokens.Token
 	lexer     lexer.Lexer
@@ -97,16 +98,14 @@ func (p *Parser) parseIndentListBody(indentTok tokens.Token, indentLevel int) *a
 	list := ast.List{Token: indentTok, Type: ast.AListType}
 	for p.token.Type != tokens.EOF {
 		var node ast.Node
-		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList()
-		} else if isIndent(p.token) {
+		if isIndent(p.token) {
 			if getIndentLevel(p.token) > indentLevel {
 				node = p.parseIndentList(getIndentLevel(p.token))
 			} else {
 				break
 			}
 		} else {
-			node = p.parseNode()
+			node = p.parseExpr()
 		}
 
 		list.Value = append(list.Value, node)
@@ -125,7 +124,6 @@ func (p *Parser) parseClassicList() *ast.List {
 	list := &ast.List{Token: lparenTok, Type: ast.AListType}
 
 	for p.token.Type != tokens.RPAREN {
-		var node ast.Node
 		if p.token.Type == tokens.EOF {
 			p.Errors = append(p.Errors, &ParserError{Token: &lparenTok, Error: "Expected )."})
 			// break may be ?
@@ -135,11 +133,7 @@ func (p *Parser) parseClassicList() *ast.List {
 			p.NextToken()
 			continue
 		}
-		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList()
-		} else {
-			node = p.parseNode()
-		}
+		node := p.parseExpr()
 
 		list.Value = append(list.Value, node)
 		p.NextToken()
@@ -162,16 +156,55 @@ func (p *Parser) parseVector() *ast.Vector {
 			continue
 		}
 
-		if p.token.Type == tokens.LPAREN {
-			node := p.parseClassicList()
-			vector.Value = append(vector.Value, node)
-		} else {
-			node := p.parseNode()
-			vector.Value = append(vector.Value, node)
-		}
+		node := p.parseExpr()
+		vector.Value = append(vector.Value, node)
 		p.NextToken()
 	}
 	return vector
+}
+
+// parseExpr parses a primary expression (classic list or atom/container) followed
+// by zero or more postfix dot selectors (`a.b.c` -> `(. (. a b) c)`).
+func (p *Parser) parseExpr() ast.Node {
+	var node ast.Node
+	if p.token.Type == tokens.LPAREN {
+		node = p.parseClassicList()
+	} else {
+		node = p.parseNode()
+	}
+	if node == nil {
+		return nil
+	}
+	return p.parsePostfixDots(node)
+}
+
+func (p *Parser) parsePostfixDots(node ast.Node) ast.Node {
+	for p.PeekToken().Type == tokens.DOT {
+		dotTok := p.NextToken()
+		memberTok := p.NextToken()
+		if memberTok.Type != tokens.SYMBOL {
+			p.Errors = append(p.Errors, &ParserError{Token: memberTok, Error: "Expected member name after '.'."})
+			return nil
+		}
+		node = &ast.List{
+			Token: *dotTok,
+			Value: []ast.Node{
+				&ast.Symbol{
+					Token: dotTok,
+					Value: ".",
+					Type:  ast.ASymbolType,
+				},
+				node,
+				&ast.Symbol{
+					Token: memberTok,
+					Value: memberTok.Literal,
+					Type:  ast.ASymbolType,
+				},
+			},
+			Type: ast.AListType,
+		}
+	}
+	return node
 }
 
 // atom
@@ -209,8 +242,6 @@ func (p *Parser) parseNode() ast.Node {
 			Value: p.token.Literal,
 			Type:  ast.ASymbolType,
 		}
-	} else if p.token.Type == tokens.KEYWORD {
-		return &ast.Keyword{Token: p.token, Value: p.token.Literal, Type: ast.AKeywordType}
 	} else if p.token.Type == tokens.TILD {
 		return &ast.Symbol{
 			Token: p.token,
@@ -235,12 +266,12 @@ func (p *Parser) parseNode() ast.Node {
 		}
 		node.Value = append(node.Value, p.parseClassicList())
 		return &node
-		// 'sym and '(+ 1 2)
+		// 'sym and '(+ 1 2); postfix `.` binds outside the quote so `'().show` parses as `(. (' ()) show)`.
 	} else if p.token.Type == tokens.QUOTE {
 		node := ast.List{Token: *p.token, Type: ast.AListType}
 		node.Value = append(node.Value, &ast.Quote{Token: p.token})
-		nextToken := p.NextToken()
-		if nextToken.Type == tokens.LPAREN {
+		p.NextToken()
+		if p.token.Type == tokens.LPAREN {
 			node.Value = append(node.Value, p.parseClassicList())
 		} else {
 			node.Value = append(node.Value, p.parseNode())
@@ -256,7 +287,24 @@ func (p *Parser) parseNode() ast.Node {
 
 // todo:
 // parse -> parse form -> parse atom
+func (p *Parser) PeekToken() *tokens.Token {
+	if p.peeked == nil {
+		p.peeked = p.readNextToken()
+	}
+	return p.peeked
+}
+
 func (p *Parser) NextToken() *tokens.Token {
+	if p.peeked != nil {
+		p.token = p.peeked
+		p.peeked = nil
+		return p.token
+	}
+	p.token = p.readNextToken()
+	return p.token
+}
+
+func (p *Parser) readNextToken() *tokens.Token {
 	if p.realToken == nil {
 		token := p.lexer.NextToken()
 		if token == nil {
@@ -273,30 +321,28 @@ func (p *Parser) NextToken() *tokens.Token {
 					Error: "Lexer error",
 				})
 			}
-			p.token = &tokens.Token{Type: tokens.EOF, Literal: tokens.EOF}
 			p.realToken = nil
-			return p.token
+			return &tokens.Token{Type: tokens.EOF, Literal: tokens.EOF}
 		}
 
 		// insert a phony indent to make our life easier while parsing lists
 		if token.Col == 1 && !isIndent(token) {
-			p.token = &tokens.Token{
+			phony := &tokens.Token{
 				Type:    tokens.INDENT,
 				Literal: "",
 				Line:    token.Line,
 				Col:     token.Col,
 			}
 			p.realToken = token
-			return p.token
+			return phony
 		}
 
-		p.token = token
 		p.realToken = nil
-		return p.token
+		return token
 	}
-	p.token = p.realToken
+	tok := p.realToken
 	p.realToken = nil
-	return p.token
+	return tok
 }
 
 func (p *Parser) parseStruct() *ast.Struct {
@@ -316,21 +362,19 @@ func (p *Parser) parseStruct() *ast.Struct {
 			p.Errors = append(p.Errors, &ParserError{Token: lbraceTok, Error: "Expected }."})
 			return nil
 		}
-		var node ast.Node
-		if p.token.Type == tokens.LPAREN {
-			node = p.parseClassicList()
-		} else {
-			node = p.parseNode()
-		}
 
 		if count%2 == 1 {
-			if _, ok := node.(*ast.Keyword); !ok {
-				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Struct key must be a keyword."})
+			if p.token.Type != tokens.SYMBOL {
+				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Struct key must be a field name symbol."})
 				return nil
 			}
-			curStructField.Key = node
+			curStructField.Key = &ast.Symbol{
+				Token: p.token,
+				Value: p.token.Literal,
+				Type:  ast.ASymbolType,
+			}
 		} else {
-			curStructField.Value = node
+			curStructField.Value = p.parseExpr()
 			s.Entries[curStructField.Key.String()] = curStructField
 			curStructField = &ast.StructField{}
 		}

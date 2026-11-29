@@ -16,19 +16,19 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-    defn describe [n prefix]
+    msg describe [n prefix]
         concat prefix ": " (str n)
 
 type UserId Int
 impl Printable UserId
-    defn show [u]
+    msg show [u]
         concat "User#" (str u)
-    defn describe [u prefix]
-        concat prefix ": " (show u)
+    msg describe [u prefix]
+        concat prefix ": " (u.show)
 
-describe (UserId 42) "id"
+(UserId 42).describe "id"
 `
 		typ, err := checkCode(t, good)
 		require.NoError(t, err)
@@ -40,15 +40,15 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 type SecretId Int
-show (SecretId 99)
+(SecretId 99).show
 `
 		_, err = checkCode(t, badNominal)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "no implementation of protocol Printable for SecretId")
+		assert.Contains(t, err.Error(), "SecretId does not implement message 'show' (protocol Printable)")
 	})
 
 	t.Run("impl body return type mismatch caught statically", func(t *testing.T) {
@@ -57,7 +57,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         + n 1
 `
 		_, err := checkCode(t, code)
@@ -72,7 +72,7 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 `
 		_, err := checkCode(t, incomplete)
@@ -84,9 +84,9 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-    defn extra [n]
+    msg extra [n]
         str n
 `
 		_, err = checkCode(t, unknown)
@@ -94,14 +94,14 @@ impl Printable Int
 		assert.Contains(t, err.Error(), "not declared in protocol Printable")
 	})
 
-	t.Run("protocol method with no dispatch type param rejected", func(t *testing.T) {
+	t.Run("protocol method with no receiver dispatch type param rejected", func(t *testing.T) {
 		code := `
 protocol Default [a]
     anno zero [] a
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "must reference at least one protocol type parameter")
+		assert.Contains(t, err.Error(), "must reference a protocol type parameter in its first argument (receiver) position")
 	})
 
 	t.Run("multi-param protocol Merge rejects conflicting return-only duplicate", func(t *testing.T) {
@@ -110,14 +110,14 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    defn merge [s n]
+    msg merge [s n]
         concat s (str n)
 
 impl Merge Int Str Str
-    defn merge [n s]
+    msg merge [n s]
         concat (str n) s
 
-merge "v" 2
+"v".merge 2
 `
 		typ, err := checkCode(t, good)
 		require.NoError(t, err)
@@ -128,11 +128,11 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    defn merge [s n]
+    msg merge [s n]
         concat s (str n)
 
 impl Merge Str Int Int
-    defn merge [s n]
+    msg merge [s n]
         n
 `
 		_, err = checkCode(t, dup)
@@ -147,20 +147,20 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-    defn describe [n prefix]
+    msg describe [n prefix]
         concat prefix ": " (str n)
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
-    defn describe [s prefix]
+    msg describe [s prefix]
         concat prefix ": " s
 
 anno render [Printable Str] Str
 defn render [x label]
-    describe x label
+    x.describe label
 
 render 42 "num"
 `
@@ -174,14 +174,14 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 let x (if true 1 false)
-show x
+x.show
 `
 		_, err = checkCode(t, unionMissing)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "no implementation of protocol Printable for Bool")
+		assert.Contains(t, err.Error(), "does not implement message 'show' (protocol Printable)")
 	})
 }

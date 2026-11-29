@@ -990,6 +990,9 @@ func resolveProtocolInEnv(cs *ast.TypeConstraint, env *TypeEnv) *ast.Protocol {
 				return p
 			}
 		}
+		if cs.Protocol != nil {
+			return env.CloneProtocol(cs.Protocol)
+		}
 	}
 	return cs.Protocol
 }

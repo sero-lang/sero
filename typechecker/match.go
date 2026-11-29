@@ -67,7 +67,7 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 
 func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (map[string]ast.TypeAsserter, ast.TypeAsserter, error) {
 	switch p := pattern.(type) {
-	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Keyword`, `Printable`, `MyType`, `Ok`, `Box`)
+	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Ok`, `Box`)
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return map[string]ast.TypeAsserter{}, nil, nil
@@ -89,8 +89,23 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 		}
 		return map[string]ast.TypeAsserter{}, patType, nil
 
-	// Type + binding: (Int n), (MyInt n), (Ok val), (User u), (Box b), ((Box Int) b), (Printable p)
+	// Type + binding: (Int n), (MyInt n), (Ok val), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
 	case *ast.List:
+		if b, isMod, err := ResolveModuleMemberBinding(p, env); isMod {
+			if err != nil {
+				return nil, nil, err
+			}
+			if b.Kind == BindNominalDef {
+				def := b.Def.(*ast.NominalDef)
+				matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
+				return map[string]ast.TypeAsserter{}, matchedType, nil
+			}
+			patType, err := EvalTypeExpr(nil, p, env)
+			if err != nil {
+				return nil, nil, err
+			}
+			return map[string]ast.TypeAsserter{}, patType, nil
+		}
 		if len(p.Value) < 1 || len(p.Value) > 2 {
 			return nil, nil, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
 		}
@@ -98,22 +113,24 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 			if ast.IsLowercaseIdent(sym.Value) {
 				return nil, nil, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
 			}
-			// Bare generic nominal constructor pattern: `(Ok val)`, `(Err e)`, `(Box b)`
-			if b, found := env.Get(sym.Value); found && b.Kind == BindNominalDef {
-				def := b.Def.(*ast.NominalDef)
-				matchedType, bindType := resolveNominalDefPatternTypes(def, targetType)
-				bindings := map[string]ast.TypeAsserter{}
-				if len(p.Value) == 2 {
-					bindSym, ok := p.Value[1].(*ast.Symbol)
-					if !ok {
-						return nil, nil, typeErr(p.Value[1].GetToken(), "expected a binding symbol in match pattern, got %T", p.Value[1])
-					}
-					if bindSym.Value != "_" {
-						bindings[bindSym.Value] = bindType
-					}
+		}
+		// Bare generic nominal constructor pattern: `(Ok val)`, `(Err e)`, `(Box b)`, `(m.Box b)`
+		if b, found, err := resolveNamedBinding(p.Value[0], env); err != nil {
+			return nil, nil, err
+		} else if found && b.Kind == BindNominalDef {
+			def := b.Def.(*ast.NominalDef)
+			matchedType, bindType := resolveNominalDefPatternTypes(def, targetType)
+			bindings := map[string]ast.TypeAsserter{}
+			if len(p.Value) == 2 {
+				bindSym, ok := p.Value[1].(*ast.Symbol)
+				if !ok {
+					return nil, nil, typeErr(p.Value[1].GetToken(), "expected a binding symbol in match pattern, got %T", p.Value[1])
 				}
-				return bindings, matchedType, nil
+				if bindSym.Value != "_" {
+					bindings[bindSym.Value] = bindType
+				}
 			}
+			return bindings, matchedType, nil
 		}
 		patType, err := EvalTypeExpr(nil, p.Value[0], env)
 		if err != nil {
@@ -175,9 +192,6 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 		return b, nil, err
 	case *ast.String:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AStrType, targetType)
-		return b, nil, err
-	case *ast.Keyword:
-		b, err := checkLiteralPattern(p.GetToken(), ast.AKeywordType, targetType)
 		return b, nil, err
 	case *ast.Boolean:
 		b, err := checkLiteralPattern(p.GetToken(), ast.ABoolType, targetType)

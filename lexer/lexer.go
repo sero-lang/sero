@@ -185,13 +185,30 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Literal = l.read(isDigit)
 		return &token
 	} else if l.ch == '.' {
-		l.readChar()
-		if l.ch != '.' {
+		dotPos := l.position
+		var nextCh byte
+		if l.readPosition < l.inputLength {
+			nextCh = l.input[l.readPosition]
+		}
+		if nextCh == '.' {
+			l.readChar()
+			token.Type = tokens.SPREAD
+			token.Literal = tokens.SPREAD
+		} else if dotPos > 0 && (l.input[dotPos-1] == '(' || l.input[dotPos-1] == '\'') && !isSymbol(nextCh) {
+			token.Type = tokens.SYMBOL
+			token.Literal = "."
+		} else if isSymbol(nextCh) && !isDigit(nextCh) {
+			hasPrev := dotPos > 0 && isDotReceiverEnd(l.input[dotPos-1])
+			if !hasPrev {
+				l.addErrorAt(token.Line, token.Col, "Unexpected '.'; attach '.' directly to the receiver (e.g. x.name)")
+				return nil
+			}
+			token.Type = tokens.DOT
+			token.Literal = tokens.DOT
+		} else {
 			l.addErrorAt(token.Line, token.Col, "Expected .")
 			return nil
 		}
-		token.Type = tokens.SPREAD
-		token.Literal = tokens.SPREAD
 	} else if l.ch == '"' {
 		l.readChar()
 		token.Type = tokens.STRING
@@ -202,9 +219,8 @@ func (l *lexer) NextToken() *tokens.Token {
 		}
 		// even though we stoped at " and didn't capture it, we do want to move past it
 	} else if l.ch == ':' {
-		token.Type = tokens.KEYWORD
-		token.Literal = l.read(isSymbol)
-		return &token
+		l.addErrorAt(token.Line, token.Col, "Unexpected ':'; keywords are not supported (use bare field names in structs)")
+		return nil
 	} else if l.ch == '\t' {
 		l.addErrorAt(token.Line, token.Col, "Tabs are not allowed; use 4 spaces for indentation.")
 		return nil
@@ -252,8 +268,18 @@ func isWhitespace(ch byte) bool {
 	return ch == ' ' || ch == ',' || ch == '\n'
 }
 
+func isDotReceiverEnd(ch byte) bool {
+	return !isWhitespace(ch) && ch != '\t' && ch != 0 &&
+		ch != '(' && ch != '[' && ch != '{' &&
+		ch != '\'' && ch != '`' && ch != '~' && ch != ':' && ch != '.'
+}
+
 func isSymbol(ch byte) bool {
-	return !isWhitespace(ch) && ch != '\t' && ch != 0 && ch != ')' && ch != ']' && ch != '}'
+	return !isWhitespace(ch) && ch != '\t' && ch != 0 &&
+		ch != ')' && ch != ']' && ch != '}' &&
+		ch != '(' && ch != '[' && ch != '{' &&
+		ch != '"' && ch != '\'' && ch != '`' && ch != '~' &&
+		ch != '.' && ch != ':'
 }
 
 func notStringEnd(ch byte) bool {

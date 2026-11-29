@@ -6,7 +6,7 @@ const (
 	TRUE      = "true"
 	FALSE     = "false"
 	SYMBOL    = "SYMBOL"
-	KEYWORD   = "KEYWORD"
+	DOT       = "."
 	NEW_LINE  = "\n"
 	SPACE     = " "
 	INDENT    = "INDENT"

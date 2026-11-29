@@ -91,14 +91,14 @@ protocol Describable [a]
     anno describe [a] Str
 
 impl Describable Int
-    defn describe [x]
+    msg describe [x]
         "an int"
 
 impl Describable Str
-    defn describe [x]
+    msg describe [x]
         "a str"
 
-concat (describe 42) " and " (describe "hi")
+concat (42.describe) " and " ("hi".describe)
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -188,7 +188,7 @@ anno bad Int
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		p1 := parser.NewParser(`struct User {:name Str}`)
+		p1 := parser.NewParser(`struct User {name Str}`)
 		p1.Parse()
 		var emptyErrors []*parser.ParserError
 		assert.Equal(t, emptyErrors, p1.Errors)

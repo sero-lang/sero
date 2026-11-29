@@ -65,20 +65,20 @@ defn reduce [f acc xs]
 
 type IntList (List Int)
 protocol Foldable [c a]
-    anno fold [(Fn [b a] b) b c] b
+    anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    defn fold [f acc xs]
+    msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr items))
+                (IntList (cdr items)).fold (f acc head) f
 
 let doubled (map (fn [x] (+ x x)) (list 1 2 3))
 let total (reduce (fn [acc x] (+ acc x)) 0 doubled)
-let folded (fold (fn [acc x] (+ acc x)) 0 (IntList doubled))
+let folded ((IntList doubled).fold 0 (fn [acc x] (+ acc x)))
 + total folded
 `
 		typ, err := checkGenericsCode(t, code)

@@ -294,9 +294,6 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 	case *ast.SymbolType:
 		_, ok := b.(*ast.SymbolType)
 		return ok
-	case *ast.KeywordType:
-		_, ok := b.(*ast.KeywordType)
-		return ok
 	case *ast.NominalType:
 		vb, ok := b.(*ast.NominalType)
 		if !ok || va.Def != vb.Def || len(va.TypeArgs) != len(vb.TypeArgs) {

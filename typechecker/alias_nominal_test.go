@@ -12,14 +12,14 @@ func TestStructTypeAliasAndNominalSemantics(t *testing.T) {
 	t.Run("generic struct construction, inference, explicit type args, and field access", func(t *testing.T) {
 		code := `
 struct Box [t] {
-    :value t
+    value t
 }
 
 anno unbox [(Box a)] a
 defn unbox [b]
-    b :value
+    b.value
 
-let b1 (Box {:value 42})
+let b1 (Box {value 42})
 let b2 ((Box Int) {})
 + (unbox b1) (unbox b2)
 `
@@ -31,23 +31,23 @@ let b2 ((Box Int) {})
 	t.Run("generic struct rejects omitting field whose zero value depends on type param without explicit type args", func(t *testing.T) {
 		code := `
 struct Pair [a] {
-    :first a
-    :second a
+    first a
+    second a
 }
-let p (Pair {:first 10})
-p :second
+let p (Pair {first 10})
+p.second
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "omitted field :second depends on a generic type parameter")
+		assert.Contains(t, err.Error(), "omitted field second depends on a generic type parameter")
 
 		explicit := `
 struct Pair [a] {
-    :first a
-    :second a
+    first a
+    second a
 }
-let p ((Pair Int) {:first 10})
-+ (p :first) (p :second)
+let p ((Pair Int) {first 10})
++ p.first p.second
 `
 		typ, err := checkGenericsCode(t, explicit)
 		require.NoError(t, err)
@@ -57,13 +57,13 @@ let p ((Pair Int) {:first 10})
 	t.Run("recursive generic struct Node and unguarded cycle rejection", func(t *testing.T) {
 		good := `
 struct Node [a] {
-    :val a
-    :next (Maybe (Node a))
+    val a
+    next (Maybe (Node a))
 }
 
-let n1 (Node {:val 1})
-let n2 (Node {:val 2 :next n1})
-n2 :val
+let n1 (Node {val 1})
+let n2 (Node {val 2 next n1})
+n2.val
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -71,7 +71,7 @@ n2 :val
 
 		bad := `
 struct Bad {
-    :self Bad
+    self Bad
 }
 `
 		_, err = checkGenericsCode(t, bad)
@@ -80,7 +80,7 @@ struct Bad {
 	})
 
 	t.Run("type rejects raw struct literal with helpful hint and rejects unguarded cycles", func(t *testing.T) {
-		_, err := checkGenericsCode(t, `type User {:name Str}`)
+		_, err := checkGenericsCode(t, `type User {name Str}`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "use 'struct User {...}'")
 
@@ -114,8 +114,8 @@ inc_my (MyInt 5)
 		assert.Equal(t, "MyInt", ast.TypeName(typ))
 
 		unwrapStruct := `
-struct User {:name Str}
-unwrap (User {:name "a"})
+struct User {name Str}
+unwrap (User {name "a"})
 `
 		_, err = checkGenericsCode(t, unwrapStruct)
 		require.Error(t, err)
@@ -124,36 +124,36 @@ unwrap (User {:name "a"})
 
 	t.Run("unnamed structural struct requires exact fields and rejects protocol impl", func(t *testing.T) {
 		code := `
-alias Opts {:dir Str :verbose Bool}
+alias Opts {dir Str verbose Bool}
 
 anno run [Opts] Bool
 defn run [o]
-    o :verbose
+    o.verbose
 
-run {:dir "/tmp" :verbose true}
+run {dir "/tmp" verbose true}
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
 		assert.Equal(t, "Bool", ast.TypeName(typ))
 
 		missingField := `
-alias Opts {:dir Str :verbose Bool}
+alias Opts {dir Str verbose Bool}
 anno run [Opts] Bool
 defn run [o]
-    o :verbose
-run {:dir "/tmp"}
+    o.verbose
+run {dir "/tmp"}
 `
 		_, err = checkGenericsCode(t, missingField)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "expected {:dir Str :verbose Bool}, got {:dir Str}")
+		assert.Contains(t, err.Error(), "expected {dir Str verbose Bool}, got {dir Str}")
 
 		implUnnamed := `
 protocol Printable [a]
     anno show [a] Str
 
-impl Printable {:name Str}
-    defn show [u]
-        u :name
+impl Printable {name Str}
+    msg show [u]
+        u.name
 `
 		_, err = checkGenericsCode(t, implUnnamed)
 		require.Error(t, err)
@@ -209,7 +209,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 alias Formatter [a] (Fn [a] Str)
@@ -217,7 +217,7 @@ alias Formatter [a] (Fn [a] Str)
 anno fmt_item (Formatter a)
     where (Printable a)
 defn fmt_item [x]
-    show x
+    x.show
 
 fmt_item 42
 `
@@ -253,11 +253,11 @@ take_expr (MyInt 1)
 
 		anyAcceptsAll := `
 type MyInt Int
-struct User {:name Str}
+struct User {name Str}
 anno take_any [Any] Int
 defn take_any [x]
     1
-+ (take_any (MyInt 1)) (take_any (User {:name "a"})) (take_any take_any)
++ (take_any (MyInt 1)) (take_any (User {name "a"})) (take_any take_any)
 `
 		typ, err = checkGenericsCode(t, anyAcceptsAll)
 		require.NoError(t, err)
@@ -266,7 +266,7 @@ defn take_any [x]
 
 	t.Run("generic Result unification and match destructuring vs struct binding", func(t *testing.T) {
 		code := `
-struct User {:name Str}
+struct User {name Str}
 
 anno map_ok [(Fn [a] b) (Result e a)] (Result e b)
 defn map_ok [f res]
@@ -278,11 +278,11 @@ defn map_ok [f res]
 
 anno get_name [User] Str
 defn get_name [u]
-    u :name
+    u.name
 
 anno make_user [Bool] (Result Str User)
 defn make_user [ok]
-    if ok (Ok (User {:name "alice"})) (Err "missing")
+    if ok (Ok (User {name "alice"})) (Err "missing")
 
 let r (map_ok get_name (make_user true))
 match r

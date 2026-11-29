@@ -67,7 +67,7 @@ func BuildStructDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.NominalD
 		return nil, err
 	}
 	if _, ok := bodyNode.(*ast.Struct); !ok {
-		return nil, typeErr(nodeToken(bodyNode, first.GetToken()), "struct %s body must be a struct literal {:field Type ...}", nameSym.Value)
+		return nil, typeErr(nodeToken(bodyNode, first.GetToken()), "struct %s body must be a struct literal {field Type ...}", nameSym.Value)
 	}
 
 	def := &ast.NominalDef{

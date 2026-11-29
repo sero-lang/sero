@@ -94,15 +94,19 @@ func ParseWhereClause(whereList *ast.List, typeEnv *TypeEnv) ([]*ast.TypeConstra
 		if !ok || len(clause.Value) < 2 {
 			return nil, typeErr(item.GetToken(), "where constraint must be (Protocol TypeArg...), e.g. (Printable a)")
 		}
-		protoSym, ok := clause.Value[0].(*ast.Symbol)
-		if !ok {
-			return nil, typeErr(clause.Value[0].GetToken(), "expected a protocol name in where constraint, got %T", clause.Value[0])
+		var proto *ast.Protocol
+		if b, found, rErr := resolveNamedBinding(clause.Value[0], typeEnv); rErr != nil {
+			return nil, rErr
+		} else if found && b.Kind == BindProtocol {
+			proto = typeEnv.CloneProtocol(b.Def.(*ast.Protocol))
+		} else {
+			if _, ok := clause.Value[0].(*ast.Symbol); !ok {
+				if _, _, _, isDot := IsDotList(clause.Value[0]); !isDot {
+					return nil, typeErr(clause.Value[0].GetToken(), "expected a protocol name in where constraint, got %T", clause.Value[0])
+				}
+			}
+			return nil, typeErr(nodeToken(clause.Value[0], clause.GetToken()), "unknown protocol '%s' in where constraint", clause.Value[0].String())
 		}
-		b, found := typeEnv.Get(protoSym.Value)
-		if !found || b.Kind != BindProtocol {
-			return nil, typeErr(protoSym.GetToken(), "unknown protocol '%s' in where constraint", protoSym.Value)
-		}
-		proto := b.Def.(*ast.Protocol)
 		argNodes := clause.Value[1:]
 		if len(argNodes) != len(proto.TypeParams) {
 			return nil, typeErr(clause.GetToken(), "protocol %s expects %d type argument(s) in where constraint, got %d",
@@ -173,6 +177,10 @@ func collectLowercaseTypeVars(node ast.Node, seen map[string]bool, out *[]string
 		}
 	case *ast.List:
 		if len(n.Value) == 0 {
+			return nil
+		}
+		// Module-qualified types `(. mod Type)` do not introduce lowercase type variables.
+		if _, _, _, isDot := IsDotList(n); isDot {
 			return nil
 		}
 		// Skip the type constructor head (List, Vec, Map, Fn, Union, Maybe, Result, etc.).
@@ -376,7 +384,7 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				}
 				return nil, typeErr(n.GetToken(), "generic %s %s expects %d type argument(s)", kind, def.Name.Value, len(def.TypeParams))
 			case BindProtocol:
-				proto := b.Def.(*ast.Protocol)
+				proto := env.CloneProtocol(b.Def.(*ast.Protocol))
 				if len(proto.TypeParams) != 1 {
 					return nil, typeErr(n.GetToken(), "multi-parameter protocol %s cannot be used as a single-value type", proto.Name.Value)
 				}
@@ -385,6 +393,9 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				return nil, typeErr(n.GetToken(), "Expected a type, got %s", n.Value)
 			}
 		case *ast.Struct:
+			if n == nil {
+				return nil, typeErr(nil, "Expected type expression")
+			}
 			guardedRec := rec.withGuarded()
 			structType := &ast.StructType{
 				Token:   n.Token,
@@ -429,6 +440,39 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 	first := ast.Car(form)
 	rest := ast.Cdr(form)
 	switch first.TokenLiteral() {
+	case ".":
+		b, isMod, err := ResolveModuleMemberBinding(form, env)
+		if err != nil {
+			return nil, err
+		}
+		if !isMod {
+			return nil, typeErr(first.GetToken(), "invalid dot type expression %s", form.String())
+		}
+		switch b.Kind {
+		case BindType:
+			return b.Type, nil
+		case BindAlias:
+			al := b.Def.(*ast.TypeAlias)
+			if len(al.TypeParams) > 0 {
+				return nil, typeErr(first.GetToken(), "parameterized alias %s expects %d type argument(s)", al.Name.Value, len(al.TypeParams))
+			}
+			return al.Resolved, nil
+		case BindNominalDef:
+			def := b.Def.(*ast.NominalDef)
+			kind := "type"
+			if def.IsStruct {
+				kind = "struct"
+			}
+			return nil, typeErr(first.GetToken(), "generic %s %s expects %d type argument(s)", kind, def.Name.Value, len(def.TypeParams))
+		case BindProtocol:
+			proto := env.CloneProtocol(b.Def.(*ast.Protocol))
+			if len(proto.TypeParams) != 1 {
+				return nil, typeErr(first.GetToken(), "multi-parameter protocol %s cannot be used as a single-value type", proto.Name.Value)
+			}
+			return proto, nil
+		default:
+			return nil, typeErr(first.GetToken(), "Expected a type, got %s", form.String())
+		}
 	case "List":
 		if len(rest.Value) != 1 {
 			return nil, typeErr(first.GetToken(), "List type requires 1 element type argument")
@@ -519,7 +563,10 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				}
 				return rec.recUnion, nil
 			}
-			b, found := env.Get(sym.Value)
+			b, found, rErr := resolveNamedBinding(first, env)
+			if rErr != nil {
+				return nil, rErr
+			}
 			if found {
 				switch b.Kind {
 				case BindAlias:
@@ -571,8 +618,62 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 					}, nil
 
 				case BindType:
-					return nil, typeErr(first.GetToken(), "type %s does not take type arguments", sym.Value)
+					return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 				}
+			}
+		} else if b, isMod, rErr := ResolveModuleMemberBinding(first, env); isMod {
+			if rErr != nil {
+				return nil, rErr
+			}
+			switch b.Kind {
+			case BindAlias:
+				al := b.Def.(*ast.TypeAlias)
+				if len(al.TypeParams) == 0 {
+					return nil, typeErr(first.GetToken(), "alias %s does not take type arguments", al.Name.Value)
+				}
+				if len(rest.Value) != len(al.TypeParams) {
+					return nil, typeErr(first.GetToken(), "alias %s expects %d type argument(s), got %d",
+						al.Name.Value, len(al.TypeParams), len(rest.Value))
+				}
+				argTypes := make([]ast.TypeAsserter, len(rest.Value))
+				for i, argNode := range rest.Value {
+					at, err := evalTypeExprRec(typeName, argNode, env, rec)
+					if err != nil {
+						return nil, err
+					}
+					argTypes[i] = at
+				}
+				inst, err := al.Instantiate(argTypes)
+				if err != nil {
+					return nil, typeErr(first.GetToken(), "%v", err)
+				}
+				return inst, nil
+			case BindNominalDef:
+				def := b.Def.(*ast.NominalDef)
+				if len(rest.Value) != len(def.TypeParams) {
+					kind := "type"
+					if def.IsStruct {
+						kind = "struct"
+					}
+					return nil, typeErr(first.GetToken(), "%s %s expects %d type argument(s), got %d",
+						kind, def.Name.Value, len(def.TypeParams), len(rest.Value))
+				}
+				guardedRec := rec.withGuarded()
+				argTypes := make([]ast.TypeAsserter, len(rest.Value))
+				for i, argNode := range rest.Value {
+					at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
+					if err != nil {
+						return nil, err
+					}
+					argTypes[i] = at
+				}
+				return &ast.NominalType{
+					Token:    first.GetToken(),
+					Def:      def,
+					TypeArgs: argTypes,
+				}, nil
+			case BindType:
+				return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 			}
 		}
 		return nil, typeErr(first.GetToken(), "Unknown type: %s", first.String())

@@ -28,7 +28,7 @@ func TestShouldSubmitSingleLine(t *testing.T) {
 		{"complete inline defn", "defn add [x y] (+ x y)", true},
 		{"complete tuple type", "type Point [Int Int]", true},
 		{"complete parameterized type inline", "type Maybe [t] (Union Nil t)", true},
-		{"complete inline impl", "impl Printable Int (defn show [n] (str n))", true},
+		{"complete inline impl", "impl Printable Int (msg show [n] (str n))", true},
 		{"unclosed paren", "+ 1 (+ 2 3", false},
 		{"unclosed bracket", "[1 2", false},
 		{"unclosed brace", "type User {", false},
@@ -76,8 +76,12 @@ func TestShouldSubmitMultiLineAndNextLineIndent(t *testing.T) {
 	// cursor not on last line never submits
 	assert.False(t, ShouldSubmit(lines, 1, len(lines[1])))
 
-	// impl -> defn -> body indentation levels
-	lines = toRuneLines("impl Printable Int\n    defn show [n]")
+	// impl -> msg -> body indentation levels
+	lines = toRuneLines("impl Printable Int\n    msg show [n]")
+	assert.Equal(t, 2, NextLineIndent(lines, 1))
+
+	// inherent impl -> msg -> body indentation levels
+	lines = toRuneLines("impl User\n    msg greet [u prefix]")
 	assert.Equal(t, 2, NextLineIndent(lines, 1))
 
 	// match pattern arm auto-indents to level 2, inline arm stays at level 1
@@ -88,9 +92,9 @@ func TestShouldSubmitMultiLineAndNextLineIndent(t *testing.T) {
 	assert.Equal(t, 1, NextLineIndent(lines, 1))
 
 	// struct block opens with `{` (+1 level) and submits on closing `}` at column 0
-	lines = toRuneLines("type User {")
+	lines = toRuneLines("struct User {")
 	assert.Equal(t, 1, NextLineIndent(lines, 0))
 
-	lines = toRuneLines("type User {\n    :name Str\n}")
+	lines = toRuneLines("struct User {\n    name Str\n}")
 	assert.True(t, ShouldSubmit(lines, 2, len(lines[2])))
 }

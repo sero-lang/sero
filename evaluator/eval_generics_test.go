@@ -101,7 +101,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         concat "#" (str n)
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -120,11 +120,11 @@ defn reduce [f acc xs]
         head
             reduce f (f acc head) (cdr xs)
 
-reduce concat "" (map show (list 1 2 3))
+concat (reduce concat "" (map Printable.show (list 1 2 3))) "|" (reduce concat "" (map Int.show (list 4 5)))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "#1#2#3", val.String())
+		assert.Equal(t, "#1#2#3|#4#5", val.String())
 	})
 
 	t.Run("constrained generic double preserves concrete return type and multi-param Merge", func(t *testing.T) {
@@ -135,17 +135,17 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    defn combine [x y]
+    msg combine [x y]
         + x y
 
 impl Combinable Str
-    defn combine [x y]
+    msg combine [x y]
         concat x y
 
 anno double [a] a
     where (Combinable a)
 defn double [x]
-    combine x x
+    x.combine x
 
 anno quadruple [a] a
     where (Combinable a)
@@ -156,20 +156,20 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         concat "[" s "]"
 
 protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    defn merge [s n]
+    msg merge [s n]
         concat s (str n)
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)
 defn merge_and_show [x y]
-    show (merge x y)
+    (x.merge y).show
 
 let n (+ (quadruple 5) 2)
 let s (double "ha")
@@ -193,38 +193,38 @@ protocol Ord [a]
     anno cmp [a a] Int
 
 impl Eq Int
-    defn eq [x y]
+    msg eq [x y]
         = x y
 
 impl Ord Int
-    defn cmp [x y]
+    msg cmp [x y]
         if (= x y) 0 1
 
 anno same_ord [a a] Bool
     where (Ord a)
 defn same_ord [x y]
-    eq x y
+    x.eq y
 
 type IntList (List Int)
 
 protocol Foldable [c a]
-    anno fold [(Fn [b a] b) b c] b
+    anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    defn fold [f acc xs]
+    msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr items))
+                (IntList (cdr items)).fold (f acc head) f
 
 anno append_num [Str Int] Str
 defn append_num [acc n]
     concat acc (str n)
 
-let s1 (fold + 0 (IntList (list 10 20 12)))
-let s2 (fold append_num "nums:" (IntList (list 1 2 3)))
+let s1 ((IntList (list 10 20 12)).fold 0 +)
+let s2 ((IntList (list 1 2 3)).fold "nums:" append_num)
 concat (str (same_ord 4 4)) "|" (str s1) "|" s2
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -241,16 +241,16 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    defn combine [x y]
+    msg combine [x y]
         + x y
 
 impl Combinable Str
-    defn combine [x y]
+    msg combine [x y]
         concat x y
 
 anno double [a] a (where (Combinable a))
 defn double [x]
-    combine x x
+    x.combine x
 `
 		_, err := evalTestCode(t, env, mod, setup)
 		require.NoError(t, err)
@@ -281,12 +281,12 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 anno render_ex [Printable Str] Str
 defn render_ex [x prefix]
-    concat prefix ":" (show x)
+    concat prefix ":" (x.show)
 
 anno render_gen [a Str] Str
     where (Printable a)

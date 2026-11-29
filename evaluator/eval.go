@@ -92,7 +92,7 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 		case "protocol":
 			return evalProtocol(first, rest, env, module)
 		case "impl":
-			return evalImpl(first, rest, env)
+			return evalImpl(first, rest, env, module)
 		case "import":
 			return evalImport(rest, env)
 		case "do":
@@ -104,6 +104,10 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 			return evalRuntime(syntaxQuote, env, module)
 		case "let":
 			return evalLet(rest, env, module)
+		case "set":
+			return evalSet(first, rest, env, module)
+		case ".":
+			return evalDot(form, first, rest, env, module)
 		case "fn":
 			return evalFn(form, first, rest, env)
 		case "defn":
@@ -155,18 +159,35 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 		}
 		return applyResolved(resolved, el.GetToken(), params, env, module)
 	case *ast.List:
-		// Explicit parameterized type constructor application, e.g. `((Box Int) {:value 42})` or `((Ok Int) 1)`.
+		// Dot-selector call head: `u.greet "hi"`, `u.show`, `m.User {...}`, `Printable.show u`.
+		if _, _, _, isDot := typechecker.IsDotList(el); isDot {
+			if isBareIndent {
+				callee, err := evalRuntime(el, env, module)
+				if err != nil {
+					return nil, err
+				}
+				if bm, isBM := callee.(*ast.BoundMethod); isBM && bm.Type != nil && len(bm.Type.Args) == 0 {
+					return applyBoundMethod(bm, nil, el.GetToken(), env)
+				}
+				if fnVal, isFn := callee.(*ast.Fn); isFn && len(fnVal.NormArgs) == 0 && !fnVal.HasSpread {
+					return applyFn(fnVal, nil, el.GetToken(), env)
+				}
+				return callee, nil
+			}
+			return applyDirectDotCall(el, params, env, module)
+		}
+		// Explicit parameterized type constructor application, e.g. `((Box Int) {value 42})` or `((m.Box Int) {value 42})`.
 		if !isBareIndent && len(el.Value) >= 2 {
-			if headSym, isSym := el.Value[0].(*ast.Symbol); isSym {
-				if bound, ok := env.Get(headSym.Value); ok {
-					switch bound.(type) {
-					case *ast.NominalDef, *ast.TypeAlias:
-						ta, err := typechecker.EvalTypeExpr(nil, el, typechecker.FromEnvDirect(env))
-						if err != nil {
-							return nil, err
-						}
-						return applyTypeConstructor(ta, el.GetToken(), params, env, module)
+			if bound, ok, err := resolveRuntimeNamed(el.Value[0], env); err != nil {
+				return nil, err
+			} else if ok {
+				switch bound.(type) {
+				case *ast.NominalDef, *ast.TypeAlias:
+					ta, err := typechecker.EvalTypeExpr(nil, el, typechecker.FromEnvDirect(env))
+					if err != nil {
+						return nil, err
 					}
+					return applyTypeConstructor(ta, el.GetToken(), params, env, module)
 				}
 			}
 		}
@@ -212,15 +233,16 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 			return nil, err
 		}
 		return applyProtocolFn(el, evaledParams.Value, callTok, env)
+	case *ast.BoundMethod:
+		evaledParams, err := evalParams(params, env)
+		if err != nil {
+			return nil, err
+		}
+		return applyBoundMethod(el, evaledParams.Value, callTok, env)
 	// values evaluates to themselves
 	case *ast.Vector:
 		return evalRuntime(el, env, nil)
 	case *ast.NominalValue:
-		if el.Def.IsStruct {
-			if innerStruct, ok := el.Value.(*ast.Struct); ok {
-				return applyStructAccess(el, innerStruct, callTok, params, env, module)
-			}
-		}
 		if len(params.Value) != 0 {
 			return nil, &EvalError{
 				Token:    callTok,
@@ -229,7 +251,13 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}
 		return el, nil
 	case *ast.Struct:
-		return applyStructAccess(el, el, callTok, params, env, module)
+		if len(params.Value) != 0 {
+			return nil, &EvalError{
+				Token:    callTok,
+				ErrorMsg: fmt.Sprintf("%s is not callable", el.String()),
+			}
+		}
+		return el, nil
 	case *ast.NominalDef:
 		if len(params.Value) == 0 {
 			return el, nil
@@ -270,38 +298,6 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}
 		return el, nil
 	}
-}
-
-func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	numberOfArgs := len(params.Value)
-	if numberOfArgs != 1 && numberOfArgs != 2 {
-		return nil, &EvalError{Token: callTok, ErrorMsg: "A struct takes 1 or 2 arguments."}
-	}
-	arg1, err := evalRuntime(ast.Car(params), env, module)
-	if err != nil {
-		return nil, err
-	}
-	fieldName := arg1.String()
-	keyVal, ok := s.Entries[fieldName]
-	if !ok {
-		fieldTok := arg1.GetToken()
-		if fieldTok == nil || (fieldTok.Line == 0 && fieldTok.Col == 0) {
-			fieldTok = callTok
-		}
-		return nil, &EvalError{Token: fieldTok, ErrorMsg: fmt.Sprintf("field %s does not exist", fieldName)}
-	}
-	// get
-	if numberOfArgs == 1 {
-		return keyVal.Value, nil
-	}
-	// set
-	arg2 := ast.Car(ast.Cdr(params))
-	val, err := evalRuntime(arg2, env, module)
-	if err != nil {
-		return nil, err
-	}
-	keyVal.Value = val
-	return owner, nil
 }
 
 func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
@@ -355,7 +351,7 @@ func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, 
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap expects a nominal wrapper value, got %s", ast.DescribeValueType(val))}
 	}
 	if nv.Def.IsStruct {
-		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap cannot be used on struct %s; access fields with :field instead", nv.Def.Name.Value)}
+		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap cannot be used on struct %s; access fields with .field instead", nv.Def.Name.Value)}
 	}
 	return nv.Value, nil
 }
@@ -508,6 +504,9 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 		}
 		moduleRegistery[moduleName] = loadedModule
 		module = loadedModule
+	}
+	for _, p := range module.Protocols {
+		env.RegisterProtocol(p)
 	}
 
 	// import module <alias|exports>
@@ -829,30 +828,44 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	// Type + binding: (Int num), (MyInt n), (Ok val), (User u), (Box b), ((Box Int) b), (Printable p)
+	// Type + binding: (Int num), (MyInt n), (Ok val), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
 	case *ast.List:
 		if len(p.Value) < 1 {
 			return nil, false
 		}
-		if sym, ok := p.Value[0].(*ast.Symbol); ok {
-			if raw, exists := env.Get(sym.Value); exists {
-				if def, isDef := raw.(*ast.NominalDef); isDef {
-					nv, isNV := value.(*ast.NominalValue)
-					if !isNV || nv.Def != def {
-						return nil, false
-					}
-					bindings := map[string]ast.Node{}
-					if len(p.Value) >= 2 {
-						if bindSym, ok := p.Value[1].(*ast.Symbol); ok && bindSym.Value != "_" {
-							if def.IsStruct {
-								bindings[bindSym.Value] = nv
-							} else {
-								bindings[bindSym.Value] = nv.Value
-							}
+		if raw, isMod, err := resolveRuntimeNamed(p, env); err == nil && isMod {
+			if def, isDef := raw.(*ast.NominalDef); isDef {
+				if nv, isNV := value.(*ast.NominalValue); isNV && nv.Def == def {
+					return map[string]ast.Node{}, true
+				}
+				return nil, false
+			}
+			typeAsserter, err := typechecker.EvalTypeExpr(nil, p, typechecker.FromEnvDirect(env))
+			if err != nil {
+				return nil, false
+			}
+			if ast.MatchesValue(typeAsserter, value) {
+				return map[string]ast.Node{}, true
+			}
+			return nil, false
+		}
+		if raw, exists, err := resolveRuntimeNamed(p.Value[0], env); err == nil && exists {
+			if def, isDef := raw.(*ast.NominalDef); isDef {
+				nv, isNV := value.(*ast.NominalValue)
+				if !isNV || nv.Def != def {
+					return nil, false
+				}
+				bindings := map[string]ast.Node{}
+				if len(p.Value) >= 2 {
+					if bindSym, ok := p.Value[1].(*ast.Symbol); ok && bindSym.Value != "_" {
+						if def.IsStruct {
+							bindings[bindSym.Value] = nv
+						} else {
+							bindings[bindSym.Value] = nv.Value
 						}
 					}
-					return bindings, true
 				}
+				return bindings, true
 			}
 		}
 		typeAsserter, err := typechecker.EvalTypeExpr(nil, p.Value[0], typechecker.FromEnvDirect(env))
@@ -907,14 +920,6 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 	case *ast.String:
 		if str, ok := value.(*ast.String); ok {
 			if str.Value == p.Value {
-				return map[string]ast.Node{}, true
-			}
-		}
-		return nil, false
-
-	case *ast.Keyword:
-		if kw, ok := value.(*ast.Keyword); ok {
-			if kw.Value == p.Value {
 				return map[string]ast.Node{}, true
 			}
 		}

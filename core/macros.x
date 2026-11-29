@@ -6,3 +6,35 @@ defmacro cond [..body]
         ~(if (= nil (car rest))
             nil
             (cons 'cond rest)))
+
+defmacro -> [x ..forms]
+    match (car forms)
+        Nil
+            x
+        ((List Any) step)
+            let threaded
+                if (= (car step) '.)
+                    list step x
+                    if (= (car step) 'fn)
+                        list step x
+                        cons (car step) (cons x (cdr step))
+            `(-> ~threaded ~..(cdr forms))
+        step
+            let threaded (list step x)
+            `(-> ~threaded ~..(cdr forms))
+
+defmacro ->> [x ..forms]
+    match (car forms)
+        Nil
+            x
+        ((List Any) step)
+            let threaded
+                if (= (car step) '.)
+                    list step x
+                    if (= (car step) 'fn)
+                        list step x
+                        append step (list x)
+            `(->> ~threaded ~..(cdr forms))
+        step
+            let threaded (list step x)
+            `(->> ~threaded ~..(cdr forms))

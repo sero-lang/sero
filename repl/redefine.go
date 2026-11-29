@@ -15,6 +15,8 @@ type stagePrep struct {
 	annoInInput      map[string]bool
 	copiedAnnos      map[string]bool
 	stagedProtos     map[string]*stagedProtocol
+	replacedProtos   map[*ast.Protocol]bool
+	stagedNominals   map[*ast.NominalDef]ast.NominalMethodSnapshot
 	cloneProtoToOrig map[*ast.Protocol]*ast.Protocol
 	cloneFnToOrig    map[*ast.ProtocolFn]*ast.ProtocolFn
 }
@@ -23,8 +25,8 @@ type stagePrep struct {
 // (ast.ExtendEnvironment(s.Env)) so core ast/typechecker/evaluator code stays 100% strict
 // with zero redefinition flags or runtime overhead in script/compile mode.
 //
-// If Phase 1, 2, or 3 returns an error, the staged frame and any cloned protocols are
-// discarded, leaving s.Env and live protocol dispatch tables completely untouched.
+// If Phase 1, 2, or 3 returns an error, the staged frame and any cloned protocols /
+// nominal method snapshots are rolled back, leaving s.Env and live dispatch tables untouched.
 func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, error) {
 	stage := ast.ExtendEnvironment(s.Env)
 
@@ -34,22 +36,29 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 		return nil, nil, err
 	}
 
-	// REPL-only staging: prepare annotations, reused defn signatures, and cloned protocols.
+	// REPL-only staging: prepare annotations, reused defn signatures, cloned protocols, and nominal snapshots.
 	prep := s.prepareStage(expanded, stage)
+	rollbackNominals := func() {
+		for def, snap := range prep.stagedNominals {
+			def.RestoreMethods(snap)
+		}
+	}
 
 	// Phase 2: Strict static type checking (zero REPL flags).
 	staticType, err := typechecker.New(evaluator.LoadModule).Check(expanded, typechecker.FromEnv(stage))
 	if err != nil {
+		rollbackNominals()
 		return nil, nil, err
 	}
 
 	// Phase 3: Strict runtime evaluation (zero REPL flags).
 	val, err := evaluator.EvalExpanded(expanded, stage, nil)
 	if err != nil {
+		rollbackNominals()
 		return nil, nil, err
 	}
 
-	// Commit staged bindings, annotations, and protocol impls back into flat s.Env.
+	// Commit staged bindings, annotations, protocol impls, and inherent methods back into flat s.Env.
 	s.commitStage(stage, prep)
 
 	// If the expression returned a staged clone node, remap it to the live original
@@ -64,6 +73,8 @@ func (s *Session) prepareStage(expanded ast.Node, stage *ast.Environment) *stage
 		annoInInput:      make(map[string]bool),
 		copiedAnnos:      make(map[string]bool),
 		stagedProtos:     make(map[string]*stagedProtocol),
+		replacedProtos:   make(map[*ast.Protocol]bool),
+		stagedNominals:   make(map[*ast.NominalDef]ast.NominalMethodSnapshot),
 		cloneProtoToOrig: make(map[*ast.Protocol]*ast.Protocol),
 		cloneFnToOrig:    make(map[*ast.ProtocolFn]*ast.ProtocolFn),
 	}
@@ -85,6 +96,13 @@ func (s *Session) prepareStage(expanded ast.Node, stage *ast.Environment) *stage
 		case "protocol":
 			if sym, ok := form.Value[1].(*ast.Symbol); ok {
 				protoInInput[sym.Value] = true
+				if origVal, exists := s.Env.GetLocal(sym.Value); exists {
+					if origProto, isProto := origVal.(*ast.Protocol); isProto {
+						prep.replacedProtos[origProto] = true
+						stage.HideProtocol(origProto)
+						s.rewriteNominalProtoRefs(origProto, nil, prep)
+					}
+				}
 			}
 		}
 	}
@@ -131,38 +149,58 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 	if len(rest.Value) < 2 {
 		return
 	}
-	protoSym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok || protoInInput[protoSym.Value] {
-		return
+	if protoSym, ok := rest.Value[0].(*ast.Symbol); ok && !protoInInput[protoSym.Value] {
+		if origVal, exists := s.Env.GetLocal(protoSym.Value); exists {
+			if origProto, isProto := origVal.(*ast.Protocol); isProto {
+				s.stageProtocolImpl(rest, origProto, protoSym.Value, stage, prep)
+				return
+			}
+		}
 	}
 
-	origVal, exists := s.Env.GetLocal(protoSym.Value)
-	if !exists {
+	// Inherent `impl Type` / `impl (Box t)` staging: snapshot NominalDef methods and clear redefined msg names.
+	directTypeEnv := typechecker.FromEnvDirect(stage)
+	def, _, _, err := typechecker.ParseInherentImplTarget(rest.Value[0], directTypeEnv)
+	if err != nil || def == nil {
 		return
 	}
-	origProto, ok := origVal.(*ast.Protocol)
-	if !ok {
-		return
+	if _, already := prep.stagedNominals[def]; !already {
+		prep.stagedNominals[def] = def.SnapshotMethods()
 	}
+	for _, clause := range rest.Value[1:] {
+		clauseList, ok := clause.(*ast.List)
+		if !ok || len(clauseList.Value) < 2 {
+			continue
+		}
+		head := ast.Car(clauseList).TokenLiteral()
+		if head == "anno" || head == "msg" {
+			if nameSym, ok := clauseList.Value[1].(*ast.Symbol); ok && def.Methods != nil {
+				delete(def.Methods, nameSym.Value)
+			}
+		}
+	}
+}
 
-	// Clone origProto once per input and bind the clone + its method Fns into stage so
+func (s *Session) stageProtocolImpl(rest *ast.List, origProto *ast.Protocol, protoName string, stage *ast.Environment, prep *stagePrep) {
+	// Clone origProto once per input and bind the clone into stage so
 	// failed edits leave origProto completely untouched.
-	sp, alreadyCloned := prep.stagedProtos[protoSym.Value]
+	sp, alreadyCloned := prep.stagedProtos[protoName]
 	if !alreadyCloned {
 		clone := origProto.Clone()
 		sp = &stagedProtocol{orig: origProto, clone: clone}
-		prep.stagedProtos[protoSym.Value] = sp
+		prep.stagedProtos[protoName] = sp
 		prep.cloneProtoToOrig[clone] = origProto
 
-		stage.Unset(protoSym.Value)
-		_, _ = stage.Set(protoSym.Value, clone)
+		stage.Unset(protoName)
+		_, _ = stage.Set(protoName, clone)
+		stage.HideProtocol(origProto)
+		stage.RegisterProtocol(clone)
 		for mName, clonePF := range clone.Fns {
 			if origPF, ok := origProto.Fns[mName]; ok {
 				prep.cloneFnToOrig[clonePF] = origPF
 			}
-			stage.Unset(mName)
-			_, _ = stage.Set(mName, clonePF)
 		}
+		s.rewriteNominalProtoRefs(origProto, clone, prep)
 	}
 
 	// Resolve target type arguments (including lowercase type variables for blanket impls)
@@ -194,6 +232,11 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 			return
 		}
 		concreteTypes[i] = ct
+		if nt, ok := ct.(*ast.NominalType); ok {
+			if _, already := prep.stagedNominals[nt.Def]; !already {
+				prep.stagedNominals[nt.Def] = nt.Def.SnapshotMethods()
+			}
+		}
 		ctNode, _ := ct.(ast.Node)
 		typeEnv.SetReplace(origProto.TypeParams[i].Value, typechecker.Binding{Kind: typechecker.BindType, Type: ct, Def: ctNode})
 	}
@@ -316,25 +359,47 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		}
 	}
 
-	// Commit staged bindings into flat s.Env, skipping temporary staged clone bindings and
-	// cleaning up stale methods if a protocol itself was redefined.
+	// Remap staged clone ProtocolFn references and reparent inherent closures on NominalDefs.
+	for def := range prep.stagedNominals {
+		for _, m := range def.Methods {
+			if m != nil {
+				reparentClosures(m.Fn, stage, s.Env, seen)
+			}
+		}
+		for name, list := range def.ProtocolMethods {
+			remapped := make([]*ast.ProtocolFn, 0, len(list))
+			seenPF := make(map[*ast.ProtocolFn]bool, len(list))
+			for _, pf := range list {
+				if origPF, mapped := prep.cloneFnToOrig[pf]; mapped {
+					pf = origPF
+				}
+				if !seenPF[pf] {
+					seenPF[pf] = true
+					remapped = append(remapped, pf)
+				}
+			}
+			def.ProtocolMethods[name] = remapped
+		}
+	}
+
+	// Propagate newly registered protocols from stage onto s.Env, dropping replaced ones.
+	for origProto := range prep.replacedProtos {
+		s.Env.UnregisterProtocol(origProto)
+	}
+	for _, p := range stage.LocalProtocols() {
+		if orig, mapped := prep.cloneProtoToOrig[p]; mapped {
+			p = orig
+		}
+		s.Env.RegisterProtocol(p)
+	}
+
+	// Commit staged bindings into flat s.Env, skipping temporary staged clone bindings.
 	for name, node := range stage.LocalStore() {
 		if prep.isStagedCloneBinding(name, node) {
 			continue
 		}
 		node = prep.remapToLive(node)
 		reparentClosures(node, stage, s.Env, seen)
-		if _, isNewProto := node.(*ast.Protocol); isNewProto {
-			if prev, exists := s.Env.GetLocal(name); exists {
-				if prevProto, wasProto := prev.(*ast.Protocol); wasProto {
-					for _, oldSpec := range prevProto.MethodList {
-						if cur, ok := s.Env.GetLocal(oldSpec.Name); ok && cur == prevProto.Fns[oldSpec.Name] {
-							s.Env.Unset(oldSpec.Name)
-						}
-					}
-				}
-			}
-		}
 		s.Env.Unset(name)
 		_, _ = s.Env.Set(name, node)
 	}
@@ -353,8 +418,19 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 	switch n := node.(type) {
 	case *ast.Fn:
 		n.Env = n.Env.ReplaceFrame(stage, live)
+	case *ast.BoundMethod:
+		reparentClosures(n.Receiver, stage, live, seen)
+		reparentClosures(n.Fn, stage, live, seen)
 	case *ast.NominalValue:
 		reparentClosures(n.Value, stage, live, seen)
+	case *ast.NominalDef:
+		for _, m := range n.Methods {
+			if m != nil {
+				reparentClosures(m.Fn, stage, live, seen)
+			}
+		}
+	case *ast.NominalType:
+		reparentClosures(n.Def, stage, live, seen)
 	case *ast.List:
 		for _, elem := range n.Value {
 			reparentClosures(elem, stage, live, seen)
@@ -427,6 +503,52 @@ func (p *stagePrep) remapToLive(node ast.Node) ast.Node {
 		}
 	}
 	return node
+}
+
+func (s *Session) rewriteNominalProtoRefs(origProto, cloneProto *ast.Protocol, prep *stagePrep) {
+	for _, node := range s.Env.LocalStore() {
+		def, ok := node.(*ast.NominalDef)
+		if !ok || def == nil || len(def.ProtocolMethods) == 0 {
+			continue
+		}
+		hasRef := false
+		for _, list := range def.ProtocolMethods {
+			for _, pf := range list {
+				if pf != nil && pf.Protocol == origProto {
+					hasRef = true
+					break
+				}
+			}
+			if hasRef {
+				break
+			}
+		}
+		if !hasRef {
+			continue
+		}
+		if _, already := prep.stagedNominals[def]; !already {
+			prep.stagedNominals[def] = def.SnapshotMethods()
+		}
+		for mName, list := range def.ProtocolMethods {
+			updated := make([]*ast.ProtocolFn, 0, len(list))
+			for _, pf := range list {
+				if pf != nil && pf.Protocol == origProto {
+					if cloneProto != nil {
+						if clonePF, ok := cloneProto.Fns[pf.Name]; ok {
+							updated = append(updated, clonePF)
+						}
+					}
+					continue
+				}
+				updated = append(updated, pf)
+			}
+			if len(updated) == 0 {
+				delete(def.ProtocolMethods, mName)
+			} else {
+				def.ProtocolMethods[mName] = updated
+			}
+		}
+	}
 }
 
 func flattenTopForms(node ast.Node) []*ast.List {

@@ -153,18 +153,58 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				}
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
+			case ".":
+				// Expand target expression; keep member name symbol verbatim.
+				if len(rest.Value) != 2 {
+					return n, nil
+				}
+				targetExp, err := macroExpandRec(rest.Value[0], env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				return &ast.List{
+					Token: n.Token,
+					Value: []ast.Node{first, targetExp, rest.Value[1]},
+					Type:  n.Type,
+				}, nil
+
+			case "set":
+				if len(rest.Value) != 2 {
+					return n, nil
+				}
+				lhsExp, err := macroExpandRec(rest.Value[0], env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				rhsExp, err := macroExpandRec(rest.Value[1], env, module, depth)
+				if err != nil {
+					return nil, err
+				}
+				return &ast.List{
+					Token: n.Token,
+					Value: []ast.Node{first, lhsExp, rhsExp},
+					Type:  n.Type,
+				}, nil
+
 			case "impl":
-				// Keep protocol name & type args verbatim; expand each (defn ...) clause.
+				// Keep protocol/type target & `anno` clauses verbatim; expand each `(msg ...)` body.
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
 				for i, item := range rest.Value {
-					if clause, ok := item.(*ast.List); ok && len(clause.Value) > 0 {
-						if headSym, isHeadSym := ast.Car(clause).(*ast.Symbol); isHeadSym && headSym.Value == "defn" {
-							exp, err := macroExpandRec(clause, env, module, depth)
-							if err != nil {
-								return nil, err
+					if clause, ok := item.(*ast.List); ok && len(clause.Value) >= 4 {
+						if headSym, isHeadSym := ast.Car(clause).(*ast.Symbol); isHeadSym && headSym.Value == "msg" {
+							cVals := make([]ast.Node, len(clause.Value))
+							cVals[0] = clause.Value[0] // msg
+							cVals[1] = clause.Value[1] // name
+							cVals[2] = clause.Value[2] // param vector
+							for j := 3; j < len(clause.Value); j++ {
+								exp, err := macroExpandRec(clause.Value[j], env, module, depth)
+								if err != nil {
+									return nil, err
+								}
+								cVals[j] = exp
 							}
-							vals[i+1] = exp
+							vals[i+1] = &ast.List{Token: clause.Token, Value: cVals, Type: clause.Type}
 							continue
 						}
 					}

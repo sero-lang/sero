@@ -9,14 +9,13 @@ import (
 var AAnyType = &AnyType{Token: &tokens.Token{Type: "builtin", Literal: "Any"}}
 var ExpType = &Union{
 	Token:    &tokens.Token{Type: "builtin", Literal: "Expr"},
-	Variants: []TypeAsserter{ANilType, AIntType, AStrType, ABoolType, ASymbolType, AKeywordType},
+	Variants: []TypeAsserter{ANilType, AIntType, AStrType, ABoolType, ASymbolType},
 }
 var ANilType = &NilType{Token: &tokens.Token{Literal: "Nil"}}
 var AIntType = &IntType{Token: &tokens.Token{Literal: "Int"}}
 var AStrType = &StrType{Token: &tokens.Token{Literal: "Str"}}
 var ABoolType = &BoolType{Token: &tokens.Token{Literal: "Bool"}}
 var ASymbolType = &SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
-var AKeywordType = &KeywordType{Token: &tokens.Token{Literal: "Keyword"}}
 var AListType = &ListType{Token: &tokens.Token{Literal: "List"}, ElementType: ExpType}
 var AEmptyListType = &ListType{Token: &tokens.Token{Literal: "List"}, ElementType: nil}
 var AVecType = &VecType{Token: &tokens.Token{Literal: "Vec"}, ElementType: ExpType}

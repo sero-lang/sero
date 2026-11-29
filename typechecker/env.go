@@ -71,12 +71,25 @@ type Binding struct {
 	Def  ast.Node         // underlying definition node (TypeAsserter, NominalDef, TypeAlias, Protocol, Module, ProtocolFn)
 }
 
+type nominalMethodTable struct {
+	methods      map[string]*ast.InherentMethod
+	protoMethods map[string][]*ast.ProtocolFn
+}
+
+type typeEnvState struct {
+	clonedProtos  map[*ast.Protocol]*ast.Protocol // nil in read-only FromEnvDirect views
+	nominalTables map[*ast.NominalDef]*nominalMethodTable
+}
+
 // TypeEnv maps variable names to their static types / type definitions across lexical scopes.
 type TypeEnv struct {
-	bindings    map[string]Binding
-	annotations map[string]ast.TypeAsserter
-	constraints []*ast.TypeConstraint
-	outer       *TypeEnv
+	bindings     map[string]Binding
+	annotations  map[string]ast.TypeAsserter
+	constraints  []*ast.TypeConstraint
+	protocols    []*ast.Protocol
+	hiddenProtos map[*ast.Protocol]bool
+	state        *typeEnvState
+	outer        *TypeEnv
 }
 
 // NewTypeEnv creates a root static environment pre-populated with built-in types.
@@ -84,27 +97,258 @@ func NewTypeEnv() *TypeEnv {
 	ast.ConnectCircularReferences()
 	return &TypeEnv{
 		bindings: map[string]Binding{
-			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
-			"Str":     {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
-			"Bool":    {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
-			"Nil":     {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
-			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
-			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
-			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
-			"Any":     {Kind: BindType, Type: ast.AAnyType, Def: ast.AAnyType},
-			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
-			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
-			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
+			"Int":    {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
+			"Str":    {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
+			"Bool":   {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
+			"Nil":    {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
+			"Symbol": {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
+			"Expr":   {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
+			"Any":    {Kind: BindType, Type: ast.AAnyType, Def: ast.AAnyType},
+			"List":   {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
+			"Vec":    {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
+			"Struct": {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
+		},
+		state: &typeEnvState{
+			clonedProtos:  make(map[*ast.Protocol]*ast.Protocol),
+			nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
 		},
 	}
 }
 
-// Extend creates a child lexical scope.
+// Extend creates a child lexical scope sharing the root transactional method/protocol state.
 func (e *TypeEnv) Extend() *TypeEnv {
 	return &TypeEnv{
 		bindings: make(map[string]Binding),
+		state:    e.rootState(),
 		outer:    e,
 	}
+}
+
+func (e *TypeEnv) rootState() *typeEnvState {
+	if e == nil {
+		return nil
+	}
+	if e.state != nil {
+		return e.state
+	}
+	for cur := e.outer; cur != nil; cur = cur.outer {
+		if cur.state != nil {
+			e.state = cur.state
+			return cur.state
+		}
+	}
+	st := &typeEnvState{
+		clonedProtos:  make(map[*ast.Protocol]*ast.Protocol),
+		nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
+	}
+	e.state = st
+	return st
+}
+
+// MarkLocalProtocol records a protocol freshly created during this Phase-2 Check pass
+// so CloneProtocol returns it directly without creating a divergent second copy.
+func (e *TypeEnv) MarkLocalProtocol(p *ast.Protocol) {
+	if p == nil || e == nil {
+		return
+	}
+	st := e.rootState()
+	if st != nil && st.clonedProtos != nil {
+		st.clonedProtos[p] = p
+	}
+}
+
+// CloneProtocol returns the Phase-2 isolated clone for proto (or proto itself in FromEnvDirect mode).
+func (e *TypeEnv) CloneProtocol(p *ast.Protocol) *ast.Protocol {
+	if p == nil || e == nil {
+		return p
+	}
+	st := e.rootState()
+	if st == nil || st.clonedProtos == nil {
+		return p
+	}
+	if cp, ok := st.clonedProtos[p]; ok {
+		return cp
+	}
+	// If p is already a clone created in this check, keep it as-is.
+	for _, cp := range st.clonedProtos {
+		if cp == p {
+			return p
+		}
+	}
+	cp := p.Clone()
+	st.clonedProtos[p] = cp
+	return cp
+}
+
+// CloneProtocolFn maps pf onto the Phase-2 isolated clone of pf.Protocol.
+func (e *TypeEnv) CloneProtocolFn(pf *ast.ProtocolFn) *ast.ProtocolFn {
+	if pf == nil || e == nil {
+		return pf
+	}
+	cp := e.CloneProtocol(pf.Protocol)
+	if cp != nil {
+		if clonedPF, ok := cp.Fns[pf.Name]; ok {
+			return clonedPF
+		}
+	}
+	return pf
+}
+
+func (e *TypeEnv) nominalTable(def *ast.NominalDef) *nominalMethodTable {
+	if def == nil {
+		return nil
+	}
+	st := e.rootState()
+	if tbl, ok := st.nominalTables[def]; ok {
+		return tbl
+	}
+	tbl := &nominalMethodTable{
+		methods:      make(map[string]*ast.InherentMethod, len(def.Methods)),
+		protoMethods: make(map[string][]*ast.ProtocolFn, len(def.ProtocolMethods)),
+	}
+	for k, m := range def.Methods {
+		tbl.methods[k] = m
+	}
+	for k, list := range def.ProtocolMethods {
+		cp := make([]*ast.ProtocolFn, len(list))
+		for i, pf := range list {
+			cp[i] = e.CloneProtocolFn(pf)
+		}
+		tbl.protoMethods[k] = cp
+	}
+	st.nominalTables[def] = tbl
+	return tbl
+}
+
+func (e *TypeEnv) GetNominalMethod(def *ast.NominalDef, name string) (*ast.InherentMethod, bool) {
+	tbl := e.nominalTable(def)
+	if tbl == nil {
+		return nil, false
+	}
+	m, ok := tbl.methods[name]
+	return m, ok
+}
+
+func (e *TypeEnv) SetNominalMethod(def *ast.NominalDef, m *ast.InherentMethod) {
+	tbl := e.nominalTable(def)
+	if tbl == nil {
+		return
+	}
+	tbl.methods[m.Name] = m
+}
+
+func (e *TypeEnv) GetNominalProtocolFns(def *ast.NominalDef, name string) []*ast.ProtocolFn {
+	tbl := e.nominalTable(def)
+	if tbl == nil {
+		return nil
+	}
+	return tbl.protoMethods[name]
+}
+
+func (e *TypeEnv) AddNominalProtocolFn(def *ast.NominalDef, name string, pf *ast.ProtocolFn) {
+	tbl := e.nominalTable(def)
+	if tbl == nil || pf == nil {
+		return
+	}
+	pf = e.CloneProtocolFn(pf)
+	for _, existing := range tbl.protoMethods[name] {
+		if existing == pf {
+			return
+		}
+	}
+	tbl.protoMethods[name] = append(tbl.protoMethods[name], pf)
+}
+
+func (e *TypeEnv) SnapshotNominalTable(def *ast.NominalDef) *nominalMethodTable {
+	tbl := e.nominalTable(def)
+	if tbl == nil {
+		return nil
+	}
+	snap := &nominalMethodTable{
+		methods:      make(map[string]*ast.InherentMethod, len(tbl.methods)),
+		protoMethods: make(map[string][]*ast.ProtocolFn, len(tbl.protoMethods)),
+	}
+	for k, m := range tbl.methods {
+		snap.methods[k] = m
+	}
+	for k, list := range tbl.protoMethods {
+		cp := make([]*ast.ProtocolFn, len(list))
+		copy(cp, list)
+		snap.protoMethods[k] = cp
+	}
+	return snap
+}
+
+func (e *TypeEnv) RestoreNominalTable(def *ast.NominalDef, snap *nominalMethodTable) {
+	if def == nil || snap == nil {
+		return
+	}
+	e.rootState().nominalTables[def] = snap
+}
+
+func (e *TypeEnv) RegisterProtocol(p *ast.Protocol) {
+	if p == nil || e == nil {
+		return
+	}
+	p = e.CloneProtocol(p)
+	for _, existing := range e.protocols {
+		if existing == p {
+			return
+		}
+	}
+	e.protocols = append(e.protocols, p)
+}
+
+func (e *TypeEnv) HideProtocol(p *ast.Protocol) {
+	if p == nil || e == nil {
+		return
+	}
+	p = e.CloneProtocol(p)
+	if e.hiddenProtos == nil {
+		e.hiddenProtos = make(map[*ast.Protocol]bool)
+	}
+	e.hiddenProtos[p] = true
+}
+
+// AllProtocols returns all distinct protocols visible in this TypeEnv chain
+// (bound by name, registered via import, or attached to bound modules).
+func (e *TypeEnv) AllProtocols() []*ast.Protocol {
+	seen := make(map[*ast.Protocol]bool)
+	hidden := make(map[*ast.Protocol]bool)
+	var out []*ast.Protocol
+	add := func(p *ast.Protocol) {
+		if p == nil {
+			return
+		}
+		p = e.CloneProtocol(p)
+		if !hidden[p] && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for cur := e; cur != nil; cur = cur.outer {
+		for p := range cur.hiddenProtos {
+			hidden[e.CloneProtocol(p)] = true
+		}
+		for _, p := range cur.protocols {
+			add(p)
+		}
+		for _, b := range cur.bindings {
+			switch b.Kind {
+			case BindProtocol:
+				if p, ok := b.Def.(*ast.Protocol); ok {
+					add(p)
+				}
+			case BindModule:
+				if mod, ok := b.Def.(*ast.Module); ok {
+					for _, p := range mod.Protocols {
+						add(p)
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 func (e *TypeEnv) Get(name string) (Binding, bool) {
@@ -202,6 +446,13 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 		clonedProtos = make(map[*ast.Protocol]*ast.Protocol)
 		// Pre-clone all Protocols visible across all frames so ProtocolFns link to the cloned Protocol.
 		for _, f := range frames {
+			for _, p := range f.LocalProtocols() {
+				if p != nil {
+					if _, ok := clonedProtos[p]; !ok {
+						clonedProtos[p] = p.Clone()
+					}
+				}
+			}
 			for _, node := range f.LocalStore() {
 				switch n := node.(type) {
 				case *ast.Protocol:
@@ -212,17 +463,39 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 					if _, ok := clonedProtos[n.Protocol]; !ok {
 						clonedProtos[n.Protocol] = n.Protocol.Clone()
 					}
+				case *ast.Module:
+					for _, p := range n.Protocols {
+						if p != nil {
+							if _, ok := clonedProtos[p]; !ok {
+								clonedProtos[p] = p.Clone()
+							}
+						}
+					}
 				}
 			}
 		}
 	}
 
+	sharedState := &typeEnvState{
+		clonedProtos:  clonedProtos,
+		nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
+	}
+
 	var cur *TypeEnv
 	for _, f := range frames {
 		if cur == nil {
-			cur = &TypeEnv{bindings: make(map[string]Binding, len(f.LocalStore()))}
+			cur = &TypeEnv{
+				bindings: make(map[string]Binding, len(f.LocalStore())),
+				state:    sharedState,
+			}
 		} else {
 			cur = cur.Extend()
+		}
+		for p := range f.LocalHiddenProtocols() {
+			cur.HideProtocol(p)
+		}
+		for _, p := range f.LocalProtocols() {
+			cur.RegisterProtocol(p)
 		}
 		for name, node := range f.LocalStore() {
 			if b, ok := BindingFromNode(node, clonedProtos); ok {
@@ -292,6 +565,8 @@ func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	case *ast.BuiltIn:
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
+	case *ast.BoundMethod:
+		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	default:
 		if ta, ok := node.(ast.TypeAsserter); ok {
 			return Binding{Kind: BindType, Type: ta, Def: node}, true
@@ -322,10 +597,10 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		return ast.ABoolType
 	case *ast.Nil:
 		return ast.ANilType
-	case *ast.Keyword:
-		return ast.AKeywordType
 	case *ast.Symbol:
 		return ast.ASymbolType
+	case *ast.BoundMethod:
+		return v.Type
 	case *ast.Vector:
 		if v.GetType() != nil && v.GetType() != ast.AVecType {
 			return v.GetType()

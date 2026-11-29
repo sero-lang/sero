@@ -52,10 +52,10 @@ func checkCodeWithEnv(t *testing.T, code string, env *TypeEnv) (ast.TypeAsserter
 func TestGenericsUnifiedTypeAndCapitalization(t *testing.T) {
 	t.Run("parameterized struct Box and alias IntBox", func(t *testing.T) {
 		code := `
-struct Box [t] {:value t}
+struct Box [t] {value t}
 alias IntBox (Box Int)
-let b (IntBox {:value 42})
-b :value
+let b (IntBox {value 42})
+b.value
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -64,7 +64,7 @@ b :value
 
 	t.Run("old typefn keyword is no longer accepted", func(t *testing.T) {
 		code := `
-typefn Box [t] {:value t}
+typefn Box [t] {value t}
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -84,7 +84,7 @@ typefn Box [t] {:value t}
 			},
 			{
 				name:    "uppercase parameterized type param",
-				code:    "type Box [T]\n    {:value T}",
+				code:    "type Box [T]\n    {value T}",
 				wantErr: "must start with a lowercase letter",
 			},
 			{
@@ -258,13 +258,13 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    defn combine [x y]
+    msg combine [x y]
         + x y
 
 anno double [a] a
     where (Combinable a)
 defn double [x]
-    combine x x
+    x.combine x
 
 + (double 21) 0
 `
@@ -277,13 +277,13 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    defn combine [x y]
+    msg combine [x y]
         + x y
 
 anno double [a] a
     where (Combinable a)
 defn double [x]
-    combine x x
+    x.combine x
 
 double "nope"
 `
@@ -301,17 +301,17 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
 
 impl Merge Str Int Str
-    defn merge [s n]
+    msg merge [s n]
         concat s (str n)
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)
 defn merge_and_show [x y]
-    show (merge x y)
+    (x.merge y).show
 
 merge_and_show "v" 2
 `
@@ -326,7 +326,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -337,7 +337,7 @@ defn map [f xs]
         head
             cons (f head) (map f (cdr xs))
 
-map show (list 1 2 3)
+map Printable.show (list 1 2 3)
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -354,7 +354,7 @@ protocol Ord [a]
     anno cmp [a a] Int
 
 impl Ord Int
-    defn cmp [x y]
+    msg cmp [x y]
         0
 `
 		_, err := checkGenericsCode(t, missingSuper)
@@ -370,17 +370,17 @@ protocol Ord [a]
     anno cmp [a a] Int
 
 impl Eq Int
-    defn eq [x y]
+    msg eq [x y]
         = x y
 
 impl Ord Int
-    defn cmp [x y]
+    msg cmp [x y]
         if (= x y) 0 1
 
 anno same_ord [a a] Bool
     where (Ord a)
 defn same_ord [x y]
-    eq x y
+    x.eq y
 
 same_ord 3 3
 `
@@ -394,18 +394,18 @@ same_ord 3 3
 type IntList (List Int)
 
 protocol Foldable [c a]
-    anno fold [(Fn [b a] b) b c] b
+    anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    defn fold [f acc xs]
+    msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr items))
+                (IntList (cdr items)).fold (f acc head) f
 
-fold + 0 (IntList (list 1 2 3))
+(IntList (list 1 2 3)).fold 0 +
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -415,26 +415,26 @@ fold + 0 (IntList (list 1 2 3))
 type IntList (List Int)
 
 protocol Foldable [c a]
-    anno fold [(Fn [b a] b) b c] b
+    anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    defn fold [f acc xs]
+    msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             Nil
                 acc
             head
-                fold f (f acc head) (IntList (cdr items))
+                (IntList (cdr items)).fold (f acc head) f
 
 anno str_acc [Str Int] Str
 defn str_acc [s n]
     concat s (str n)
 
-fold str_acc 0 (IntList (list 1 2 3))
+(IntList (list 1 2 3)).fold 0 str_acc
 `
 		_, err = checkGenericsCode(t, bad)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "expected Str, got Int")
+		assert.Contains(t, err.Error(), "expected Int, got Str")
 	})
 
 	t.Run("existential multi-dispatch protocol soundness hole is rejected statically", func(t *testing.T) {
@@ -443,16 +443,16 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    defn combine [x y]
+    msg combine [x y]
         + x y
 
 impl Combinable Str
-    defn combine [x y]
+    msg combine [x y]
         concat x y
 
 anno pair_combine [Combinable Combinable] Combinable
 defn pair_combine [x y]
-    combine x y
+    x.combine y
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)

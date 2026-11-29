@@ -1,6 +1,11 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import (
+	"sort"
+	"strings"
+
+	"github.com/sero-lang/lm/tokens"
+)
 
 type StructField struct {
 	Key   Node
@@ -18,12 +23,17 @@ func (m *Struct) TokenLiteral() string {
 }
 
 func (m *Struct) String() string {
-	out := "{"
-	for _, entry := range m.Entries {
-		out += entry.Key.String() + ": " + entry.Value.String()
+	keys := make([]string, 0, len(m.Entries))
+	for k := range m.Entries {
+		keys = append(keys, k)
 	}
-	out += "}"
-	return out
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		entry := m.Entries[k]
+		parts = append(parts, entry.Key.String()+" "+entry.Value.String())
+	}
+	return "{" + strings.Join(parts, " ") + "}"
 }
 
 func (m *Struct) GetToken() *tokens.Token {

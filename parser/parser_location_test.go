@@ -71,7 +71,7 @@ func TestParserUnclosedDelimiterAndOffsetErrors(t *testing.T) {
 		},
 		{
 			name:      "unclosed brace reports opening brace",
-			input:     "let u {:name \"a\"",
+			input:     "let u {name \"a\"",
 			startLine: 5,
 			wantLine:  5,
 			wantCol:   7,

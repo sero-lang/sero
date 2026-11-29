@@ -53,7 +53,7 @@ func NewSession() (*Session, error) {
 	}
 
 	env := ast.NewEnvironment()
-	for _, name := range []string{"cond", "Maybe", "Result", "Ok", "Err"} {
+	for _, name := range []string{"cond", "->", "->>", "Maybe", "Result", "Ok", "Err"} {
 		if exp, ok := coreMod.Exports[name]; ok {
 			env.Set(name, exp)
 		}

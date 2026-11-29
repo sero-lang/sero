@@ -117,11 +117,11 @@ func TestClassicList(t *testing.T) {
 
 func TestTrueFalse(t *testing.T) {
 	t.Run("atomic predicate", func(t *testing.T) {
-		input := `if true :true false`
+		input := `if true "yes" false`
 		expected := []*tokens.Token{
 			{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "if"},
 			{Type: tokens.TRUE, Line: 1, Col: 4, Literal: "true"},
-			{Type: tokens.KEYWORD, Line: 1, Col: 9, Literal: ":true"},
+			{Type: tokens.STRING, Line: 1, Col: 9, Literal: "yes"},
 			{Type: tokens.FALSE, Line: 1, Col: 15, Literal: "false"},
 		}
 		l := NewLexer(input)
@@ -131,50 +131,75 @@ func TestTrueFalse(t *testing.T) {
 			assert.Equal(t, toTest, got)
 		}
 	})
-
-	// t.Run("with let", func(t *testing.T) {
-	// 	input := "let a (if true :true :false)"
-	// 	expected := []*tokens.Token{
-	// 		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "let"},
-	// 		{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "a"},
-	// 		{Type: tokens.LPAREN, Line: 1, Col: 7, Literal: "("},
-	// 		{Type: tokens.SYMBOL, Line: 1, Col: 8, Literal: "if"},
-	// 		{Type: tokens.TRUE, Line: 1, Col: 10, Literal: "true"},
-	// 		{Type: tokens.KEYWORD, Line: 1, Col: 14, Literal: ":true"},
-	// 		{Type: tokens.FALSE, Line: 1, Col: 20, Literal: ":false"},
-	// 		{Type: tokens.RPAREN, Line: 1, Col: 28, Literal: ")"},
-	// 	}
-	// 	l := NewLexer(input)
-
-	// 	for _, toTest := range expected {
-	// 		got := l.NextToken()
-	// 		assert.Equal(t, toTest, got)
-	// 	}
-	// })
 }
 
-func TestKeyword(t *testing.T) {
-	input := ":akeyword"
-	l := NewLexer(input)
-	assert.Equal(t, l.NextToken(), &tokens.Token{Type: tokens.KEYWORD, Line: 1, Col: 1, Literal: ":akeyword"})
+func TestColonRejected(t *testing.T) {
+	l := NewLexer(":akeyword")
+	assert.Nil(t, l.NextToken())
+	if assert.NotEmpty(t, l.Errors()) {
+		assert.Contains(t, l.Errors()[0].Error, "keywords are not supported")
+	}
+}
+
+func TestDotSelectorTokens(t *testing.T) {
+	t.Run("field, chain, primitive method, and spread", func(t *testing.T) {
+		input := `u.profile.name 1.= 2 (f x).show ..xs (. a b)`
+		expected := []*tokens.Token{
+			{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "u"},
+			{Type: tokens.DOT, Line: 1, Col: 2, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 3, Literal: "profile"},
+			{Type: tokens.DOT, Line: 1, Col: 10, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 11, Literal: "name"},
+			{Type: tokens.INT, Line: 1, Col: 16, Literal: "1"},
+			{Type: tokens.DOT, Line: 1, Col: 17, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 18, Literal: "="},
+			{Type: tokens.INT, Line: 1, Col: 20, Literal: "2"},
+			{Type: tokens.LPAREN, Line: 1, Col: 22, Literal: "("},
+			{Type: tokens.SYMBOL, Line: 1, Col: 23, Literal: "f"},
+			{Type: tokens.SYMBOL, Line: 1, Col: 25, Literal: "x"},
+			{Type: tokens.RPAREN, Line: 1, Col: 26, Literal: ")"},
+			{Type: tokens.DOT, Line: 1, Col: 27, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 28, Literal: "show"},
+			{Type: tokens.SPREAD, Line: 1, Col: 33, Literal: ".."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 35, Literal: "xs"},
+			{Type: tokens.LPAREN, Line: 1, Col: 38, Literal: "("},
+			{Type: tokens.SYMBOL, Line: 1, Col: 39, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 41, Literal: "a"},
+			{Type: tokens.SYMBOL, Line: 1, Col: 43, Literal: "b"},
+			{Type: tokens.RPAREN, Line: 1, Col: 44, Literal: ")"},
+		}
+		l := NewLexer(input)
+		for _, want := range expected {
+			assert.Equal(t, want, l.NextToken())
+		}
+		assert.Empty(t, l.Errors())
+	})
+
+	t.Run("space before dot member rejected", func(t *testing.T) {
+		l := NewLexer("u .name")
+		assert.Equal(t, &tokens.Token{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "u"}, l.NextToken())
+		assert.Nil(t, l.NextToken())
+		if assert.NotEmpty(t, l.Errors()) {
+			assert.Contains(t, l.Errors()[0].Error, "Unexpected '.'")
+		}
+	})
 }
 
 func TestUnifiedTypeSymbols(t *testing.T) {
-	input := "Int Str Bool Nil Symbol Keyword List Vec Map Expr true false nil"
+	input := "Int Str Bool Nil Symbol List Vec Map Expr true false nil"
 	expected := []*tokens.Token{
 		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "Int"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "Str"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 9, Literal: "Bool"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 14, Literal: "Nil"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 18, Literal: "Symbol"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 25, Literal: "Keyword"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 33, Literal: "List"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 38, Literal: "Vec"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 42, Literal: "Map"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 46, Literal: "Expr"},
-		{Type: tokens.TRUE, Line: 1, Col: 51, Literal: "true"},
-		{Type: tokens.FALSE, Line: 1, Col: 56, Literal: "false"},
-		{Type: tokens.NIL, Line: 1, Col: 62, Literal: "nil"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 25, Literal: "List"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 30, Literal: "Vec"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 34, Literal: "Map"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 38, Literal: "Expr"},
+		{Type: tokens.TRUE, Line: 1, Col: 43, Literal: "true"},
+		{Type: tokens.FALSE, Line: 1, Col: 48, Literal: "false"},
+		{Type: tokens.NIL, Line: 1, Col: 54, Literal: "nil"},
 	}
 	l := NewLexer(input)
 	for _, toTest := range expected {

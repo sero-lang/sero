@@ -196,10 +196,13 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 		return c.Check(node, env)
 	}
 
-	// Unwrap bare single-element indented wrapper (e.g. `(fn [x] (+ x 1))` on an indented line).
+	// Unwrap bare single-element indented wrapper (e.g. `(fn [x] (+ x 1))` on an indented line),
+	// except dot selectors `(. x msg)` where the INDENT wrapper triggers 0-arg message auto-calling.
 	if form.Token.Type == tokens.INDENT && len(form.Value) == 1 {
 		if inner, isList := form.Value[0].(*ast.List); isList {
-			return c.checkExprWithExpected(inner, expected, env)
+			if _, _, _, isDot := IsDotList(inner); !isDot {
+				return c.checkExprWithExpected(inner, expected, env)
+			}
 		}
 	}
 

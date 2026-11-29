@@ -8,17 +8,74 @@ import (
 )
 
 // NominalDef defines a nominal type declared via either:
-//   - `struct Name {:field Type}` / `struct Name [t...] {:field Type}` (IsStruct = true)
-//   - `type Name Underlying`      / `type Name [t...] Underlying`      (IsStruct = false)
+//   - `struct Name {field Type}` / `struct Name [t...] {field Type}` (IsStruct = true)
+//   - `type Name Underlying`     / `type Name [t...] Underlying`     (IsStruct = false)
 //
 // Concrete (0-parameter) definitions also have a canonical *NominalType in ZeroType.
 type NominalDef struct {
-	Token      *tokens.Token
-	Name       *Symbol
-	TypeParams []string
-	IsStruct   bool         // true for `struct`, false for nominal wrapper `type`
-	Body       TypeAsserter // *StructType when IsStruct; underlying TypeAsserter otherwise
-	ZeroType   *NominalType // canonical *NominalType when len(TypeParams) == 0
+	Token           *tokens.Token
+	Name            *Symbol
+	TypeParams      []string
+	IsStruct        bool         // true for `struct`, false for nominal wrapper `type`
+	Body            TypeAsserter // *StructType when IsStruct; underlying TypeAsserter otherwise
+	ZeroType        *NominalType // canonical *NominalType when len(TypeParams) == 0
+	Methods         map[string]*InherentMethod
+	ProtocolMethods map[string][]*ProtocolFn
+}
+
+// RegisterMethod attaches an inherent message to this NominalDef.
+func (d *NominalDef) RegisterMethod(m *InherentMethod) {
+	if d.Methods == nil {
+		d.Methods = make(map[string]*InherentMethod)
+	}
+	d.Methods[m.Name] = m
+}
+
+// RegisterProtocolFn links a protocol message onto this NominalDef so importing the
+// type automatically makes its implemented protocol messages reachable via `x.msg`.
+func (d *NominalDef) RegisterProtocolFn(name string, pf *ProtocolFn) {
+	if d.ProtocolMethods == nil {
+		d.ProtocolMethods = make(map[string][]*ProtocolFn)
+	}
+	for _, existing := range d.ProtocolMethods[name] {
+		if existing == pf {
+			return
+		}
+	}
+	d.ProtocolMethods[name] = append(d.ProtocolMethods[name], pf)
+}
+
+// NominalMethodSnapshot stores a shallow copy of a NominalDef's method tables
+// for transactional rollback (e.g. interactive REPL staging).
+type NominalMethodSnapshot struct {
+	Methods         map[string]*InherentMethod
+	ProtocolMethods map[string][]*ProtocolFn
+}
+
+// SnapshotMethods returns an isolated copy of d.Methods and d.ProtocolMethods.
+func (d *NominalDef) SnapshotMethods() NominalMethodSnapshot {
+	snap := NominalMethodSnapshot{}
+	if len(d.Methods) > 0 {
+		snap.Methods = make(map[string]*InherentMethod, len(d.Methods))
+		for k, v := range d.Methods {
+			snap.Methods[k] = v
+		}
+	}
+	if len(d.ProtocolMethods) > 0 {
+		snap.ProtocolMethods = make(map[string][]*ProtocolFn, len(d.ProtocolMethods))
+		for k, list := range d.ProtocolMethods {
+			cp := make([]*ProtocolFn, len(list))
+			copy(cp, list)
+			snap.ProtocolMethods[k] = cp
+		}
+	}
+	return snap
+}
+
+// RestoreMethods restores d.Methods and d.ProtocolMethods from snap.
+func (d *NominalDef) RestoreMethods(snap NominalMethodSnapshot) {
+	d.Methods = snap.Methods
+	d.ProtocolMethods = snap.ProtocolMethods
 }
 
 func (d *NominalDef) String() string {
@@ -55,7 +112,7 @@ func (d *NominalDef) GetType() TypeAsserter {
 }
 
 // ConstructInferred constructs a runtime *NominalValue for a parameterized NominalDef
-// when type arguments were inferred statically (e.g. `(Ok 42)` or `(Box {:value 42})`).
+// when type arguments were inferred statically (e.g. `(Ok 42)` or `(Box {value 42})`).
 // Never mutates the input node in place.
 func (d *NominalDef) ConstructInferred(val Node, tok *tokens.Token) (*NominalValue, error) {
 	if !d.IsStruct {

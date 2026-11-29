@@ -78,20 +78,19 @@ func IsLowercaseIdent(name string) bool {
 }
 
 var builtinTypeTypos = map[string]string{
-	"int":     "Int",
-	"str":     "Str",
-	"bool":    "Bool",
-	"nil":     "Nil",
-	"list":    "List",
-	"vec":     "Vec",
-	"map":     "Map",
-	"struct":  "Struct",
-	"expr":    "Expr",
-	"any":     "Any",
-	"symbol":  "Symbol",
-	"keyword": "Keyword",
-	"fn":      "Fn",
-	"union":   "Union",
+	"int":    "Int",
+	"str":    "Str",
+	"bool":   "Bool",
+	"nil":    "Nil",
+	"list":   "List",
+	"vec":    "Vec",
+	"map":    "Map",
+	"struct": "Struct",
+	"expr":   "Expr",
+	"any":    "Any",
+	"symbol": "Symbol",
+	"fn":     "Fn",
+	"union":  "Union",
 }
 
 // IsBuiltinTypeTypo reports whether a lowercase symbol looks like a typo for a

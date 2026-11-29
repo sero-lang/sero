@@ -23,7 +23,7 @@ func TestProtocol(t *testing.T) {
 		mustLoadBuiltins(t, env)
 
 		code := `
-struct User {:name Str :age Int}
+struct User {name Str age Int}
 type UserId Int
 
 protocol Printable [a]
@@ -31,32 +31,32 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-    defn describe [n prefix]
+    msg describe [n prefix]
         concat prefix ": Int(" (str n) ")"
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
-    defn describe [s prefix]
+    msg describe [s prefix]
         concat prefix ": Str(" s ")"
 
 impl Printable User
-    defn show [u]
-        u :name
-    defn describe [u prefix]
-        concat prefix ": User(" (u :name) ")"
+    msg show [u]
+        u.name
+    msg describe [u prefix]
+        concat prefix ": User(" u.name ")"
 
 impl Printable UserId
-    defn show [id]
+    msg show [id]
         concat "User#" (str (unwrap id))
-    defn describe [id prefix]
-        concat prefix ": " (show id)
+    msg describe [id prefix]
+        concat prefix ": " (id.show)
 
-let u (User {:name "Alice" :age 30})
+let u (User {name "Alice" age 30})
 let id (UserId 42)
-concat (describe 7 "n") " | " (describe "hi" "s") " | " (describe u "u") " | " (describe id "id")
+concat (7.describe "n") " | " ("hi".describe "s") " | " (u.describe "u") " | " (id.describe "id")
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -72,7 +72,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 type SecretId Int
@@ -80,18 +80,22 @@ type SecretId Int
 		_, err := evalTestCode(t, env, nil, setup)
 		require.NoError(t, err)
 
-		// Without impl Printable SecretId, calling show (SecretId 42) must fail
-		_, err = evalTestCode(t, env, nil, `show (SecretId 42)`)
+		// Without impl Printable SecretId, calling Printable.show (SecretId 42) or (SecretId 42).show must fail
+		_, err = evalTestCode(t, env, nil, `Printable.show (SecretId 42)`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no implementation of protocol Printable for SecretId")
+
+		_, err = evalTestCode(t, env, nil, `(SecretId 42).show`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "SecretId does not implement message 'show' (protocol Printable)")
 
 		// Explicitly opting in makes SecretId work without affecting Int
 		optIn := `
 impl Printable SecretId
-    defn show [s]
+    msg show [s]
         "***"
 
-concat (show 42) " / " (show (SecretId 42))
+concat (42.show) " / " ((SecretId 42).show)
 `
 		val, err := evalTestCode(t, env, nil, optIn)
 		require.NoError(t, err)
@@ -103,16 +107,16 @@ concat (show 42) " / " (show (SecretId 42))
 		mustLoadBuiltins(t, env)
 
 		code := `
-struct User {:name Str}
+struct User {name Str}
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable User
-    defn show [u]
-        u :name
+    msg show [u]
+        u.name
 
-show {:name "Alice"}
+Printable.show {name "Alice"}
 `
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)
@@ -129,25 +133,25 @@ protocol Combinable [a]
     anno is_empty [a] Bool
 
 impl Combinable Int
-    defn combine [x y]
+    msg combine [x y]
         + x y
-    defn is_empty [x]
+    msg is_empty [x]
         = x 0
 
 impl Combinable Str
-    defn combine [x y]
+    msg combine [x y]
         concat x y
-    defn is_empty [x]
+    msg is_empty [x]
         = x ""
 
-concat (str (combine 10 32)) ":" (combine "a" "b") ":" (str (is_empty 0)) ":" (str (is_empty "x"))
+concat (str (10.combine 32)) ":" ("a".combine "b") ":" (str (0.is_empty)) ":" (str ("x".is_empty))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
 		assert.Equal(t, "42:ab:true:false", val.String())
 
 		// Mixed [Int Str] must fail
-		_, err = evalTestCode(t, env, nil, `combine 1 "a"`)
+		_, err = evalTestCode(t, env, nil, `1.combine "a"`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no implementation of protocol Combinable")
 	})
@@ -161,14 +165,14 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    defn merge [s n]
+    msg merge [s n]
         concat s (str n)
 
 impl Merge Int Str Str
-    defn merge [n s]
+    msg merge [n s]
         concat (str n) s
 
-concat (merge "v" 2) "," (merge 3 "x")
+concat ("v".merge 2) "," (3.merge "x")
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -177,7 +181,7 @@ concat (merge "v" 2) "," (merge 3 "x")
 		// Conflicting impl with same dispatch args [Str Int] and different return type must fail
 		conflict := `
 impl Merge Str Int Int
-    defn merge [s n]
+    msg merge [s n]
         n
 `
 		_, err = evalTestCode(t, env, nil, conflict)
@@ -195,9 +199,9 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-    defn describe [n prefix]
+    msg describe [n prefix]
         concat prefix ":" (str n)
 `
 		_, err := evalTestCode(t, env, nil, setup)
@@ -206,9 +210,9 @@ impl Printable Int
 		// Second method has wrong return type -> entire impl Str must roll back cleanly
 		badImpl := `
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
-    defn describe [s prefix]
+    msg describe [s prefix]
         42
 `
 		_, err = evalTestCode(t, env, nil, badImpl)
@@ -216,19 +220,19 @@ impl Printable Str
 		assert.Contains(t, err.Error(), "return type mismatch")
 
 		// Str must NOT be partially registered for show
-		_, err = evalTestCode(t, env, nil, `show "hello"`)
+		_, err = evalTestCode(t, env, nil, `Printable.show "hello"`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no implementation of protocol Printable for Str")
 
 		// Now valid impl Str succeeds cleanly (no stale duplicate)
 		goodImpl := `
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
-    defn describe [s prefix]
+    msg describe [s prefix]
         concat prefix ":" s
 
-describe "ok" "status"
+"ok".describe "status"
 `
 		val, err := evalTestCode(t, env, nil, goodImpl)
 		require.NoError(t, err)
@@ -245,28 +249,28 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-    defn describe [n prefix]
+    msg describe [n prefix]
         concat prefix "=" (str n)
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
-    defn describe [s prefix]
+    msg describe [s prefix]
         concat prefix "=" s
 
 type SecretId Int
 
 anno render_labeled [Printable Str] Str
 defn render_labeled [x label]
-    describe x label
+    x.describe label
 
 anno inspect_val [Any] Str
 defn inspect_val [v]
     match v
         (Printable p)
-            concat "printable:" (show p)
+            concat "printable:" (p.show)
         (SecretId s)
             "secret-hidden"
         (Any other)
@@ -295,11 +299,11 @@ protocol Format [a]
     anno fmt_val [a] Str
 
 impl Format Good
-    defn fmt_val [out]
+    msg fmt_val [out]
         concat "OK:" (unwrap out)
 
 impl Format Bad
-    defn fmt_val [err_vec]
+    msg fmt_val [err_vec]
         match (unwrap err_vec)
             [code msg]
                 concat "ERR(" (str code) ")"
@@ -310,7 +314,7 @@ defn make_res [ok]
 
 let r1 (make_res true)
 let r2 (make_res false)
-concat (fmt_val r1) " | " (fmt_val r2)
+concat (r1.fmt_val) " | " (r2.fmt_val)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -328,11 +332,11 @@ protocol Printable [a]
 
 defmacro derive_printable [type_name prefix]
     ` + "`" + `(impl Printable ~type_name
-        (defn show [x] (concat ~prefix (str (unwrap x))))
-        (defn describe [x label] (concat label "=" ~prefix (str (unwrap x)))))
+        (msg show [x] (concat ~prefix (str (unwrap x))))
+        (msg describe [x label] (concat label "=" ~prefix (str (unwrap x)))))
 
 defmacro show_pair [a b]
-    ` + "`" + `(concat (show ~a) "+" (show ~b))
+    ` + "`" + `(concat ((. ~a show)) "+" ((. ~b show)))
 
 type UserId Int
 type OrderId Int
@@ -340,7 +344,7 @@ type OrderId Int
 derive_printable UserId "U#"
 derive_printable OrderId "O#"
 
-concat (show_pair (UserId 1) (OrderId 2)) " | " (describe (UserId 1) "id")
+concat (show_pair (UserId 1) (OrderId 2)) " | " ((UserId 1).describe "id")
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -350,8 +354,8 @@ concat (show_pair (UserId 1) (OrderId 2)) " | " (describe (UserId 1) "id")
 		badMacro := `
 defmacro bad_derive [type_name]
     ` + "`" + `(impl Printable ~type_name
-        (defn show [x] 123)
-        (defn describe [x label] label))
+        (msg show [x] 123)
+        (msg describe [x label] label))
 
 type BadId Int
 bad_derive BadId
@@ -371,11 +375,11 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
 
 anno apply_int_fmt [(Fn [Int] Str) Int] Str
@@ -386,16 +390,17 @@ anno apply_any_fmt [(Fn [Printable] Str) Printable] Str
 defn apply_any_fmt [f x]
     f x
 
-let f show
-concat (f 10) "," (f "ten") "," (apply_int_fmt show 20) "," (apply_any_fmt show "hi")
+let f Printable.show
+concat (f 10) "," (f "ten") "," (apply_int_fmt Int.show 20) "," (apply_int_fmt Printable.show 21) "," (apply_any_fmt Printable.show "hi")
 `
 		val, err := evalTestCode(t, env, mod, code)
 		require.NoError(t, err)
-		assert.Equal(t, "10,ten,20,hi", val.String())
+		assert.Equal(t, "10,ten,20,21,hi", val.String())
 
 		_, hasProto := mod.Exports["Printable"]
 		_, hasMethod := mod.Exports["show"]
 		assert.True(t, hasProto, "protocol should be exported to module")
-		assert.True(t, hasMethod, "protocol method should be exported to module")
+		assert.False(t, hasMethod, "protocol method must not pollute module flat exports")
+		assert.NotEmpty(t, mod.Protocols, "module should track registered protocols")
 	})
 }

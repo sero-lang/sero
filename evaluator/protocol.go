@@ -122,12 +122,6 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 				ErrorMsg: fmt.Sprintf("duplicate method '%s' in protocol %s", spec.Name, nameSym.Value),
 			}
 		}
-		if _, exists := env.GetLocal(spec.Name); exists {
-			return nil, &EvalError{
-				Token:    clauseList.GetToken(),
-				ErrorMsg: fmt.Sprintf("protocol method '%s' collides with existing binding in scope", spec.Name),
-			}
-		}
 		proto.MethodList = append(proto.MethodList, spec)
 		proto.Methods[spec.Name] = spec
 		proto.Fns[spec.Name] = ast.NewProtocolFn(clauseList.GetToken(), proto, spec)
@@ -136,17 +130,10 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 	if _, err := env.Set(nameSym.Value, proto); err != nil {
 		return nil, &EvalError{Token: nameSym.GetToken(), ErrorMsg: err.Error()}
 	}
+	env.RegisterProtocol(proto)
 	if module != nil {
 		module.Exports[nameSym.Value] = proto
-	}
-	for _, spec := range proto.MethodList {
-		pf := proto.Fns[spec.Name]
-		if _, err := env.Set(spec.Name, pf); err != nil {
-			return nil, &EvalError{Token: pf.GetToken(), ErrorMsg: err.Error()}
-		}
-		if module != nil {
-			module.Exports[spec.Name] = pf
-		}
+		module.RegisterProtocol(proto)
 	}
 
 	return proto, nil
@@ -213,10 +200,10 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 			ErrorMsg: fmt.Sprintf("protocol %s method %s: %v", protoName, methodSym.Value, err),
 		}
 	}
-	if len(dispatchIndices) == 0 {
+	if len(dispatchIndices) == 0 || dispatchIndices[0] != 0 {
 		return nil, &EvalError{
 			Token:    rawArgs.GetToken(),
-			ErrorMsg: fmt.Sprintf("protocol %s method %s must reference at least one protocol type parameter in its argument types", protoName, methodSym.Value),
+			ErrorMsg: fmt.Sprintf("protocol %s method %s must reference a protocol type parameter in its first argument (receiver) position", protoName, methodSym.Value),
 		}
 	}
 
@@ -231,34 +218,25 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 	}, nil
 }
 
-func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: "impl requires a protocol name, concrete type(s), and method definitions",
+			ErrorMsg: "impl requires a protocol or nominal type target and message definitions",
 		}
 	}
 
-	protoSym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok {
-		return nil, &EvalError{
-			Token:    rest.Value[0].GetToken(),
-			ErrorMsg: fmt.Sprintf("expected a protocol name symbol in impl, got %T", rest.Value[0]),
+	// Route inherent `impl Type` / `impl (Box t)` blocks when the head is not a *ast.Protocol.
+	var proto *ast.Protocol
+	if raw, found, err := resolveRuntimeNamed(rest.Value[0], env); err != nil {
+		return nil, err
+	} else if found {
+		if p, isProto := raw.(*ast.Protocol); isProto {
+			proto = p
 		}
 	}
-	val, found := env.Get(protoSym.Value)
-	if !found {
-		return nil, &EvalError{
-			Token:    protoSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("unknown protocol '%s'", protoSym.Value),
-		}
-	}
-	proto, ok := val.(*ast.Protocol)
-	if !ok {
-		return nil, &EvalError{
-			Token:    protoSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("'%s' is not a protocol", protoSym.Value),
-		}
+	if proto == nil {
+		return evalInherentImpl(first, rest, env)
 	}
 
 	hdr, err := typechecker.ParseImplHeader(first, rest, proto, typechecker.FromEnvDirect(env))
@@ -268,7 +246,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 	if len(hdr.MethodClauses) == 0 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s requires method definitions", proto.Name.Value),
+			ErrorMsg: fmt.Sprintf("impl %s requires message definitions", proto.Name.Value),
 		}
 	}
 
@@ -283,18 +261,18 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 
 	for _, clause := range hdr.MethodClauses {
 		clauseList, ok := clause.(*ast.List)
-		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
+		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
 			return nil, &EvalError{
 				Token:    clause.GetToken(),
-				ErrorMsg: fmt.Sprintf("impl %s clauses must be (defn method [args...] body...)", proto.Name.Value),
+				ErrorMsg: fmt.Sprintf("impl %s clauses must be (msg name [args...] body...)", proto.Name.Value),
 			}
 		}
-		defnRest := ast.Cdr(clauseList)
-		methodSym, ok := defnRest.Value[0].(*ast.Symbol)
+		msgRest := ast.Cdr(clauseList)
+		methodSym, ok := msgRest.Value[0].(*ast.Symbol)
 		if !ok {
 			return nil, &EvalError{
-				Token:    defnRest.Value[0].GetToken(),
-				ErrorMsg: fmt.Sprintf("expected a symbol for method name in impl, got %T", defnRest.Value[0]),
+				Token:    msgRest.Value[0].GetToken(),
+				ErrorMsg: fmt.Sprintf("expected a symbol for message name in impl, got %T", msgRest.Value[0]),
 			}
 		}
 		if _, exists := proto.Methods[methodSym.Value]; !exists {
@@ -312,7 +290,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 		seen[methodSym.Value] = true
 
 		sig := hdr.CallSigs[methodSym.Value]
-		argsNode := defnRest.Value[1]
+		argsNode := msgRest.Value[1]
 		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, sig)
 		if err != nil {
 			return nil, &EvalError{
@@ -325,7 +303,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 			Token:     clauseList.GetToken(),
 			Name:      methodSym.Value,
 			Args:      argsNode,
-			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(defnRest))),
+			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
 			Env:       env,
 			Type:      sig,
 			NormArgs:  normArgs,
@@ -355,12 +333,21 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, e
 		}
 	}
 
-	// Commit all methods transactionally.
+	// Commit all methods transactionally and link nominal receivers onto their NominalDef.
 	for _, s := range staged {
 		if err := s.pf.AddImpl(s.impl); err != nil {
 			return nil, &EvalError{Token: s.tok, ErrorMsg: err.Error()}
 		}
+		if len(s.impl.DispatchTypes) > 0 {
+			if nt, ok := s.impl.DispatchTypes[0].(*ast.NominalType); ok {
+				nt.Def.RegisterProtocolFn(s.pf.Name, s.pf)
+			}
+		}
 	}
 	proto.RegisterImplRule(hdr.ImplTypeParams, hdr.ArgTypes, hdr.ImplConstraints)
+	env.RegisterProtocol(proto)
+	if module != nil {
+		module.RegisterProtocol(proto)
+	}
 	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }

@@ -46,3 +46,61 @@ func TestLexerErrorsDoNotPanic(t *testing.T) {
 		})
 	}
 }
+
+func TestDotSelectorParsing(t *testing.T) {
+	cases := []struct {
+		name string
+		code string
+		want string
+	}{
+		{
+			name: "field read",
+			code: `u.name`,
+			want: `( do ( ( . u name ) ) )`,
+		},
+		{
+			name: "chained fields",
+			code: `u.profile.name`,
+			want: `( do ( ( . ( . u profile ) name ) ) )`,
+		},
+		{
+			name: "message call with args",
+			code: `u.describe "prefix"`,
+			want: `( do ( ( . u describe ) prefix ) )`,
+		},
+		{
+			name: "primitive message operator",
+			code: `1.= 2`,
+			want: `( do ( ( . 1 = ) 2 ) )`,
+		},
+		{
+			name: "parenthesized expression receiver",
+			code: `(get_user 1).name`,
+			want: `( do ( ( . ( get_user 1 ) name ) ) )`,
+		},
+		{
+			name: "quoted empty list receiver with postfix dot",
+			code: `'().show`,
+			want: `( do ( ( . ( ' ( ) ) show ) ) )`,
+		},
+		{
+			name: "quoted dot expression stays plain list",
+			code: `'(u.name)`,
+			want: `( do ( ( ' ( ( . u name ) ) ) ) )`,
+		},
+		{
+			name: "keyword-free struct literal",
+			code: `{name "alice" age 30}`,
+			want: `( do ( {age 30 name alice} ) )`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := NewParser(tc.code)
+			p.Parse()
+			assert.Empty(t, p.Errors, "unexpected parse errors: %v", p.Errors)
+			assert.Equal(t, tc.want, p.Program.String())
+		})
+	}
+}

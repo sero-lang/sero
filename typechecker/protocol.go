@@ -87,24 +87,18 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		if _, dup := proto.Methods[spec.Name]; dup {
 			return nil, typeErr(nodeToken(clauseList, first.GetToken()), "duplicate method '%s' in protocol %s", spec.Name, nameSym.Value)
 		}
-		if _, exists := env.GetLocal(spec.Name); exists {
-			return nil, typeErr(nodeToken(clauseList, first.GetToken()), "protocol method '%s' collides with existing binding in scope", spec.Name)
-		}
 		proto.MethodList = append(proto.MethodList, spec)
 		proto.Methods[spec.Name] = spec
 		proto.Fns[spec.Name] = ast.NewProtocolFn(nodeToken(clauseList, first.GetToken()), proto, spec)
 	}
 
-	// Commit protocol and all protocol methods atomically into env.
+	// Commit protocol into env; protocol messages are invoked via `receiver.msg` / `Protocol.msg`
+	// and do not pollute the flat function scope.
+	env.MarkLocalProtocol(proto)
 	if err := env.Set(nameSym.Value, Binding{Kind: BindProtocol, Type: proto, Def: proto}); err != nil {
 		return nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
-	for _, spec := range proto.MethodList {
-		pf := proto.Fns[spec.Name]
-		if err := env.Set(spec.Name, Binding{Kind: BindValue, Type: &ast.ProtocolMethodType{Fn: pf}, Def: pf}); err != nil {
-			return nil, typeErr(pf.GetToken(), "%v", err)
-		}
-	}
+	env.RegisterProtocol(proto)
 
 	return proto, nil
 }
@@ -159,8 +153,8 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 	if err != nil {
 		return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s: %v", protoName, methodSym.Value, err)
 	}
-	if len(dispatchIndices) == 0 {
-		return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s must reference at least one protocol type parameter in its argument types", protoName, methodSym.Value)
+	if len(dispatchIndices) == 0 || dispatchIndices[0] != 0 {
+		return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s must reference a protocol type parameter in its first argument (receiver) position", protoName, methodSym.Value)
 	}
 
 	return &ast.ProtocolMethodSpec{
@@ -188,25 +182,25 @@ type pendingImplMethod struct {
 
 func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "impl requires a protocol name, target type(s), and method definitions")
+		return nil, typeErr(first.GetToken(), "impl requires a protocol or nominal type target and message definitions")
 	}
 
-	protoSym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "expected a protocol name symbol in impl, got %T", rest.Value[0])
+	// Route `impl Type` / `impl (Box t)` (inherent messages) when the head is not a Protocol.
+	var proto *ast.Protocol
+	if b, found, err := resolveNamedBinding(rest.Value[0], env); err != nil {
+		return nil, err
+	} else if found && b.Kind == BindProtocol {
+		proto = env.CloneProtocol(b.Def.(*ast.Protocol))
+	} else {
+		return c.checkInherentImpl(first, rest, env)
 	}
-	b, found := env.Get(protoSym.Value)
-	if !found || b.Kind != BindProtocol {
-		return nil, typeErr(protoSym.GetToken(), "unknown protocol '%s'", protoSym.Value)
-	}
-	proto := b.Def.(*ast.Protocol)
 
 	hdr, err := ParseImplHeader(first, rest, proto, env)
 	if err != nil {
 		return nil, err
 	}
 
-	// Verify protocol super-constraints (e.g. `protocol Ord [a]\n\twhere (Eq a)`),
+	// Verify protocol super-constraints (e.g. `protocol Ord [a]\n    where (Eq a)`),
 	// with any impl-level `where` constraints active in scope.
 	psubst := make(map[string]ast.TypeAsserter, len(proto.TypeParams))
 	for i, tp := range proto.TypeParams {
@@ -230,22 +224,24 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 
 	if len(hdr.MethodClauses) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires method definitions", proto.Name.Value)
+		return nil, typeErr(first.GetToken(), "impl %s requires message definitions", proto.Name.Value)
 	}
 
-	// Parse and validate every defn clause before registering anything.
+	// Parse and validate every `msg` clause before registering anything.
 	seen := make(map[string]bool, len(proto.MethodList))
 	pending := make([]*pendingImplMethod, 0, len(hdr.MethodClauses))
 
+	// Track any NominalDefs at receiver position 0 so we check collisions and link ProtocolFns.
+	nominalReceivers := make(map[*ast.NominalDef]bool)
 	for _, clause := range hdr.MethodClauses {
 		clauseList, ok := clause.(*ast.List)
-		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
-			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (defn method [args...] body...)", proto.Name.Value)
+		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
+			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (msg name [args...] body...)", proto.Name.Value)
 		}
-		defnRest := ast.Cdr(clauseList)
-		methodSym, ok := defnRest.Value[0].(*ast.Symbol)
+		msgRest := ast.Cdr(clauseList)
+		methodSym, ok := msgRest.Value[0].(*ast.Symbol)
 		if !ok {
-			return nil, typeErr(defnRest.Value[0].GetToken(), "expected a symbol for method name in impl, got %T", defnRest.Value[0])
+			return nil, typeErr(msgRest.Value[0].GetToken(), "expected a symbol for message name in impl, got %T", msgRest.Value[0])
 		}
 		spec, exists := proto.Methods[methodSym.Value]
 		if !exists {
@@ -258,14 +254,14 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 		bodySig := hdr.BodySigs[methodSym.Value]
 		callSig := hdr.CallSigs[methodSym.Value]
-		argsNode := defnRest.Value[1]
+		argsNode := msgRest.Value[1]
 		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, bodySig)
 		if err != nil {
 			return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", proto.Name.Value, methodSym.Value, err)
 		}
 
 		pf := proto.Fns[methodSym.Value]
-		bodyExprs := ast.Cdr(ast.Cdr(defnRest))
+		bodyExprs := ast.Cdr(ast.Cdr(msgRest))
 		body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 		clauseTok := nodeToken(clauseList, first.GetToken())
 		retTok := clauseTok
@@ -282,6 +278,14 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			HasSpread: hasSpread,
 		}
 		impl := pf.BuildProtocolImpl(fnNode, callSig)
+		if len(impl.DispatchTypes) > 0 {
+			if nt, ok := impl.DispatchTypes[0].(*ast.NominalType); ok {
+				if err := checkNominalMemberCollision(methodSym.GetToken(), nt.Def, methodSym.Value, env, false); err != nil {
+					return nil, err
+				}
+				nominalReceivers[nt.Def] = true
+			}
+		}
 		if pf.HasDispatchKey(impl.DispatchKey) {
 			return nil, typeErr(clauseTok, "duplicate implementation of protocol %s method %s for [%s]",
 				proto.Name.Value, methodSym.Value, formatTypeNames(impl.DispatchTypes))
@@ -318,19 +322,35 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			proto.Name.Value, strings.Join(missing, ", "))
 	}
 
-	// Snapshot current protocol state so we can roll back cleanly if any method body fails type checking.
+	// Snapshot current protocol & nominal state so we can roll back cleanly if any msg body fails type checking.
 	rollback := proto.Clone()
+	nominalSnaps := make(map[*ast.NominalDef]*nominalMethodTable, len(nominalReceivers))
+	for def := range nominalReceivers {
+		nominalSnaps[def] = env.SnapshotNominalTable(def)
+	}
+	rollbackAll := func() {
+		restoreProtocol(proto, rollback)
+		for def, snap := range nominalSnaps {
+			env.RestoreNominalTable(def, snap)
+		}
+	}
 
-	// Register provisionally so methods inside this impl can call each other recursively.
+	// Register provisionally so messages inside this impl can call each other recursively.
 	for _, pm := range pending {
 		if err := pm.pf.AddImpl(pm.impl); err != nil {
-			restoreProtocol(proto, rollback)
+			rollbackAll()
 			return nil, typeErr(pm.tok, "%v", err)
+		}
+		if len(pm.impl.DispatchTypes) > 0 {
+			if nt, ok := pm.impl.DispatchTypes[0].(*ast.NominalType); ok {
+				env.AddNominalProtocolFn(nt.Def, pm.spec.Name, pm.pf)
+			}
 		}
 	}
 	proto.RegisterImplRule(hdr.ImplTypeParams, hdr.ArgTypes, hdr.ImplConstraints)
+	env.RegisterProtocol(proto)
 
-	// Statically type-check every method body against its body signature with impl & method constraints active.
+	// Statically type-check every message body against its body signature with impl & method constraints active.
 	for _, pm := range pending {
 		bodyEnv := env.Extend()
 		bindParamsToTypeEnv(bodyEnv, pm.normArgs, pm.bodySig)
@@ -342,11 +362,11 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 		bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
 		if err != nil {
-			restoreProtocol(proto, rollback)
+			rollbackAll()
 			return nil, err
 		}
 		if !isAssignableInEnv(bodyType, pm.bodySig.ReturnType, bodyEnv) {
-			restoreProtocol(proto, rollback)
+			rollbackAll()
 			return nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
 				proto.Name.Value, pm.spec.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
 		}

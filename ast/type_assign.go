@@ -135,9 +135,6 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *SymbolType:
 		_, ok := actual.(*SymbolType)
 		return ok
-	case *KeywordType:
-		_, ok := actual.(*KeywordType)
-		return ok
 	case *ListType:
 		actList, ok := actual.(*ListType)
 		if !ok {
@@ -429,9 +426,6 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	case *SymbolType:
 		_, ok := n.(*Symbol)
 		return ok
-	case *KeywordType:
-		_, ok := n.(*Keyword)
-		return ok
 	case *NominalType:
 		nv, ok := n.(*NominalValue)
 		if !ok || nv.Def != target.Def {
@@ -589,8 +583,6 @@ func DescribeValueType(n Node) string {
 		return "Nil"
 	case *Symbol:
 		return "Symbol"
-	case *Keyword:
-		return "Keyword"
 	case *List:
 		return "List"
 	case *Vector:
@@ -601,6 +593,8 @@ func DescribeValueType(n Node) string {
 		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))
 	case *BuiltIn:
 		return fmt.Sprintf("BuiltIn(%s)", TypeName(n.GetType()))
+	case *BoundMethod:
+		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))
 	case *ProtocolFn:
 		return "ProtocolFn"
 	default:

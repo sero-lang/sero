@@ -24,8 +24,6 @@ func FormatValue(node ast.Node) string {
 		return v.String()
 	case *ast.Boolean:
 		return v.String()
-	case *ast.Keyword:
-		return v.String()
 	case *ast.Symbol:
 		return v.String()
 	case *ast.Vector:
@@ -68,6 +66,8 @@ func FormatValue(node ast.Node) string {
 		return fmt.Sprintf("<protocol %s>", v.Name.Value)
 	case *ast.ProtocolFn:
 		return fmt.Sprintf("<protocol-fn %s.%s>", v.Protocol.Name.Value, v.Name)
+	case *ast.BoundMethod:
+		return fmt.Sprintf("<msg %s>", v.Name)
 	case *ast.NominalValue:
 		return fmt.Sprintf("(%s %s)", v.Def.Name.Value, FormatValue(v.Value))
 	case *ast.NominalDef:

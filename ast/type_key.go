@@ -123,8 +123,6 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Nil"
 	case *SymbolType:
 		return "Symbol"
-	case *KeywordType:
-		return "Keyword"
 	case *NominalType:
 		if len(v.TypeArgs) == 0 {
 			return "Nominal:" + v.Def.Name.Value
@@ -259,15 +257,13 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Nil", true
 	case *Symbol:
 		return "Symbol", true
-	case *Keyword:
-		return "Keyword", true
 	case *List:
 		return "List", false
 	case *Vector:
 		return "Vec", false
 	case *Struct:
 		return "Struct", false
-	case *Fn, *BuiltIn, *ProtocolFn:
+	case *Fn, *BuiltIn, *ProtocolFn, *BoundMethod:
 		return "Fn", false
 	default:
 		return fmt.Sprintf("Node:%T", n), false
@@ -288,8 +284,6 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 		return "Nil", true
 	case *SymbolType:
 		return "Symbol", true
-	case *KeywordType:
-		return "Keyword", true
 	case *NominalType:
 		if len(v.Def.TypeParams) == 0 {
 			return "Nominal:" + v.Def.Name.Value, true
@@ -324,7 +318,7 @@ func TypeSpecificity(t TypeAsserter) int {
 			return 85
 		}
 		return 95
-	case *IntType, *StrType, *BoolType, *NilType, *SymbolType, *KeywordType:
+	case *IntType, *StrType, *BoolType, *NilType, *SymbolType:
 		return 80
 	case *VecLiteralType:
 		return 75

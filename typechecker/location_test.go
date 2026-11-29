@@ -98,7 +98,7 @@ func TestTypeErrorLocations(t *testing.T) {
 			code: `protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    defn show [n]
+    msg show [n]
         + n 1`,
 			startLine: 1,
 			wantLine:  5,
@@ -106,38 +106,38 @@ impl Printable Int
 			wantSub:   "impl Printable.show: return type mismatch: expected Str, got Int",
 		},
 		{
-			name: "single-dispatch protocol call without impl points to dispatch arg",
+			name: "single-dispatch protocol call without impl points to message name",
 			code: `protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
-show true`,
+true.show`,
 			startLine: 1,
 			wantLine:  6,
 			wantCol:   6,
-			wantSub:   "no implementation",
+			wantSub:   "does not implement message 'show'",
 		},
 		{
 			name: "protocol non-dispatch arg mismatch points to offending arg",
 			code: `protocol Printable [a]
     anno describe [a Str] Str
 impl Printable Int
-    defn describe [n prefix]
+    msg describe [n prefix]
         concat prefix (str n)
-describe 42 99`,
+42.describe 99`,
 			startLine: 1,
 			wantLine:  6,
 			wantCol:   13,
 			wantSub:   "describe: argument 2: expected Str, got Int",
 		},
 		{
-			name:      "struct missing field points to field keyword",
-			code:      "let u {:name \"alice\"}\nu :age",
+			name:      "struct missing field points to field name",
+			code:      "let u {name \"alice\"}\nu.age",
 			startLine: 1,
 			wantLine:  2,
 			wantCol:   3,
-			wantSub:   "field :age does not exist",
+			wantSub:   "field or message 'age' does not exist",
 		},
 	}
 

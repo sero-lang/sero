@@ -11,17 +11,17 @@ func TestBlanketImplRuntime(t *testing.T) {
 	t.Run("recursive blanket Printable on List and Box with nested containers and map show", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct Box [t] {:value t}
+struct Box [t] {value t}
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 impl Printable Str
-    defn show [s]
+    msg show [s]
         s
 
 anno join_shown [(List a)] Str
@@ -34,19 +34,19 @@ defn join_shown [xs]
             let rest (cdr xs)
             match (car rest)
                 Nil
-                    show head
+                    head.show
                 _
-                    concat (show head) ", " (join_shown rest)
+                    concat (head.show) ", " (join_shown rest)
 
 impl Printable (List a)
     where (Printable a)
-    defn show [xs]
+    msg show [xs]
         concat "[" (join_shown xs) "]"
 
 impl Printable (Box a)
     where (Printable a)
-    defn show [b]
-        concat "Box(" (show (b :value)) ")"
+    msg show [b]
+        concat "Box(" (b.value.show) ")"
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -58,13 +58,13 @@ defn map [f xs]
 
 anno show_empty_int_list [(List Int)] Str
 defn show_empty_int_list [xs]
-    show xs
+    xs.show
 
-let s1 (show (list 1 2 3))
-let s2 (show (list (list 1 2) (list 3)))
-let s3 (show (Box {:value (list 1 2)}))
+let s1 ((list 1 2 3).show)
+let s2 ((list (list 1 2) (list 3)).show)
+let s3 ((Box {value (list 1 2)}).show)
 let s4 (show_empty_int_list '())
-let s5 (show (map show (list (Box {:value 1}) (Box {:value 2}))))
+let s5 ((map Printable.show (list (Box {value 1}) (Box {value 2}))).show)
 concat s1 " | " s2 " | " s3 " | " s4 " | " s5
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -76,18 +76,18 @@ concat s1 " | " s2 " | " s3 " | " s4 " | " s5
 		env := setupTestEnv(t)
 		code := `
 protocol Foldable [c a]
-    anno fold [(Fn [b a] b) b c] b
+    anno fold [c b (Fn [b a] b)] b
 
 impl Foldable (List a) a
-    defn fold [f acc xs]
+    msg fold [xs acc f]
         match (car xs)
             Nil
                 acc
             head
-                fold f (f acc head) (cdr xs)
+                (cdr xs).fold (f acc head) f
 
-let total (fold (fn [acc x] (+ acc x)) 0 (list 10 20 30))
-let joined (fold (fn [acc s] (concat acc "-" s)) "start" (list "a" "b"))
+let total ((list 10 20 30).fold 0 (fn [acc x] (+ acc x)))
+let joined ((list "a" "b").fold "start" (fn [acc s] (concat acc "-" s)))
 concat (str total) ":" joined
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -98,41 +98,41 @@ concat (str total) ":" joined
 	t.Run("runtime match on existential Printable respects blanket impl constraints", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct Box [t] {:value t}
+struct Box [t] {value t}
 type SecretId Int
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 impl Printable (List a)
     where (Printable a)
-    defn show [xs]
+    msg show [xs]
         match (car xs)
             Nil
                 "[]"
             head
-                concat (show head) ":" (show (cdr xs))
+                concat (head.show) ":" ((cdr xs).show)
 
 impl Printable (Box a)
     where (Printable a)
-    defn show [b]
-        concat "Box(" (show (b :value)) ")"
+    msg show [b]
+        concat "Box(" (b.value.show) ")"
 
 anno describe_any [Any] Str
 defn describe_any [v]
     match v
         (Printable p)
-            concat "P:" (show p)
+            concat "P:" (p.show)
         _
             "not-printable"
 
-let r1 (describe_any (Box {:value 42}))
-let r2 (describe_any (Box {:value (list 1 2)}))
-let r3 (describe_any (Box {:value (SecretId 99)}))
+let r1 (describe_any (Box {value 42}))
+let r2 (describe_any (Box {value (list 1 2)}))
+let r3 (describe_any (Box {value (SecretId 99)}))
 let r4 (describe_any (list (SecretId 99)))
 concat r1 " | " r2 " | " r3 " | " r4
 `
@@ -148,29 +148,29 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    defn show [n]
+    msg show [n]
         str n
 
 impl Printable (List a)
     where (Printable a)
-    defn show [xs]
+    msg show [xs]
         match (car xs)
             Nil
                 ""
             head
-                concat (show head) (show (cdr xs))
+                concat (head.show) ((cdr xs).show)
 
 protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge (List a) (List a) (List a)
-    defn merge [xs ys]
+    msg merge [xs ys]
         append xs ys
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)
 defn merge_and_show [x y]
-    show (merge x y)
+    (x.merge y).show
 
 merge_and_show (list 1 2) (list 3 4)
 `
