@@ -10,6 +10,7 @@ decisions
   - for optional values, use `Maybe` (`Union Nil t`) or options `Struct`
 - polymorphism via `protocol`, `impl`, and Elm-style rank-1 erased generics
   - strict nominal dispatch (Option P1): `type UserId Int` creates a distinct concrete type (not an alias) and does NOT inherit `Int`'s protocol impls — it must opt in explicitly via `impl Proto UserId`
+  - no automatic wrap/unwrap coercion for nominal `type` wrappers (`type MyInt Int`): explicit construction (`MyInt ...`) and extraction (`unwrap` / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Ok`/`Err`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites)
   - 1-parameter protocols also act as existential types in `anno` and `match` (single-dispatch methods only; multi-position methods like `combine [a a] a` require a constrained generic with `where`)
   - Elm-style capitalization is enforced: Capitalized (`A-Z`) for types and protocols, lowercase (`a-z`) for type variables and `match` catch-all bindings
   - generic functions use lowercase type variables in `anno` with optional `where` protocol constraints (e.g. `anno double [a] a\n\twhere (Combinable a)`), erased after Phase 2 with zero runtime overhead
@@ -47,6 +48,7 @@ decisions
     + x y
 
 todo
+- opt-in operator/numeric protocols (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`)
 - blanket / generic `impl` (e.g. `impl Printable (List a)\n\twhere (Printable a)`) with overlap/coherence checking
 - tighten `=` from `(Fn [Expr Expr] Bool)` to `Eq` protocol / generic `[a a] Bool` once `Eq` and nil-safe comparisons are in place
 - anonymous functions (`fn`) and lexical closures (capture defining env on `ast.Fn`)
