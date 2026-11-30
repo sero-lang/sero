@@ -346,11 +346,11 @@ map Printable.show (list 1 2 3)
 
 	t.Run("protocol super-constraints checked at impl and implied in where", func(t *testing.T) {
 		missingSuper := `
-protocol Eq [a]
+protocol Equatable [a]
     anno eq [a a] Bool
 
 protocol Ord [a]
-    where (Eq a)
+    where (Equatable a)
     anno cmp [a a] Int
 
 impl Ord Int
@@ -359,17 +359,17 @@ impl Ord Int
 `
 		_, err := checkGenericsCode(t, missingSuper)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "impl Ord Int requires (Eq Int)")
+		assert.Contains(t, err.Error(), "impl Ord Int requires (Equatable Int)")
 
 		withSuper := `
-protocol Eq [a]
+protocol Equatable [a]
     anno eq [a a] Bool
 
 protocol Ord [a]
-    where (Eq a)
+    where (Equatable a)
     anno cmp [a a] Int
 
-impl Eq Int
+impl Equatable Int
     msg eq [x y]
         = x y
 

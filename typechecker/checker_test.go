@@ -34,12 +34,10 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.AStrType,
 		},
 	})
+	eqProto := env.BuiltinEqProtocol()
 	env.SetReplace("=", Binding{
 		Kind: BindValue,
-		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.AAnyType, ast.AAnyType},
-			ReturnType: ast.ABoolType,
-		},
+		Type: ast.NewBuiltinEqFnType(eqProto),
 	})
 	env.SetReplace("println", Binding{
 		Kind: BindValue,
@@ -85,6 +83,23 @@ func newTestTypeEnv() *TypeEnv {
 	env.SetReplace("Ok", Binding{Kind: BindNominalDef, Def: okDef})
 	env.SetReplace("Err", Binding{Kind: BindNominalDef, Def: errDef})
 	env.SetReplace("Result", Binding{Kind: BindAlias, Def: resultAlias})
+
+	// Register Eq impl rules for Ok and Err matching core/types.x
+	eqPF := eqProto.Fns["="]
+	okType := &ast.NominalType{Def: okDef, TypeArgs: []ast.TypeAsserter{tvT}}
+	okConstraint := &ast.TypeConstraint{ProtocolName: "Eq", Protocol: eqProto, Args: []ast.TypeAsserter{tvT}}
+	okSig := &ast.FnType{TypeParams: []string{"t"}, Constraints: []*ast.TypeConstraint{okConstraint}, Args: []ast.TypeAsserter{okType, okType}, ReturnType: ast.ABoolType}
+	_ = eqPF.AddImpl(eqPF.BuildProtocolImpl(nil, okSig))
+	eqProto.RegisterImplRule([]string{"t"}, []ast.TypeAsserter{okType}, []*ast.TypeConstraint{okConstraint})
+	okDef.RegisterProtocolFn("=", eqPF)
+
+	errType := &ast.NominalType{Def: errDef, TypeArgs: []ast.TypeAsserter{tvE}}
+	errConstraint := &ast.TypeConstraint{ProtocolName: "Eq", Protocol: eqProto, Args: []ast.TypeAsserter{tvE}}
+	errSig := &ast.FnType{TypeParams: []string{"e"}, Constraints: []*ast.TypeConstraint{errConstraint}, Args: []ast.TypeAsserter{errType, errType}, ReturnType: ast.ABoolType}
+	_ = eqPF.AddImpl(eqPF.BuildProtocolImpl(nil, errSig))
+	eqProto.RegisterImplRule([]string{"e"}, []ast.TypeAsserter{errType}, []*ast.TypeConstraint{errConstraint})
+	errDef.RegisterProtocolFn("=", eqPF)
+
 	return env
 }
 

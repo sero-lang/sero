@@ -50,83 +50,6 @@ func Append(l *ast.List) (ast.Node, error) {
 	return final, nil
 }
 
-func Equal(params *ast.List) (ast.Node, error) {
-	first := ast.Car(params)
-	second := ast.Car(ast.Cdr(params))
-	return &ast.Boolean{Value: nodesEqual(first, second), Type: ast.ABoolType}, nil
-}
-
-func nodesEqual(first, second ast.Node) bool {
-	if first == second {
-		return true
-	}
-	if first == nil || second == nil {
-		return false
-	}
-	switch a := first.(type) {
-	case *ast.NominalValue:
-		b, ok := second.(*ast.NominalValue)
-		if !ok || a.Def != b.Def {
-			return false
-		}
-		return nodesEqual(a.Value, b.Value)
-	case *ast.Number:
-		b, ok := second.(*ast.Number)
-		return ok && a.Value == b.Value
-	case *ast.String:
-		b, ok := second.(*ast.String)
-		return ok && a.Value == b.Value
-	case *ast.Boolean:
-		b, ok := second.(*ast.Boolean)
-		return ok && a.Value == b.Value
-	case *ast.Nil:
-		_, ok := second.(*ast.Nil)
-		return ok
-	case *ast.Symbol:
-		b, ok := second.(*ast.Symbol)
-		return ok && a.Value == b.Value
-	case *ast.Keyword:
-		b, ok := second.(*ast.Keyword)
-		return ok && a.Value == b.Value
-	case *ast.List:
-		b, ok := second.(*ast.List)
-		if !ok || len(a.Value) != len(b.Value) {
-			return false
-		}
-		for i := range a.Value {
-			if !nodesEqual(a.Value[i], b.Value[i]) {
-				return false
-			}
-		}
-		return true
-	case *ast.Vector:
-		b, ok := second.(*ast.Vector)
-		if !ok || len(a.Value) != len(b.Value) {
-			return false
-		}
-		for i := range a.Value {
-			if !nodesEqual(a.Value[i], b.Value[i]) {
-				return false
-			}
-		}
-		return true
-	case *ast.Struct:
-		b, ok := second.(*ast.Struct)
-		if !ok || len(a.Entries) != len(b.Entries) {
-			return false
-		}
-		for k, ae := range a.Entries {
-			be, exists := b.Entries[k]
-			if !exists || !nodesEqual(ae.Value, be.Value) {
-				return false
-			}
-		}
-		return true
-	default:
-		return false
-	}
-}
-
 // func Add(params *ast.List, env *ast.Environment) (ast.Node, error) {
 // return evalReduce(ast.Add, params, &ast.Number{Value: 0})
 // }
@@ -235,16 +158,14 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		},
 		EvalFn: Append,
 	})
+	eqProto := ast.NewBuiltinEqProtocol(builtinEqHandlers())
+	env.Set("Eq", eqProto)
+	env.RegisterProtocol(eqProto)
+
 	env.Set("=", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "="},
-		EvalFn: Equal,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				ast.AAnyType,
-				ast.AAnyType,
-			},
-			ReturnType: ast.ABoolType,
-		},
+		Token:     &tokens.Token{Type: "builtin", Literal: "="},
+		EnvEvalFn: evalEqBuiltin(eqProto),
+		Type:      ast.NewBuiltinEqFnType(eqProto),
 	})
 	// list
 	env.Set("car", &ast.BuiltIn{

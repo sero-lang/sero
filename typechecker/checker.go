@@ -355,9 +355,7 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	if err != nil {
 		return nil, typeErr(first.GetToken(), "failed to import module %s: %v", moduleName, err)
 	}
-	for _, p := range mod.Protocols {
-		env.RegisterProtocol(p)
-	}
+	env.MergeModuleProtocols(mod)
 
 	alias := ast.Cdr(rest)
 	if alias == nil || len(alias.Value) == 0 {

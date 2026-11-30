@@ -1,0 +1,342 @@
+package evaluator
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestBuiltinEqPrimitivesAndContainers(t *testing.T) {
+	t.Run("message .= and top-level = across all built-in types", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+let r_int (concat (str (1.= 1)) (str (1.= 2)) (str (= 42 42)) (str (= 1 2)))
+let r_str (concat (str ("hi".= "hi")) (str ("hi".= "yo")) (str (= "a" "a")) (str (= "a" "b")))
+let r_bool (concat (str (true.= true)) (str (true.= false)) (str (= false false)) (str (= false true)))
+let r_nil (concat (str (nil.= nil)) (str (= nil nil)))
+let r_sym (concat (str ('foo.= 'foo)) (str ('foo.= 'bar)) (str (= 'x 'x)) (str (= 'x 'y)))
+let r_kw (concat (str (:ok.= :ok)) (str (:ok.= :err)) (str (= :id :id)) (str (= :id :age)))
+let r_list (concat (str ((list 1 2).= (list 1 2))) (str ((list 1 2).= (list 1 3))) (str (= (list 1 2) (list 1))) (str ('().= '())) (str (= '() '())) (str ((list 1).= '())))
+let r_vec (concat (str ([1 2].= [1 2])) (str ([1 2].= [1 3])) (str (= [1 2] [1 2 3])) (str ([1 2].= [])) (str ([].= [])) (str (= [] [])) (str ([1 "a"].= [1 "a"])) (str (= [1 "a"] [1 "b"])))
+let r_struct (concat (str ({:a 1 :b "x"}.= {:b "x" :a 1})) (str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (str (= {:a 1} {:a 1})) (str ({}.= {})) (str (= {} {})))
+concat r_int "|" r_str "|" r_bool "|" r_nil "|" r_sym "|" r_kw "|" r_list "|" r_vec "|" r_struct
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t,
+			"truefalsetruefalse|truefalsetruefalse|truefalsetruefalse|truetrue|truefalsetruefalse|truefalsetruefalse|truefalsefalsetruetruefalse|truefalsefalsefalsetruetruetruefalse|truefalsetruetruetrue",
+			val.String())
+	})
+
+	t.Run("custom impl Eq on nominal struct, wrapper, and generic Box propagates through List, Vec, Struct, and Ok", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+; Custom User equality compares ONLY :id (ignoring :name) to verify containers dispatch through Eq.=
+struct User {:id Int :name Str}
+impl Eq User
+    msg = [a b]
+        (a :id).= (b :id)
+
+struct Box [t] {:val t}
+impl Eq (Box a)
+    where (Eq a)
+    msg = [x y]
+        (x :val).= (y :val)
+
+let u1 (User {:id 7 :name "alice"})
+let u2 (User {:id 7 :name "ALICE-RENAMED"})
+let u3 (User {:id 8 :name "alice"})
+
+let direct (concat (str (u1.= u2)) (str (= u1 u2)) (str (u1.= u3)) (str (= u1 u3)))
+let in_list (concat (str ((list u1).= (list u2))) (str (= (list u1) (list u3))))
+let in_vec (concat (str ([u1].= [u2])) (str (= [u1] [u3])))
+let in_struct (concat (str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (str (= {:owner u1 :n 1} {:owner u3 :n 1})))
+let in_box (concat (str ((Box {:val u1}).= (Box {:val u2}))) (str (= (Box {:val u1}) (Box {:val u3}))))
+let in_ok (concat (str ((Ok u1).= (Ok u2))) (str (= (Ok u1) (Ok u3))))
+concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_ok
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "truetruefalsefalse|truefalse|truefalse|truefalse|truefalse|truefalse", val.String())
+	})
+
+	t.Run("untagged Unions (Maybe, Result, Union, Tree, Expr) compare same and cross variants safely", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+alias Tree [a]
+    Union a (List (Tree a))
+
+anno as_res_ok [Int] (Result Str Int)
+defn as_res_ok [n]
+    Ok n
+
+anno as_res_err [Str] (Result Str Int)
+defn as_res_err [msg]
+    Err msg
+
+anno eq_expr [Expr Expr] Bool
+defn eq_expr [a b]
+    if (a.= b) (= a b) false
+
+anno eq_tree [(Tree Int) (Tree Int)] Bool
+defn eq_tree [a b]
+    = a b
+
+let m1 (car (list 10 20))
+let m2 (car '())
+let maybe_res (concat (str (= m1 nil)) (str (m1.= nil)) (str (nil.= m1)) (str (= m1 10)) (str (10.= m1)) (str (= m2 nil)) (str (m2.= nil)))
+
+let r1 (as_res_ok 1)
+let r2 (as_res_ok 1)
+let r3 (as_res_ok 2)
+let r4 (as_res_err "boom")
+let r5 (as_res_err "boom")
+let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 (Ok 1))) (str (= r4 (Ok 1))))
+
+let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} nil)))
+
+let t1 (list 1 (list 2 3))
+let t2 (list 1 (list 2 3))
+let t3 (list 1 (list 2 4))
+let tree_res (concat (str (eq_tree t1 t2)) (str (eq_tree t1 t3)) (str (eq_tree 1 t1)))
+
+concat maybe_res "|" res_res "|" expr_res "|" tree_res
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "falsefalsefalsetruetruetruetrue|truefalsefalsefalsetruetruefalse|truefalsetruefalse|truefalsefalse", val.String())
+	})
+
+	t.Run("variadic 3+-arg = across built-ins, custom Eq, unions, and short-circuiting", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+struct User {:id Int :name Str}
+impl Eq User
+    msg = [a b]
+        (a :id).= (b :id)
+
+anno as_res_ok [Int] (Result Str Int)
+defn as_res_ok [n]
+    Ok n
+
+anno as_res_err [Str] (Result Str Int)
+defn as_res_err [msg]
+    Err msg
+
+anno eq_expr3 [Expr Expr Expr] Bool
+defn eq_expr3 [a b c]
+    = a b c
+
+let u1 (User {:id 7 :name "alice"})
+let u2 (User {:id 7 :name "ALICE"})
+let u3 (User {:id 8 :name "alice"})
+
+let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= nil nil nil)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
+let colls (concat (str (= (list 1 2) (list 1 2) (list 1 2))) (str (= (list 1 2) (list 1 2) (list 1 3))) (str (= '() '() '())) (str (= [1 2] [1 2] [1 2])) (str (= [1 2] [1 2] [1 2 3])) (str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (str (= {:a 1} {:a 1} {:a 2})))
+let custom (concat (str (= u1 u2 u2)) (str (= u1 u2 u3)) (str (= (list u1) (list u2) (list u2))))
+let m (car (list 1 2))
+let unions (concat (str (= m 1 1)) (str (= m 1 nil)) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (str (eq_expr3 '(1 2) '(1 2) '(1 2))) (str (eq_expr3 '(1 2) '(1 2) 'foo)))
+
+let counter {:n 0}
+struct Tracked {:v Int}
+impl Eq Tracked
+    msg = [a b]
+        let _ (counter :n (+ (counter :n) 1))
+        (a :v).= (b :v)
+
+let t1 (Tracked {:v 1})
+let t2 (Tracked {:v 1})
+let t3 (Tracked {:v 2})
+let sc1 (= t1 t3 t2)
+let c_after_sc1 (counter :n)
+let sc2 (= t1 t2 t3)
+let c_after_sc2 (counter :n)
+let sc (concat (str sc1) ":" (str c_after_sc1) ":" (str sc2) ":" (str c_after_sc2))
+
+concat prims "|" colls "|" custom "|" unions "|" sc
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t,
+			"truefalsefalsetruetruefalsetruetruetruetrue|truefalsetruetruefalsetruefalse|truefalsetrue|truefalsetruefalsetruefalse|false:1:false:3",
+			val.String())
+	})
+}
+
+func TestBuiltinEqHigherOrderAndPipelines(t *testing.T) {
+	t.Run("higher-order =, Eq.=, Type.=, bound value.=, and -> / ->> pipelines", func(t *testing.T) {
+		env := setupTestEnv(t)
+		coreMod, err := LoadModule("core")
+		require.NoError(t, err)
+		for _, name := range []string{"->", "->>"} {
+			if exp, ok := coreMod.Exports[name]; ok {
+				env.Set(name, exp)
+			}
+		}
+
+		code := `
+anno filter [(Fn [a] Bool) (List a)] (List a)
+defn filter [pred xs]
+    match (car xs)
+        Nil
+            '()
+        head
+            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+
+anno zip_with [(Fn [a b] c) (List a) (List b)] (List c)
+defn zip_with [f xs ys]
+    match (car xs)
+        Nil
+            '()
+        x
+            match (car ys)
+                Nil
+                    '()
+                y
+                    cons (f x y) (zip_with f (cdr xs) (cdr ys))
+
+struct User {:id Int :name Str}
+impl Eq User
+    msg = [a b]
+        (a :id).= (b :id)
+
+anno as_ok [Int] (Result Str Int)
+defn as_ok [n]
+    Ok n
+
+anno as_err [Str] (Result Str Int)
+defn as_err [s]
+    Err s
+
+anno apply3 [(Fn [a a a] Bool) a a a] Bool
+defn apply3 [f x y z]
+    f x y z
+
+anno apply_var [(Fn [Int Int ..Int] Bool) Int Int Int Int] Bool
+defn apply_var [f a b c d]
+    f a b c d
+
+let my_eq =
+let z1 (zip_with = (list 1 2 3) (list 1 9 3))
+let z2 (zip_with Eq.= (list "a" "b") (list "a" "c"))
+let z3 (zip_with Int.= (list 4 5) (list 4 5))
+let z4 (zip_with List.= (list (list 1 2) (list 3)) (list (list 1 2) (list 4)))
+let z5 (zip_with = (list (User {:id 1 :name "a"})) (list (User {:id 1 :name "b"})))
+let z6 (zip_with Eq.= (list (as_ok 1) (as_err "e")) (list (as_ok 1) (as_ok 1)))
+
+let f1 (->> (list 1 2 1 3 1) (filter 1.=))
+let f2 (->> (list (list 1 2) (list 3) (list 1 2)) (filter (list 1 2).=))
+let f3 (->> (list {:x 1} {:x 2} {:x 1}) (filter {:x 1}.=))
+let p1 (-> 10 (= 10))
+let p2 (-> (User {:id 5 :name "x"}) (User.= (User {:id 5 :name "y"})))
+let p3 (-> 10 (= 10 10))
+let p4 (-> 10 (= 10 11))
+let h3 (concat (str (apply3 = 5 5 5)) (str (apply3 = 5 5 6)) (str (apply_var = 2 2 2 2)) (str (apply_var = 2 2 3 2)))
+
+concat (str z1) "|" (str z2) "|" (str z3) "|" (str z4) "|" (str z5) "|" (str z6) "|" (str f1) "|" (str f2) "|" (str f3) "|" (str p1) "|" (str p2) "|" (str (my_eq "k" "k")) "|" (str (my_eq 1 1 1)) "|" (str p3) "|" (str p4) "|" h3
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t,
+			"( true false true )|( true false )|( true true )|( true false )|( true )|( true false )|( 1 1 1 )|( ( 1 2 ) ( 1 2 ) )|( {:x 1} {:x 1} )|true|true|true|true|true|false|truefalsetruefalse",
+			val.String())
+	})
+
+	t.Run("runtime match on Eq checks struct fields and nominal impls accurately", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+type Secret Int
+struct User {:id Int}
+impl Eq User
+    msg = [a b]
+        (a :id).= (b :id)
+
+anno is_eq [Any] Bool
+defn is_eq [v]
+    match v
+        (Eq _)
+            true
+        _
+            false
+
+concat (str (is_eq 1)) (str (is_eq (list 1 2))) (str (is_eq {:a 1})) (str (is_eq (User {:id 1}))) (str (is_eq (Secret 1))) (str (is_eq (fn [(Int x)] x))) (str (is_eq {:f (fn [(Int x)] x)})) (str (is_eq {:s (Secret 1)}))
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "truetruetruetruefalsefalsefalsefalse", val.String())
+	})
+}
+
+func TestBuiltinEqCrossModule(t *testing.T) {
+	root, err := GetProjectRoot()
+	require.NoError(t, err)
+
+	modDir, err := os.MkdirTemp(root, "tmp_eq_mod_*")
+	require.NoError(t, err)
+	modName := filepath.Base(modDir)
+
+	t.Cleanup(func() {
+		delete(moduleRegistery, modName)
+		_ = os.RemoveAll(modDir)
+	})
+
+	modSrc := `struct RemoteUser {:id Int :name Str}
+
+impl Eq RemoteUser
+    msg = [a b]
+        (a :id).= (b :id)
+
+anno all_eq [(List a) (List a)] Bool
+    where (Eq a)
+defn all_eq [xs ys]
+    = xs ys
+
+anno same_dot [a a] Bool
+    where (Eq a)
+defn same_dot [x y]
+    x.= y
+`
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "eq_mod.x"), []byte(modSrc), 0644))
+
+	t.Run("imported nominal Eq impl works locally and imported generic helpers dispatch to caller-defined Eq impls", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import ` + modName + ` [RemoteUser all_eq same_dot]
+
+struct LocalItem {:code Int :label Str}
+impl Eq LocalItem
+    msg = [a b]
+        (a :code).= (b :code)
+
+let r1 (RemoteUser {:id 1 :name "a"})
+let r2 (RemoteUser {:id 1 :name "b"})
+let r3 (RemoteUser {:id 2 :name "a"})
+
+let l1 (LocalItem {:code 9 :label "x"})
+let l2 (LocalItem {:code 9 :label "y"})
+let l3 (LocalItem {:code 10 :label "x"})
+
+concat (str (r1.= r2)) (str (= r1 r2)) (str (= r1 r3)) (str ((list r1).= (list r2))) (str (RemoteUser.= r1 r2)) "|" (str (all_eq (list l1) (list l2))) (str (all_eq (list l1) (list l3))) (str (same_dot l1 l2)) (str (same_dot l1 l3))
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "true"+"true"+"false"+"true"+"true"+"|"+"true"+"false"+"true"+"false", val.String())
+	})
+
+	t.Run("aliased module import does not create duplicate Eq ambiguity", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import ` + modName + ` m
+
+let r1 (m.RemoteUser {:id 3 :name "a"})
+let r2 (m.RemoteUser {:id 3 :name "b"})
+concat (str (r1.= r2)) (str (= r1 r2)) (str (1.= 1)) (str (= (Ok 1) (Ok 1)))
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "truetruetruetrue", val.String())
+	})
+}

@@ -455,11 +455,19 @@ func InstantiateInherentMethodSig(m *ast.InherentMethod, nt *ast.NominalType) *a
 func collectProtocolFnsForType(recvType ast.TypeAsserter, methodName string, env *TypeEnv) (matched []*ast.ProtocolFn, knownProtoNames []string) {
 	seenPF := make(map[*ast.ProtocolFn]bool)
 	var allCandidates []*ast.ProtocolFn
+	builtinEq := env.BuiltinEqProtocol()
 	addCandidate := func(pf *ast.ProtocolFn) {
 		if pf == nil {
 			return
 		}
-		pf = env.CloneProtocolFn(pf)
+		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && builtinEq != nil {
+			ast.MergeBuiltinProtocolImpls(builtinEq, pf.Protocol)
+			if mapped, ok := builtinEq.Fns[pf.Name]; ok {
+				pf = mapped
+			}
+		} else {
+			pf = env.CloneProtocolFn(pf)
+		}
 		if !seenPF[pf] {
 			seenPF[pf] = true
 			allCandidates = append(allCandidates, pf)
@@ -557,6 +565,17 @@ func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, en
 			if err := tmp.unify(inst.Args[0], recvType, make(map[string]ast.TypeAsserter), freshVars, make(map[string]bool), env); err == nil {
 				return true
 			}
+		}
+	}
+	// Built-in Eq on Unions (including Expr, Maybe, Result) and concrete unnamed Structs:
+	// Unions match when all variants satisfy Eq; concrete unnamed structs match so
+	// checkProtocolCall / resolveBoundProtocolSig can report field-level Eq diagnostics.
+	if pf.Spec.CrossVariantFalse {
+		if st, isS := recvType.(*ast.StructType); isS && st.Entries != nil {
+			return true
+		}
+		if _, isU := recvType.(*ast.Union); isU {
+			return checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{recvType}, env) == nil
 		}
 	}
 	// Direct impl matching arg 0 (concrete, blanket, or multi-param).
@@ -684,7 +703,25 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		if m, exists := env.GetNominalMethod(def, memberSym.Value); exists {
 			return m.Sig, nil
 		}
-		pfs := env.GetNominalProtocolFns(def, memberSym.Value)
+		rawPFs := env.GetNominalProtocolFns(def, memberSym.Value)
+		builtinEq := env.BuiltinEqProtocol()
+		seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
+		pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
+		for _, rawPF := range rawPFs {
+			pf := rawPF
+			if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltinEq && builtinEq != nil {
+				ast.MergeBuiltinProtocolImpls(builtinEq, pf.Protocol)
+				if mapped, ok := builtinEq.Fns[pf.Name]; ok {
+					pf = mapped
+				}
+			} else {
+				pf = env.CloneProtocolFn(pf)
+			}
+			if pf != nil && !seenPF[pf] {
+				seenPF[pf] = true
+				pfs = append(pfs, pf)
+			}
+		}
 		if len(pfs) == 0 {
 			return nil, typeErr(memberSym.GetToken(), "type %s has no message '%s'", def.Name.Value, memberSym.Value)
 		}
@@ -692,7 +729,21 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 			return nil, typeErr(memberSym.GetToken(), "ambiguous message '%s' on type %s (protocols %s); qualify with Protocol.%s",
 				memberSym.Value, def.Name.Value, formatProtoNames(pfs), memberSym.Value)
 		}
-		return &ast.ProtocolMethodType{Fn: env.CloneProtocolFn(pfs[0])}, nil
+		pf := pfs[0]
+		if len(pf.Protocol.TypeParams) == 1 {
+			var matching []*ast.ProtocolImpl
+			for _, impl := range pf.AllImpls {
+				if len(impl.DispatchTypes) > 0 {
+					if nt, ok := impl.DispatchTypes[0].(*ast.NominalType); ok && nt.Def == def {
+						matching = append(matching, impl)
+					}
+				}
+			}
+			if len(matching) == 1 && matching[0].Sig != nil {
+				return matching[0].Sig, nil
+			}
+		}
+		return &ast.ProtocolMethodType{Fn: pf}, nil
 
 	case BindType:
 		targetType := b.Type
@@ -716,6 +767,24 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		pf := matched[0]
 		if len(pf.Spec.DispatchIndices) == 1 {
 			if impl, err := pf.ResolveStatic([]ast.TypeAsserter{targetType}); err == nil {
+				return impl.Sig, nil
+			}
+		} else if len(pf.Protocol.TypeParams) == 1 {
+			if pf.Spec.CrossVariantFalse && isUnionOrConcreteStruct(targetType) {
+				if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{targetType}, env); err != nil {
+					return nil, typeErr(dotTok, "%s: %v", pf.Name, err)
+				}
+				return &ast.FnType{
+					Token:      dotTok,
+					Args:       []ast.TypeAsserter{targetType, targetType},
+					ReturnType: ast.ABoolType,
+				}, nil
+			}
+			repeated := make([]ast.TypeAsserter, len(pf.Spec.DispatchIndices))
+			for i := range repeated {
+				repeated[i] = targetType
+			}
+			if impl, err := pf.ResolveStatic(repeated); err == nil && impl.Sig != nil {
 				return impl.Sig, nil
 			}
 		}
@@ -795,6 +864,19 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 				return &cp, nil
 			}
 		}
+	}
+
+	// Built-in Eq bound on a Union (Maybe, Result, Expr) or concrete unnamed Struct:
+	// verify Eq constraint (including all variants / fields) and bind to exact recvType.
+	if pf.Spec.CrossVariantFalse && isUnionOrConcreteStruct(recvType) {
+		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{recvType}, env); err != nil {
+			return nil, typeErr(callTok, "%s: %v", pf.Name, err)
+		}
+		return &ast.FnType{
+			Token:      callTok,
+			Args:       []ast.TypeAsserter{recvType, recvType},
+			ReturnType: ast.ABoolType,
+		}, nil
 	}
 
 	// Multi-dispatch receiver (e.g. `1.=` where `Eq.=` dispatches on `[a a]`, or `"v".merge`):

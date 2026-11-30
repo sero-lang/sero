@@ -510,10 +510,28 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		}
 	}
 
+	// Case B0: Built-in Eq (`CrossVariantFalse`) on Unions (including Maybe, Result, Expr),
+	// concrete unnamed Structs (`{:a Int}`), or VecLiteralType tuples: enforce common assignable
+	// type + full recursive Eq constraint (matching pairwise Eq semantics of `= : [a a ..a] Bool where (Eq a)`).
+	if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 && needsCrossVariantEqCheck(dispatchArgTypes[0], dispatchArgTypes[1]) {
+		sig, err := resolveCrossVariantEqSig(callTok, pf, dispatchArgTypes, env)
+		if err != nil {
+			return nil, err
+		}
+		return resolveAndCheckSig(sig)
+	}
+
 	// Case B: Try direct static resolution first (covers concrete types AND explicit Union/Expr impls).
 	if impl, err := pf.ResolveStatic(dispatchArgTypes); err == nil {
 		return resolveAndCheckSig(impl.Sig)
 	} else {
+		if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 {
+			sig, eqErr := resolveCrossVariantEqSig(callTok, pf, dispatchArgTypes, env)
+			if eqErr != nil {
+				return nil, eqErr
+			}
+			return resolveAndCheckSig(sig)
+		}
 		dispatchErrTok := callTok
 		if len(pf.Spec.DispatchIndices) == 1 {
 			dispatchErrTok = argToken(argNodes, pf.Spec.DispatchIndices[0], callTok)
@@ -556,6 +574,55 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		}
 		return ast.CombineTypes(retTypes...), nil
 	}
+}
+
+func isUnionOrConcreteStruct(t ast.TypeAsserter) bool {
+	if _, isU := t.(*ast.Union); isU {
+		return true
+	}
+	if st, isS := t.(*ast.StructType); isS && st.Entries != nil {
+		return true
+	}
+	return false
+}
+
+func needsCrossVariantEqCheck(a, b ast.TypeAsserter) bool {
+	if isUnionOrConcreteStruct(a) || isUnionOrConcreteStruct(b) {
+		return true
+	}
+	// Enforce positional tuple compatibility for VecLiteralType pairs so
+	// `[1 "a"].= ["a" 1]` matches `= [1 "a"] ["a" 1]` statically.
+	_, aLit := a.(*ast.VecLiteralType)
+	_, bLit := b.(*ast.VecLiteralType)
+	return aLit && bLit
+}
+
+func resolveCrossVariantEqSig(callTok *tokens.Token, pf *ast.ProtocolFn, argTypes []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, error) {
+	if len(argTypes) != 2 {
+		return nil, typeErr(callTok, "%s: expected 2 arguments, got %d", pf.Name, len(argTypes))
+	}
+	a0, a1 := argTypes[0], argTypes[1]
+	var common ast.TypeAsserter
+	switch {
+	case isAssignableInEnv(a0, a1, env):
+		common = a1
+	case isAssignableInEnv(a1, a0, env):
+		common = a0
+	default:
+		if widened, ok := widenCompatibleVecLiterals(a0, a1); ok {
+			common = widened
+		} else {
+			return nil, typeErr(callTok, "%s: argument 2: expected %s, got %s", pf.Name, ast.TypeName(a0), ast.TypeName(a1))
+		}
+	}
+	if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{common}, env); err != nil {
+		return nil, typeErr(callTok, "%s: %v", pf.Name, err)
+	}
+	return &ast.FnType{
+		Token:      pf.GetToken(),
+		Args:       []ast.TypeAsserter{common, common},
+		ReturnType: ast.ABoolType,
+	}, nil
 }
 
 func (c *Checker) fillDeferredFnArgs(sig *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) ([]ast.TypeAsserter, error) {

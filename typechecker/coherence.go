@@ -405,18 +405,19 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 
 // matchRuleUnify unifies a protocol rule's head Args (whose rule.TypeParams are
 // alpha-renamed to fresh variables) against targetArgs, returning the substitution
-// from original rule.TypeParams names to matched target types.
-func matchRuleUnify(rule *ast.ProtocolImplRule, targetArgs []ast.TypeAsserter) (map[string]ast.TypeAsserter, bool) {
+// from original rule.TypeParams names to matched target types and any rule type
+// parameters that only matched empty containers (`'()` / `[]`).
+func matchRuleUnify(rule *ast.ProtocolImplRule, targetArgs []ast.TypeAsserter) (map[string]ast.TypeAsserter, map[string]bool, bool) {
 	if len(rule.Args) != len(targetArgs) {
-		return nil, false
+		return nil, nil, false
 	}
 	if len(rule.TypeParams) == 0 {
 		for i := range targetArgs {
 			if !ast.IsAssignableTo(targetArgs[i], rule.Args[i]) {
-				return nil, false
+				return nil, nil, false
 			}
 		}
-		return nil, true
+		return nil, nil, true
 	}
 
 	// Rename rule.TypeParams to fresh names so rigid TypeVars in targetArgs are never captured.
@@ -436,21 +437,29 @@ func matchRuleUnify(rule *ast.ProtocolImplRule, targetArgs []ast.TypeAsserter) (
 	for i := range rule.Args {
 		pat := ast.SubstituteType(rule.Args[i], renameSubst)
 		if err := tmp.unify(pat, targetArgs[i], subst, freshSet, emptyVars, nil); err != nil {
-			return nil, false
+			return nil, nil, false
 		}
 	}
 	resolveSubstTransitive(subst)
 
 	out := make(map[string]ast.TypeAsserter, len(rule.TypeParams))
+	var emptyRuleVars map[string]bool
 	for _, tp := range rule.TypeParams {
 		fn := freshNames[tp]
 		bound, ok := subst[fn]
 		if !ok || containsAnyFreshVar(bound, freshSet) {
-			return nil, false
+			if !ok && emptyVars[fn] {
+				if emptyRuleVars == nil {
+					emptyRuleVars = make(map[string]bool)
+				}
+				emptyRuleVars[tp] = true
+				continue
+			}
+			return nil, nil, false
 		}
 		out[tp] = bound
 	}
-	return out, true
+	return out, emptyRuleVars, true
 }
 
 var _ = (*tokens.Token)(nil)

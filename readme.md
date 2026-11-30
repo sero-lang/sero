@@ -614,7 +614,8 @@ import core [Maybe Result Ok Err -> ->>]
 | Name | Signature / Purpose |
 |---|---|
 | `+` | `(Fn [..Int] Int)` — integer addition |
-| `=` | `(Fn [Any Any] Bool)` — structural/nominal value equality |
+| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, `Expr`, and unions whose variants satisfy `Eq` (`Ok`/`Err` impls in [core/types.x](core/types.x)); extensible via `impl Eq MyType` |
+| `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `str` | `(Fn [..Any] Str)` — stringify and concatenate values |
 | `car` | `(Fn [(List a)] (Maybe a))` — first element of a list (or `nil` if empty) |
@@ -637,7 +638,6 @@ import core [Maybe Result Ok Err -> ->>]
 
 The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, and are **not yet implemented**:
 
-- Tightening `=` to an `Eq` protocol / generic `[a a] Bool`
 - `match` exhaustiveness checking on `Union` types
 - Deep destructuring in `defn`, `let`, and `match`
 - Runtime `Map` literals and operations (`Map` is currently type-only)

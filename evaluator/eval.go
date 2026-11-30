@@ -231,7 +231,7 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		if err != nil {
 			return nil, err
 		}
-		return applyBuiltIn(el, evaledParams.Value, callTok)
+		return applyBuiltIn(el, evaledParams.Value, callTok, env)
 	case *ast.ProtocolFn:
 		evaledParams, err := evalParams(params, env)
 		if err != nil {
@@ -501,10 +501,8 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	// Share one lexical environment across all .x files in the module so exported
 	// functions lexically capture module-private helpers and sibling-file bindings.
 	modEnv := ast.NewEnvironment()
-	if moduleName != "core" {
-		if _, err := LoadBuiltins(modEnv); err != nil {
-			return nil, err
-		}
+	if _, err := LoadBuiltins(modEnv); err != nil {
+		return nil, err
 	}
 
 	for _, file := range files {
@@ -545,9 +543,7 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 		moduleRegistery[moduleName] = loadedModule
 		module = loadedModule
 	}
-	for _, p := range module.Protocols {
-		env.RegisterProtocol(p)
-	}
+	MergeModuleProtocols(env, module)
 
 	// import module <alias|exports>
 	alias := ast.Cdr(l)
@@ -655,6 +651,12 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node
 		switch v := value.(type) {
 		case *ast.Fn:
 			if ft, isFnT := sym.Type.(*ast.FnType); isFnT && (v.Type == nil || ast.ContainsTypeVar(v.Type)) {
+				cp := *v
+				cp.Type = ft
+				value = &cp
+			}
+		case *ast.BoundMethod:
+			if ft, isFnT := sym.Type.(*ast.FnType); isFnT {
 				cp := *v
 				cp.Type = ft
 				value = &cp

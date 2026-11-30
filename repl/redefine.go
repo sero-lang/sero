@@ -354,7 +354,9 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		sp.orig.CopyImplsFrom(sp.clone)
 		for _, pf := range sp.orig.Fns {
 			for _, impl := range pf.AllImpls {
-				reparentClosures(impl.Fn, stage, s.Env, seen)
+				if impl.Fn != nil {
+					reparentClosures(impl.Fn, stage, s.Env, seen)
+				}
 			}
 		}
 	}
@@ -417,36 +419,66 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 
 	switch n := node.(type) {
 	case *ast.Fn:
+		if n == nil {
+			return
+		}
 		n.Env = n.Env.ReplaceFrame(stage, live)
 	case *ast.BoundMethod:
+		if n == nil {
+			return
+		}
 		reparentClosures(n.Receiver, stage, live, seen)
-		reparentClosures(n.Fn, stage, live, seen)
+		if n.Fn != nil {
+			reparentClosures(n.Fn, stage, live, seen)
+		}
 	case *ast.NominalValue:
+		if n == nil {
+			return
+		}
 		reparentClosures(n.Value, stage, live, seen)
 	case *ast.NominalDef:
+		if n == nil {
+			return
+		}
 		for _, m := range n.Methods {
-			if m != nil {
+			if m != nil && m.Fn != nil {
 				reparentClosures(m.Fn, stage, live, seen)
 			}
 		}
 	case *ast.NominalType:
-		reparentClosures(n.Def, stage, live, seen)
+		if n != nil && n.Def != nil {
+			reparentClosures(n.Def, stage, live, seen)
+		}
 	case *ast.List:
+		if n == nil {
+			return
+		}
 		for _, elem := range n.Value {
 			reparentClosures(elem, stage, live, seen)
 		}
 	case *ast.Vector:
+		if n == nil {
+			return
+		}
 		for _, elem := range n.Value {
 			reparentClosures(elem, stage, live, seen)
 		}
 	case *ast.Struct:
+		if n == nil {
+			return
+		}
 		for _, entry := range n.Entries {
 			reparentClosures(entry.Value, stage, live, seen)
 		}
 	case *ast.Protocol:
+		if n == nil {
+			return
+		}
 		for _, pf := range n.Fns {
 			for _, impl := range pf.AllImpls {
-				reparentClosures(impl.Fn, stage, live, seen)
+				if impl.Fn != nil {
+					reparentClosures(impl.Fn, stage, live, seen)
+				}
 			}
 		}
 	}
@@ -502,13 +534,28 @@ func (p *stagePrep) remapToLive(node ast.Node) ast.Node {
 			return origPF
 		}
 	}
+	if bm, ok := node.(*ast.BoundMethod); ok && bm != nil && bm.ProtocolFn != nil {
+		if origPF, mapped := p.cloneFnToOrig[bm.ProtocolFn]; mapped {
+			cp := *bm
+			cp.ProtocolFn = origPF
+			return &cp
+		}
+	}
 	return node
 }
 
 func (s *Session) rewriteNominalProtoRefs(origProto, cloneProto *ast.Protocol, prep *stagePrep) {
 	for _, node := range s.Env.LocalStore() {
-		def, ok := node.(*ast.NominalDef)
-		if !ok || def == nil || len(def.ProtocolMethods) == 0 {
+		var def *ast.NominalDef
+		switch n := node.(type) {
+		case *ast.NominalDef:
+			def = n
+		case *ast.NominalType:
+			if n != nil {
+				def = n.Def
+			}
+		}
+		if def == nil || len(def.ProtocolMethods) == 0 {
 			continue
 		}
 		hasRef := false

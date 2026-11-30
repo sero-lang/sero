@@ -33,6 +33,7 @@ func setupTestEnv(t *testing.T) *ast.Environment {
 			env.Set(name, exp)
 		}
 	}
+	MergeModuleProtocols(env, module)
 
 	return env
 }

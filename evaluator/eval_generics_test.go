@@ -185,14 +185,14 @@ concat (str n) ":" s ":" m
 		env := setupTestEnv(t)
 
 		code := `
-protocol Eq [a]
+protocol Equatable [a]
     anno eq [a a] Bool
 
 protocol Ord [a]
-    where (Eq a)
+    where (Equatable a)
     anno cmp [a a] Int
 
-impl Eq Int
+impl Equatable Int
     msg eq [x y]
         = x y
 

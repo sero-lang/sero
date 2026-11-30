@@ -144,10 +144,27 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Environment) []*ast.ProtocolFn {
 	seen := make(map[*ast.ProtocolFn]bool)
 	var out []*ast.ProtocolFn
+	var builtinEqCandidate *ast.ProtocolFn
 	add := func(pf *ast.ProtocolFn) {
-		if pf != nil && !seen[pf] {
-			seen[pf] = true
-			out = append(out, pf)
+		if pf == nil || seen[pf] {
+			return
+		}
+		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq {
+			// Deduplicate built-in Eq across modules, preferring env's live Eq when it matches
+			// recv (safe for REPL staging) and falling back to NominalDef's Eq when needed.
+			if builtinEqCandidate == nil {
+				builtinEqCandidate = pf
+			} else if !runtimeProtocolFnMatchesArg0(builtinEqCandidate, recv) && runtimeProtocolFnMatchesArg0(pf, recv) {
+				builtinEqCandidate = pf
+			}
+			return
+		}
+		seen[pf] = true
+		out = append(out, pf)
+	}
+	for _, proto := range env.AllProtocols() {
+		if pf, ok := proto.Fns[methodName]; ok {
+			add(pf)
 		}
 	}
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
@@ -155,10 +172,8 @@ func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Enviro
 			add(pf)
 		}
 	}
-	for _, proto := range env.AllProtocols() {
-		if pf, ok := proto.Fns[methodName]; ok {
-			add(pf)
-		}
+	if builtinEqCandidate != nil {
+		out = append(out, builtinEqCandidate)
 	}
 	return out
 }
@@ -176,11 +191,30 @@ func runtimeProtocolFnMatchesArg0(pf *ast.ProtocolFn, recv ast.Node) bool {
 }
 
 func runtimeProtocolFnMatchesType(pf *ast.ProtocolFn, t ast.TypeAsserter) bool {
-	if pf == nil || len(pf.Spec.DispatchIndices) == 0 {
+	return runtimeProtocolFnMatchesTypeRec(pf, t, make(map[*ast.Union]bool))
+}
+
+func runtimeProtocolFnMatchesTypeRec(pf *ast.ProtocolFn, t ast.TypeAsserter, seen map[*ast.Union]bool) bool {
+	if pf == nil || len(pf.Spec.DispatchIndices) == 0 || t == nil {
 		return false
 	}
 	for _, impl := range pf.AllImpls {
 		if len(impl.DispatchTypes) > 0 && ast.MatchesDispatchPattern(t, impl.DispatchTypes[0]) {
+			return true
+		}
+	}
+	if pf.Spec.CrossVariantFalse {
+		if u, ok := t.(*ast.Union); ok && len(u.Variants) > 0 {
+			if seen[u] {
+				return true
+			}
+			seen[u] = true
+			defer delete(seen, u)
+			for _, v := range u.Variants {
+				if !runtimeProtocolFnMatchesTypeRec(pf, v, seen) {
+					return false
+				}
+			}
 			return true
 		}
 	}
@@ -222,7 +256,24 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 			if m, exists := n.Methods[memberSym.Value]; exists {
 				return m.Fn, nil
 			}
-			pfs := n.ProtocolMethods[memberSym.Value]
+			rawPFs := n.ProtocolMethods[memberSym.Value]
+			envEq := resolveRuntimeEqProtocol(env)
+			seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
+			pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
+			for _, pf := range rawPFs {
+				if pf == nil {
+					continue
+				}
+				if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && envEq != nil {
+					if livePF, ok := envEq.Fns[pf.Name]; ok {
+						pf = livePF
+					}
+				}
+				if !seenPF[pf] {
+					seenPF[pf] = true
+					pfs = append(pfs, pf)
+				}
+			}
 			if len(pfs) == 1 {
 				return pfs[0], nil
 			}
@@ -323,13 +374,25 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter, def *ast.NominalDef, methodName string, env *ast.Environment) (ast.Node, error) {
 	seen := make(map[*ast.ProtocolFn]bool)
 	var matched []*ast.ProtocolFn
+	var builtinEqMatched *ast.ProtocolFn
 	check := func(pf *ast.ProtocolFn) {
 		if pf == nil || seen[pf] {
 			return
 		}
 		seen[pf] = true
 		if runtimeProtocolFnMatchesType(pf, targetType) {
+			if pf.Protocol != nil && pf.Protocol.IsBuiltinEq {
+				if builtinEqMatched == nil {
+					builtinEqMatched = pf
+				}
+				return
+			}
 			matched = append(matched, pf)
+		}
+	}
+	for _, proto := range env.AllProtocols() {
+		if pf, ok := proto.Fns[methodName]; ok {
+			check(pf)
 		}
 	}
 	if def != nil {
@@ -337,10 +400,8 @@ func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter
 			check(pf)
 		}
 	}
-	for _, proto := range env.AllProtocols() {
-		if pf, ok := proto.Fns[methodName]; ok {
-			check(pf)
-		}
+	if builtinEqMatched != nil {
+		matched = append(matched, builtinEqMatched)
 	}
 	if len(matched) == 0 {
 		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no message '%s'", ast.TypeName(targetType), methodName)}

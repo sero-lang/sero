@@ -9,13 +9,14 @@ import (
 
 // ProtocolMethodSpec stores the raw signature template for one method declared in a protocol.
 type ProtocolMethodSpec struct {
-	Name            string
-	RawArgs         *Vector
-	RawReturn       Node
-	RawWhere        *List
-	DispatchIndices []int
-	MinArity        int
-	IsVariadic      bool
+	Name              string
+	RawArgs           *Vector
+	RawReturn         Node
+	RawWhere          *List
+	DispatchIndices   []int
+	MinArity          int
+	IsVariadic        bool
+	CrossVariantFalse bool // built-in Eq.= returns false when runtime union variants differ
 }
 
 // ProtocolImplRule records one `impl` block's head types and optional `where`
@@ -49,6 +50,7 @@ type Protocol struct {
 	ImplTypeKeys     map[string]bool
 	ImplTuples       [][]TypeAsserter
 	ImplRules        []*ProtocolImplRule
+	IsBuiltinEq      bool
 }
 
 func (p *Protocol) String() string {
@@ -133,8 +135,19 @@ func (p *Protocol) RegisterImplRule(typeParams []string, argTypes []TypeAsserter
 // under strict nominal dispatch (concrete impls; blanket impls with `where` constraints
 // are solved recursively by typechecker.checkConcreteConstraint).
 func (p *Protocol) HasImplForType(t TypeAsserter) bool {
+	return p.hasImplForTypeRec(t, make(map[*Union]bool))
+}
+
+func (p *Protocol) hasImplForTypeRec(t TypeAsserter, seen map[*Union]bool) bool {
 	if len(p.TypeParams) != 1 || t == nil {
 		return false
+	}
+	// For built-in Eq, concrete unnamed structs defer to typechecker.checkConstraintRec
+	// so every field type is verified recursively (including blanket container/nominal impls).
+	if p.IsBuiltinEq {
+		if st, ok := t.(*StructType); ok && st.Entries != nil {
+			return false
+		}
 	}
 	if tag, ok := ExactTagForType(t); ok {
 		if p.ExactTypes[tag] {
@@ -148,8 +161,13 @@ func (p *Protocol) HasImplForType(t TypeAsserter) bool {
 	}
 	// If t is a Union, it implements the protocol if every variant implements the protocol.
 	if u, ok := t.(*Union); ok && len(u.Variants) > 0 {
+		if seen[u] {
+			return true
+		}
+		seen[u] = true
+		defer delete(seen, u)
 		for _, v := range u.Variants {
-			if !p.HasImplForType(v) {
+			if !p.hasImplForTypeRec(v, seen) {
 				return false
 			}
 		}
@@ -163,6 +181,17 @@ func (p *Protocol) HasImplForType(t TypeAsserter) bool {
 func (p *Protocol) HasImplForValue(n Node) bool {
 	if len(p.TypeParams) != 1 || n == nil {
 		return false
+	}
+	// For built-in Eq, unnamed structs must have all field values satisfy Eq.
+	if p.IsBuiltinEq {
+		if s, ok := n.(*Struct); ok {
+			for _, entry := range s.Entries {
+				if !p.HasImplForValue(entry.Value) {
+					return false
+				}
+			}
+			return true
+		}
 	}
 	if tag, exact := RuntimeTypeTag(n); exact {
 		if p.ExactTypes[tag] {
@@ -180,6 +209,18 @@ func (p *Protocol) HasImplForValue(n Node) bool {
 		}
 		if runtimeValueMatchesBlanketRule(rule, n) {
 			return true
+		}
+	}
+	// Cross-module built-in Eq fallback for caller-defined nominal values.
+	if p.IsBuiltinEq {
+		if nv, ok := n.(*NominalValue); ok && nv.Def != nil {
+			for _, pf := range nv.Def.ProtocolMethods["="] {
+				if pf != nil && pf.Protocol != nil && pf.Protocol != p && pf.Protocol.IsBuiltinEq {
+					if pf.Protocol.HasImplForValue(n) {
+						return true
+					}
+				}
+			}
 		}
 	}
 	return false
@@ -266,6 +307,7 @@ func (p *Protocol) Clone() *Protocol {
 		ImplTypeKeys:     make(map[string]bool, len(p.ImplTypeKeys)),
 		ImplTuples:       make([][]TypeAsserter, len(p.ImplTuples)),
 		ImplRules:        append([]*ProtocolImplRule(nil), p.ImplRules...),
+		IsBuiltinEq:      p.IsBuiltinEq,
 	}
 	for k, v := range p.ExactTypes {
 		cp.ExactTypes[k] = v
@@ -367,9 +409,14 @@ func (p *Protocol) CopyImplsFrom(src *Protocol) {
 	}
 }
 
+// ProtocolNativeFn is a Go-backed implementation for a built-in protocol method.
+// Receiving the live *ProtocolFn keeps recursive container dispatch safe under REPL staging.
+type ProtocolNativeFn func(pf *ProtocolFn, args []Node, env *Environment) (Node, error)
+
 // ProtocolImpl holds one concrete method implementation registered onto a ProtocolFn.
 type ProtocolImpl struct {
 	Fn            *Fn
+	NativeFn      ProtocolNativeFn
 	Sig           *FnType
 	DispatchTypes []TypeAsserter
 	DispatchKey   string

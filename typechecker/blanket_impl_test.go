@@ -265,14 +265,14 @@ impl Printable (Box a)
 		code := `
 struct Box [t] {:value t}
 
-protocol Eq [a]
+protocol Equatable [a]
     anno eq [a a] Bool
 
 protocol Ord [a]
-    where (Eq a)
+    where (Equatable a)
     anno lt [a a] Bool
 
-impl Eq Int
+impl Equatable Int
     msg eq [x y]
         = x y
 
@@ -280,8 +280,8 @@ impl Ord Int
     msg lt [x y]
         = x y
 
-impl Eq (Box a)
-    where (Eq a)
+impl Equatable (Box a)
+    where (Equatable a)
     msg eq [x y]
         (x :value).eq (y :value)
 
@@ -310,15 +310,15 @@ if ok (+ n m) 0
 		require.NoError(t, err)
 		assert.Equal(t, "Int", ast.TypeName(typ))
 
-		// Missing super-constraint impl for Ord (Box a) when Eq (Box a) doesn't exist must fail.
+		// Missing super-constraint impl for Ord (Box a) when Equatable (Box a) doesn't exist must fail.
 		badSuper := `
 struct Box [t] {:value t}
 
-protocol Eq [a]
+protocol Equatable [a]
     anno eq [a a] Bool
 
 protocol Ord [a]
-    where (Eq a)
+    where (Equatable a)
     anno lt [a a] Bool
 
 impl Ord (Box a)
@@ -328,7 +328,7 @@ impl Ord (Box a)
 `
 		_, err = checkGenericsCode(t, badSuper)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "requires (Eq (Box a))")
+		assert.Contains(t, err.Error(), "requires (Equatable (Box a))")
 	})
 
 	t.Run("multi-param blanket impl resolves output type var in chained where constraints", func(t *testing.T) {

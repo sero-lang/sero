@@ -72,14 +72,26 @@ struct User {:name Str :age Int}
 type MyInt Int
 type YourInt Int
 
+impl Eq MyInt
+    msg = [a b]
+        (unwrap a).= (unwrap b)
+
+anno as_result_ok [Int] (Result Int Int)
+defn as_result_ok [n]
+    Ok n
+
+anno as_result_err [Int] (Result Int Int)
+defn as_result_err [n]
+    Err n
+
 let raw {:name "alice"}
 let u (User raw)
 let ok_user (Ok u)
 let ok_myint (Ok (MyInt 7))
 
 let eq1 (= (MyInt 1) (MyInt 1))
-let eq2 (= (MyInt 1) (YourInt 1))
-let eq3 (= (Ok 1) (Err 1))
+let eq2 (= (MyInt 1) (MyInt 2))
+let eq3 (= (as_result_ok 1) (as_result_err 1))
 let eq4 (= (Ok 1) (Ok 1))
 
 let name
@@ -104,6 +116,15 @@ concat name ":" (str (u :age)) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (st
 		require.True(t, ok)
 		_, hasAge := rawStruct.Entries[":age"]
 		assert.False(t, hasAge, "constructing nominal User must not mutate raw unnamed struct")
+
+		// Cross-type nominal equality and unimplemented nominal equality are rejected statically.
+		_, err = evalTestCode(t, setupTestEnv(t), nil, "type MyInt Int\ntype YourInt Int\n= (MyInt 1) (YourInt 1)\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected MyInt, got YourInt")
+
+		_, err = evalTestCode(t, setupTestEnv(t), nil, "type Secret Int\n= (Secret 1) (Secret 1)\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not satisfy constraint (Eq Secret)")
 	})
 
 	t.Run("Result Str Str disambiguates Ok and Err with identical inner types", func(t *testing.T) {

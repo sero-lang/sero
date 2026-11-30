@@ -121,17 +121,6 @@ concat (u1 :name) "@" ((u1 :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :c
 	t.Run("operator protocol message = with bound partial application in filter", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-protocol Eq [a]
-    anno = [a a] Bool
-
-impl Eq Int
-    msg = [a b]
-        = a b
-
-impl Eq Str
-    msg = [a b]
-        = a b
-
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)

@@ -54,9 +54,19 @@ func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.
 }
 
 // applyBuiltIn executes a *ast.BuiltIn with already-evaluated arguments.
-func applyBuiltIn(b *ast.BuiltIn, evaledArgs []ast.Node, callTok *tokens.Token) (ast.Node, error) {
+func applyBuiltIn(b *ast.BuiltIn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
 	fnType, ok := b.Type.(*ast.FnType)
 	if !ok {
+		if b.EnvEvalFn != nil {
+			res, err := b.EnvEvalFn(evaledArgs, env)
+			if err != nil {
+				if _, isEval := err.(*EvalError); isEval {
+					return nil, err
+				}
+				return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
+			}
+			return res, nil
+		}
 		return b.EvalFn(&ast.List{Value: evaledArgs, Type: ast.AListType})
 	}
 
@@ -75,6 +85,17 @@ func applyBuiltIn(b *ast.BuiltIn, evaledArgs []ast.Node, callTok *tokens.Token) 
 		}
 	}
 
+	if b.EnvEvalFn != nil {
+		res, err := b.EnvEvalFn(evaledArgs, env)
+		if err != nil {
+			if _, isEval := err.(*EvalError); isEval {
+				return nil, err
+			}
+			return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
+		}
+		return res, nil
+	}
+
 	if !isVariadic {
 		return b.EvalFn(&ast.List{Value: evaledArgs, Type: ast.AListType})
 	}
@@ -86,11 +107,43 @@ func applyBuiltIn(b *ast.BuiltIn, evaledArgs []ast.Node, callTok *tokens.Token) 
 }
 
 // applyProtocolFn dispatches a *ast.ProtocolFn in O(1) on exact runtime type tags
-// (or deterministic strict-nominal Option P1 fallback) and invokes the matched *ast.Fn.
+// (or deterministic strict-nominal Option P1 fallback) and invokes the matched impl.
 func applyProtocolFn(pf *ast.ProtocolFn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
 	impl, err := pf.Dispatch(evaledArgs)
 	if err != nil {
+		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && len(evaledArgs) == 2 {
+			// Cross-module fallback: if a generic helper defined in another module calls `=` on
+			// a caller-defined nominal value, check the nominal type's own attached Eq ProtocolFn.
+			if nv, ok := evaledArgs[0].(*ast.NominalValue); ok && nv.Def != nil {
+				for _, altPF := range nv.Def.ProtocolMethods[pf.Name] {
+					if altPF != nil && altPF != pf && altPF.Protocol != nil && altPF.Protocol.IsBuiltinEq {
+						if altImpl, altErr := altPF.Dispatch(evaledArgs); altErr == nil {
+							return invokeProtocolImpl(altPF, altImpl, evaledArgs, callTok, env)
+						}
+					}
+				}
+			}
+			// Built-in Eq on untagged Unions / Expr / macros: two values of different runtime
+			// variants are never equal. Same-type values without an Eq impl still error.
+			if pf.Spec.CrossVariantFalse && !runtimeSameDispatchKind(evaledArgs[0], evaledArgs[1]) {
+				return boolNode(false), nil
+			}
+		}
 		return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
+	}
+	return invokeProtocolImpl(pf, impl, evaledArgs, callTok, env)
+}
+
+func invokeProtocolImpl(pf *ast.ProtocolFn, impl *ast.ProtocolImpl, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
+	if impl.NativeFn != nil {
+		res, err := impl.NativeFn(pf, evaledArgs, env)
+		if err != nil {
+			if _, isEval := err.(*EvalError); isEval {
+				return nil, err
+			}
+			return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
+		}
+		return res, nil
 	}
 	return applyFn(impl.Fn, evaledArgs, callTok, env)
 }

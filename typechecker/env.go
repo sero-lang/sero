@@ -92,10 +92,11 @@ type TypeEnv struct {
 	outer        *TypeEnv
 }
 
-// NewTypeEnv creates a root static environment pre-populated with built-in types.
+// NewTypeEnv creates a root static environment pre-populated with built-in types and protocols.
 func NewTypeEnv() *TypeEnv {
 	ast.ConnectCircularReferences()
-	return &TypeEnv{
+	eqProto := ast.NewBuiltinEqProtocol(nil)
+	env := &TypeEnv{
 		bindings: map[string]Binding{
 			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
 			"Str":     {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
@@ -108,12 +109,15 @@ func NewTypeEnv() *TypeEnv {
 			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
 			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
 			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
+			"Eq":      {Kind: BindProtocol, Type: eqProto, Def: eqProto},
 		},
 		state: &typeEnvState{
-			clonedProtos:  make(map[*ast.Protocol]*ast.Protocol),
+			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto},
 			nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
 		},
 	}
+	env.RegisterProtocol(eqProto)
+	return env
 }
 
 // Extend creates a child lexical scope sharing the root transactional method/protocol state.
@@ -311,21 +315,67 @@ func (e *TypeEnv) HideProtocol(p *ast.Protocol) {
 	e.hiddenProtos[p] = true
 }
 
+// BuiltinEqProtocol returns the active (Phase-2 cloned) built-in `Eq` protocol in env, if present.
+func (e *TypeEnv) BuiltinEqProtocol() *ast.Protocol {
+	if e == nil {
+		return nil
+	}
+	if b, ok := e.Get("Eq"); ok && b.Kind == BindProtocol {
+		if p, isProto := b.Def.(*ast.Protocol); isProto && p.IsBuiltinEq {
+			return e.CloneProtocol(p)
+		}
+	}
+	for _, p := range e.AllProtocols() {
+		if p != nil && p.IsBuiltinEq {
+			return p
+		}
+	}
+	return nil
+}
+
+// MergeModuleProtocols imports protocols from mod into env, merging any built-in
+// `Eq` impls into env's cloned `Eq` protocol instead of registering duplicate `Eq` pointers.
+func (e *TypeEnv) MergeModuleProtocols(mod *ast.Module) {
+	if e == nil || mod == nil {
+		return
+	}
+	for _, p := range mod.Protocols {
+		if p == nil {
+			continue
+		}
+		if p.IsBuiltinEq {
+			if dst := e.BuiltinEqProtocol(); dst != nil {
+				ast.MergeBuiltinProtocolImpls(dst, p)
+				continue
+			}
+		}
+		e.RegisterProtocol(p)
+	}
+}
+
 // AllProtocols returns all distinct protocols visible in this TypeEnv chain
 // (bound by name, registered via import, or attached to bound modules).
 func (e *TypeEnv) AllProtocols() []*ast.Protocol {
 	seen := make(map[*ast.Protocol]bool)
 	hidden := make(map[*ast.Protocol]bool)
+	seenBuiltinEq := false
 	var out []*ast.Protocol
 	add := func(p *ast.Protocol) {
 		if p == nil {
 			return
 		}
 		p = e.CloneProtocol(p)
-		if !hidden[p] && !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+		if hidden[p] || seen[p] {
+			return
 		}
+		if p.IsBuiltinEq {
+			if seenBuiltinEq {
+				return
+			}
+			seenBuiltinEq = true
+		}
+		seen[p] = true
+		out = append(out, p)
 	}
 	for cur := e; cur != nil; cur = cur.outer {
 		for p := range cur.hiddenProtos {
@@ -335,12 +385,14 @@ func (e *TypeEnv) AllProtocols() []*ast.Protocol {
 			add(p)
 		}
 		for _, b := range cur.bindings {
-			switch b.Kind {
-			case BindProtocol:
+			if b.Kind == BindProtocol {
 				if p, ok := b.Def.(*ast.Protocol); ok {
 					add(p)
 				}
-			case BindModule:
+			}
+		}
+		for _, b := range cur.bindings {
+			if b.Kind == BindModule {
 				if mod, ok := b.Def.(*ast.Module); ok {
 					for _, p := range mod.Protocols {
 						add(p)

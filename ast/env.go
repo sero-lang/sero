@@ -116,12 +116,20 @@ func (e *Environment) LocalProtocols() []*Protocol {
 func (e *Environment) AllProtocols() []*Protocol {
 	seen := make(map[*Protocol]bool)
 	hidden := make(map[*Protocol]bool)
+	seenBuiltinEq := false
 	var out []*Protocol
 	add := func(p *Protocol) {
-		if p != nil && !hidden[p] && !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+		if p == nil || hidden[p] || seen[p] {
+			return
 		}
+		if p.IsBuiltinEq {
+			if seenBuiltinEq {
+				return
+			}
+			seenBuiltinEq = true
+		}
+		seen[p] = true
+		out = append(out, p)
 	}
 	for cur := e; cur != nil; cur = cur.outer {
 		for p := range cur.hiddenProtos {
@@ -131,11 +139,13 @@ func (e *Environment) AllProtocols() []*Protocol {
 			add(p)
 		}
 		for _, node := range cur.store {
-			switch n := node.(type) {
-			case *Protocol:
-				add(n)
-			case *Module:
-				for _, p := range n.Protocols {
+			if p, ok := node.(*Protocol); ok {
+				add(p)
+			}
+		}
+		for _, node := range cur.store {
+			if mod, ok := node.(*Module); ok {
+				for _, p := range mod.Protocols {
 					add(p)
 				}
 			}

@@ -52,11 +52,14 @@ decisions
 - `;` line comments: everything after `;` (outside strings) until the end of the line is a comment
   - closing delimiters inside the comment are ignored too, so `(+ 1 2 ; add)` is a syntax error
   - comment-only lines behave like blank lines (no indent change)
+- built-in `Eq` protocol (`protocol Eq [a]` with `anno = [a a] Bool`) + constrained variadic top-level `= : (Fn [a a ..a] Bool where (Eq a))`
+  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, and unnamed `Struct` (checking field-level `Eq`), plus `Ok`/`Err` impls in `core/types.x`
+  - untagged unions (`Maybe`, `Result`, `(Union ...)`, recursive unions) and `Expr` satisfy `Eq` when every variant satisfies `Eq` (returning `false` at runtime when active variants differ)
+  - nominal `struct`/`type` opt in explicitly via `impl Eq MyType`; containers (`List`, `Vec`, unnamed `Struct`, `Ok`, `Err`) dispatch element/field-wise through `Eq.=`
 
 todo
 - opt-in operator/numeric protocols (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`)
 - blanket / generic `impl` (e.g. `impl Printable (List a)\n\twhere (Printable a)`) with overlap/coherence checking
-- tighten `=` from `(Fn [Expr Expr] Bool)` to `Eq` protocol / generic `[a a] Bool` once `Eq` and nil-safe comparisons are in place
 - anonymous functions (`fn`) and lexical closures (capture defining env on `ast.Fn`)
 - typed core stdlib modules (`core/list`, `core/vec`, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or`) and arithmetic/comparison/boolean builtins
 - CLI `.x` file runner and multi-line REPL
