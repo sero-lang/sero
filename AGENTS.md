@@ -26,7 +26,7 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 - `lexer/`: byte-based lexer (`NewLexer` / `NewLexerWithStartLine`).
   - **4 spaces (`lexer.IndentWidth = 4`) is one indent level**, and an indent may only grow by one level at a time. Tabs (`\t`) outside string literals are rejected. Inside delimiters `()[]{}` or on lines starting with `,` (with optional leading spaces), leading spaces act as line continuation.
   - Only `true`/`false`/`nil` literals get dedicated token types. All type names (`Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Map`, `Expr`, etc.) and every other bare word lex as `SYMBOL` and resolve uniformly from the environment.
-  - **There is no comment syntax yet.** `;` is lexed as a symbol.
+  - **`;` starts a line comment** (outside string literals) that runs to the end of the line, closing delimiters included, so `(+ 1 2 ; add)` is an unclosed-paren error. The lexer drops comments (`skipComment`). Comment-only lines behave like blank lines and never emit `INDENT`. `;` also ends a symbol.
   - `\` line breaks are **not implemented** (the `SLASH` constant exists but nothing uses it).
 - `parser/`: wraps the whole program in `(do ...)`.
   - A token at column 1 starts a new top-level list (the parser inserts a phony empty `INDENT` token carrying that token's `Line:Col`). A deeper indent opens a nested list.
@@ -93,6 +93,6 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 |---|---|
 | `anno name [Args] Ret` | Implemented (also supports 2-arg `anno name TypeExpr`). |
 | `\` line continuation | Not implemented. Lines starting with `,` (with optional leading spaces) or inside `()[]{}` continue the previous line. |
-| `;` comments | Not lexed. |
+| `;` comments | Implemented in the lexer (line comments to end of line). |
 | `Map` literals and runtime maps | `Map k v` exists only as a type. `{}` produces a `Struct`. |
 | `note.txt`: "no struct, use map instead" | Structs exist, as keyword-keyed records that use the `{}` syntax. |

@@ -23,10 +23,31 @@ func isBlankLine(line []rune) bool {
 	return true
 }
 
+// stripComment returns line with any trailing `;` comment removed. A `;` inside a
+// string literal does not start a comment. Assumes the line starts outside a string.
+func stripComment(line []rune) []rune {
+	inStr := false
+	for i, r := range line {
+		if r == '"' {
+			inStr = !inStr
+		} else if r == ';' && !inStr {
+			return line[:i]
+		}
+	}
+	return line
+}
+
+// isBlankOrCommentLine reports whether line has no code (only whitespace and/or a `;` comment).
+func isBlankOrCommentLine(line []rune) bool {
+	return isBlankLine(stripComment(line))
+}
+
 // scanDelimiters tracks unmatched (), [], {}, and string literals across lines.
 // Matches lm's lexer string rule where '"' starts/ends strings without backslash escapes.
+// Everything after a `;` (outside a string) up to the end of the line is a comment and ignored.
 func scanDelimiters(lines [][]rune) (paren, bracket, brace int, inString bool) {
 	for _, line := range lines {
+	lineLoop:
 		for _, r := range line {
 			if inString {
 				if r == '"' {
@@ -35,6 +56,8 @@ func scanDelimiters(lines [][]rune) (paren, bracket, brace int, inString bool) {
 				continue
 			}
 			switch r {
+			case ';':
+				break lineLoop
 			case '"':
 				inString = true
 			case '(':
@@ -63,7 +86,9 @@ func scanDelimiters(lines [][]rune) (paren, bracket, brace int, inString bool) {
 
 // splitLineTopTokens splits a single line into top-level logical items,
 // keeping balanced (...), [...], {...}, and "..." expressions as single items.
+// A trailing `;` comment is ignored.
 func splitLineTopTokens(line []rune) []string {
+	line = stripComment(line)
 	var toks []string
 	i := 0
 	n := len(line)
@@ -143,7 +168,7 @@ func isInsideMatchPattern(lines [][]rune, row int) bool {
 		return false
 	}
 	for r := row - 1; r >= 0; r-- {
-		if isBlankLine(lines[r]) {
+		if isBlankOrCommentLine(lines[r]) {
 			continue
 		}
 		parentIndent := indentLevel(lines[r])
@@ -207,7 +232,7 @@ func lineOpensBlock(lines [][]rune, row int) bool {
 func lineHasUnclosedOpenBrace(line []rune) bool {
 	brace := 0
 	inStr := false
-	for _, r := range line {
+	for _, r := range stripComment(line) {
 		if inStr {
 			if r == '"' {
 				inStr = false
@@ -229,7 +254,7 @@ func lineHasUnclosedOpenBrace(line []rune) bool {
 }
 
 func lineClosesDelimiter(line []rune) bool {
-	trimmed := strings.TrimSpace(string(line))
+	trimmed := strings.TrimSpace(string(stripComment(line)))
 	if trimmed == "" {
 		return false
 	}

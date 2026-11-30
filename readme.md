@@ -84,7 +84,29 @@ Inside delimiters (`(...)`, `[...]`, `{...}`), leading spaces on subsequent line
 , 3 4 ]
 ```
 
-> **Note:** Comment syntax (`;`) and explicit `\` line breaks are not implemented yet.
+> **Note:** Explicit `\` line breaks are not implemented yet.
+
+### Comments
+
+A `;` outside a string literal starts a comment that runs to the end of the line. Everything after `;` on that line is ignored, closing delimiters included. A comment-only line counts as a blank line: it never opens or closes an indented block, whatever its indentation.
+
+```lisp
+; this is a comment
+; this is another line
+anno add [Int Int] Int ; trailing comment
+defn add [x y]
+    ; comment inside the body
+    + x y
+```
+
+Because the comment swallows the rest of the line, `(+ 1 2 ; add)` is a syntax error (`Expected ).`). Close the delimiter on a later line instead:
+
+```lisp
+(+ 1 2 ; add
+)
+```
+
+`;` cannot appear inside a symbol name (`x;y` is the symbol `x` followed by a comment). A `;` inside a string (`"a;b"`) is part of the string.
 
 ---
 
@@ -602,7 +624,6 @@ The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, an
 - Tightening `=` to an `Eq` protocol / generic `[a a] Bool`
 - `match` exhaustiveness checking on `Union` types
 - Deep destructuring in `defn`, `let`, and `match`
-- `;` comment syntax
 - `\` explicit line-continuation operator
 - Runtime `Map` literals and operations (`Map` is currently type-only)
 - CLI `.x` file execution & Go transpilation backend

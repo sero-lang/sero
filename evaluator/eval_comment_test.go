@@ -1,0 +1,72 @@
+package evaluator
+
+import (
+	"testing"
+
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/parser"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestEvalComments(t *testing.T) {
+	cases := []struct {
+		name     string
+		code     string
+		expected string
+	}{
+		{
+			name: "full-line and trailing comments around a function",
+			code: `
+; this is a comment
+; this is another line
+anno greet [Str] Str ; signature
+defn greet [name]
+    ; body comment
+    concat "Hello " name ; build greeting
+; call it
+greet "lm"
+`,
+			expected: "Hello lm",
+		},
+		{
+			name: "column-1 comment inside an indented body",
+			code: `
+anno add [Int Int] Int
+defn add [a b]
+; does not end the body
+    + a b
+add 3 4
+`,
+			expected: "7",
+		},
+		{
+			name: "comment inside a multi-line vector",
+			code: `
+let xs [1 ; one
+    2 ; two
+    ]
+xs
+`,
+			expected: "[ 1 2 ]",
+		},
+		{
+			name:     "semicolon inside a string is kept",
+			code:     `concat "a;" "b" ; joins`,
+			expected: "a;b",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := ast.NewEnvironment()
+			mustLoadBuiltins(t, env)
+			p := parser.NewParser(tc.code)
+			p.Parse()
+			require.Empty(t, p.Errors)
+			evaluated, err := Eval(p.Program, env, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, evaluated.String())
+		})
+	}
+}

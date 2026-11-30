@@ -103,6 +103,10 @@ func (s *Session) EvalInputAt(code string, startLine int, out io.Writer) {
 		printParserError(out, p.Errors)
 		return
 	}
+	// Comment-only input parses to an empty `(do)`; there is nothing to evaluate or print.
+	if len(p.Program.Value) <= 1 {
+		return
+	}
 
 	// Evaluate inside an isolated staged child frame so core evaluator/typechecker stay strict
 	// and REPL definitions never mutate core.Exports.

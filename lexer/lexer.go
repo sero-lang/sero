@@ -92,6 +92,12 @@ func (l *lexer) NextToken() *tokens.Token {
 		for l.ch == '\n' || ((l.col > 1 || l.parenDepth > 0) && (l.ch == ' ' || l.ch == ',')) {
 			l.readChar()
 		}
+		// `;` starts a comment that runs to the end of the line (outside string literals).
+		// A comment-only line behaves like a blank line.
+		if l.ch == ';' {
+			l.skipComment()
+			continue
+		}
 		// At column 1 outside delimiters, a leading comma continues the previous line.
 		if l.col == 1 && l.parenDepth == 0 && l.ch == ',' {
 			l.readChar()
@@ -102,6 +108,11 @@ func (l *lexer) NextToken() *tokens.Token {
 			startLine, startCol := l.line, l.col
 			spaces := l.read(isSpace)
 			if l.ch == '\n' || l.ch == 0 {
+				continue
+			}
+			// An indented comment-only line is treated as blank and never emits an INDENT.
+			if l.ch == ';' {
+				l.skipComment()
 				continue
 			}
 			if l.ch == ',' {
@@ -264,6 +275,14 @@ func (l *lexer) NextToken() *tokens.Token {
 	return &token
 }
 
+// skipComment advances past a `;` comment, stopping at (not consuming) the
+// terminating newline or EOF so the regular newline handling still applies.
+func (l *lexer) skipComment() {
+	for l.ch != '\n' && l.ch != 0 {
+		l.readChar()
+	}
+}
+
 type Checker = func(byte) bool
 
 func isSpace(ch byte) bool {
@@ -285,7 +304,7 @@ func isSymbol(ch byte) bool {
 		ch != ')' && ch != ']' && ch != '}' &&
 		ch != '(' && ch != '[' && ch != '{' &&
 		ch != '"' && ch != '\'' && ch != '`' && ch != '~' &&
-		ch != '.' && ch != ':'
+		ch != '.' && ch != ':' && ch != ';'
 }
 
 func notStringEnd(ch byte) bool {
