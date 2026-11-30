@@ -155,42 +155,42 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
-	assert.Equal(t, "<struct Box>", evalSession(session, `struct Box [t] {value t}`))
+	assert.Equal(t, "<struct Box>", evalSession(session, `struct Box [t] {:value t}`))
 	assert.Equal(t, "<protocol Printable>", evalSession(session, "protocol Printable [a]\n    anno show [a] Str"))
 	assert.Equal(t, "nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        str n"))
 
 	// Define blanket impl on (Box a) with `where (Printable a)`.
-	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    msg show [b]\n        concat \"B1(\" (b.value.show) \")\""
+	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    msg show [b]\n        concat \"B1(\" ((b :value).show) \")\""
 	assert.Equal(t, "nil : Nil", evalSession(session, boxImpl1))
-	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {value 42}).show`))
+	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
 	// Strict non-overlap coherence still rejects overlapping concrete impl `(Box Int)` in the REPL.
 	overlapImpl := "impl Printable (Box Int)\n    msg show [b]\n        \"overlap\""
 	assert.Contains(t, evalSession(session, overlapImpl), "overlapping implementation")
-	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {value 42}).show`))
+	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
 	// Replacing the blanket impl itself (even with alpha-renamed type variable `x`) succeeds cleanly.
-	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    msg show [b]\n        concat \"B2(\" (b.value.show) \")\""
+	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    msg show [b]\n        concat \"B2(\" ((b :value).show) \")\""
 	assert.Equal(t, "nil : Nil", evalSession(session, boxImpl2))
-	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `(Box {value 42}).show`))
+	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
 	// Adding a new concrete impl later (`impl Printable Str`) is immediately visible to the
 	// committed blanket impl's runtime existential `match` (verifies constraint Protocol remapping).
 	assert.Equal(t, "nil : Nil", evalSession(session, "impl Printable Str\n    msg show [s]\n        s"))
 	assert.Equal(t, "(Fn [Any] Str)", evalSession(session, `anno inspect [Any] Str`))
 	assert.Equal(t, "<fn inspect> : (Fn [Any] Str)", evalSession(session, "defn inspect [v]\n    match v\n        (Printable p)\n            p.show\n        _\n            \"no\""))
-	assert.Equal(t, `"B2(hello)" : Str`, evalSession(session, `inspect (Box {value "hello"})`))
+	assert.Equal(t, `"B2(hello)" : Str`, evalSession(session, `inspect (Box {:value "hello"})`))
 }
 
 func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
-	assert.Equal(t, "User", evalSession(session, `struct User {name Str age Int}`))
-	assert.Equal(t, `(User {age 30 name "alice"}) : User`, evalSession(session, `let u (User {name "alice" age 30})`))
+	assert.Equal(t, "User", evalSession(session, `struct User {:name Str :age Int}`))
+	assert.Equal(t, `(User {:age 30 :name "alice"}) : User`, evalSession(session, `let u (User {:name "alice" :age 30})`))
 
 	// Define inherent messages on User.
-	impl1 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        concat prefix \", \" u.name\n    anno label [User] Str\n    msg label [u]\n        u.name"
+	impl1 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        concat prefix \", \" (u :name)\n    anno label [User] Str\n    msg label [u]\n        u :name"
 	assert.Equal(t, "nil : Nil", evalSession(session, impl1))
 	assert.Equal(t, `"hi, alice" : Str`, evalSession(session, `u.greet "hi"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
@@ -202,12 +202,12 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
 	// Redefining a single inherent message updates it while preserving untouched sibling methods.
-	impl2 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        concat prefix \"! \" u.name"
+	impl2 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        concat prefix \"! \" (u :name)"
 	assert.Equal(t, "nil : Nil", evalSession(session, impl2))
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
-	// Mutating a struct field via set updates the value in place.
-	assert.Equal(t, "nil : Nil", evalSession(session, `set u.name "bob"`))
+	// Mutating a struct field via keyword set updates the value in place and returns the struct.
+	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `u :name "bob"`))
 	assert.Equal(t, `"yo! bob" : Str`, evalSession(session, `u.greet "yo"`))
 }

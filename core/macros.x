@@ -11,13 +11,20 @@ defmacro -> [x ..forms]
     match (car forms)
         Nil
             x
+        (Keyword kw)
+            let threaded (list x kw)
+            `(-> ~threaded ~..(cdr forms))
         ((List Any) step)
             let threaded
-                if (= (car step) '.)
-                    list step x
-                    if (= (car step) 'fn)
-                        list step x
-                        cons (car step) (cons x (cdr step))
+                match (car step)
+                    (Keyword _)
+                        cons x step
+                    _
+                        if (= (car step) '.)
+                            list step x
+                            if (= (car step) 'fn)
+                                list step x
+                                cons (car step) (cons x (cdr step))
             `(-> ~threaded ~..(cdr forms))
         step
             let threaded (list step x)

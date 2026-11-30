@@ -23,7 +23,7 @@ func TestProtocol(t *testing.T) {
 		mustLoadBuiltins(t, env)
 
 		code := `
-struct User {name Str age Int}
+struct User {:name Str :age Int}
 type UserId Int
 
 protocol Printable [a]
@@ -44,9 +44,9 @@ impl Printable Str
 
 impl Printable User
     msg show [u]
-        u.name
+        u :name
     msg describe [u prefix]
-        concat prefix ": User(" u.name ")"
+        concat prefix ": User(" (u :name) ")"
 
 impl Printable UserId
     msg show [id]
@@ -54,7 +54,7 @@ impl Printable UserId
     msg describe [id prefix]
         concat prefix ": " (id.show)
 
-let u (User {name "Alice" age 30})
+let u (User {:name "Alice" :age 30})
 let id (UserId 42)
 concat (7.describe "n") " | " ("hi".describe "s") " | " (u.describe "u") " | " (id.describe "id")
 `
@@ -107,16 +107,16 @@ concat (42.show) " / " ((SecretId 42).show)
 		mustLoadBuiltins(t, env)
 
 		code := `
-struct User {name Str}
+struct User {:name Str}
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable User
     msg show [u]
-        u.name
+        u :name
 
-Printable.show {name "Alice"}
+Printable.show {:name "Alice"}
 `
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)

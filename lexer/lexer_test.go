@@ -133,12 +133,39 @@ func TestTrueFalse(t *testing.T) {
 	})
 }
 
-func TestColonRejected(t *testing.T) {
-	l := NewLexer(":akeyword")
-	assert.Nil(t, l.NextToken())
-	if assert.NotEmpty(t, l.Errors()) {
-		assert.Contains(t, l.Errors()[0].Error, "keywords are not supported")
-	}
+func TestKeywordTokens(t *testing.T) {
+	t.Run("keywords and keyword dot selector", func(t *testing.T) {
+		input := `:id :username :id.show`
+		expected := []*tokens.Token{
+			{Type: tokens.KEYWORD, Line: 1, Col: 1, Literal: ":id"},
+			{Type: tokens.KEYWORD, Line: 1, Col: 5, Literal: ":username"},
+			{Type: tokens.KEYWORD, Line: 1, Col: 15, Literal: ":id"},
+			{Type: tokens.DOT, Line: 1, Col: 18, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 19, Literal: "show"},
+		}
+		l := NewLexer(input)
+		for _, want := range expected {
+			assert.Equal(t, want, l.NextToken())
+		}
+		assert.Empty(t, l.Errors())
+	})
+
+	t.Run("bare colon and trailing colon rejected", func(t *testing.T) {
+		for _, bad := range []string{":", "::foo"} {
+			l := NewLexer(bad)
+			assert.Nil(t, l.NextToken())
+			if assert.NotEmpty(t, l.Errors()) {
+				assert.Contains(t, l.Errors()[0].Error, "Expected keyword name after ':'")
+			}
+		}
+
+		l := NewLexer(":username:")
+		assert.Equal(t, &tokens.Token{Type: tokens.KEYWORD, Line: 1, Col: 1, Literal: ":username"}, l.NextToken())
+		assert.Nil(t, l.NextToken())
+		if assert.NotEmpty(t, l.Errors()) {
+			assert.Contains(t, l.Errors()[0].Error, "Expected keyword name after ':'")
+		}
+	})
 }
 
 func TestDotSelectorTokens(t *testing.T) {
@@ -186,20 +213,21 @@ func TestDotSelectorTokens(t *testing.T) {
 }
 
 func TestUnifiedTypeSymbols(t *testing.T) {
-	input := "Int Str Bool Nil Symbol List Vec Map Expr true false nil"
+	input := "Int Str Bool Nil Symbol Keyword List Vec Map Expr true false nil"
 	expected := []*tokens.Token{
 		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "Int"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "Str"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 9, Literal: "Bool"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 14, Literal: "Nil"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 18, Literal: "Symbol"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 25, Literal: "List"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 30, Literal: "Vec"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 34, Literal: "Map"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 38, Literal: "Expr"},
-		{Type: tokens.TRUE, Line: 1, Col: 43, Literal: "true"},
-		{Type: tokens.FALSE, Line: 1, Col: 48, Literal: "false"},
-		{Type: tokens.NIL, Line: 1, Col: 54, Literal: "nil"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 25, Literal: "Keyword"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 33, Literal: "List"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 38, Literal: "Vec"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 42, Literal: "Map"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 46, Literal: "Expr"},
+		{Type: tokens.TRUE, Line: 1, Col: 51, Literal: "true"},
+		{Type: tokens.FALSE, Line: 1, Col: 56, Literal: "false"},
+		{Type: tokens.NIL, Line: 1, Col: 62, Literal: "nil"},
 	}
 	l := NewLexer(input)
 	for _, toTest := range expected {

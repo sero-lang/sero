@@ -161,14 +161,14 @@ anno expect_myint [MyInt] Int
 defn expect_myint [m]
     + (unwrap m) 0
 
-struct Box {val Int}
+struct Box {:val Int}
 anno make_box [Int] Box
 defn make_box [v]
-    Box {val v}
+    Box {:val v}
 
 let b1 (make_box 1)
 let b2 (make_box 2)
-+ sum (expect_myint num) b1.val b2.val
++ sum (expect_myint num) (b1 :val) (b2 :val)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

@@ -9,18 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSelectorInherentMethodsAndSet(t *testing.T) {
+func TestSelectorInherentMethodsAndStructAccess(t *testing.T) {
 	t.Run("concrete inherent impl, mutual calls, lexical capture, bound and unbound first-class messages", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 let sep ": "
 
-struct User {name Str age Int}
+struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
     msg label [u]
-        concat u.name "(" (str u.age) ")"
+        concat (u :name) "(" (str (u :age)) ")"
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix sep (u.label)
@@ -45,8 +45,8 @@ defn join [xs]
                 _
                     concat head "," (join (cdr xs))
 
-let a (User {name "alice" age 30})
-let b (User {name "bob" age 25})
+let a (User {:name "alice" :age 30})
+let b (User {:name "bob" :age 25})
 let greet_a a.greet
 let labels (join (map User.label (list a b)))
 concat (a.greet "hi") " | " (greet_a "yo") " | " labels
@@ -56,20 +56,38 @@ concat (a.greet "hi") " | " (greet_a "yo") " | " labels
 		assert.Equal(t, "hi: alice(30) | yo: alice(30) | alice(30),bob(25)", val.String())
 	})
 
+	t.Run("same-name struct field and inherent/protocol message coexist cleanly", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+struct User {:id Int :username Str}
+
+impl User
+    anno username [User] Str
+    msg username [u]
+        concat "@" (u :username)
+
+let u (User {:id 1 :username "blah"})
+concat (str (u :id)) "|" (u :username) "|" (u.username)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "1|blah|@blah", val.String())
+	})
+
 	t.Run("generic inherent impl (Box t) with method-level generic", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct Box [t] {val t}
+struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
     msg get [b]
-        b.val
+        b :val
     anno map_box [(Box t) (Fn [t] u)] (Box u)
     msg map_box [b f]
-        Box {val (f b.val)}
+        Box {:val (f (b :val))}
 
-let b1 (Box {val 20})
+let b1 (Box {:val 20})
 let b2 (b1.map_box (fn [x] (+ x 22)))
 let b3 (b2.map_box (fn [x] (concat "n=" (str x))))
 concat (str (b1.get)) "|" (str (b2.get)) "|" (b3.get)
@@ -79,21 +97,21 @@ concat (str (b1.get)) "|" (str (b2.get)) "|" (b3.get)
 		assert.Equal(t, "20|42|n=42", val.String())
 	})
 
-	t.Run("nested set mutation and callable struct fields", func(t *testing.T) {
+	t.Run("nested fluent field mutation and callable struct fields", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct Profile {city Str}
-struct User {name Str profile Profile}
-struct Button {label Str on_click (Fn [Str] Str)}
+struct Profile {:city Str}
+struct User {:name Str :profile Profile}
+struct Button {:label Str :on_click (Fn [Str] Str)}
 
-let u1 (User {name "alice" profile (Profile {city "Paris"})})
-let u2 (User {name "carol" profile (Profile {city "Rome"})})
+let u1 (User {:name "alice" :profile (Profile {:city "Paris"})})
+let u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
 
-set u1.name "bob"
-set u1.profile.city "Tokyo"
+u1 :name "bob"
+(u1 :profile) :city "Tokyo"
 
-let btn (Button {label "Save" on_click (fn [(Str arg)] (concat "saved:" arg))})
-concat u1.name "@" u1.profile.city "|" u2.name "@" u2.profile.city "|" (btn.on_click btn.label)
+let btn (Button {:label "Save" :on_click (fn [(Str arg)] (concat "saved:" arg))})
+concat (u1 :name) "@" ((u1 :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -134,7 +152,7 @@ concat (str (1.= 1)) ":" (str (1.= 2)) ":" (str ("a".= "a")) ":" (str (eq1 1)) "
 	t.Run("disambiguating two protocols with identical message name via Protocol.msg", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct User {name Str}
+struct User {:name Str}
 
 protocol Display [a]
     anno fmt [a] Str
@@ -152,13 +170,13 @@ impl Debug Str
 
 impl Display User
     msg fmt [u]
-        u.name
+        u :name
 
 impl Debug User
     msg fmt [u]
-        concat "User(" u.name ")"
+        concat "User(" (u :name) ")"
 
-let u (User {name "alice"})
+let u (User {:name "alice"})
 concat (42.fmt) "|" ("hi".fmt) "|" (Display.fmt u) "|" (Debug.fmt u)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -197,27 +215,27 @@ impl Printable Int
 
 	modelSrc := `import ` + protoModName + ` [Printable]
 
-struct User {name Str}
+struct User {:name Str}
 
 impl User
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix " " u.name
+        concat prefix " " (u :name)
 
 impl Printable User
     msg show [u]
-        concat "User:" u.name
+        concat "User:" (u :name)
 
-struct Box [t] {val t}
+struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
     msg get [b]
-        b.val
+        b :val
 
 anno make_user [Str] User
 defn make_user [name]
-    User {name name}
+    User {:name name}
 `
 	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "user.x"), []byte(modelSrc), 0644))
 
@@ -234,8 +252,8 @@ defn map [f xs]
         head
             cons (f head) (map f (cdr xs))
 
-let u1 (User {name "alice"})
-let u2 (User {name "bob"})
+let u1 (User {:name "alice"})
+let u2 (User {:name "bob"})
 let shown (map User.show (list u1 u2))
 concat (u1.greet "hi") " | " (u1.show) " | " (str shown)
 `
@@ -254,11 +272,11 @@ anno read_user [m.User] Str
 defn read_user [u]
     match u
         (m.User inner)
-            inner.name
+            inner :name
 
 let u (m.make_user "alice")
-let b (m.Box {val u})
-concat (read_user u) "|" (b.val.show) "|" ((b.get).show) "|" (m.User.greet u "yo") "|" (42.show) "|" (p.Printable.show 7)
+let b (m.Box {:val u})
+concat (read_user u) "|" ((b :val).show) "|" ((b.get).show) "|" (m.User.greet u "yo") "|" (42.show) "|" (p.Printable.show 7)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

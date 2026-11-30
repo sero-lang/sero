@@ -19,6 +19,7 @@ func TestUnifiedTypeSymbols(t *testing.T) {
 			{code: `= 'Bool 'Bool`, expected: "true"},
 			{code: `= 'Nil 'Nil`, expected: "true"},
 			{code: `= 'Symbol 'Symbol`, expected: "true"},
+			{code: `= 'Keyword 'Keyword`, expected: "true"},
 			{code: `= 'Int 'Str`, expected: "false"},
 			{code: `= 'List 'List`, expected: "true"},
 		}
@@ -64,6 +65,43 @@ if (= 'a 'a) (label s) "fail"
 		assert.Equal(t, "good", evaluated.String())
 	})
 
+	t.Run("Keyword type in equality, match, and protocol dispatch", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+type Tag Keyword
+type Headers (Map Keyword Str)
+
+protocol Printable [a]
+    anno show [a] Str
+
+impl Printable Keyword
+    msg show [kw]
+        str kw
+
+anno describe [Keyword] Str
+defn describe [k]
+    match k
+        :ok
+            "good"
+        _
+            "other"
+
+let t1 (Tag :ok)
+let kw (unwrap t1)
+if (= :a :a) (concat (describe kw) ":" (:id.show)) "fail"
+`
+		p := parser.NewParser(code)
+		p.Parse()
+		var emptyErrors []*parser.ParserError
+		assert.Equal(t, emptyErrors, p.Errors)
+		evaluated, err := Eval(p.Program, env, nil)
+		if err != nil {
+			t.Fatalf("Eval error: %s", err)
+		}
+		assert.Equal(t, "good::id", evaluated.String())
+	})
+
 	t.Run("match on bare built-in types resolved from env", func(t *testing.T) {
 		tests := []struct {
 			code     string
@@ -76,6 +114,14 @@ match 'hello
         "sym"
 `,
 				expected: "sym",
+			},
+			{
+				code: `
+match :hello
+    Keyword
+        "kw"
+`,
+				expected: "kw",
 			},
 			{
 				code: `
@@ -95,7 +141,7 @@ match [1 2]
 			},
 			{
 				code: `
-match {a 1}
+match {:a 1}
     Struct
         "struct"
 `,

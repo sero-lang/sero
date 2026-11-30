@@ -168,24 +168,6 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 					Type:  n.Type,
 				}, nil
 
-			case "set":
-				if len(rest.Value) != 2 {
-					return n, nil
-				}
-				lhsExp, err := macroExpandRec(rest.Value[0], env, module, depth)
-				if err != nil {
-					return nil, err
-				}
-				rhsExp, err := macroExpandRec(rest.Value[1], env, module, depth)
-				if err != nil {
-					return nil, err
-				}
-				return &ast.List{
-					Token: n.Token,
-					Value: []ast.Node{first, lhsExp, rhsExp},
-					Type:  n.Type,
-				}, nil
-
 			case "impl":
 				// Keep protocol/type target & `anno` clauses verbatim; expand each `(msg ...)` body.
 				vals := make([]ast.Node, len(n.Value))

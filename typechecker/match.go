@@ -199,6 +199,9 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 	case *ast.Nil:
 		b, err := checkLiteralPattern(p.GetToken(), ast.ANilType, targetType)
 		return b, ast.ANilType, err
+	case *ast.Keyword:
+		b, err := checkLiteralPattern(p.GetToken(), ast.AKeywordType, targetType)
+		return b, nil, err
 	default:
 		return nil, nil, typeErr(pattern.GetToken(), "unsupported match pattern %T", pattern)
 	}

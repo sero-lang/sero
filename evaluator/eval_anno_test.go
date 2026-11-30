@@ -188,7 +188,7 @@ anno bad Int
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		p1 := parser.NewParser(`struct User {name Str}`)
+		p1 := parser.NewParser(`struct User {:name Str}`)
 		p1.Parse()
 		var emptyErrors []*parser.ParserError
 		assert.Equal(t, emptyErrors, p1.Errors)

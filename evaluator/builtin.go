@@ -85,6 +85,9 @@ func nodesEqual(first, second ast.Node) bool {
 	case *ast.Symbol:
 		b, ok := second.(*ast.Symbol)
 		return ok && a.Value == b.Value
+	case *ast.Keyword:
+		b, ok := second.(*ast.Keyword)
+		return ok && a.Value == b.Value
 	case *ast.List:
 		b, ok := second.(*ast.List)
 		if !ok || len(a.Value) != len(b.Value) {

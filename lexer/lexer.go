@@ -219,8 +219,14 @@ func (l *lexer) NextToken() *tokens.Token {
 		}
 		// even though we stoped at " and didn't capture it, we do want to move past it
 	} else if l.ch == ':' {
-		l.addErrorAt(token.Line, token.Col, "Unexpected ':'; keywords are not supported (use bare field names in structs)")
-		return nil
+		l.readChar()
+		if !isSymbol(l.ch) {
+			l.addErrorAt(token.Line, token.Col, "Expected keyword name after ':'")
+			return nil
+		}
+		token.Type = tokens.KEYWORD
+		token.Literal = ":" + l.read(isSymbol)
+		return &token
 	} else if l.ch == '\t' {
 		l.addErrorAt(token.Line, token.Col, "Tabs are not allowed; use 4 spaces for indentation.")
 		return nil

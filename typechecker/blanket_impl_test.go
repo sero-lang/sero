@@ -11,7 +11,7 @@ import (
 func TestBlanketImplTypechecking(t *testing.T) {
 	t.Run("recursive blanket impls on List and Box with nested containers and rigid generics", func(t *testing.T) {
 		code := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 protocol Printable [a]
     anno show [a] Str
@@ -36,7 +36,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" (b.value.show) ")"
+        concat "Box(" ((b :value).show) ")"
 
 anno show_nested [(Box (List a))] Str
     where (Printable a)
@@ -53,11 +53,11 @@ defn render_existential [x]
 
 let s1 ((list 1 2 3).show)
 let s2 ((list (list 1 2) (list 3)).show)
-let s3 ((Box {value (list 1 2)}).show)
-let s4 ((list (Box {value "hi"})).show)
-let s5 (show_nested (Box {value (list 7 8)}))
-let s6 (render_box Box.show (Box {value 9}))
-let s7 (render_existential (Box {value (list 1 2)}))
+let s3 ((Box {:value (list 1 2)}).show)
+let s4 ((list (Box {:value "hi"})).show)
+let s5 (show_nested (Box {:value (list 7 8)}))
+let s6 (render_box Box.show (Box {:value 9}))
+let s7 (render_existential (Box {:value (list 1 2)}))
 concat s1 s2 s3 s4 s5 s6 s7
 `
 		typ, err := checkGenericsCode(t, code)
@@ -67,7 +67,7 @@ concat s1 s2 s3 s4 s5 s6 s7
 
 	t.Run("rejects missing inner impl across direct call, map, higher-order fn, and existential", func(t *testing.T) {
 		base := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 type SecretId Int
 
 protocol Printable [a]
@@ -89,7 +89,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        b.value.show
+        (b :value).show
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -114,7 +114,7 @@ defn render_secret_box [f b]
 		}{
 			{
 				name: "direct Box of non-Printable",
-				tail: `(Box {value (SecretId 1)}).show`,
+				tail: `(Box {:value (SecretId 1)}).show`,
 				want: "SecretId does not satisfy constraint (Printable SecretId)",
 			},
 			{
@@ -124,22 +124,22 @@ defn render_secret_box [f b]
 			},
 			{
 				name: "nested Box of List of non-Printable",
-				tail: `(Box {value (list (SecretId 1))}).show`,
+				tail: `(Box {:value (list (SecretId 1))}).show`,
 				want: "SecretId does not satisfy constraint (Printable SecretId)",
 			},
 			{
 				name: "map Printable.show over List of Box of non-Printable",
-				tail: `map Printable.show (list (Box {value (SecretId 1)}))`,
+				tail: `map Printable.show (list (Box {:value (SecretId 1)}))`,
 				want: "SecretId does not satisfy constraint (Printable SecretId)",
 			},
 			{
 				name: "existential Printable rejects Box of non-Printable",
-				tail: `render_existential (Box {value (SecretId 1)})`,
+				tail: `render_existential (Box {:value (SecretId 1)})`,
 				want: "expected Printable, got (Box SecretId)",
 			},
 			{
 				name: "non-generic higher-order fn rejects Printable.show for (Box SecretId)",
-				tail: `render_secret_box Printable.show (Box {value (SecretId 1)})`,
+				tail: `render_secret_box Printable.show (Box {:value (SecretId 1)})`,
 				want: "expected (Fn [(Box SecretId)] Str)",
 			},
 			{
@@ -160,7 +160,7 @@ defn render_secret_box [f b]
 
 	t.Run("strict non-overlap coherence rejects conflicting impls in both orders", func(t *testing.T) {
 		proto := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 protocol Printable [a]
     anno show [a] Str
@@ -208,11 +208,11 @@ impl Printable (List Int)
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        b.value.show
+        (b :value).show
 
 impl Printable (Box Int)
     msg show [b]
-        str b.value
+        str (b :value)
 `,
 				want: "overlapping implementation",
 			},
@@ -263,7 +263,7 @@ impl Printable (Box a)
 
 	t.Run("super-constraints and unconstrained blanket impl on empty list", func(t *testing.T) {
 		code := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 protocol Eq [a]
     anno eq [a a] Bool
@@ -283,12 +283,12 @@ impl Ord Int
 impl Eq (Box a)
     where (Eq a)
     msg eq [x y]
-        x.value.eq y.value
+        (x :value).eq (y :value)
 
 impl Ord (Box a)
     where (Ord a)
     msg lt [x y]
-        x.value.lt y.value
+        (x :value).lt (y :value)
 
 protocol Size [a]
     anno size [a] Int
@@ -301,7 +301,7 @@ impl Size (List a)
             _
                 + 1 ((cdr xs).size)
 
-let ok ((Box {value 1}).lt (Box {value 2}))
+let ok ((Box {:value 1}).lt (Box {:value 2}))
 let n ('().size)
 let m ((list 1 2 3).size)
 if ok (+ n m) 0
@@ -312,7 +312,7 @@ if ok (+ n m) 0
 
 		// Missing super-constraint impl for Ord (Box a) when Eq (Box a) doesn't exist must fail.
 		badSuper := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 protocol Eq [a]
     anno eq [a a] Bool
@@ -324,7 +324,7 @@ protocol Ord [a]
 impl Ord (Box a)
     where (Ord a)
     msg lt [x y]
-        x.value.lt y.value
+        (x :value).lt (y :value)
 `
 		_, err = checkGenericsCode(t, badSuper)
 		require.Error(t, err)

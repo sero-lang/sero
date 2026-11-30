@@ -9,20 +9,20 @@ import (
 )
 
 func TestEvalStruct(t *testing.T) {
-	t.Run("struct", func(t *testing.T) {
+	t.Run("struct get and fluent in-place set", func(t *testing.T) {
 		code := `
 struct User {
-    name Str
-    age Int
+    :id Int
+    :username Str
 }
 
-anno get-name [User] Str
-defn get-name [user]
-    user.name
+anno get-username [User] Str
+defn get-username [user]
+    user :username
 
-let user (User {name "alice" age 30})
-set user.name "alicia"
-get-name user
+let auser (User {:id 1 :username "blah"})
+let updated ((auser :id 2) :username "alicia")
+concat (str (auser :id)) ":" (get-username updated)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -37,21 +37,21 @@ get-name user
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, `alicia`, evaluated.String())
+		assert.Equal(t, `2:alicia`, evaluated.String())
 	})
 
 	t.Run("struct with default values", func(t *testing.T) {
 		// Test that missing fields get zero values (Go-like behavior)
 		code := `
 struct Config {
-    name Str
-    count Int
-    items (Vec Str)
-    active Bool
+    :name Str
+    :count Int
+    :items (Vec Str)
+    :active Bool
 }
 
-let config (Config {name "test"})
-config.count
+let config (Config {:name "test"})
+config :count
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -74,12 +74,12 @@ config.count
 	t.Run("struct default value for vector", func(t *testing.T) {
 		code := `
 struct Config {
-    name Str
-    items (Vec Str)
+    :name Str
+    :items (Vec Str)
 }
 
-let config (Config {name "test"})
-config.items
+let config (Config {:name "test"})
+config :items
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -102,12 +102,12 @@ config.items
 	t.Run("struct default value for bool", func(t *testing.T) {
 		code := `
 struct Config {
-    name Str
-    active Bool
+    :name Str
+    :active Bool
 }
 
-let config (Config {name "test"})
-config.active
+let config (Config {:name "test"})
+config :active
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -131,12 +131,12 @@ config.active
 		// Verify that providing all fields still works
 		code := `
 struct Point {
-    x Int
-    y Int
+    :x Int
+    :y Int
 }
 
-let p (Point {x 10 y 20})
-+ p.x p.y
+let p (Point {:x 10 :y 20})
++ (p :x) (p :y)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {

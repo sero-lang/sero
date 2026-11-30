@@ -52,10 +52,10 @@ func checkCodeWithEnv(t *testing.T, code string, env *TypeEnv) (ast.TypeAsserter
 func TestGenericsUnifiedTypeAndCapitalization(t *testing.T) {
 	t.Run("parameterized struct Box and alias IntBox", func(t *testing.T) {
 		code := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 alias IntBox (Box Int)
-let b (IntBox {value 42})
-b.value
+let b (IntBox {:value 42})
+b :value
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -64,7 +64,7 @@ b.value
 
 	t.Run("old typefn keyword is no longer accepted", func(t *testing.T) {
 		code := `
-typefn Box [t] {value t}
+typefn Box [t] {:value t}
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -84,7 +84,7 @@ typefn Box [t] {value t}
 			},
 			{
 				name:    "uppercase parameterized type param",
-				code:    "type Box [T]\n    {value T}",
+				code:    "type Box [T]\n    {:value T}",
 				wantErr: "must start with a lowercase letter",
 			},
 			{

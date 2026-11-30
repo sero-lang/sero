@@ -191,22 +191,22 @@ anno g [Str] Str
 
 	t.Run("struct getter and setter field validation", func(t *testing.T) {
 		unknownField := `
-struct User {name Str age Int}
-let u (User {name "Alice" age 30})
-u.missing
+struct User {:name Str :age Int}
+let u (User {:name "Alice" :age 30})
+u :missing
 `
 		_, err := checkCode(t, unknownField)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "field or message 'missing' does not exist on User")
+		assert.Contains(t, err.Error(), "field :missing does not exist on User")
 
 		wrongSetterType := `
-struct User {name Str age Int}
-let u (User {name "Alice" age 30})
-set u.age "thirty"
+struct User {:name Str :age Int}
+let u (User {:name "Alice" :age 30})
+u :age "thirty"
 `
 		_, err = checkCode(t, wrongSetterType)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "field age: expected Int, got Str")
+		assert.Contains(t, err.Error(), "field :age: expected Int, got Str")
 	})
 
 	t.Run("higher-order function signature checking", func(t *testing.T) {
@@ -251,5 +251,33 @@ match pair
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
 		assert.Equal(t, "Str", ast.TypeName(typ))
+	})
+
+	t.Run("keyword literal and match pattern checking", func(t *testing.T) {
+		good := `
+anno describe_kw [Keyword] Str
+defn describe_kw [k]
+    match k
+        :ok
+            "good"
+        :err
+            "bad"
+        _
+            "other"
+describe_kw :ok
+`
+		typ, err := checkCode(t, good)
+		require.NoError(t, err)
+		assert.Equal(t, "Str", ast.TypeName(typ))
+
+		bad := `
+let n 42
+match n
+    :ok
+        "oops"
+`
+		_, err = checkCode(t, bad)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "match literal of type Keyword cannot match target of type Int")
 	})
 }

@@ -75,8 +75,6 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 			return c.checkDo(rest, env)
 		case "let":
 			return c.checkLet(first, rest, env)
-		case "set":
-			return c.checkSet(first, rest, env)
 		case ".":
 			return c.checkDot(form, first, rest, env)
 		case "if":
@@ -124,6 +122,8 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 		return ast.ABoolType, nil
 	case *ast.Nil:
 		return ast.ANilType, nil
+	case *ast.Keyword:
+		return ast.AKeywordType, nil
 	case *ast.Symbol:
 		b, ok := env.Get(n.Value)
 		if !ok {
@@ -238,7 +238,7 @@ func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap expects a nominal wrapper type, got %s", ast.TypeName(argType))
 	}
 	if nt.Def.IsStruct {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on struct type %s; access fields with .field instead", ast.TypeName(nt))
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on struct type %s; access fields with :field instead", ast.TypeName(nt))
 	}
 	return nt.InstantiatedBody(), nil
 }
@@ -516,6 +516,8 @@ func quotedNodeType(n ast.Node) ast.TypeAsserter {
 		return ast.ANilType
 	case *ast.Symbol:
 		return ast.ASymbolType
+	case *ast.Keyword:
+		return ast.AKeywordType
 	case *ast.List:
 		if len(n.Value) == 0 {
 			return ast.AEmptyListType

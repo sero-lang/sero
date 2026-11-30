@@ -26,6 +26,8 @@ func FormatValue(node ast.Node) string {
 		return v.String()
 	case *ast.Symbol:
 		return v.String()
+	case *ast.Keyword:
+		return v.String()
 	case *ast.Vector:
 		parts := make([]string, len(v.Value))
 		for i, elem := range v.Value {

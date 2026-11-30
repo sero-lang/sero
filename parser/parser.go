@@ -242,6 +242,12 @@ func (p *Parser) parseNode() ast.Node {
 			Value: p.token.Literal,
 			Type:  ast.ASymbolType,
 		}
+	} else if p.token.Type == tokens.KEYWORD {
+		return &ast.Keyword{
+			Token: p.token,
+			Value: p.token.Literal,
+			Type:  ast.AKeywordType,
+		}
 	} else if p.token.Type == tokens.TILD {
 		return &ast.Symbol{
 			Token: p.token,
@@ -364,14 +370,14 @@ func (p *Parser) parseStruct() *ast.Struct {
 		}
 
 		if count%2 == 1 {
-			if p.token.Type != tokens.SYMBOL {
-				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Struct key must be a field name symbol."})
+			if p.token.Type != tokens.KEYWORD {
+				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Struct key must be a keyword."})
 				return nil
 			}
-			curStructField.Key = &ast.Symbol{
+			curStructField.Key = &ast.Keyword{
 				Token: p.token,
 				Value: p.token.Literal,
-				Type:  ast.ASymbolType,
+				Type:  ast.AKeywordType,
 			}
 		} else {
 			curStructField.Value = p.parseExpr()

@@ -5,6 +5,7 @@ import (
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/lm/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,17 +22,17 @@ func TestInherentImplTypeChecking(t *testing.T) {
 	t.Run("concrete inherent impl with multiple messages and mutual calls", func(t *testing.T) {
 		env := newTestTypeEnv()
 		code := `
-struct User {name Str age Int}
+struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
     msg label [u]
-        u.name
+        u :name
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix ", " (u.label)
 
-let u (User {name "alice" age 30})
+let u (User {:name "alice" :age 30})
 u.greet "hello"
 `
 		got, err := checkSelectorCode(t, env, nil, code)
@@ -42,17 +43,17 @@ u.greet "hello"
 	t.Run("generic inherent impl (Box t) with method-level generic", func(t *testing.T) {
 		env := newTestTypeEnv()
 		code := `
-struct Box [t] {val t}
+struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
     msg get [b]
-        b.val
+        b :val
     anno map_box [(Box t) (Fn [t] u)] (Box u)
     msg map_box [b f]
-        Box {val (f b.val)}
+        Box {:val (f (b :val))}
 
-let b (Box {val 41})
+let b (Box {:val 41})
 let b2 (b.map_box (fn [n] (+ n 1)))
 b2.get
 `
@@ -70,28 +71,28 @@ b2.get
 			{
 				name: "missing anno before msg",
 				code: `
-struct User {name Str}
+struct User {:name Str}
 impl User
     msg label [u]
-        u.name
+        u :name
 `,
 				wantErr: "Undeclared message User.label",
 			},
 			{
 				name: "defn instead of msg in inherent impl",
 				code: `
-struct User {name Str}
+struct User {:name Str}
 impl User
     anno label [User] Str
     defn label [u]
-        u.name
+        u :name
 `,
 				wantErr: "clauses must be (anno ...) and (msg name [args...] body...)",
 			},
 			{
 				name: "receiver mismatch at arg 0",
 				code: `
-struct User {name Str}
+struct User {:name Str}
 impl User
     anno label [Int] Str
     msg label [n]
@@ -102,11 +103,11 @@ impl User
 			{
 				name: "duplicate inherent message on same type",
 				code: `
-struct User {name Str}
+struct User {:name Str}
 impl User
     anno label [User] Str
     msg label [u]
-        u.name
+        u :name
     anno label [User] Str
     msg label [u]
         "dup"
@@ -126,19 +127,19 @@ impl Int
 			{
 				name: "inherent impl on alias rejected",
 				code: `
-struct User {name Str}
+struct User {:name Str}
 alias Account User
 impl Account
     anno label [Account] Str
     msg label [u]
-        u.name
+        u :name
 `,
 				wantErr: "cannot define inherent impl on alias 'Account'",
 			},
 			{
 				name: "inherent msg return type mismatch",
 				code: `
-struct User {name Str}
+struct User {:name Str}
 impl User
     anno label [User] Str
     msg label [u]
@@ -160,63 +161,63 @@ impl User
 }
 
 func TestMemberCollisionsAndProtocolAmbiguity(t *testing.T) {
-	t.Run("inherent message colliding with struct field is rejected", func(t *testing.T) {
-		env := newTestTypeEnv()
-		code := `
-struct User {name Str}
+	t.Run("inherent and protocol messages may share names with struct fields", func(t *testing.T) {
+		codeInherent := `
+struct User {:name Str}
 impl User
     anno name [User] Str
     msg name [u]
-        u.name
+        concat "@" (u :name)
+let u (User {:name "alice"})
+concat (u :name) ":" (u.name)
 `
-		_, err := checkSelectorCode(t, env, nil, code)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with struct field 'name'")
-	})
+		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, codeInherent)
+		require.NoError(t, err)
+		assert.Equal(t, ast.AStrType, got)
 
-	t.Run("protocol message colliding with struct field is rejected", func(t *testing.T) {
-		env := newTestTypeEnv()
-		code := `
-struct User {name Str}
+		codeProto := `
+struct User {:name Str}
 protocol Named [a]
     anno name [a] Str
 impl Named User
     msg name [u]
-        u.name
+        concat "#" (u :name)
+let u (User {:name "alice"})
+concat (u :name) ":" (u.name)
 `
-		_, err := checkSelectorCode(t, env, nil, code)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with struct field 'name'")
+		got, err = checkSelectorCode(t, newTestTypeEnv(), nil, codeProto)
+		require.NoError(t, err)
+		assert.Equal(t, ast.AStrType, got)
 	})
 
 	t.Run("inherent message and protocol message with same name collide in both orders", func(t *testing.T) {
 		code1 := `
-struct User {name Str}
+struct User {:name Str}
 protocol Show [a]
     anno show [a] Str
 impl User
     anno show [User] Str
     msg show [u]
-        u.name
+        u :name
 impl Show User
     msg show [u]
-        u.name
+        u :name
 `
 		_, err := checkSelectorCode(t, newTestTypeEnv(), nil, code1)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "collides with inherent message 'show'")
 
 		code2 := `
-struct User {name Str}
+struct User {:name Str}
 protocol Show [a]
     anno show [a] Str
 impl Show User
     msg show [u]
-        u.name
+        u :name
 impl User
     anno show [User] Str
     msg show [u]
-        u.name
+        u :name
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, code2)
 		require.Error(t, err)
@@ -225,7 +226,7 @@ impl User
 
 	t.Run("same message name in two protocols works on distinct types and disambiguates on same type", func(t *testing.T) {
 		codeOK := `
-struct User {name Str}
+struct User {:name Str}
 protocol Display [a]
     anno fmt [a] Str
 protocol Debug [a]
@@ -241,13 +242,13 @@ impl Debug Str
 
 impl Display User
     msg fmt [u]
-        u.name
+        u :name
 
 impl Debug User
     msg fmt [u]
-        concat "User(" u.name ")"
+        concat "User(" (u :name) ")"
 
-let u (User {name "alice"})
+let u (User {:name "alice"})
 concat (42.fmt) "|" ("hi".fmt) "|" (Display.fmt u) "|" (Debug.fmt u)
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, codeOK)
@@ -255,7 +256,7 @@ concat (42.fmt) "|" ("hi".fmt) "|" (Display.fmt u) "|" (Debug.fmt u)
 		assert.Equal(t, ast.AStrType, got)
 
 		codeAmbig := `
-struct User {name Str}
+struct User {:name Str}
 protocol Display [a]
     anno fmt [a] Str
 protocol Debug [a]
@@ -263,13 +264,13 @@ protocol Debug [a]
 
 impl Display User
     msg fmt [u]
-        u.name
+        u :name
 
 impl Debug User
     msg fmt [u]
-        concat "User(" u.name ")"
+        concat "User(" (u :name) ")"
 
-let u (User {name "alice"})
+let u (User {:name "alice"})
 u.fmt
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, codeAmbig)
@@ -278,18 +279,18 @@ u.fmt
 	})
 }
 
-func TestSetAndFirstClassSelectorsTypeChecking(t *testing.T) {
-	t.Run("set field and nested field return Nil and reject mismatches", func(t *testing.T) {
+func TestStructAccessAndFirstClassSelectorsTypeChecking(t *testing.T) {
+	t.Run("keyword field get and fluent set return struct type and reject invalid accesses", func(t *testing.T) {
 		okCode := `
-struct Profile {city Str}
-struct User {name Str age Int profile Profile}
-let u (User {name "alice" age 30 profile (Profile {city "Paris"})})
-set u.name "bob"
-set u.profile.city "Tokyo"
+struct Profile {:city Str}
+struct User {:name Str :age Int :profile Profile}
+let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+let u2 ((u :name "bob") :age 31)
+((u2 :profile) :city "Tokyo") :city
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, okCode)
 		require.NoError(t, err)
-		assert.Equal(t, ast.ANilType, got)
+		assert.Equal(t, ast.AStrType, got)
 
 		badCases := []struct {
 			name    string
@@ -299,36 +300,66 @@ set u.profile.city "Tokyo"
 			{
 				name: "field value type mismatch",
 				code: `
-struct User {age Int}
-let u (User {age 1})
-set u.age "wrong"
+struct User {:age Int}
+let u (User {:age 1})
+u :age "wrong"
 `,
-				wantErr: "expected Int, got Str",
+				wantErr: "field :age: expected Int, got Str",
 			},
 			{
 				name: "unknown field",
 				code: `
-struct User {age Int}
-let u (User {age 1})
-set u.missing 1
+struct User {:age Int}
+let u (User {:age 1})
+u :missing 1
 `,
-				wantErr: "field missing does not exist on User",
+				wantErr: "field :missing does not exist on User",
 			},
 			{
-				name: "non-struct target",
+				name: "dynamic keyword variable rejected on concrete struct",
 				code: `
-let n 42
-set n.val 1
+struct User {:age Int}
+let u (User {:age 1})
+let k :age
+u k
 `,
-				wantErr: "set target must be a struct, got Int",
+				wantErr: "field access requires a keyword literal",
 			},
 			{
-				name: "non-dot target",
+				name: "untyped Struct field access rejected",
 				code: `
-let n 42
-set n 1
+anno take_struct [Struct] Any
+defn take_struct [s]
+    s :id
 `,
-				wantErr: "set target must be a struct field selector",
+				wantErr: "cannot access fields on untyped Struct",
+			},
+			{
+				name: "dot field access rejected on struct",
+				code: `
+struct User {:age Int}
+let u (User {:age 1})
+u.age
+`,
+				wantErr: "type User has no message 'age'",
+			},
+			{
+				name: "set special form removed",
+				code: `
+struct User {:age Int}
+let u (User {:age 1})
+set u :age 2
+`,
+				wantErr: "Undeclared function set",
+			},
+			{
+				name: "non-keyword key rejected",
+				code: `
+struct User {:age Int}
+let u (User {:age 1})
+u "age"
+`,
+				wantErr: "struct field key must be a Keyword, got Str",
 			},
 		}
 		for _, tc := range badCases {
@@ -342,16 +373,16 @@ set n 1
 
 	t.Run("bound and unbound first-class message types and callable struct fields", func(t *testing.T) {
 		code := `
-struct User {name Str}
-struct Button {on_click (Fn [Str] Str)}
+struct User {:name Str}
+struct Button {:on_click (Fn [Str] Str)}
 
 impl User
     anno label [User] Str
     msg label [u]
-        u.name
+        u :name
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix u.name
+        concat prefix (u :name)
 
 protocol Show [a]
     anno show [a] Str
@@ -376,13 +407,14 @@ anno take_int_show [(Fn [Int] Str)] Str
 defn take_int_show [f]
     f 99
 
-let u (User {name "alice"})
-let btn (Button {on_click (fn [(Str s)] (concat "clicked:" s))})
+let u (User {:name "alice"})
+let btn (Button {:on_click (fn [(Str s)] (concat "clicked:" s))})
+let btn2 (btn :on_click (fn [s] (concat "updated:" s)))
 let f0 u.label
 let f1 u.greet
 let u_greet User.greet
 let i_show Int.show
-concat (take_bound_0 f0) (take_bound_1 f1) (take_unbound u_greet u) (take_int_show i_show) (btn.on_click "ok")
+concat (take_bound_0 f0) (take_bound_1 f1) (take_unbound u_greet u) (take_int_show i_show) ((btn2 :on_click) "ok")
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, code)
 		require.NoError(t, err)
@@ -397,7 +429,7 @@ func TestModuleQualifiedSelectorsTypeChecking(t *testing.T) {
 		IsStruct: true,
 		Body: &ast.StructType{
 			Entries: map[string]*ast.FieldType{
-				"name": {Field: &ast.Symbol{Value: "name"}, Type: ast.AStrType},
+				":name": {Field: &ast.Keyword{Value: ":name", Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":name"}}, Type: ast.AStrType},
 			},
 		},
 	}
@@ -410,7 +442,7 @@ func TestModuleQualifiedSelectorsTypeChecking(t *testing.T) {
 		TypeParams: []string{"t"},
 		Body: &ast.StructType{
 			Entries: map[string]*ast.FieldType{
-				"val": {Field: &ast.Symbol{Value: "val"}, Type: tVar},
+				":val": {Field: &ast.Keyword{Value: ":val", Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":val"}}, Type: tVar},
 			},
 		},
 	}
@@ -437,14 +469,14 @@ import m
 
 anno get_name [m.User] Str
 defn get_name [u]
-    u.name
+    u :name
 
 anno get_box [(m.Box Int)] Int
 defn get_box [b]
-    b.val
+    b :val
 
-let u (m.User {name "alice"})
-let b (m.Box {val (m.add 20 22)})
+let u (m.User {:name "alice"})
+let b (m.Box {:val (m.add 20 22)})
 concat (get_name u) ":" (str (get_box b))
 `
 	got, err := checkSelectorCode(t, newTestTypeEnv(), loader, code)

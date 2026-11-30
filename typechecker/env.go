@@ -97,16 +97,17 @@ func NewTypeEnv() *TypeEnv {
 	ast.ConnectCircularReferences()
 	return &TypeEnv{
 		bindings: map[string]Binding{
-			"Int":    {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
-			"Str":    {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
-			"Bool":   {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
-			"Nil":    {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
-			"Symbol": {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
-			"Expr":   {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
-			"Any":    {Kind: BindType, Type: ast.AAnyType, Def: ast.AAnyType},
-			"List":   {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
-			"Vec":    {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
-			"Struct": {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
+			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
+			"Str":     {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
+			"Bool":    {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
+			"Nil":     {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
+			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
+			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
+			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
+			"Any":     {Kind: BindType, Type: ast.AAnyType, Def: ast.AAnyType},
+			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
+			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
+			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
 		},
 		state: &typeEnvState{
 			clonedProtos:  make(map[*ast.Protocol]*ast.Protocol),
@@ -599,6 +600,8 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		return ast.ANilType
 	case *ast.Symbol:
 		return ast.ASymbolType
+	case *ast.Keyword:
+		return ast.AKeywordType
 	case *ast.BoundMethod:
 		return v.Type
 	case *ast.Vector:

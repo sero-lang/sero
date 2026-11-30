@@ -13,15 +13,16 @@ func TestThreadingMacros(t *testing.T) {
 		code := `
 import core [-> ->>]
 
-struct User {name Str age Int}
+struct Profile {:city Str}
+struct User {:name Str :age Int :profile Profile}
 
 impl User
     anno label [User] Str
     msg label [u]
-        concat u.name ":" (str u.age)
+        concat (u :name) ":" (str (u :age))
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix " " u.name
+        concat prefix " " (u :name)
 
 anno shout [Str] Str
 defn shout [s]
@@ -34,7 +35,7 @@ defn wrap [s left right]
 let n1 (-> 10 (+ 5) (+ 27))
 let n2 (-> 42)
 
-let u (User {name "alice" age 30})
+let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
 let s1
     -> u
         User.greet "hello"
@@ -47,12 +48,21 @@ let s2
         (fn [(Str s)] (concat "label=" s))
 
 let s3 (-> u User.label (fn [(Str s)] (concat "inline=" s)))
+let city1 (-> u :profile :city)
+let city2
+    -> u
+        :profile
+        :city
 
-concat (str n1) "|" (str n2) "|" s1 "|" s2 "|" s3
+-> u
+    :age 31
+    :name "bob"
+
+concat (str n1) "|" (str n2) "|" s1 "|" s2 "|" s3 "|" city1 "|" city2 "|" (u.label)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "42|42|[hello alice]!|label=alice:30|inline=alice:30", val.String())
+		assert.Equal(t, "42|42|[hello alice]!|label=alice:30|inline=alice:30|Paris|Paris|bob:31", val.String())
 	})
 
 	t.Run("thread-last ->> inline and multiline with map, filter, reduce, and protocol methods", func(t *testing.T) {

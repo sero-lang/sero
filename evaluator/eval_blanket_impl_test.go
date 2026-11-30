@@ -11,7 +11,7 @@ func TestBlanketImplRuntime(t *testing.T) {
 	t.Run("recursive blanket Printable on List and Box with nested containers and map show", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 protocol Printable [a]
     anno show [a] Str
@@ -46,7 +46,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" (b.value.show) ")"
+        concat "Box(" ((b :value).show) ")"
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -62,9 +62,9 @@ defn show_empty_int_list [xs]
 
 let s1 ((list 1 2 3).show)
 let s2 ((list (list 1 2) (list 3)).show)
-let s3 ((Box {value (list 1 2)}).show)
+let s3 ((Box {:value (list 1 2)}).show)
 let s4 (show_empty_int_list '())
-let s5 ((map Printable.show (list (Box {value 1}) (Box {value 2}))).show)
+let s5 ((map Printable.show (list (Box {:value 1}) (Box {:value 2}))).show)
 concat s1 " | " s2 " | " s3 " | " s4 " | " s5
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -98,7 +98,7 @@ concat (str total) ":" joined
 	t.Run("runtime match on existential Printable respects blanket impl constraints", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct Box [t] {value t}
+struct Box [t] {:value t}
 type SecretId Int
 
 protocol Printable [a]
@@ -120,7 +120,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" (b.value.show) ")"
+        concat "Box(" ((b :value).show) ")"
 
 anno describe_any [Any] Str
 defn describe_any [v]
@@ -130,9 +130,9 @@ defn describe_any [v]
         _
             "not-printable"
 
-let r1 (describe_any (Box {value 42}))
-let r2 (describe_any (Box {value (list 1 2)}))
-let r3 (describe_any (Box {value (SecretId 99)}))
+let r1 (describe_any (Box {:value 42}))
+let r2 (describe_any (Box {:value (list 1 2)}))
+let r3 (describe_any (Box {:value (SecretId 99)}))
 let r4 (describe_any (list (SecretId 99)))
 concat r1 " | " r2 " | " r3 " | " r4
 `

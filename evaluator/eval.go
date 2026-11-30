@@ -104,8 +104,6 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 			return evalRuntime(syntaxQuote, env, module)
 		case "let":
 			return evalLet(rest, env, module)
-		case "set":
-			return evalSet(first, rest, env, module)
 		case ".":
 			return evalDot(form, first, rest, env, module)
 		case "fn":
@@ -203,6 +201,13 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 		if isBareIndent {
 			return evalRuntime(fn, env, module)
 		}
+		if s, isStruct := fn.(*ast.Struct); isStruct {
+			evaluated, err := evalStruct(s, env, module)
+			if err != nil {
+				return nil, err
+			}
+			return applyResolved(evaluated, fn.GetToken(), params, env, module)
+		}
 		return applyResolved(fn, fn.GetToken(), params, env, module)
 	}
 }
@@ -243,6 +248,11 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 	case *ast.Vector:
 		return evalRuntime(el, env, nil)
 	case *ast.NominalValue:
+		if el.Def.IsStruct {
+			if innerStruct, ok := el.Value.(*ast.Struct); ok {
+				return applyStructAccess(el, innerStruct, callTok, params, env, module)
+			}
+		}
 		if len(params.Value) != 0 {
 			return nil, &EvalError{
 				Token:    callTok,
@@ -251,13 +261,7 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}
 		return el, nil
 	case *ast.Struct:
-		if len(params.Value) != 0 {
-			return nil, &EvalError{
-				Token:    callTok,
-				ErrorMsg: fmt.Sprintf("%s is not callable", el.String()),
-			}
-		}
-		return el, nil
+		return applyStructAccess(el, el, callTok, params, env, module)
 	case *ast.NominalDef:
 		if len(params.Value) == 0 {
 			return el, nil
@@ -298,6 +302,42 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}
 		return el, nil
 	}
+}
+
+func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	numberOfArgs := len(params.Value)
+	if numberOfArgs != 1 && numberOfArgs != 2 {
+		return nil, &EvalError{Token: callTok, ErrorMsg: "A struct takes 1 or 2 arguments."}
+	}
+	arg1, err := evalRuntime(ast.Car(params), env, module)
+	if err != nil {
+		return nil, err
+	}
+	kw, isKW := arg1.(*ast.Keyword)
+	if !isKW {
+		return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("struct field key must be a Keyword, got %s", ast.DescribeValueType(arg1))}
+	}
+	fieldName := kw.String()
+	keyVal, ok := s.Entries[fieldName]
+	if !ok {
+		fieldTok := arg1.GetToken()
+		if fieldTok == nil || (fieldTok.Line == 0 && fieldTok.Col == 0) {
+			fieldTok = callTok
+		}
+		return nil, &EvalError{Token: fieldTok, ErrorMsg: fmt.Sprintf("field %s does not exist", fieldName)}
+	}
+	// get
+	if numberOfArgs == 1 {
+		return keyVal.Value, nil
+	}
+	// set (in-place mutation returning the struct)
+	arg2 := ast.Car(ast.Cdr(params))
+	val, err := evalRuntime(arg2, env, module)
+	if err != nil {
+		return nil, err
+	}
+	keyVal.Value = val
+	return owner, nil
 }
 
 func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
@@ -351,7 +391,7 @@ func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, 
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap expects a nominal wrapper value, got %s", ast.DescribeValueType(val))}
 	}
 	if nv.Def.IsStruct {
-		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap cannot be used on struct %s; access fields with .field instead", nv.Def.Name.Value)}
+		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap cannot be used on struct %s; access fields with :field instead", nv.Def.Name.Value)}
 	}
 	return nv.Value, nil
 }
@@ -936,6 +976,14 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 	case *ast.Nil:
 		if _, ok := value.(*ast.Nil); ok {
 			return map[string]ast.Node{}, true
+		}
+		return nil, false
+
+	case *ast.Keyword:
+		if kw, ok := value.(*ast.Keyword); ok {
+			if kw.Value == p.Value {
+				return map[string]ast.Node{}, true
+			}
 		}
 		return nil, false
 	}

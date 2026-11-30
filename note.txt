@@ -37,11 +37,11 @@ decisions
 	     ,:suburb Str
 	     }
   }
-- keyword-keyed structs for records (with Go-like zero-value defaults on construction)
-  type User {:name Str :id Int}
-  let user (User {:name "alice" :id 1})
+- keyword-keyed structs for records (with Go-like zero-value defaults on construction) separated from dot-selector messages
+  struct User {:name Str :age Int}
+  let user (User {:name "alice" :age 30})
   user :name          ; get -> "alice"
-  user :name "alicia" ; set -> mutates field and returns struct
+  user :name "alicia" ; set -> mutates field in place and returns struct
 - explicit function type annotations via `anno` + `defn`
   anno add [Int Int] Int
   defn add [x y]

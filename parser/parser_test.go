@@ -89,9 +89,14 @@ func TestDotSelectorParsing(t *testing.T) {
 			want: `( do ( ( ' ( ( . u name ) ) ) ) )`,
 		},
 		{
-			name: "keyword-free struct literal",
-			code: `{name "alice" age 30}`,
-			want: `( do ( {age 30 name alice} ) )`,
+			name: "keyword-keyed struct literal",
+			code: `{:name "alice" :age 30}`,
+			want: `( do ( {:age 30 :name alice} ) )`,
+		},
+		{
+			name: "keyword with postfix dot selector",
+			code: `:id.show`,
+			want: `( do ( ( . :id show ) ) )`,
 		},
 	}
 
@@ -103,4 +108,12 @@ func TestDotSelectorParsing(t *testing.T) {
 			assert.Equal(t, tc.want, p.Program.String())
 		})
 	}
+
+	t.Run("non-keyword struct key rejected", func(t *testing.T) {
+		p := NewParser(`{name "alice"}`)
+		p.Parse()
+		if assert.NotEmpty(t, p.Errors) {
+			assert.Contains(t, p.Errors[0].String(), "Struct key must be a keyword.")
+		}
+	})
 }

@@ -8,8 +8,8 @@ import (
 )
 
 // NominalDef defines a nominal type declared via either:
-//   - `struct Name {field Type}` / `struct Name [t...] {field Type}` (IsStruct = true)
-//   - `type Name Underlying`     / `type Name [t...] Underlying`     (IsStruct = false)
+//   - `struct Name {:field Type}` / `struct Name [t...] {:field Type}` (IsStruct = true)
+//   - `type Name Underlying`       / `type Name [t...] Underlying`       (IsStruct = false)
 //
 // Concrete (0-parameter) definitions also have a canonical *NominalType in ZeroType.
 type NominalDef struct {

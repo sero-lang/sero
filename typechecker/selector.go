@@ -400,13 +400,6 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 }
 
 func checkNominalMemberCollision(tok *tokens.Token, def *ast.NominalDef, name string, env *TypeEnv, isInherent bool) error {
-	if def.IsStruct {
-		if st, ok := def.Body.(*ast.StructType); ok && st.Entries != nil {
-			if _, hasField := st.Entries[name]; hasField {
-				return typeErr(tok, "message '%s' collides with struct field '%s' on %s", name, name, def.Name.Value)
-			}
-		}
-	}
 	if _, hasInherent := env.GetNominalMethod(def, name); hasInherent {
 		if isInherent {
 			return typeErr(tok, "redefinition of message '%s' on %s", name, def.Name.Value)
@@ -455,43 +448,6 @@ func InstantiateInherentMethodSig(m *ast.InherentMethod, nt *ast.NominalType) *a
 		Args:        instArgs,
 		ReturnType:  ast.SubstituteType(m.Sig.ReturnType, subst),
 	}
-}
-
-func lookupStructFieldType(t ast.TypeAsserter, fieldName string) (ast.TypeAsserter, bool) {
-	if t == nil {
-		return nil, false
-	}
-	switch v := t.(type) {
-	case *ast.StructType:
-		if v.Entries != nil {
-			if ft, exists := v.Entries[fieldName]; exists {
-				return ft.Type, true
-			}
-		}
-	case *ast.NominalType:
-		if v.Def.IsStruct {
-			if st, ok := v.InstantiatedBody().(*ast.StructType); ok && st.Entries != nil {
-				if ft, exists := st.Entries[fieldName]; exists {
-					return ft.Type, true
-				}
-			}
-		}
-	}
-	return nil, false
-}
-
-func isStructTypeLike(t ast.TypeAsserter) (*ast.StructType, bool) {
-	switch v := t.(type) {
-	case *ast.StructType:
-		return v, true
-	case *ast.NominalType:
-		if v.Def.IsStruct {
-			if st, ok := v.InstantiatedBody().(*ast.StructType); ok {
-				return st, true
-			}
-		}
-	}
-	return nil, false
 }
 
 // collectProtocolFnsForType returns all candidate *ast.ProtocolFns with methodName
@@ -677,18 +633,13 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		return c.resolveTypeMessageExpr(dotTok, target, b, memberSym, env)
 	}
 
-	// Case 3: Value receiver (`u.name`, `u.greet`, `u.show`, `1.=`, `(get_user 1).name`).
+	// Case 3: Value receiver (`u.greet`, `u.show`, `1.=`).
 	recvType, err := c.Check(target, env)
 	if err != nil {
 		return nil, err
 	}
 
-	// 3a. Struct field access.
-	if ft, isField := lookupStructFieldType(recvType, memberSym.Value); isField {
-		return ft, nil
-	}
-
-	// 3b. Inherent method on a nominal type.
+	// 3a. Inherent method on a nominal type.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 			instSig := InstantiateInherentMethodSig(m, nt)
@@ -696,12 +647,9 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		}
 	}
 
-	// 3c. Protocol message bound to receiver value.
+	// 3b. Protocol message bound to receiver value.
 	matched, known := collectProtocolFnsForType(recvType, memberSym.Value, env)
 	if len(matched) == 0 {
-		if _, isStruct := isStructTypeLike(recvType); isStruct {
-			return nil, typeErr(memberSym.GetToken(), "field or message '%s' does not exist on %s", memberSym.Value, ast.TypeName(recvType))
-		}
 		if len(known) > 0 {
 			return nil, typeErr(memberSym.GetToken(), "%s does not implement message '%s' (protocol %s)",
 				ast.TypeName(recvType), memberSym.Value, strings.Join(known, ", "))
@@ -968,18 +916,13 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 		return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", target.String(), memberSym.Value), calleeType, rest, env)
 	}
 
-	// 3. Value receiver call (`u.greet "hi"`, `u.describe "tag"`, `xs.fold 0 (fn [acc x] ...)`, `btn.on_click "ok"`).
+	// 3. Value receiver call (`u.greet "hi"`, `u.describe "tag"`, `xs.fold 0 (fn [acc x] ...)`).
 	recvType, err := c.Check(target, env)
 	if err != nil {
 		return nil, err
 	}
 
-	// 3a. Struct field holding a callable (e.g. `btn.on_click "ok"`).
-	if ft, isField := lookupStructFieldType(recvType, memberSym.Value); isField {
-		return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", target.String(), memberSym.Value), ft, rest, env)
-	}
-
-	// 3b. Inherent method on a nominal type.
+	// 3a. Inherent method on a nominal type.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 			instSig := InstantiateInherentMethodSig(m, nt)
@@ -988,12 +931,9 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 		}
 	}
 
-	// 3c. Protocol message call — delegate directly to checkProtocolCall with receiver prepended at arg 0!
+	// 3b. Protocol message call — delegate directly to checkProtocolCall with receiver prepended at arg 0!
 	matched, known := collectProtocolFnsForType(recvType, memberSym.Value, env)
 	if len(matched) == 0 {
-		if _, isStruct := isStructTypeLike(recvType); isStruct {
-			return nil, typeErr(memberSym.GetToken(), "field or message '%s' does not exist on %s", memberSym.Value, ast.TypeName(recvType))
-		}
 		if len(known) > 0 {
 			return nil, typeErr(memberSym.GetToken(), "%s does not implement message '%s' (protocol %s)",
 				ast.TypeName(recvType), memberSym.Value, strings.Join(known, ", "))
@@ -1047,45 +987,56 @@ func (c *Checker) checkCallableType(callTok *tokens.Token, callName string, call
 		}
 		return c.checkProtocolCall(callTok, ct.Fn, rest.Value, argTypes, env)
 
+	case *ast.StructType:
+		return c.checkStructAccess(callTok, calleeType, ct, rest.Value, env)
+
+	case *ast.NominalType:
+		if ct.Def.IsStruct {
+			if st, ok := ct.InstantiatedBody().(*ast.StructType); ok {
+				return c.checkStructAccess(callTok, calleeType, st, rest.Value, env)
+			}
+		}
+		return nil, typeErr(callTok, "%s is not callable", callName)
+
 	default:
 		return nil, typeErr(callTok, "%s is not callable", callName)
 	}
 }
 
-// checkSet validates `set target.field val` (mutates a struct field in place, returning Nil).
-func (c *Checker) checkSet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) != 2 {
-		return nil, typeErr(first.GetToken(), "set requires a struct field target and a value, e.g. (set u.name \"bob\")")
+// checkStructAccess validates `s :field` (get) and `s :field val` (in-place set returning s).
+// Dynamic keyword keys and untyped Struct field access are rejected statically.
+func (c *Checker) checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, st *ast.StructType, argNodes []ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
+	if len(argNodes) != 1 && len(argNodes) != 2 {
+		return nil, typeErr(callTok, "A struct takes 1 or 2 arguments.")
 	}
-	targetExpr, fieldSym, _, ok := IsDotList(rest.Value[0])
-	if !ok {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "set target must be a struct field selector (e.g. u.name)")
-	}
-	ownerType, err := c.Check(targetExpr, env)
+	keyType, err := c.Check(argNodes[0], env)
 	if err != nil {
 		return nil, err
 	}
-	st, isStruct := isStructTypeLike(ownerType)
-	if !isStruct {
-		return nil, typeErr(nodeToken(targetExpr, first.GetToken()), "set target must be a struct, got %s", ast.TypeName(ownerType))
+	if !isAssignableInEnv(keyType, ast.AKeywordType, env) {
+		return nil, typeErr(nodeToken(argNodes[0], callTok), "struct field key must be a Keyword, got %s", ast.TypeName(keyType))
 	}
-	if st.Entries != nil {
-		field, exists := st.Entries[fieldSym.Value]
-		if !exists {
-			return nil, typeErr(fieldSym.GetToken(), "field %s does not exist on %s", fieldSym.Value, ast.TypeName(ownerType))
-		}
-		valType, err := c.checkExprWithExpected(rest.Value[1], field.Type, env)
-		if err != nil {
-			return nil, err
-		}
-		if !isAssignableInEnv(valType, field.Type, env) {
-			return nil, typeErr(nodeToken(rest.Value[1], first.GetToken()), "field %s: expected %s, got %s",
-				fieldSym.Value, ast.TypeName(field.Type), ast.TypeName(valType))
-		}
-		return ast.ANilType, nil
+	kw, ok := argNodes[0].(*ast.Keyword)
+	if !ok {
+		return nil, typeErr(nodeToken(argNodes[0], callTok), "struct %s field access requires a keyword literal (e.g. :field)", ast.TypeName(structOwnerType))
 	}
-	if _, err := c.Check(rest.Value[1], env); err != nil {
+	if st.Entries == nil {
+		return nil, typeErr(callTok, "cannot access fields on untyped Struct; use a concrete struct type")
+	}
+	field, exists := st.Entries[kw.String()]
+	if !exists {
+		return nil, typeErr(kw.GetToken(), "field %s does not exist on %s", kw.String(), ast.TypeName(structOwnerType))
+	}
+	if len(argNodes) == 1 {
+		return field.Type, nil
+	}
+	valType, err := c.checkExprWithExpected(argNodes[1], field.Type, env)
+	if err != nil {
 		return nil, err
 	}
-	return ast.ANilType, nil
+	if !isAssignableInEnv(valType, field.Type, env) {
+		return nil, typeErr(nodeToken(argNodes[1], callTok), "field %s: expected %s, got %s",
+			kw.String(), ast.TypeName(field.Type), ast.TypeName(valType))
+	}
+	return structOwnerType, nil
 }

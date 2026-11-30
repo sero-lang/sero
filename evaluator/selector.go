@@ -141,37 +141,6 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }
 
-func lookupRuntimeStructField(owner ast.Node, fieldName string) (ast.Node, bool) {
-	switch v := owner.(type) {
-	case *ast.Struct:
-		if entry, ok := v.Entries[fieldName]; ok {
-			return entry.Value, true
-		}
-	case *ast.NominalValue:
-		if v.Def != nil && v.Def.IsStruct {
-			if s, ok := v.Value.(*ast.Struct); ok {
-				if entry, exists := s.Entries[fieldName]; exists {
-					return entry.Value, true
-				}
-			}
-		}
-	}
-	return nil, false
-}
-
-func runtimeStructOf(owner ast.Node) (*ast.Struct, bool) {
-	switch v := owner.(type) {
-	case *ast.Struct:
-		return v, true
-	case *ast.NominalValue:
-		if v.Def != nil && v.Def.IsStruct {
-			s, ok := v.Value.(*ast.Struct)
-			return s, ok
-		}
-	}
-	return nil, false
-}
-
 func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Environment) []*ast.ProtocolFn {
 	seen := make(map[*ast.ProtocolFn]bool)
 	var out []*ast.ProtocolFn
@@ -286,18 +255,13 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		}
 	}
 
-	// 3. Value receiver (`u.name`, `u.greet`, `u.show`, `1.=`, `(get_user 1).name`).
+	// 3. Value receiver (`u.greet`, `u.show`, `1.=`).
 	recv, err := evalRuntime(target, env, module)
 	if err != nil {
 		return nil, err
 	}
 
-	// 3a. Struct field read.
-	if val, isField := lookupRuntimeStructField(recv, memberSym.Value); isField {
-		return val, nil
-	}
-
-	// 3b. Inherent method bound to receiver.
+	// 3a. Inherent method bound to receiver.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
 			sig := m.Sig
@@ -314,7 +278,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		}
 	}
 
-	// 3c. Protocol message bound to receiver.
+	// 3b. Protocol message bound to receiver.
 	candidates := collectRuntimeProtocolFns(recv, memberSym.Value, env)
 	var matched []*ast.ProtocolFn
 	for _, pf := range candidates {
@@ -325,7 +289,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	if len(matched) == 0 {
 		return nil, &EvalError{
 			Token:    memberSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("%s has no field or message '%s'", ast.DescribeValueType(recv), memberSym.Value),
+			ErrorMsg: fmt.Sprintf("%s has no message '%s'", ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
 	if len(matched) > 1 {
@@ -413,15 +377,10 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 		}
 	}
 
-	// 3. Value receiver call (`u.greet "hi"`, `u.show`, `1.= 2`, `btn.on_click "ok"`).
+	// 3. Value receiver call (`u.greet "hi"`, `u.show`, `1.= 2`).
 	recv, err := evalRuntime(target, env, module)
 	if err != nil {
 		return nil, err
-	}
-
-	// 3a. Struct field holding a callable (`btn.on_click "ok"`).
-	if fieldVal, isField := lookupRuntimeStructField(recv, memberSym.Value); isField {
-		return applyResolved(fieldVal, dotTok, params, env, module)
 	}
 
 	evaledParams, err := evalParams(params, env)
@@ -432,14 +391,14 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	allArgs[0] = recv
 	copy(allArgs[1:], evaledParams.Value)
 
-	// 3b. Inherent method fast path.
+	// 3a. Inherent method fast path.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
 			return applyFn(m.Fn, allArgs, dotTok, env)
 		}
 	}
 
-	// 3c. Protocol message fast path.
+	// 3b. Protocol message fast path.
 	candidates := collectRuntimeProtocolFns(recv, memberSym.Value, env)
 	var matched []*ast.ProtocolFn
 	for _, pf := range candidates {
@@ -450,7 +409,7 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	if len(matched) == 0 {
 		return nil, &EvalError{
 			Token:    memberSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("%s has no field or message '%s'", ast.DescribeValueType(recv), memberSym.Value),
+			ErrorMsg: fmt.Sprintf("%s has no message '%s'", ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
 	if len(matched) > 1 {
@@ -473,32 +432,4 @@ func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *token
 		return applyProtocolFn(bm.ProtocolFn, allArgs, callTok, env)
 	}
 	return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("bound message %s has no target implementation", bm.Name)}
-}
-
-func evalSet(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	if len(rest.Value) != 2 {
-		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "set requires a struct field target and a value"}
-	}
-	targetExpr, fieldSym, _, ok := typechecker.IsDotList(rest.Value[0])
-	if !ok {
-		return nil, &EvalError{Token: rest.Value[0].GetToken(), ErrorMsg: "set target must be a struct field selector (e.g. u.name)"}
-	}
-	owner, err := evalRuntime(targetExpr, env, module)
-	if err != nil {
-		return nil, err
-	}
-	s, isStruct := runtimeStructOf(owner)
-	if !isStruct {
-		return nil, &EvalError{Token: targetExpr.GetToken(), ErrorMsg: fmt.Sprintf("set target must be a struct, got %s", ast.DescribeValueType(owner))}
-	}
-	val, err := evalRuntime(rest.Value[1], env, module)
-	if err != nil {
-		return nil, err
-	}
-	entry, exists := s.Entries[fieldSym.Value]
-	if !exists {
-		return nil, &EvalError{Token: fieldSym.GetToken(), ErrorMsg: fmt.Sprintf("field %s does not exist", fieldSym.Value)}
-	}
-	entry.Value = val
-	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }

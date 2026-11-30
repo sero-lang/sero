@@ -25,8 +25,9 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	assert.Equal(t, "3 : Int", eval("+ 1 2"))
 	assert.Equal(t, `"hello" : Str`, eval(`"hello"`))
 
-	// Struct formatting (sorted keys, clean spacing)
-	assert.Equal(t, `{age 30 name "alice"} : {age Int name Str}`, eval(`{name "alice" age 30}`))
+	// Keyword & struct formatting (sorted keys, clean spacing)
+	assert.Equal(t, `:id : Keyword`, eval(`:id`))
+	assert.Equal(t, `{:age 30 :name "alice"} : {:age Int :name Str}`, eval(`{:name "alice" :age 30}`))
 
 	// Threading macros -> and ->> are auto-imported in REPL sessions
 	assert.Equal(t, "10 : Int", eval(`-> 1 (+ 2) (+ 7)`))

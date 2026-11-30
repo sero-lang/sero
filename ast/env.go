@@ -242,16 +242,17 @@ func NewEnvironment() *Environment {
 	ConnectCircularReferences()
 	return &Environment{
 		store: map[string]Node{
-			"Int":    AIntType,
-			"Str":    AStrType,
-			"Bool":   ABoolType,
-			"Nil":    ANilType,
-			"Symbol": ASymbolType,
-			"Expr":   ExpType,
-			"Any":    AAnyType,
-			"List":   AListType,
-			"Vec":    AVecType,
-			"Struct": AAnyStructType,
+			"Int":     AIntType,
+			"Str":     AStrType,
+			"Bool":    ABoolType,
+			"Nil":     ANilType,
+			"Symbol":  ASymbolType,
+			"Keyword": AKeywordType,
+			"Expr":    ExpType,
+			"Any":     AAnyType,
+			"List":    AListType,
+			"Vec":     AVecType,
+			"Struct":  AAnyStructType,
 		},
 	}
 }

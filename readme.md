@@ -5,12 +5,12 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
 - **Indentation-based syntax**: 4-space indentation creates nested lists; inline `(...)` lists are still allowed.
 - **3-phase static pipeline**: macro expansion (`MacroExpand`) → separate static evaluator (`typechecker/`) → lean runtime evaluator (`evaluator/`).
 - **Clean nominal/structural type system**:
-  - `struct` for named nominal records (`struct User {name Str age Int}`, `struct Box [t] {value t}`)
-  - `{}` for unnamed structural records (`{x Int y Int}`)
+  - `struct` for named nominal records (`struct User {:name Str :age Int}`, `struct Box [t] {:value t}`)
+  - `{}` for unnamed structural records (`{:x Int :y Int}`)
   - `type` for nominal single-value wrappers (`type UserId Int`, `type Ok [t] t`) with explicit `unwrap` and destructuring in `match`
   - `alias` for transparent type aliases and parameterized unions (`alias Maybe [t] (Union Nil t)`, `alias Result [e t] (Union (Err e) (Ok t))`)
   - Separate universal `Any` (Go's `any`) and Lisp S-expression `Expr` (for macros), rank-1 erased generics with `where` constraints, lexical closures (`fn`), and coherent blanket `protocol`/`impl` polymorphism.
-- **Unified dot-selector messages & protocols**: Smalltalk/Go-aligned `x.y` syntax (desugared to plain Lisp `(. x y)`) unifies struct field reads (`u.name`), inherent messages (`impl User` with `msg`), explicit protocol messages (`impl Printable User` with `msg`), first-class bound/unbound message values (`u.greet`, `User.show`, `Printable.show`), and module member selectors (`mod.User`, `mod.fn`) — with zero OOP inheritance or flat-namespace pollution.
+- **Keyword-separated struct access vs. dot-selector messages**: struct fields use `:keyword` keys (`u :name`, `u :name "bob"`), cleanly separated from `x.y` dot-selectors (desugared to `(. x y)`) which handle inherent messages (`impl User` with `msg`), explicit protocol messages (`impl Printable User` with `msg`), first-class bound/unbound message values (`u.greet`, `User.show`, `Printable.show`), and module member selectors (`mod.User`, `mod.fn`) — eliminating field/message collisions with zero OOP inheritance or flat-namespace pollution.
 - **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked. Includes `cond`, `->`, and `->>` in [core/macros.x](core/macros.x).
 
 For ongoing design rationale and TODOs, see [note.txt](note.txt).
@@ -97,9 +97,10 @@ Inside delimiters (`(...)`, `[...]`, `{...}`), leading spaces on subsequent line
 | Boolean | `true`, `false` | `Bool` |
 | Nil | `nil` | `Nil` |
 | Symbol | `add`, `my_var`, `+` (`snake_case` by convention) | `Symbol` |
+| Keyword | `:id`, `:username` | `Keyword` |
 | Vector | `[1 2 3]` | `Vec` / tuple `[T1 T2]` |
 | List | `'(1 2 3)`, `(list 1 2 3)` | `List` |
-| Struct | `{name "alice" age 30}` | `Struct` |
+| Struct | `{:name "alice" :age 30}` | `Struct` |
 
 ---
 
@@ -145,8 +146,14 @@ cond
     (= 1 1) "matched"
 
 -> u
+    :id 2
+    :username "alice"
     User.greet "hello"
     shout
+
+-> u
+    :profile
+    :city
 
 ->> (list 1 2 3)
     map Int.show
@@ -199,9 +206,8 @@ apply_int f 41
 
 ### Messages, Protocols & Implementations (`impl`, `msg`, `protocol`)
 
-Messages attach directly to types and are sent using unified dot-selector syntax `x.msg` (which parses to the plain Lisp list `(. x msg)`):
+Messages attach directly to types and are sent using dot-selector syntax `x.msg` (which parses to the plain Lisp list `(. x msg)`), strictly separate from keyword-based struct field access (`u :field` / `u :field val`):
 
-- **Field read**: `u.name`
 - **Message send with arguments**: `u.greet "hello"` (parses as `((. u greet) "hello")`)
 - **0-arg message send**: `u.show` at line start (indented form) or `(u.show)` inline; bare `u.show` in argument position produces a bound first-class `(Fn [] Str)` value
 - **Bound & unbound first-class messages**: `u.greet` (`(Fn [Str] Str)`), `1.=` (`(Fn [Int] Bool)`), `User.show` (`(Fn [User] Str)`), `Printable.show` (`(ProtocolMethod Printable.show)`)
@@ -211,17 +217,17 @@ Messages attach directly to types and are sent using unified dot-selector syntax
 Define messages directly on any nominal `struct` or `type` (concrete or generic) without needing a protocol. Each message inside `impl` is declared with `anno` + `msg` (receiver at argument 0):
 
 ```lisp
-struct User {name Str age Int}
+struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
     msg label [u]
-        concat u.name "(" (str u.age) ")"
+        concat (u :name) "(" (str (u :age)) ")"
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix ", " (u.label)
 
-let u (User {name "alice" age 30})
+let u (User {:name "alice" :age 30})
 u.greet "hello"
 map User.label (list u)
 ```
@@ -265,16 +271,16 @@ impl Merge Str Int Str
 "v".merge 2
 ```
 
-- **Strict nominal dispatch & no collisions**: a nominal `type` wrapping another type (e.g., `type SecretId Int`) does **not** inherit the underlying type's protocol implementations — it must opt in explicitly with `impl Printable SecretId`. On a nominal `struct`, field names, inherent messages, and protocol messages may not collide; if two *different* protocols implement the same message name on one type, disambiguate with `ProtoA.msg x`.
+- **Strict nominal dispatch & no collisions**: a nominal `type` wrapping another type (e.g., `type SecretId Int`) does **not** inherit the underlying type's protocol implementations — it must opt in explicitly with `impl Printable SecretId`. Because struct fields use `:keyword` access (`u :name`) while messages use `.` (`u.name`), fields and messages live in separate namespaces and may share the same name; inherent messages and protocol messages still may not collide with each other, and if two *different* protocols implement the same message name on one type, disambiguate with `ProtoA.msg x`.
 - **Blanket / generic `impl` & coherence**: protocols support parameterized `impl` blocks with optional `where` constraints and recursive constraint discharge under strict non-overlap coherence (for example, `impl Printable (List a)` cannot coexist with an overlapping `impl Printable (List Int)`):
 
 ```lisp
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" (b.value.show) ")"
+        concat "Box(" ((b :value).show) ")"
 
 impl Printable (List a)
     where (Printable a)
@@ -285,7 +291,7 @@ impl Printable (List a)
             head
                 concat (head.show) " " ((cdr xs).show)
 
-(Box {value (list 1 2 3)}).show
+(Box {:value (list 1 2 3)}).show
 ```
 
 - **Completeness & static verification**: every `impl` must implement all methods declared in the protocol with matching arities and statically verified return types.
@@ -360,10 +366,10 @@ concat "a" "b" "c"
 
 ## 5. Type System
 
-Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, and `Union`.
+Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, and `Union`.
 
 - **`Any`**: the universal top type (maps to Go's `any`), accepting primitives, collections, structs, functions, and nominal `struct`/`type` values.
-- **`Expr`**: the closed Lisp S-expression union (`Nil | Int | Str | Bool | Symbol | List | Vec | Struct`) used by macros and `eval`. Nominal `struct`/`type` values do **not** silently decay into `Expr`.
+- **`Expr`**: the closed Lisp S-expression union (`Nil | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `eval`. Nominal `struct`/`type` values do **not** silently decay into `Expr`.
 
 ### Nominal Wrapper Types (`type`) & `unwrap`
 
@@ -419,46 +425,47 @@ type Lookup (Map Str Int)
 
 ## 6. Structs (`struct` & `{...}`)
 
-Named records are declared with `struct` (concrete or parameterized) using bare symbol field names. Bare `{field Type}` describes an unnamed structural record (useful for ad-hoc data and macro ASTs):
+Named records are declared with `struct` (concrete or parameterized) using `:keyword` field names. Bare `{:field Type}` describes an unnamed structural record (useful for ad-hoc data and macro ASTs):
 
 ```lisp
 struct User {
-    name Str
-    age Int
+    :name Str
+    :age Int
 }
 
-struct Box [t] {value t}
+struct Box [t] {:value t}
 
 anno get_name [User] Str
 defn get_name [user]
-    user.name
+    user :name
 
-let user (User {name "alice" age 30})
-user.name
-set user.name "alicia"
+let user (User {:name "alice" :age 30})
+user :name
+user :name "alicia"
 get_name user
 
-let b (Box {value 42})
-b.value
+let b (Box {:value 42})
+b :value
 ```
 
-- **Get a field**: `user.name` (supports nesting like `user.profile.city`)
-- **Set a field**: `set user.name "alicia"` (mutates the field in place and returns `nil`; supports nested paths like `set user.profile.city "Tokyo"`)
+- **Get a field**: `user :name` (supports threading like `(-> user :profile :city)`)
+- **Set a field**: `user :name "alicia"` (mutates the field in place and returns the struct, enabling chaining like `((user :name "alicia") :age 31)` and `->` cascades)
+- **Static keyword literals only**: field keys must be compile-time `:keyword` literals on concrete structs; dynamic keyword variables and field access on untyped `Struct` are rejected statically.
 - **Zero-value defaults**: any field omitted during construction is automatically populated with its type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `[]` for `Vec`, `()` for `List`):
 
 ```lisp
 struct Config {
-    name Str
-    count Int
-    items (Vec Str)
-    active Bool
+    :name Str
+    :count Int
+    :items (Vec Str)
+    :active Bool
 }
 
-let cfg (Config {name "app"})
-cfg.count
+let cfg (Config {:name "app"})
+cfg :count
 ```
 
-- **Exact field sets for unnamed structs**: `{x Int y Int}` matches unnamed struct literals with the exact same field set and is assignable to `Struct` / `Expr`, while nominal `struct` values only match their own nominal type (or `Any` / protocols they `impl`).
+- **Exact field sets for unnamed structs**: `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to `Struct` / `Expr`, while nominal `struct` values only match their own nominal type (or `Any` / protocols they `impl`).
 
 ---
 
@@ -466,8 +473,8 @@ cfg.count
 
 `match` tests a value against clauses in order and evaluates the body of the first matching clause. Supported patterns include:
 
-- **Literals**: integers (`1`), strings (`"hello"`), booleans (`true`/`false`), `nil`
-- **Bare types**: `Nil`, `Int`, `Str`, `Bool`, custom type names, or 1-parameter protocols
+- **Literals**: integers (`1`), strings (`"hello"`), booleans (`true`/`false`), keywords (`:ok`), `nil`
+- **Bare types**: `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, custom type names, or 1-parameter protocols
 - **Typed bindings**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`, `(Printable p)`
 - **Wildcard & catch-all bindings**: `_` ignores the value; a bare lowercase symbol (`val`) binds the value with its **narrowed residual union type** (for example, matching `Nil` then `val` on `(Maybe a)` gives `val : a`)
 - **Vector destructuring**: `[a b]` (supports `_` to ignore elements)
@@ -579,7 +586,7 @@ import core [Maybe Result Ok Err -> ->>]
 | `print` | `(Fn [..Any] Nil)` — print values without a trailing newline |
 | `println` | `(Fn [..Any] Nil)` — print values with a trailing newline |
 | `Any` | Universal top type accepting all runtime values |
-| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `List`, `Vec`, `Struct` |
+| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ### Auto-Imported from `core/` in the REPL
 

@@ -23,6 +23,7 @@ func TestTypeKeyAndCycleSafety(t *testing.T) {
 	ConnectCircularReferences()
 
 	assert.Equal(t, "Int", TypeKey(AIntType))
+	assert.Equal(t, "Keyword", TypeKey(AKeywordType))
 	assert.Equal(t, "Any", TypeKey(AAnyType))
 	assert.Equal(t, "Expr", TypeKey(ExpType))
 	assert.Equal(t, "(List Expr)", TypeKey(AListType))
@@ -54,6 +55,7 @@ func TestIsAssignableTo(t *testing.T) {
 
 	// Any vs Expr separation
 	assert.True(t, IsAssignableTo(AIntType, ExpType))
+	assert.True(t, IsAssignableTo(AKeywordType, ExpType))
 	assert.True(t, IsAssignableTo(AIntType, AAnyType))
 	assert.True(t, IsAssignableTo(myInt, AAnyType))
 	assert.False(t, IsAssignableTo(myInt, ExpType))
@@ -83,19 +85,19 @@ func TestIsAssignableTo(t *testing.T) {
 	// Unnamed structural structs vs nominal structs
 	cfgStruct := &StructType{
 		Entries: map[string]*FieldType{
-			"dir": {Field: &Symbol{Value: "dir"}, Type: AStrType},
+			":dir": {Field: &Keyword{Value: ":dir", Token: &tokens.Token{Literal: ":dir"}}, Type: AStrType},
 		},
 	}
 	namedConfig := newTestNominal("Config", cfgStruct, true)
 	emptyStruct := &StructType{Entries: map[string]*FieldType{}}
 	exactStruct := &StructType{Entries: map[string]*FieldType{
-		"dir": {Field: &Symbol{Value: "dir"}, Type: AStrType},
+		":dir": {Field: &Keyword{Value: ":dir", Token: &tokens.Token{Literal: ":dir"}}, Type: AStrType},
 	}}
 	badField := &StructType{Entries: map[string]*FieldType{
-		"dir": {Field: &Symbol{Value: "dir"}, Type: AIntType},
+		":dir": {Field: &Keyword{Value: ":dir", Token: &tokens.Token{Literal: ":dir"}}, Type: AIntType},
 	}}
 	unknownField := &StructType{Entries: map[string]*FieldType{
-		"oops": {Field: &Symbol{Value: "oops"}, Type: AStrType},
+		":oops": {Field: &Keyword{Value: ":oops", Token: &tokens.Token{Literal: ":oops"}}, Type: AStrType},
 	}}
 	// Structural match requires exact field set
 	assert.True(t, IsAssignableTo(exactStruct, cfgStruct))
@@ -151,7 +153,7 @@ func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	// Struct construction creates a fresh copy with defaults without mutating input
 	st := &StructType{
 		Entries: map[string]*FieldType{
-			"name": {Field: &Symbol{Value: "name"}, Type: AStrType},
+			":name": {Field: &Keyword{Value: ":name", Token: &tokens.Token{Literal: ":name"}}, Type: AStrType},
 		},
 	}
 	userType := newTestNominal("User", st, true)
@@ -161,7 +163,7 @@ func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	assert.Empty(t, empty.Entries, "input struct must not be mutated")
 	innerStruct, ok := userVal.Value.(*Struct)
 	require.True(t, ok)
-	assert.Equal(t, "", innerStruct.Entries["name"].Value.String())
+	assert.Equal(t, "", innerStruct.Entries[":name"].Value.String())
 }
 
 func TestProtocolDispatchStrictNominalP1(t *testing.T) {

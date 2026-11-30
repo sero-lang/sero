@@ -13,15 +13,15 @@ func TestNominalStructTypeAliasAndAnyRuntime(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 struct Box [t] {
-    value t
+    :value t
 }
 
 anno unbox [(Box a)] a
 defn unbox [b]
-    b.value
+    b :value
 
-let b1 (Box {value 41})
-set b1.value (+ b1.value 1)
+let b1 (Box {:value 41})
+b1 :value (+ (b1 :value) 1)
 let b2 ((Box Int) {})
 
 anno inspect_box [(Maybe (Box Int))] Int
@@ -30,7 +30,7 @@ defn inspect_box [m]
         Nil
             0
         (Box b)
-            b.value
+            b :value
 
 + (unbox b1) (unbox b2) (inspect_box b1) (inspect_box nil)
 `
@@ -43,8 +43,8 @@ defn inspect_box [m]
 		env := setupTestEnv(t)
 		code := `
 struct Node [a] {
-    val a
-    next (Maybe (Node a))
+    :val a
+    :next (Maybe (Node a))
 }
 
 anno sum_nodes [(Maybe (Node Int))] Int
@@ -53,11 +53,11 @@ defn sum_nodes [n]
         Nil
             0
         (Node node)
-            + node.val (sum_nodes node.next)
+            + (node :val) (sum_nodes (node :next))
 
-let n3 (Node {val 30})
-let n2 (Node {val 10 next n3})
-let n1 (Node {val 2 next n2})
+let n3 (Node {:val 30})
+let n2 (Node {:val 10 :next n3})
+let n1 (Node {:val 2 :next n2})
 sum_nodes n1
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -68,11 +68,11 @@ sum_nodes n1
 	t.Run("nested nominal wrappers preserve every layer without mutating inner values", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct User {name Str age Int}
+struct User {:name Str :age Int}
 type MyInt Int
 type YourInt Int
 
-let raw {name "alice"}
+let raw {:name "alice"}
 let u (User raw)
 let ok_user (Ok u)
 let ok_myint (Ok (MyInt 7))
@@ -85,13 +85,13 @@ let eq4 (= (Ok 1) (Ok 1))
 let name
     match ok_user
         (Ok usr)
-            usr.name
+            usr :name
 let num
     match ok_myint
         (Ok m)
             unwrap m
 
-concat name ":" (str u.age) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (str eq3) ":" (str eq4)
+concat name ":" (str (u :age)) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (str eq3) ":" (str eq4)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -102,7 +102,7 @@ concat name ":" (str u.age) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (str e
 		require.True(t, ok)
 		rawStruct, ok := rawVal.(*ast.Struct)
 		require.True(t, ok)
-		_, hasAge := rawStruct.Entries["age"]
+		_, hasAge := rawStruct.Entries[":age"]
 		assert.False(t, hasAge, "constructing nominal User must not mutate raw unnamed struct")
 	})
 
@@ -143,13 +143,13 @@ concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check f
 	t.Run("Ok wrapping an unnamed struct still unwraps cleanly in match", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-anno get_cfg [Bool] (Result Str {host Str port Int})
+anno get_cfg [Bool] (Result Str {:host Str :port Int})
 defn get_cfg [ok]
-    if ok (Ok {host "localhost" port 8080}) (Err "offline")
+    if ok (Ok {:host "localhost" :port 8080}) (Err "offline")
 
 match (get_cfg true)
     (Ok cfg)
-        concat cfg.host ":" (str cfg.port)
+        concat (cfg :host) ":" (str (cfg :port))
     (Err msg)
         msg
 `
@@ -210,13 +210,13 @@ sum_tree (list 1 (list 2 3) (list 4 (list 5)))
 	t.Run("inferred generic nominal values persist type across separate Eval calls", func(t *testing.T) {
 		env := setupTestEnv(t)
 		_, err := evalTestCode(t, env, nil, `
-struct Box [t] {value t}
-let b (Box {value 41})
+struct Box [t] {:value t}
+let b (Box {:value 41})
 let ok_val (Ok "hi")
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `concat (unwrap ok_val) ":" (str (+ b.value 1))`)
+		val, err := evalTestCode(t, env, nil, `concat (unwrap ok_val) ":" (str (+ (b :value) 1))`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})
