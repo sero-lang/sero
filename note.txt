@@ -28,7 +28,10 @@ decisions
     Union Nil t
   type Expr
     Union Nil Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct
-- , continues the current line
+- , is purely formatting/grouping (chosen over `\`, which has trailing-whitespace pitfalls and sits at the wrong margin):
+  - leading `,` eats preceding whitespace/newlines/indent to continue the previous logical line (lenient indentation for free alignment)
+  - mid-line `,` is whitespace (trailing `,` does not continue)
+  - `,` directly between two digits groups numbers (`1,000,000` -> `1000000`, `[1,2,3]` -> `[123]`)
   [ 1 2
   , 3 4
   ]
@@ -74,15 +77,17 @@ todo
 - format
 - printf
 - runtime Map literals and operations
-- `\` to break a line into a new line
+- (decided) use leading `,` instead of `\` for line continuation:
   e.g.
     let x 1
-      \ [a b] (do-something)
-      \ z 3
-      do-something-else x a b z
-    Union UserType
-      \ [Visitor Str]
-      \ [Guest Str]
+        , [a b] (do-something)
+        , z 3
+        do-something-else x a b z
+    type Atom
+        Union Int
+                   , Str
+                   , Bool
+                   , Keyword
 
 language design
 - no oop

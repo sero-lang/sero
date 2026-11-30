@@ -100,4 +100,12 @@ func TestShouldSubmitMultiLineAndNextLineIndent(t *testing.T) {
 
 	lines = toRuneLines("struct User {\n    name Str\n}")
 	assert.True(t, ShouldSubmit(lines, 2, len(lines[2])))
+
+	// digit-grouped int as match pattern stays a single token and auto-indents the arm body
+	lines = toRuneLines("match n\n    1,000")
+	assert.Equal(t, 2, NextLineIndent(lines, 1))
+
+	// leading-comma continuation line does not open a new block even if followed by a block keyword
+	lines = toRuneLines("defn f []\n    list a\n    , do")
+	assert.Equal(t, 1, NextLineIndent(lines, 2))
 }

@@ -24,10 +24,12 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 
 - `tokens/`: token type constants and the `Token` struct (`Type, Line, Col, Literal, FilePath`).
 - `lexer/`: byte-based lexer (`NewLexer` / `NewLexerWithStartLine`).
-  - **4 spaces (`lexer.IndentWidth = 4`) is one indent level**, and an indent may only grow by one level at a time. Tabs (`\t`) outside string literals are rejected. Inside delimiters `()[]{}` or on lines starting with `,` (with optional leading spaces), leading spaces act as line continuation.
+  - **4 spaces (`lexer.IndentWidth = 4`) is one indent level**, and an indent may only grow by one level at a time. Tabs (`\t`) outside string literals are rejected. Inside delimiters `()[]{}`, leading spaces are whitespace. Outside delimiters, `,` is purely formatting/grouping:
+    - A leading `,` (with any number of preceding spaces) swallows preceding whitespace/newlines and continues the innermost open list of the previous logical line without emitting `INDENT` or changing `indentLevel` (lenient indentation). A leading `,` with no prior token is a lexer error (`"Line continuation ',' has no previous line to continue."`).
+    - Mid-line `,` is whitespace (trailing `,` does not continue onto the next line).
+    - A `,` directly between two digits (`digit,digit`) is stripped as a number-grouping separator (`1,000` → `1000`, `[1,2,3]` → `[123]`).
   - Only `true`/`false`/`nil` literals get dedicated token types. All type names (`Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Map`, `Expr`, etc.) and every other bare word lex as `SYMBOL` and resolve uniformly from the environment.
   - **`;` starts a line comment** (outside string literals) that runs to the end of the line, closing delimiters included, so `(+ 1 2 ; add)` is an unclosed-paren error. The lexer drops comments (`skipComment`). Comment-only lines behave like blank lines and never emit `INDENT`. `;` also ends a symbol.
-  - `\` line breaks are **not implemented** (the `SLASH` constant exists but nothing uses it).
 - `parser/`: wraps the whole program in `(do ...)`.
   - A token at column 1 starts a new top-level list (the parser inserts a phony empty `INDENT` token carrying that token's `Line:Col`). A deeper indent opens a nested list.
   - `( )` gives a classic list, `[ ]` a `Vector`, and `{ }` a `Struct` (keys must be keywords).
@@ -92,7 +94,7 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 | In `note.txt` / planned | Actual state |
 |---|---|
 | `anno name [Args] Ret` | Implemented (also supports 2-arg `anno name TypeExpr`). |
-| `\` line continuation | Not implemented. Lines starting with `,` (with optional leading spaces) or inside `()[]{}` continue the previous line. |
+| `,` line continuation & digit grouping | Implemented (chosen over `\`). Leading `,` continues the previous logical line with lenient indentation; `digit,digit` groups integer digits. |
 | `;` comments | Implemented in the lexer (line comments to end of line). |
 | `Map` literals and runtime maps | `Map k v` exists only as a type. `{}` produces a `Struct`. |
 | `note.txt`: "no struct, use map instead" | Structs exist, as keyword-keyed records that use the `{}` syntax. |

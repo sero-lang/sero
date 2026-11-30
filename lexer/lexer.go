@@ -30,6 +30,7 @@ type lexer struct {
 	ch           byte
 	indentLevel  int
 	parenDepth   int
+	sawToken     bool
 	errors       []*LexerError
 }
 
@@ -100,7 +101,9 @@ func (l *lexer) NextToken() *tokens.Token {
 		}
 		// At column 1 outside delimiters, a leading comma continues the previous line.
 		if l.col == 1 && l.parenDepth == 0 && l.ch == ',' {
-			l.readChar()
+			if !l.continueLine(l.line, l.col) {
+				return nil
+			}
 			continue
 		}
 		// At column 1 outside delimiters, leading spaces are indentation (unless blank or ',').
@@ -116,7 +119,9 @@ func (l *lexer) NextToken() *tokens.Token {
 				continue
 			}
 			if l.ch == ',' {
-				l.readChar()
+				if !l.continueLine(l.line, l.col) {
+					return nil
+				}
 				continue
 			}
 			if l.ch == '\t' {
@@ -193,7 +198,8 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Literal = tokens.TILD
 	} else if isDigit(l.ch) {
 		token.Type = tokens.INT
-		token.Literal = l.read(isDigit)
+		token.Literal = l.readInt()
+		l.sawToken = true
 		return &token
 	} else if l.ch == '.' {
 		dotPos := l.position
@@ -237,6 +243,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		}
 		token.Type = tokens.KEYWORD
 		token.Literal = ":" + l.read(isSymbol)
+		l.sawToken = true
 		return &token
 	} else if l.ch == '\t' {
 		l.addErrorAt(token.Line, token.Col, "Tabs are not allowed; use 4 spaces for indentation.")
@@ -268,11 +275,43 @@ func (l *lexer) NextToken() *tokens.Token {
 			token.Type = tokens.SYMBOL
 			token.Literal = l.read(isSymbol)
 		}
+		l.sawToken = true
 		return &token
 	}
 
+	if token.Type != tokens.EOF {
+		l.sawToken = true
+	}
 	l.readChar()
 	return &token
+}
+
+// continueLine handles a leading ',' that swallows preceding whitespace/newlines
+// to continue the previous logical line.
+func (l *lexer) continueLine(line, col int) bool {
+	if !l.sawToken {
+		l.addErrorAt(line, col, "Line continuation ',' has no previous line to continue.")
+		return false
+	}
+	l.readChar()
+	return true
+}
+
+// readInt reads an integer literal, stripping commas that appear directly
+// between two digits (e.g. "1,000,000" -> "1000000").
+func (l *lexer) readInt() string {
+	var buf []byte
+	for {
+		if isDigit(l.ch) {
+			buf = append(buf, l.ch)
+			l.readChar()
+		} else if l.ch == ',' && l.readPosition < l.inputLength && isDigit(l.input[l.readPosition]) {
+			l.readChar()
+		} else {
+			break
+		}
+	}
+	return string(buf)
 }
 
 // skipComment advances past a `;` comment, stopping at (not consuming) the

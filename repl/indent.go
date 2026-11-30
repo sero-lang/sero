@@ -129,6 +129,10 @@ func splitLineTopTokens(line []rune) []string {
 				continue
 			}
 			if depth == 0 && (r == ' ' || r == '\t' || r == ',') {
+				if r == ',' && i > start && isASCIIDigit(line[i-1]) && i+1 < n && isASCIIDigit(line[i+1]) {
+					i++
+					continue
+				}
 				break
 			}
 			i++
@@ -136,6 +140,20 @@ func splitLineTopTokens(line []rune) []string {
 		toks = append(toks, string(line[start:i]))
 	}
 	return toks
+}
+
+func isASCIIDigit(r rune) bool {
+	return r >= '0' && r <= '9'
+}
+
+func isCommaContinuationLine(line []rune) bool {
+	for _, r := range line {
+		if r == ' ' {
+			continue
+		}
+		return r == ','
+	}
+	return false
 }
 
 // isLowercaseTypeParamVec reports whether tok looks like a parameterized type
@@ -186,7 +204,7 @@ func isInsideMatchPattern(lines [][]rune, row int) bool {
 // lineOpensBlock reports whether lines[row] begins an lm construct that expects
 // an indented body on subsequent lines.
 func lineOpensBlock(lines [][]rune, row int) bool {
-	if row < 0 || row >= len(lines) || isBlankLine(lines[row]) {
+	if row < 0 || row >= len(lines) || isBlankLine(lines[row]) || isCommaContinuationLine(lines[row]) {
 		return false
 	}
 	toks := splitLineTopTokens(lines[row])

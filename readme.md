@@ -75,16 +75,32 @@ Standard Lisp parentheses `(...)` can be used anywhere inline for nested lists:
 + 1 2 (+ 3 4)
 ```
 
-### Line Continuation
+### Line Continuation & Comma Formatting
 
-Inside delimiters (`(...)`, `[...]`, `{...}`), leading spaces on subsequent lines are treated as whitespace for free alignment. Outside delimiters, starting a line with `,` (optionally preceded by spaces) continues the previous expression without starting a new top-level list:
+`,` is purely a formatting and grouping character:
+
+- **Leading `,` (line continuation):** Outside delimiters (`(...)`, `[...]`, `{...}`), a line whose first non-space character is `,` swallows all whitespace before it (including newlines, blank/comment-only lines, and leading spaces), continuing the innermost open list of the previous logical line without starting a new indented list. Leading spaces before `,` are free-form for visual alignment:
+
+```lisp
+type Atom
+    Union Int
+               , Str
+               , Bool
+               , Keyword
+
++ 1,000
+  , 2,500
+  , 500
+```
+
+- **Mid-line `,` (whitespace):** Outside strings and adjacent digits, `,` is whitespace (`[1, 2, 3]`, `{:name "a", :age 3}`). A trailing `,` at the end of a line does **not** continue onto the next line.
+- **Digit grouping `,`:** A `,` directly between two digits groups digits inside an integer literal (`1,000,000` is `1000000`, `[1,000, 2,000]` is `[1000 2000]`, `[1,2,3]` is `[123]`).
+- **Inside delimiters (`(...)`, `[...]`, `{...}`):** Leading spaces on subsequent lines are treated as whitespace for free alignment.
 
 ```lisp
 [ 1 2
 , 3 4 ]
 ```
-
-> **Note:** Explicit `\` line breaks are not implemented yet.
 
 ### Comments
 
@@ -624,6 +640,5 @@ The following ideas appear in [note.txt](note.txt) and earlier syntax drafts, an
 - Tightening `=` to an `Eq` protocol / generic `[a a] Bool`
 - `match` exhaustiveness checking on `Union` types
 - Deep destructuring in `defn`, `let`, and `match`
-- `\` explicit line-continuation operator
 - Runtime `Map` literals and operations (`Map` is currently type-only)
 - CLI `.x` file execution & Go transpilation backend
