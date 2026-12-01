@@ -16,6 +16,11 @@ func MacroExpand(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 	return macroExpandRec(node, macroEnv, module, 0)
 }
 
+// macroExpandRec walks node in Phase 1, expanding macro calls up to maxMacroExpandDepth.
+// Special forms are handled explicitly: quoted/type forms stay unexpanded, `defmacro`
+// and `import` register macros in the expansion-local env, and binding forms (`let`,
+// `fn`, `defn`, `impl`, `match`) recurse into bodies while keeping bound names shadowed.
+// Keep the special-form switch in sync with evalRuntime and typechecker.Checker.Check.
 func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, depth int) (ast.Node, error) {
 	if node == nil {
 		return nil, nil

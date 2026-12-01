@@ -154,6 +154,7 @@ func (e *Environment) AllProtocols() []*Protocol {
 	return out
 }
 
+// Get looks up name walking outward from the current frame to the root Environment.
 func (e *Environment) Get(name string) (Node, bool) {
 	obj, ok := e.store[name]
 	if !ok {
@@ -248,6 +249,9 @@ func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment
 	return e
 }
 
+// NewEnvironment creates a root runtime Environment pre-populated with all built-in
+// type singletons (Int, Str, Bool, Nil, Symbol, Keyword, Expr, Any, List, Vec, Struct)
+// and ensures ConnectCircularReferences has wired Expr's recursive container variants.
 func NewEnvironment() *Environment {
 	ConnectCircularReferences()
 	return &Environment{

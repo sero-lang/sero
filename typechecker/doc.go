@@ -1,0 +1,48 @@
+// Package typechecker implements Phase 2 of the lm pipeline: a static checker
+// that runs after macro expansion (evaluator.MacroExpand) and before runtime
+// evaluation. It maps names to static types and never executes side effects.
+//
+// Entry point:
+//
+//	typeEnv := typechecker.FromEnv(env)            // snapshot runtime env → TypeEnv
+//	_, err := typechecker.New(loader).Check(node, typeEnv)
+//
+// FromEnv derives bindings from runtime values (builtins contribute their
+// BuiltIn.Type signatures) and clones protocols so checking cannot mutate the
+// runtime env; FromEnvDirect shares them.
+//
+// Check dispatches special forms by head symbol. Keep that switch in sync with
+// evaluator/eval.go evalRuntime and evaluator/macro_expand.go macroExpandRec.
+//
+// It validates: anno/defn signatures and bodies, fn (bidirectional parameter
+// inference), struct/type/alias definitions, protocol/impl completeness and
+// coherence (including blanket impls with where constraints), Elm-style rank-1
+// generics via unification, dot selectors (fields vs inherent/protocol
+// messages, module members), match patterns with union narrowing, calls,
+// and type construction.
+//
+// Errors are *TypeError, printed as "TypeError: L:C: msg\n"; tests compare these
+// strings exactly.
+//
+// File map:
+//
+//	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/let/if/import/defn/anno/quote)
+//	call.go              function calls, argument checking, type & generic nominal construction
+//	env.go               TypeError, Binding, TypeEnv (scopes, annos, protocols, nominal tables, constraints)
+//	env_from_runtime.go  FromEnv / FromEnvDirect snapshot, BindingFromNode, runtime value type inference
+//	type_expr.go         type expression evaluation, Fn types, where clauses, type-var grounding
+//	type_defs.go         struct / type / alias definition headers and binding
+//	fn.go                fn and expected-type (bidirectional) checking
+//	unify.go             InstantiateFnType, structural unification
+//	generic_call.go      checkGenericCall (two-pass generic call unification & instantiation)
+//	constraints.go       where-constraint verification, recursive discharge, output-var solving
+//	subst.go             substitution map helpers & empty-container return resolution
+//	coherence.go         impl header parsing and overlap (coherence) checks
+//	protocol.go          protocol block checking and method anno parsing
+//	impl.go              impl Protocol checking and rollback
+//	protocol_call.go     protocol method call resolution, cross-variant Eq, union dispatch expansion
+//	selector.go          dot selectors, module members, bound/unbound messages, struct access
+//	inherent_impl.go     inherent impl Type checking and method instantiation
+//	receiver_lookup.go   protocol method lookup & matching by receiver type
+//	match.go             match patterns and union narrowing
+package typechecker

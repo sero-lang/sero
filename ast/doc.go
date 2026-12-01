@@ -1,0 +1,52 @@
+// Package ast defines lm's syntax tree, which is also its runtime value model and
+// its type model: there is no separate object layer.
+//
+//   - Node (TokenLiteral, String, GetToken, SetType, GetType) is implemented by
+//     every syntax node and runtime value. Values carry their type (SetType/GetType).
+//   - TypeAsserter (AssertType, ConstructType, ZeroValue) is implemented by every
+//     type. Type asserters are Nodes too, so types live in the Environment like
+//     any other binding.
+//
+// Environment is the runtime scope chain: a single store per frame (values,
+// functions, builtins, types, protocols, macros, modules; Set rejects
+// redefinition in the same frame), a separate pending-annotation map for anno
+// (SetAnno / PopAnno), and a protocol registry. NewEnvironment pre-registers the
+// built-in type singletons from helpers.go. Module holds a module's Exports.
+//
+// Shared singletons (AIntType, AStrType, AListType, ExpType, AAnyType, ...) live
+// in helpers.go. ConnectCircularReferences adds List/Vec/Struct to ExpType
+// (Expr); it is sync.Once-guarded and called by NewEnvironment, the parser and
+// LoadBuiltins.
+//
+// File map (one file per node type where possible):
+//
+//	ast.go                   Node and TypeAsserter interfaces
+//	type_primitive.go        IntType, StrType, BoolType, NilType
+//	type_struct.go           FieldType, StructType
+//	type_collection.go       ListType, VecType, VecLiteralType, MapType
+//	type_union.go            Union
+//	type_fn.go               FnType, VariadicType
+//	type_symbol.go           SymbolType, KeywordType
+//	any.go                   AnyType (the universal top type `Any`)
+//	alias.go                 TypeAlias (`alias`, transparent, erased at runtime)
+//	nominal.go               NominalDef / NominalType / NominalValue (`struct` and `type`)
+//	generics.go              TypeVar, TypeConstraint (`where`), substitution, type-var collection
+//	type_assign.go           IsAssignableTo, MatchesDispatchPattern, CombineTypes, MatchesValue
+//	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams
+//	protocol.go              Protocol, ProtocolMethodSpec, ProtocolImplRule (incl. blanket impls)
+//	protocol_fn.go           ProtocolFn, ProtocolImpl, ProtocolNativeFn, runtime/static dispatch
+//	protocol_method_type.go  ProtocolMethodType, FindDispatchIndices
+//	message.go               InherentMethod (`impl Type` + `msg`), BoundMethod (`x.msg` values)
+//	eq.go                    built-in Eq protocol signatures and impl rules
+//	builtin.go               BuiltIn (Go-implemented functions)
+//	fn.go macro.go           Fn (closures from defn/fn), Macro
+//	env.go                   Environment, Module
+//	helpers.go               type singletons, ConnectCircularReferences
+//	special_forms.go         canonical SpecialForms and MacroExpandPassThroughForms lists
+//	list.go vector.go struct.go symbol.go keyword.go string.go number.go
+//	boolean.go nil.go quote.go unquote.go spread.go
+//	                value / syntax nodes
+//	do.go if.go let.go import.go
+//	                unused legacy form nodes (forms are plain Lists dispatched by head symbol)
+//	syntax.x        scratch example, never loaded
+package ast

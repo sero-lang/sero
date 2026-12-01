@@ -1,0 +1,36 @@
+// Package lexer turns lm source text into tokens.Token values. It is a byte-based
+// lexer created with NewLexer or NewLexerWithStartLine (the REPL uses the latter
+// so diagnostics carry cumulative line numbers).
+//
+// # Indentation
+//
+// IndentWidth (4 spaces) is one indent level, and an indent may only grow by one
+// level at a time. At the start of a line the lexer emits an INDENT token whose
+// literal encodes the level; the parser turns each level into a nested list.
+// Tabs outside string literals are rejected. Inside delimiters ( ) [ ] { },
+// leading spaces are plain whitespace.
+//
+// # Commas
+//
+// Outside delimiters, ',' is purely formatting:
+//   - A leading ',' (after any spaces) swallows the preceding newline/indent and
+//     continues the innermost open list of the previous logical line without
+//     emitting INDENT (lenient indentation). A leading ',' with no previous token
+//     is an error: "Line continuation ',' has no previous line to continue.".
+//   - A mid-line ',' is whitespace; a trailing ',' does not continue a line.
+//   - A ',' directly between two digits is a digit-grouping separator and is
+//     stripped (1,000 → 1000, [1,2,3] → [123]).
+//
+// # Comments
+//
+// ';' starts a line comment outside string literals, running to end of line
+// (closing delimiters included, so "(+ 1 2 ; add)" is an unclosed paren).
+// Comments are dropped by skipComment; comment-only lines behave like blank lines
+// and never emit INDENT. ';' also terminates a symbol.
+//
+// Errors are collected (Errors()) rather than returned.
+//
+// File map:
+//
+//	lexer.go   lexer state, NextToken, indentation, continuation, comments, char classes
+package lexer

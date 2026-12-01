@@ -34,10 +34,13 @@ type lexer struct {
 	errors       []*LexerError
 }
 
+// NewLexer creates a Lexer for input with 1-based line numbering starting at line 1.
 func NewLexer(input string) Lexer {
 	return NewLexerWithStartLine(input, 1)
 }
 
+// NewLexerWithStartLine creates a Lexer whose line numbers start at startLine
+// (used by the REPL so diagnostics match cumulative `[line]` prompt numbers).
 func NewLexerWithStartLine(input string, startLine int) Lexer {
 	if startLine < 1 {
 		startLine = 1
@@ -87,6 +90,10 @@ func (l *lexer) read(checker Checker) string {
 	return l.input[position:l.position]
 }
 
+// NextToken scans and returns the next token from the input stream.
+// At column 1 outside delimiters ()[]{}, handles 4-space INDENT emission, `;` line
+// comments, and leading-`,` line continuation. Lexer errors are recorded on the
+// lexer (retrieve via Errors()) rather than returned.
 func (l *lexer) NextToken() *tokens.Token {
 	for {
 		// Skip newlines; inside delimiters ()[]{} or past column 1 also skip spaces and commas.

@@ -341,6 +341,9 @@ func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsser
 	return evalTypeExprRec(typeName, node, env, nil)
 }
 
+// evalTypeExprRec recursively evaluates a type expression AST node into an ast.TypeAsserter.
+// When expanding a recursive `alias`, rec tracks whether the self-reference is guarded by a
+// container (List, Vec, Map, Struct, or Fn) so unguarded infinite cycles are rejected.
 func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasRecCtx) (ast.TypeAsserter, error) {
 	if node == nil {
 		return nil, typeErr(nil, "expected a type expression")

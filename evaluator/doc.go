@@ -1,0 +1,38 @@
+// Package evaluator runs Phase 1 (macro expansion) and Phase 3 (runtime) of the
+// lm pipeline, and hosts builtins and module loading.
+//
+//	Eval(node, env, module)          MacroExpand → typechecker.Check → evalRuntime
+//	EvalExpanded(node, env, module)  evalRuntime only (input already expanded + checked)
+//
+// Phase 3 is lean: Phase 2 has already verified types, so plain function calls do
+// no per-call type validation. Values are ast.Nodes; there is no object layer.
+//
+// evalRuntime handles special forms (switch on the head symbol; keep it in sync
+// with typechecker/checker.go Check and macro_expand.go macroExpandRec) and
+// passes everything else to Apply/applyForm, which handles calls to Fn, BuiltIn,
+// ProtocolFn, BoundMethod, struct getters/setters (user :name / user :name v),
+// and type construction (MyInt 1, User {...}).
+//
+// Modules: LoadModule loads every .x file in <project root>/<name> into one
+// shared env and caches the result in moduleRegistery. The project root is found
+// by GetProjectRoot, which walks up from the cwd to the directory holding
+// main.go.
+//
+// Errors are *EvalError, printed as "Eval: L:C: msg\n". match panics when no
+// clause matches.
+//
+// File map:
+//
+//	eval.go          EvalError, Eval, EvalExpanded, evalRuntime dispatch, do/let/if/list/vector/struct
+//	apply.go         Apply, applyForm, applyResolved, struct field access, type construction
+//	eval_defs.go     anno, unwrap, fn, defn, defmacro, struct, type, alias runtime definitions
+//	module.go        GetProjectRoot, LoadModule, moduleRegistery cache, import
+//	quasiquote.go    evalSyntaxQuote (quasiquote lowering)
+//	match.go         matchPattern, evalMatch
+//	macro_expand.go  Phase 1: MacroExpand, defmacro registration, macro application
+//	dispatch.go      applyFn / applyBuiltIn / applyProtocolFn (calling convention)
+//	protocol.go      protocol and impl forms at runtime
+//	selector.go      dot selectors, inherent impls, bound methods
+//	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println +
+//	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols
+package evaluator

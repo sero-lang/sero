@@ -30,10 +30,14 @@ type Parser struct {
 	Errors    []*ParserError
 }
 
+// NewParser creates a Parser for input starting at line 1, with Program initialized
+// to an empty `(do ...)` wrapper list.
 func NewParser(input string) *Parser {
 	return NewParserWithStartLine(input, 1)
 }
 
+// NewParserWithStartLine creates a Parser whose token line numbers start at startLine
+// (used by the REPL for cumulative line diagnostics).
 func NewParserWithStartLine(input string, startLine int) *Parser {
 	ast.ConnectCircularReferences()
 	l := lexer.NewLexerWithStartLine(input, startLine)
@@ -52,6 +56,8 @@ func NewParserWithStartLine(input string, startLine int) *Parser {
 	}
 }
 
+// Parse consumes all tokens from the lexer and populates p.Program as a `(do ...)`
+// list of top-level forms. Syntax and lexer errors are appended to p.Errors.
 func (p *Parser) Parse() {
 	p.NextToken()
 	for p.token.Type != tokens.EOF {
@@ -67,7 +73,9 @@ func getIndentLevel(token *tokens.Token) int {
 	return len(token.Literal) / lexer.IndentWidth
 }
 
-// indent form
+// parseIndentList parses one indented logical line at indentLevel into an *ast.List.
+// Deeper child INDENT blocks become nested *ast.List elements so every indent level
+// maps mechanically to a list.
 func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 	indentTok := *p.token
 	p.NextToken()
@@ -178,6 +186,8 @@ func (p *Parser) parseExpr() ast.Node {
 	return p.parsePostfixDots(node)
 }
 
+// parsePostfixDots desugars chained postfix dot selectors `a.b.c` into nested
+// plain Lisp lists `(. (. a b) c)`.
 func (p *Parser) parsePostfixDots(node ast.Node) ast.Node {
 	for p.PeekToken().Type == tokens.DOT {
 		dotTok := p.NextToken()

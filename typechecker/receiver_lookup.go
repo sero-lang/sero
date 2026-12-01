@@ -1,0 +1,173 @@
+package typechecker
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/sero-lang/lm/ast"
+)
+
+// collectProtocolFnsForType returns all candidate *ast.ProtocolFns with methodName
+// that could apply to recvType, along with whether the candidate matches recvType.
+func collectProtocolFnsForType(recvType ast.TypeAsserter, methodName string, env *TypeEnv) (matched []*ast.ProtocolFn, knownProtoNames []string) {
+	seenPF := make(map[*ast.ProtocolFn]bool)
+	var allCandidates []*ast.ProtocolFn
+	builtinEq := env.BuiltinEqProtocol()
+	addCandidate := func(pf *ast.ProtocolFn) {
+		if pf == nil {
+			return
+		}
+		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && builtinEq != nil {
+			ast.MergeBuiltinProtocolImpls(builtinEq, pf.Protocol)
+			if mapped, ok := builtinEq.Fns[pf.Name]; ok {
+				pf = mapped
+			}
+		} else {
+			pf = env.CloneProtocolFn(pf)
+		}
+		if !seenPF[pf] {
+			seenPF[pf] = true
+			allCandidates = append(allCandidates, pf)
+		}
+	}
+
+	// 1. NominalDef-carried ProtocolFns (works even when the protocol itself was NOT imported!).
+	collectNominalProtocolFns := func(t ast.TypeAsserter) {
+		var walk func(x ast.TypeAsserter)
+		walk = func(x ast.TypeAsserter) {
+			switch v := x.(type) {
+			case *ast.NominalType:
+				for _, pf := range env.GetNominalProtocolFns(v.Def, methodName) {
+					addCandidate(pf)
+				}
+			case *ast.Union:
+				if v == ast.ExpType {
+					return
+				}
+				for _, variant := range v.Variants {
+					walk(variant)
+				}
+			}
+		}
+		walk(t)
+	}
+	collectNominalProtocolFns(recvType)
+
+	// 2. All protocols visible in env (handles built-in Int/Str/List/Vec, blanket impls, etc.).
+	for _, proto := range env.AllProtocols() {
+		if pf, ok := proto.Fns[methodName]; ok {
+			addCandidate(pf)
+		}
+	}
+
+	// 3. Existential 1-param protocol directly as receiver type (`x : Printable`).
+	if p, ok := recvType.(*ast.Protocol); ok {
+		cp := env.CloneProtocol(p)
+		if pf, exists := cp.Fns[methodName]; exists {
+			addCandidate(pf)
+		}
+	}
+
+	// 4. Active `where` constraints in env.
+	for _, cs := range expandAllActiveConstraints(env) {
+		if proto := resolveProtocolInEnv(cs, env); proto != nil {
+			if pf, exists := proto.Fns[methodName]; exists {
+				addCandidate(pf)
+			}
+		}
+	}
+
+	for _, pf := range allCandidates {
+		knownProtoNames = append(knownProtoNames, pf.Protocol.Name.Value)
+		if protocolFnMatchesReceiver(pf, recvType, env) {
+			matched = append(matched, pf)
+		}
+	}
+	sort.Strings(knownProtoNames)
+	return matched, knownProtoNames
+}
+
+func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, env *TypeEnv) bool {
+	if pf == nil || recvType == nil {
+		return false
+	}
+	// Existential protocol receiver (`x : Printable`).
+	if p, ok := recvType.(*ast.Protocol); ok && p.Name.Value == pf.Protocol.Name.Value {
+		return true
+	}
+	// Active constraint on a rigid TypeVar (`where (Printable a)`).
+	if ast.ContainsTypeVar(recvType) {
+		for _, cs := range expandAllActiveConstraints(env) {
+			if cs.ProtocolName != pf.Protocol.Name.Value || len(cs.Args) != len(pf.Protocol.TypeParams) {
+				continue
+			}
+			// Check whether substituting cs.Args into Spec.RawArgs[0] matches recvType.
+			typeEnv := env.Extend()
+			outerSet := make(map[string]bool)
+			for i, tp := range pf.Protocol.TypeParams {
+				arg := cs.Args[i]
+				argNode, _ := arg.(ast.Node)
+				typeEnv.SetReplace(tp.Value, Binding{Kind: BindType, Type: arg, Def: argNode})
+				outerSet[tp.Value] = true
+				for _, tvName := range ast.CollectTypeVars(arg) {
+					outerSet[tvName] = true
+				}
+			}
+			sig, err := EvalGenericFnType(pf.GetToken(), &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, outerSet)
+			if err != nil || len(sig.Args) == 0 {
+				continue
+			}
+			tmp := &Checker{}
+			inst, freshVars := tmp.InstantiateFnType(sig)
+			if err := tmp.unify(inst.Args[0], recvType, make(map[string]ast.TypeAsserter), freshVars, make(map[string]bool), env); err == nil {
+				return true
+			}
+		}
+	}
+	// Built-in Eq on Unions (including Expr, Maybe, Result) and concrete unnamed Structs:
+	// Unions match when all variants satisfy Eq; concrete unnamed structs match so
+	// checkProtocolCall / resolveBoundProtocolSig can report field-level Eq diagnostics.
+	if pf.Spec.CrossVariantFalse {
+		if st, isS := recvType.(*ast.StructType); isS && st.Entries != nil {
+			return true
+		}
+		if _, isU := recvType.(*ast.Union); isU {
+			return checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{recvType}, env) == nil
+		}
+	}
+	// Direct impl matching arg 0 (concrete, blanket, or multi-param).
+	if implMatchesArg0(pf, recvType) {
+		return true
+	}
+	// Union receiver: every variant matches some impl on pf.
+	if variants := unwrapUnionVariants(recvType); len(variants) > 0 {
+		for _, v := range variants {
+			if !implMatchesArg0(pf, v) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func implMatchesArg0(pf *ast.ProtocolFn, t ast.TypeAsserter) bool {
+	if len(pf.Spec.DispatchIndices) == 0 {
+		return false
+	}
+	for _, impl := range pf.AllImpls {
+		if len(impl.DispatchTypes) > 0 && ast.MatchesDispatchPattern(t, impl.DispatchTypes[0]) {
+			return true
+		}
+	}
+	return false
+}
+
+func formatProtoNames(pfs []*ast.ProtocolFn) string {
+	names := make([]string, len(pfs))
+	for i, pf := range pfs {
+		names[i] = pf.Protocol.Name.Value
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}

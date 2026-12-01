@@ -9,6 +9,9 @@ import (
 	"github.com/sero-lang/lm/typechecker"
 )
 
+// evalProtocol defines a runtime *ast.Protocol and its *ast.ProtocolFn dispatchers
+// in env (and module.Exports if inside a module). Called by evalRuntime in Phase 3
+// after typechecker.Checker has already validated the protocol block.
 func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	if len(rest.Value) < 3 {
 		return nil, &EvalError{
@@ -218,6 +221,9 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 	}, nil
 }
 
+// evalImpl registers runtime message implementations for either a protocol
+// (`impl Proto Type`) or an inherent nominal type (`impl Type`, delegated to
+// evalInherentImpl). Called by evalRuntime in Phase 3 after coherence & type checks pass.
 func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{

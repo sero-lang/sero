@@ -5,6 +5,8 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
+// checkMatch type-checks a `match` expression without an expected return type,
+// delegating to checkMatchWithExpected.
 func (c *Checker) checkMatch(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	return c.checkMatchWithExpected(first, rest, nil, env)
 }
@@ -65,6 +67,9 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 	return ast.CombineTypes(branchTypes...), nil
 }
 
+// checkPattern validates one match clause pattern against the residual targetType.
+// Returns the variable bindings introduced in the clause body and the matched type
+// to subtract from subsequent clauses' residual union type (nil for catch-alls/wildcards).
 func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (map[string]ast.TypeAsserter, ast.TypeAsserter, error) {
 	switch p := pattern.(type) {
 	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Ok`, `Box`)
