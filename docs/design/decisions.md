@@ -12,6 +12,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **AST is the runtime value:** The AST is lists, symbols, and values — there is no separate object layer, keeping the evaluator simple and making macros operate directly on plain AST lists.
 - **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/message/constructor calls.
 - **Static typing inspired by Elm:** Follow Elm for type design (`Union`, `alias`, parameterized `type`, rank-1 erased generics).
+- **Immutable by default:** Bindings and values do not mutate in place; updates return new values. Intentional shared mutable state belongs in an explicit container (e.g. `Atom`/`Ref`).
 - **Eval enables macros:** `eval` exists so macros can execute Lisp code at expansion time.
 
 ---
@@ -83,8 +84,35 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   struct User {:name Str :age Int}
   let user (User {:name "alice" :age 30})
   user :name          ; get -> "alice"
-  user :name "alicia" ; set -> mutates field in place and returns struct
+  user :name "alicia" ; set -> currently mutates in place; planned to return a shallow copy (see below)
   ```
+
+---
+
+## Mutability, Value Semantics & Performance
+
+- **Decision — Immutable by default:** `lm` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, and lists (`cons`, `cdr`, `append`) are already immutable; the `struct` field setter (`user :name "alicia"`) is currently the only in-place mutation and is planned to switch to shallow copy-on-update.
+- **Why immutable by default fits `lm`:**
+  - **AST-as-value & macro safety:** Because quoted AST nodes are runtime values, immutability guarantees user code can never accidentally corrupt quoted code.
+  - **Type system simplicity & soundness:** Eliminates mutable-container variance bugs and aliasing hazards without needing borrow checking, lifetimes, or `mut`/`readonly` qualifiers.
+  - **Concurrency & `Eq`:** Immutable values are automatically race-free across goroutines/threads and keep structural equality (`Eq`), future map keys, and REPL inspection predictable.
+  - **Syntax alignment:** `user :name "alicia"` and `->` pipelines already return the updated struct, so copy-on-update keeps chaining identical while removing aliasing surprises.
+- **Design models evaluated:**
+
+  | Model | Examples | Mental model | Update cost | Concurrency safety | Language complexity |
+  |---|---|---|---|---|---|
+  | **Mutable by default** | Go, Python, JS | Watch for aliasing | O(1) in place | Convention + race detector | Low |
+  | **Immutable + copy / persistent** | Elm, Clojure | Values never change | O(fields) / O(log₃₂ n) | Race-free by default | Low |
+  | **Exclusive mutability (ownership)** | Rust | Aliasing XOR mutability (`&T` / `&mut T`) | O(1) in place, no GC | Compile-time proof | Very high (fights Lisp closures/macros) |
+  | **Immutable + COW / FBIP** | Swift, Roc, Koka, Lean | Values never change | O(1) when unshared (`rc == 1`) | Race-free by default (atomic `rc`) | Low for users; refcounted runtime |
+
+  - **Copy-on-Write (COW) / Functional-But-In-Place (FBIP):** Preserves 100% immutable user-facing semantics while checking reference count at update time: when `rc == 1` (unshared, e.g. single-threaded pipelines/loops with last-use ownership transfer), the runtime mutates in place with zero allocation; when `rc > 1` (shared locally or across threads), it clones before writing so other holders never observe mutation. Because the user-facing semantics match Elm/Clojure identically, COW/FBIP can be adopted later in a refcounted VM or native backend without changing `.x` code.
+- **Go host & staged performance strategy:**
+  - Go uses a non-generational, non-moving GC (relying on escape analysis rather than a generational nursery like HotSpot), so heavy short-lived heap churn from persistent trees (HAMT/RRB) in a Go tree-walker adds unnecessary GC pressure early on.
+  - Because Phase 1 finishes macros and Phase 2 proves static types, Phase 3 can evolve independently without breaking `.x` semantics:
+    1. **Near term:** Shallow copy-on-update for `Struct` (O(fields), cheap for records), nested update macros (`assoc-in` / `update`), tail-call optimization (TCO), and an explicit `Atom`/`Ref` escape hatch for intentional shared state.
+    2. **Medium term (faster interpreter/VM):** Replace `map[string]Node` frames and map-backed structs with indexed local/field slots, compact unboxed `Value` representation, or a typed bytecode VM (capable of beating tree-walking Clojure interpreters like Babashka/SCI while keeping ~ms startup and low RAM).
+    3. **Long term (compiled backend):** Compile post-Phase-2 typed AST to Go (value-copy Go structs + stack escape analysis) or native code (with COW/FBIP), matching Go's performance and memory footprint while keeping the interpreter for REPL/macros/`eval`.
 
 ---
 
@@ -129,6 +157,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Planned / Open TODOs
 
+- **Immutable `struct` updates & ergonomics:** Switch `user :field val` from in-place mutation to shallow copy-on-update (updating `docs/lang/06-structs.md` and tests alongside), add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state.
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`).
 - **Typed core stdlib modules** (`core/list`, `core/vec`, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or`) and arithmetic/comparison/boolean builtins.
 - **CLI `.x` file runner** (and Go transpilation backend).
