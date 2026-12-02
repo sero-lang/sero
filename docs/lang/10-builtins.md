@@ -5,7 +5,7 @@
 | Name | Signature / Purpose |
 |---|---|
 | `+` | `(Fn [..Int] Int)` — integer addition |
-| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, `Expr`, and unions whose variants satisfy `Eq` (`Ok`/`Err` impls in [core/types.x](../../core/types.x)); extensible via `impl Eq MyType` |
+| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, `Expr`, and unions whose variants satisfy `Eq` (`Err` impl in [core/types.x](../../core/types.x)); extensible via `impl Eq MyType` |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `str` | `(Fn [..Any] Str)` — stringify and concatenate values |
@@ -21,4 +21,4 @@
 ## Auto-Imported from `core/` in the REPL
 
 - **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`
-- **Types & Aliases** ([core/types.x](../../core/types.x)): `Maybe`, `Result`, `Ok`, `Err`
+- **Types & Aliases** ([core/types.x](../../core/types.x)): `Maybe`, `Result`, `Err`

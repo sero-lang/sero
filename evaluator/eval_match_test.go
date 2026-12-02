@@ -140,23 +140,23 @@ match x
 		code1 := `
 anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") (Ok "success") (Err "something went wrong")
+    if (= switch "ok") "success" (Err "something went wrong")
 
 match (do-something "ok")
     (Err e)
         concat "error: " e
-    (Ok val) val
+    val val
 `
 
 		code2 := `
 anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") (Ok "success") (Err "something went wrong")
+    if (= switch "ok") "success" (Err "something went wrong")
 
 match (do-something "not ok")
     (Err e)
         concat "error: " e
-    (Ok val) val
+    val val
 `
 		tests := []struct {
 			code     string

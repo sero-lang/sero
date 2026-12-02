@@ -15,11 +15,11 @@ func TestAnno(t *testing.T) {
 anno check [Str]
     Result Str Str
 defn check [status]
-    if (= status "ok") (Ok "good") (Err "bad")
+    if (= status "ok") "good" (Err "bad")
 
 match (check "ok")
     (Err e) e
-    (Ok s) s
+    s s
 `
 		p := parser.NewParser(code)
 		p.Parse()

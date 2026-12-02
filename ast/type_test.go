@@ -138,17 +138,17 @@ func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	assert.False(t, MatchesValue(ExpType, wrapped))
 
 	// Nested nominal wrappers preserve both layers
-	okDef := &NominalDef{
-		Name:       &Symbol{Value: "Ok"},
+	wrapDef := &NominalDef{
+		Name:       &Symbol{Value: "Wrap"},
 		TypeParams: []string{"t"},
 		Body:       &TypeVar{Name: "t"},
 	}
-	okMyInt := &NominalType{Def: okDef, TypeArgs: []TypeAsserter{myInt}}
-	okWrapped, err := okMyInt.ConstructValue(wrapped, nil)
+	wrapMyInt := &NominalType{Def: wrapDef, TypeArgs: []TypeAsserter{myInt}}
+	outerWrapped, err := wrapMyInt.ConstructValue(wrapped, nil)
 	require.NoError(t, err)
-	assert.True(t, MatchesValue(okMyInt, okWrapped))
-	assert.False(t, MatchesValue(&NominalType{Def: okDef, TypeArgs: []TypeAsserter{AIntType}}, okWrapped))
-	assert.Equal(t, wrapped, okWrapped.Value)
+	assert.True(t, MatchesValue(wrapMyInt, outerWrapped))
+	assert.False(t, MatchesValue(&NominalType{Def: wrapDef, TypeArgs: []TypeAsserter{AIntType}}, outerWrapped))
+	assert.Equal(t, wrapped, outerWrapped.Value)
 
 	// Struct construction creates a fresh copy with defaults without mutating input
 	st := &StructType{

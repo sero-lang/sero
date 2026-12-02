@@ -7,8 +7,8 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
 - **Clean nominal/structural type system**:
   - `struct` for named nominal records (`struct User {:name Str :age Int}`, `struct Box [t] {:value t}`)
   - `{}` for unnamed structural records (`{:x Int :y Int}`)
-  - `type` for nominal single-value wrappers (`type UserId Int`, `type Ok [t] t`) with explicit `unwrap` and destructuring in `match`
-  - `alias` for transparent type aliases and parameterized unions (`alias Maybe [t] (Union Nil t)`, `alias Result [e t] (Union (Err e) (Ok t))`)
+  - `type` for nominal single-value wrappers (`type UserId Int`, `type Err [e] e`) with explicit `unwrap` and destructuring in `match`
+  - `alias` for transparent type aliases and parameterized unions (`alias Maybe [t] (Union Nil t)`, `alias Result [e t] (Union (Err e) t)`)
   - Separate universal `Any` (Go's `any`) and Lisp S-expression `Expr` (for macros), rank-1 erased generics with `where` constraints, lexical closures (`fn`), and coherent blanket `protocol`/`impl` polymorphism.
 - **Keyword-separated struct access vs. dot-selector messages**: struct fields use `:keyword` keys (`u :name`, `u :name "bob"`), cleanly separated from `x.y` dot-selectors (desugared to `(. x y)`) which handle inherent messages (`impl User` with `msg`), explicit protocol messages (`impl Printable User` with `msg`), first-class bound/unbound message values (`u.greet`, `User.show`, `Printable.show`), and module member selectors (`mod.User`, `mod.fn`) — eliminating field/message collisions with zero OOP inheritance or flat-namespace pollution.
 - **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked. Includes `cond`, `->`, and `->>` in [core/macros.x](core/macros.x).
@@ -42,7 +42,7 @@ make test       # or: go test ./...
 | [4. Functions, Protocols & Polymorphism](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl`/`msg`/`protocol`, blanket impls, generics & `where`, variadic args |
 | [5. Type System](docs/lang/05-types.md) | `Any` vs `Expr`, nominal `type` & `unwrap`, `alias` & recursive unions, collections & tuples |
 | [6. Structs](docs/lang/06-structs.md) | Nominal `struct` & unnamed `{...}`, `:keyword` get/set, zero-value defaults |
-| [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, typed/residual union bindings, vector destructuring, `Result`/`Ok`/`Err` |
+| [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, typed/residual union bindings, vector destructuring, `Result`/`Err` |
 | [8. Quoting & Macros](docs/lang/08-quoting-and-macros.md) | `quote`, `'`, quasiquote `` ` `` / `~` / `~..`, `eval`, `defmacro` |
 | [9. Modules](docs/lang/09-modules.md) | Directory-based `import`, aliases, selective exports |
 | [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions & types (`Eq`, `=`, list/string/IO), REPL auto-imports from `core/` |

@@ -12,7 +12,7 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
-	// Built-in .= and top-level = across primitives, containers, structs, and core Ok/Err.
+	// Built-in .= and top-level = across primitives, containers, structs, and core Err/Result.
 	assert.Equal(t, "true : Bool", evalSession(session, `1.= 1`))
 	assert.Equal(t, "false : Bool", evalSession(session, `= 1 2`))
 	assert.Equal(t, "true : Bool", evalSession(session, `= 1 1 1`))
@@ -22,7 +22,8 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	assert.Equal(t, "false : Bool", evalSession(session, `= [1 2] [1 2 3]`))
 	assert.Equal(t, "true : Bool", evalSession(session, `{:a 1 :b "x"}.= {:b "x" :a 1}`))
 	assert.Equal(t, "true : Bool", evalSession(session, `'().= '()`))
-	assert.Equal(t, "true : Bool", evalSession(session, `= (Ok 42) (Ok 42)`))
+	assert.Equal(t, "true : Bool", evalSession(session, `= (Err 42) (Err 42)`))
+	assert.Contains(t, evalSession(session, `Ok 42`), "Undeclared function Ok")
 
 	// First-class =, Int.=, and bound messages persist exact static types across lines.
 	assert.Equal(t, "<builtin => : (Fn [a a ..a] Bool where (Eq a))", evalSession(session, `=`))

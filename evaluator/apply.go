@@ -229,7 +229,7 @@ func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, par
 }
 
 // applyTypeConstructor constructs a runtime value for a concrete or instantiated
-// TypeAsserter (e.g. `User {...}`, `MyInt 1`, `((Ok Int) 42)`). Zero-arg calls
+// TypeAsserter (e.g. `User {...}`, `MyInt 1`, `((Err Str) "bad")`). Zero-arg calls
 // return the type node itself.
 func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	if len(params.Value) == 0 {

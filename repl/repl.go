@@ -56,7 +56,7 @@ func NewSession() (*Session, error) {
 	if _, err := evaluator.LoadBuiltins(env); err != nil {
 		return nil, fmt.Errorf("failed to load builtins: %w", err)
 	}
-	for _, name := range []string{"cond", "->", "->>", "Maybe", "Result", "Ok", "Err"} {
+	for _, name := range []string{"cond", "->", "->>", "Maybe", "Result", "Err"} {
 		if exp, ok := coreMod.Exports[name]; ok {
 			env.Set(name, exp)
 		}

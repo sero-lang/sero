@@ -32,7 +32,6 @@ func TestBuiltinEqStaticTypesAndSelectors(t *testing.T) {
 			{name: "Vec.=", code: `Vec.=`, want: "(Fn [(Vec a) (Vec a)] Bool where (Eq a))"},
 			{name: "Struct.=", code: `Struct.=`, want: "(Fn [Struct Struct] Bool)"},
 			{name: "Expr.=", code: `Expr.=`, want: "(Fn [Expr Expr] Bool)"},
-			{name: "Ok.=", code: `Ok.=`, want: "(Fn [(Ok t) (Ok t)] Bool where (Eq t))"},
 			{name: "Err.=", code: `Err.=`, want: "(Fn [(Err e) (Err e)] Bool where (Eq e))"},
 			{name: "bound 1.=", code: `1.=`, want: "(Fn [Int] Bool)"},
 			{name: "bound str.=", code: `"hi".=`, want: "(Fn [Str] Bool)"},
@@ -74,7 +73,7 @@ defn check_tree [t1 t2]
 
 anno check_result [(Result Str Int) (Result Str Int)] Bool
 defn check_result [r1 r2]
-    if (r1.= r2) (if (= r1 (Ok 1)) (if ((Ok 1).= r2) (= (Err "e") r1) false) false) false
+    if (r1.= r2) (if (= r1 1) (if (1.= r2) (= (Err "e") r1) false) false) false
 
 let m (car (list 1 2))
 let u (if true 1 "a")
@@ -92,7 +91,7 @@ let b10 (if ([1 "a"].= [1 "a"]) (= [1 "a"] [1 "a"]) false)
 let b11 (if ({:a 1 :b "x"}.= {:a 2 :b "y"}) (if (= {:a 1 :b "x"} {:a 2 :b "y"}) (if ({}.= {}) (= {} {}) false) false) false)
 let b12 (if (m.= nil) (if (nil.= m) (if (m.= 1) (if (1.= m) (if (= m nil) (= nil m) false) false) false) false) false)
 let b13 (if (u.= 1) (if (u.= "a") (= u u) false) false)
-let b14 (if (Ok.= (Ok 1) (Ok 2)) (Err.= (Err "a") (Err "b")) false)
+let b14 (Err.= (Err "a") (Err "b"))
 let b15 (if (List.= (list 1) (list 2)) (Vec.= [1] [2]) false)
 check_expr 'a '(1 2)
 `
@@ -184,7 +183,7 @@ defn check_expr3 [e1 e2 e3]
 
 anno check_res3 [(Result Str Int) (Result Str Int) (Result Str Int)] Bool
 defn check_res3 [r1 r2 r3]
-    if (= r1 r2 r3) (= r1 (Ok 1) (Err "e")) false
+    if (= r1 r2 r3) (= r1 1 (Err "e")) false
 
 let m (car (list 1 2))
 let v1 (= 1 1 1)
@@ -196,7 +195,7 @@ let v5b (= '() '() (list 1))
 let v6 (= [1 2] [1 2 3] [])
 let v6b (= [] [1] [1 2 3])
 let v7 (= {:a 1} {:a 1} {:a 2})
-let v8 (= (Ok 1) (Ok 1) (Ok 2))
+let v8 (= (Err 1) (Err 1) (Err 2))
 let v9 (= m nil 1)
 let v10 (= nil m 1)
 let v11 (apply3 = 1 1 1)
@@ -237,9 +236,9 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 			wantErr: "expected Int, got Str",
 		},
 		{
-			name:    "Ok.= rejects non-Ok arguments",
-			code:    `Ok.= 1 1`,
-			wantErr: "expected (Ok",
+			name:    "Err.= rejects non-Err arguments",
+			code:    `Err.= 1 1`,
+			wantErr: "expected (Err",
 		},
 		{
 			name:    "List.= rejects non-List arguments",
@@ -352,9 +351,9 @@ impl Eq YourInt
 			wantErr: "expected MyInt, got YourInt",
 		},
 		{
-			name:    "distinct un-unified Ok and Err rejected",
-			code:    `= (Ok 1) (Err "e")`,
-			wantErr: "expected (Ok Int), got (Err Str)",
+			name:    "distinct un-unified Int and Err rejected",
+			code:    `= 1 (Err "e")`,
+			wantErr: "expected Int, got (Err Str)",
 		},
 		{
 			name:    "List of non-Eq nominal rejected",
@@ -367,9 +366,14 @@ impl Eq YourInt
 			wantErr: "field :s of {:s Secret}",
 		},
 		{
-			name:    "Ok wrapping non-Eq nominal rejected",
-			code:    "type Secret Int\n= (Ok (Secret 1)) (Ok (Secret 1))",
+			name:    "Err wrapping non-Eq nominal rejected",
+			code:    "type Secret Int\n= (Err (Secret 1)) (Err (Secret 1))",
 			wantErr: "does not satisfy constraint (Eq Secret)",
+		},
+		{
+			name:    "Result of non-Eq nominal rejected",
+			code:    "type Secret Int\nanno r_sec [Bool] (Result Str Secret)\ndefn r_sec [b]\n    if b (Secret 1) (Err \"e\")\n= (r_sec true) (r_sec false)",
+			wantErr: "does not satisfy constraint (Eq (Union (Err Str) Secret))",
 		},
 		{
 			name:    "Maybe of non-Eq nominal rejected",

@@ -20,20 +20,19 @@ defn inc [num]
 inc (MyInt 1)
 ```
 
-Passing `(YourInt 1)` to `inc` fails **static type checking** because `YourInt` is distinct from `MyInt`. Parameterized wrappers work the same way and infer type arguments at construction (`Ok 42 : (Ok Int)`) or accept explicit type instantiation (`((Ok Int) 42)`):
+Passing `(YourInt 1)` to `inc` fails **static type checking** because `YourInt` is distinct from `MyInt`. Parameterized wrappers work the same way and infer type arguments at construction (`Err "bad" : (Err Str)`) or accept explicit type instantiation (`((Err Str) "bad")`):
 
 ```lisp
-type Ok [t] t
 type Err [e] e
 ```
 
 ## Type Aliases (`alias`) & Recursive Unions
 
-`alias` creates a transparent, compile-time-only name for any type expression (unions, function types, unnamed structs, or guarded recursive unions). `Maybe`, `Result`, `Ok`, and `Err` are defined in [core/types.x](../../core/types.x) and auto-imported in the REPL:
+`alias` creates a transparent, compile-time-only name for any type expression (unions, function types, unnamed structs, or guarded recursive unions). `Maybe`, `Result`, and `Err` are defined in [core/types.x](../../core/types.x) and auto-imported in the REPL:
 
 ```lisp
 alias Maybe [t] (Union Nil t)
-alias Result [e t] (Union (Err e) (Ok t))
+alias Result [e t] (Union (Err e) t)
 alias Handler (Fn [Str] Bool)
 alias Tree [a] (Union a (List (Tree a)))
 ```

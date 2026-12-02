@@ -12,7 +12,7 @@ import (
 //	alias Handler (Fn [Str] Bool)
 //	alias Opts {:dir Str :verbose Bool}
 //	alias Maybe [t] (Union Nil t)
-//	alias Result [e t] (Union (Err e) (Ok t))
+//	alias Result [e t] (Union (Err e) t)
 //	alias Tree [a] (Union a (List (Tree a)))
 //
 // Aliases are expanded statically and erased at runtime.

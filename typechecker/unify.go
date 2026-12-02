@@ -269,7 +269,7 @@ func unifyBoundVar(varName string, bound, actual ast.TypeAsserter, subst map[str
 	if ast.IsAssignableTo(actual, bound) {
 		return nil
 	}
-	// Allow upgrading from a narrower variant into a wider supertype (e.g. Int -> (Union Nil Int) or (Ok '()) -> (Ok (List Int))).
+	// Allow upgrading from a narrower variant into a wider supertype (e.g. Int -> (Union Nil Int) or (Err '()) -> (Err (List Int))).
 	if ast.IsAssignableTo(bound, actual) {
 		subst[varName] = actual
 		return nil

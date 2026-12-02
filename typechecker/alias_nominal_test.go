@@ -264,17 +264,17 @@ defn take_any [x]
 		assert.Equal(t, "Int", ast.TypeName(typ))
 	})
 
-	t.Run("generic Result unification and match destructuring vs struct binding", func(t *testing.T) {
+	t.Run("generic Result unification and match narrowing vs struct binding", func(t *testing.T) {
 		code := `
 struct User {:name Str}
 
 anno map_ok [(Fn [a] b) (Result e a)] (Result e b)
 defn map_ok [f res]
     match res
-        (Ok val)
-            Ok (f val)
         (Err err)
             Err err
+        val
+            f val
 
 anno get_name [User] Str
 defn get_name [u]
@@ -282,17 +282,103 @@ defn get_name [u]
 
 anno make_user [Bool] (Result Str User)
 defn make_user [ok]
-    if ok (Ok (User {:name "alice"})) (Err "missing")
+    if ok (User {:name "alice"}) (Err "missing")
 
 let r (map_ok get_name (make_user true))
-match r
-    (Ok name)
-        name
+let r_lambda (map_ok (fn [s] (concat s "!")) r)
+match r_lambda
     (Err msg)
         msg
+    name
+        name
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
 		assert.Equal(t, "Str", ast.TypeName(typ))
+	})
+
+	t.Run("lean Result unwrap_or, and_then error accumulation, both match clause orders, and error mismatch rejection", func(t *testing.T) {
+		good := `
+struct IoErr {:path Str}
+struct ParseErr {:line Int}
+
+anno unwrap_or [(Result e a) a] a
+defn unwrap_or [r fallback]
+    match r
+        (Err _)
+            fallback
+        val
+            val
+
+anno and_then [(Fn [a] (Result e2 b)) (Result e1 a)] (Result (Union e1 e2) b)
+defn and_then [f r]
+    match r
+        (Err e)
+            Err e
+        val
+            f val
+
+anno read_text [Bool] (Result IoErr Str)
+defn read_text [ok]
+    if ok "42" (Err (IoErr {:path "a.txt"}))
+
+anno parse_num [Str] (Result ParseErr Int)
+defn parse_num [s]
+    if (= s "42") 42 (Err (ParseErr {:line 1}))
+
+anno same_type_res [Bool] (Result Str Str)
+defn same_type_res [ok]
+    if ok "good" (Err "bad")
+
+; Match Str before Err on Result Str Str narrows residual to (Err Str)
+let m1
+    match (same_type_res true)
+        (Str s)
+            concat "OK:" s
+        (Err e)
+            concat "ERR:" e
+
+let from_bare (unwrap_or 10 0)
+let from_err (unwrap_or (Err "boom") 5)
+let chained (and_then parse_num (read_text true))
+let num
+    match chained
+        (Err e)
+            match e
+                (IoErr _)
+                    0
+                (ParseErr pe)
+                    pe :line
+        n
+            n
++ from_bare from_err num
+`
+		typ, err := checkGenericsCode(t, good)
+		require.NoError(t, err)
+		assert.Equal(t, "Int", ast.TypeName(typ))
+
+		// Strict same-error and_then rejects mismatched error types.
+		badErrMismatch := `
+anno and_then_same [(Fn [a] (Result e b)) (Result e a)] (Result e b)
+defn and_then_same [f r]
+    match r
+        (Err e)
+            Err e
+        val
+            f val
+
+anno parse_int [Str] (Result Str Int)
+defn parse_int [s]
+    if (= s "1") 1 (Err "bad")
+
+anno get_str [Bool] (Result Int Str)
+defn get_str [ok]
+    if ok "1" (Err 404)
+
+and_then_same parse_int (get_str true)
+`
+		_, err = checkGenericsCode(t, badErrMismatch)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected (Union (Err Str) Str), got (Union (Err Int) Str)")
 	})
 }

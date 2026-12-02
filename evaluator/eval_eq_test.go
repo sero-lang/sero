@@ -31,7 +31,7 @@ concat r_int "|" r_str "|" r_bool "|" r_nil "|" r_sym "|" r_kw "|" r_list "|" r_
 			val.String())
 	})
 
-	t.Run("custom impl Eq on nominal struct, wrapper, and generic Box propagates through List, Vec, Struct, and Ok", func(t *testing.T) {
+	t.Run("custom impl Eq on nominal struct, wrapper, and generic Box propagates through List, Vec, Struct, and Err", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 ; Custom User equality compares ONLY :id (ignoring :name) to verify containers dispatch through Eq.=
@@ -55,8 +55,8 @@ let in_list (concat (str ((list u1).= (list u2))) (str (= (list u1) (list u3))))
 let in_vec (concat (str ([u1].= [u2])) (str (= [u1] [u3])))
 let in_struct (concat (str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (str (= {:owner u1 :n 1} {:owner u3 :n 1})))
 let in_box (concat (str ((Box {:val u1}).= (Box {:val u2}))) (str (= (Box {:val u1}) (Box {:val u3}))))
-let in_ok (concat (str ((Ok u1).= (Ok u2))) (str (= (Ok u1) (Ok u3))))
-concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_ok
+let in_err (concat (str ((Err u1).= (Err u2))) (str (= (Err u1) (Err u3))))
+concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_err
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -71,7 +71,7 @@ alias Tree [a]
 
 anno as_res_ok [Int] (Result Str Int)
 defn as_res_ok [n]
-    Ok n
+    n
 
 anno as_res_err [Str] (Result Str Int)
 defn as_res_err [msg]
@@ -94,7 +94,7 @@ let r2 (as_res_ok 1)
 let r3 (as_res_ok 2)
 let r4 (as_res_err "boom")
 let r5 (as_res_err "boom")
-let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 (Ok 1))) (str (= r4 (Ok 1))))
+let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 1)) (str (= r4 1)))
 
 let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} nil)))
 
@@ -120,7 +120,7 @@ impl Eq User
 
 anno as_res_ok [Int] (Result Str Int)
 defn as_res_ok [n]
-    Ok n
+    n
 
 anno as_res_err [Str] (Result Str Int)
 defn as_res_err [msg]
@@ -205,7 +205,7 @@ impl Eq User
 
 anno as_ok [Int] (Result Str Int)
 defn as_ok [n]
-    Ok n
+    n
 
 anno as_err [Str] (Result Str Int)
 defn as_err [s]
@@ -333,7 +333,7 @@ import ` + modName + ` m
 
 let r1 (m.RemoteUser {:id 3 :name "a"})
 let r2 (m.RemoteUser {:id 3 :name "b"})
-concat (str (r1.= r2)) (str (= r1 r2)) (str (1.= 1)) (str (= (Ok 1) (Ok 1)))
+concat (str (r1.= r2)) (str (= r1 r2)) (str (1.= 1)) (str (= (Err 1) (Err 1)))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

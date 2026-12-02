@@ -12,7 +12,7 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./evaluator`).
 - **Module cache:** `LoadModule` caches modules in package-level `moduleRegistery`, shared across tests, and resolves paths via `GetProjectRoot()` (walks up from cwd to `main.go`).
 
 ## Test helpers & test map
-- Helpers in `test_helpers_test.go`: `mustLoadBuiltins(t, env)` (no core) or `setupTestEnv(t)` (loads `core`: `cond`, `Maybe`, `Result`, `Ok`, `Err` + `Eq` impls).
+- Helpers in `test_helpers_test.go`: `mustLoadBuiltins(t, env)` (no core) or `setupTestEnv(t)` (loads `core`: `cond`, `Maybe`, `Result`, `Err` + `Eq` impl).
 - `eval_test.go` — core forms, literals, `quote`, quasiquote, `if`, `let`, `do`, builtins
 - `eval_anno_test.go` — `anno`, `defn`, signatures
 - `eval_closure_test.go` — `fn`, lexical closures

@@ -40,7 +40,7 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`), `types.x` (`Maybe`, `Result`, `Ok`, `Err`, their `Eq` impls) |
+| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`), `types.x` (`Maybe`, `Result`, `Err`, `Eq` impl for `Err`) |
 
 `ast/syntax.x` is a scratch example and is never loaded.
 
@@ -87,7 +87,7 @@ Current forms: `struct type alias unwrap anno protocol impl import do quote ` le
 
 ## Testing conventions
 - `testify/assert` / `require`. Programs are Go raw strings parsed with `parser.NewParser(code)` + `p.Parse()`; assert `p.Errors` is empty, then `evaluator.Eval(p.Program, env, nil)` and compare `evaluated.String()`.
-- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)`, or `setupTestEnv(t)` when `core` exports (`cond`, `Maybe`, `Result`, `Ok`, `Err`) are needed (`evaluator/test_helpers_test.go`).
+- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)`, or `setupTestEnv(t)` when `core` exports (`cond`, `Maybe`, `Result`, `Err`) are needed (`evaluator/test_helpers_test.go`).
 - Typechecker tests: `checkCode(t, code)` / `newTestTypeEnv()` (`typechecker/checker_test.go`).
 - One test file per feature (`eval_<feature>_test.go`, `<feature>_test.go`). Lists print as `( a b c )`.
 - Inside raw-string fixtures use 4 spaces per indent level (tabs are rejected by the lexer).

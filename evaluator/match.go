@@ -15,7 +15,7 @@ import (
 func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[string]ast.Node, bool) {
 	switch p := pattern.(type) {
 
-	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Int`, `Str`, `Nil`, `MyType`, `Ok`, `Box`, `Printable`)
+	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Int`, `Str`, `Nil`, `MyType`, `Err`, `Box`, `Printable`)
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return map[string]ast.Node{}, true
@@ -40,7 +40,7 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	// Type + binding: (Int num), (MyInt n), (Ok val), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
+	// Type + binding: (Int num), (MyInt n), (Err e), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
 	case *ast.List:
 		if len(p.Value) < 1 {
 			return nil, false

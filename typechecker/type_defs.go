@@ -115,7 +115,7 @@ func BuildStructDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.NominalD
 // BuildNominalTypeDef validates and constructs a nominal single-value wrapper *ast.NominalDef:
 //
 //	type MyInt Int
-//	type Ok [t] t
+//	type Err [e] e
 //	type Json (Union Nil Int Str (List Json))
 func BuildNominalTypeDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.NominalDef, error) {
 	nameSym, typeParams, bodyNode, err := parseTypeDefHeader("type", first, rest, env)
@@ -167,7 +167,7 @@ func BuildNominalTypeDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.Nom
 // BuildAliasDef validates and constructs a transparent *ast.TypeAlias:
 //
 //	alias Maybe [t] (Union Nil t)
-//	alias Result [e t] (Union (Err e) (Ok t))
+//	alias Result [e t] (Union (Err e) t)
 //	alias Tree [a] (Union a (List (Tree a)))
 //	alias Handler (Fn [Str] Bool)
 //	alias Opts {:dir Str :verbose Bool}

@@ -112,7 +112,7 @@ func (d *NominalDef) GetType() TypeAsserter {
 }
 
 // ConstructInferred constructs a runtime *NominalValue for a parameterized NominalDef
-// when type arguments were inferred statically (e.g. `(Ok 42)` or `(Box {value 42})`).
+// when type arguments were inferred statically (e.g. `(Err "bad")` or `(Box {:value 42})`).
 // Never mutates the input node in place.
 func (d *NominalDef) ConstructInferred(val Node, tok *tokens.Token) (*NominalValue, error) {
 	if !d.IsStruct {
@@ -140,7 +140,7 @@ func (d *NominalDef) ConstructInferred(val Node, tok *tokens.Token) (*NominalVal
 
 // NominalType represents an instantiated nominal type:
 //   - concrete 0-param: `User`, `MyInt` (TypeArgs is empty)
-//   - generic applied: `(Box Int)`, `(Ok Str)`, `(Node a)` (len(TypeArgs) == len(Def.TypeParams))
+//   - generic applied: `(Box Int)`, `(Err Str)`, `(Node a)` (len(TypeArgs) == len(Def.TypeParams))
 type NominalType struct {
 	Token    *tokens.Token
 	Def      *NominalDef
@@ -266,7 +266,7 @@ func (t *NominalType) ZeroValue() Node {
 
 // NominalValue is the runtime wrapper for every value constructed from a nominal
 // `struct` or `type` definition. It wraps its inner AST node without mutating it,
-// so nested nominal values like `(Ok (User {:name "alice"}))` preserve every layer.
+// so nested nominal values like `(Err (User {:name "alice"}))` preserve every layer.
 type NominalValue struct {
 	Token *tokens.Token
 	Def   *NominalDef

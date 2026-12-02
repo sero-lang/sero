@@ -4,5 +4,5 @@ Modules are directory-based and resolved relative to the project root (the direc
 
 ```lisp
 import core my_core
-import core [Maybe Result Ok Err -> ->>]
+import core [Maybe Result Err -> ->>]
 ```

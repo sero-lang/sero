@@ -43,7 +43,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Polymorphism: `protocol`, `impl`, and Generics
 
 - **Strict nominal dispatch (Option P1):** `type UserId Int` creates a distinct concrete type (not an alias) and does **not** inherit `Int`'s protocol impls — it must opt in explicitly via `impl Proto UserId`.
-- **No automatic wrap/unwrap coercion for nominal `type` wrappers (`type MyInt Int`):** Explicit construction (`MyInt ...`) and extraction (`unwrap` / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Ok`/`Err`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites).
+- **No automatic wrap/unwrap coercion for nominal `type` wrappers (`type MyInt Int`):** Explicit construction (`MyInt ...`) and extraction (`unwrap` / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Err`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites).
 - **Existential 1-parameter protocols:** A 1-parameter protocol can also be used directly as an existential type in `anno` and `match` (single-dispatch methods only; multi-position methods like `combine [a a] a` require a constrained generic with `where`).
 - **Elm-style capitalization (enforced):** Capitalized (`A-Z`) for types and protocols; lowercase (`a-z`) for type variables and `match` catch-all bindings.
 - **Rank-1 erased generics with `where`:** Generic functions use lowercase type variables in `anno` with optional `where` protocol constraints, erased after Phase 2 with zero runtime overhead:
@@ -55,22 +55,22 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Blanket / generic `impl` with coherence:** Parameterized impls (e.g. `impl Printable (List a)` with `where (Printable a)`) are checked under strict non-overlap coherence.
 - **Built-in `Eq` protocol & `=`:**
   - `protocol Eq [a]` with `anno = [a a] Bool`, plus constrained variadic top-level `= : (Fn [a a ..a] Bool where (Eq a))`.
-  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, and unnamed `Struct` (checking field-level `Eq`), plus `Ok`/`Err` impls in `core/types.x`.
+  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, and unnamed `Struct` (checking field-level `Eq`), plus `Err` impl in `core/types.x`.
   - Untagged unions (`Maybe`, `Result`, `(Union ...)`, recursive unions) and `Expr` satisfy `Eq` when every variant satisfies `Eq` (returning `false` at runtime when active variants differ).
-  - Nominal `struct`/`type` opt in explicitly via `impl Eq MyType`; containers (`List`, `Vec`, unnamed `Struct`, `Ok`, `Err`) dispatch element/field-wise through `Eq.=`.
+  - Nominal `struct`/`type` opt in explicitly via `impl Eq MyType`; containers (`List`, `Vec`, unnamed `Struct`, `Err`) dispatch element/field-wise through `Eq.=`.
 
 ---
 
 ## Type System & Data Modeling
 
-- **Unified `type`:** Handles both concrete (`type UserId Int`) and parameterized (`type Ok [t] t`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Maybe [t] (Union Nil t)`).
+- **Unified `type`:** Handles both concrete (`type UserId Int`) and parameterized (`type Err [e] e`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Maybe [t] (Union Nil t)`, `alias Result [e t] (Union (Err e) t)`).
 - **Why no OCaml-style enums or `enum [:int Int] [:str Str]`:**
   - Vector-tagged syntax (`enum [:int Int] [:str Str]`) collides with plain vectors: the compiler could not differentiate a normal vector `[:int 1]` from enum initialization `[:int 1]`.
   - Tagged OCaml-like enums would require changing the AST and runtime objects into enum wrappers as well, complicating macros (e.g., how would macros return lists wrapped in enums, and how would `car`/`cdr` work on them? How do we return early when types don't match?).
-- **Untagged `Union` types:** Store minimal runtime type info on nodes and work cleanly with plain lists and macros:
+- **Untagged `Union` types (lean `Maybe` & `Result`):** Store minimal runtime type info on nodes and work cleanly with plain lists and macros. Both `Maybe` and `Result` keep the happy path unwrapped (`t` directly), using `Nil` and covariant nominal `Err` respectively as the failure markers:
   ```lisp
   alias Result [e t]
-      Union (Err e) (Ok t)
+      Union (Err e) t
 
   alias Maybe [t]
       Union Nil t

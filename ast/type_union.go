@@ -8,7 +8,7 @@ import (
 
 // Union combines multiple existing types into a single untagged union type.
 // e.g. alias Maybe [t] (Union Nil t)
-// e.g. alias Result [e t] (Union (Err e) (Ok t))
+// e.g. alias Result [e t] (Union (Err e) t)
 type Union struct {
 	Token    *tokens.Token
 	Variants []TypeAsserter

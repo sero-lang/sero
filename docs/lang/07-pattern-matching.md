@@ -28,17 +28,17 @@ match pair
         + a b
 ```
 
-Matching on a `Result` union (using built-in `Ok`/`Err` wrappers — matching a `type` wrapper destructures one wrapper layer, while matching a `struct` binds the struct value directly):
+Matching on a `Result` union (`Union (Err e) t` — matching the `Err` wrapper destructures one wrapper layer, and the subsequent lowercase catch-all `val` receives the narrowed success type `t`, just like matching `Nil` then `val` on `Maybe`):
 
 ```lisp
 anno check_status [Str] (Result Str Str)
 defn check_status [status]
-    if (= status "ok") (Ok "success") (Err "something went wrong")
+    if (= status "ok") "success" (Err "something went wrong")
 
 match (check_status "ok")
     (Err e)
         concat "error: " e
-    (Ok val)
+    val
         val
 ```
 
