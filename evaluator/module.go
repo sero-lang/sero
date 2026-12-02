@@ -10,10 +10,23 @@ import (
 	"github.com/sero-lang/lm/parser"
 )
 
+// NativeModulePreloader injects module-private native bindings into a module's
+// lexical environment before its `.x` files are evaluated. Preloaded bindings
+// live only in modEnv (never in module.Exports).
+type NativeModulePreloader func(modEnv *ast.Environment) error
+
 var moduleRegistery map[string]*ast.Module
+var nativeModulePreloads = make(map[string]NativeModulePreloader)
 
 func init() {
 	moduleRegistery = make(map[string]*ast.Module)
+}
+
+// RegisterNativeModulePreloader registers a hook invoked by LoadModule for
+// moduleName after LoadBuiltins(modEnv) and before evaluating `.x` files.
+// Stored separately from moduleRegistery so WithIsolatedModules re-invokes it.
+func RegisterNativeModulePreloader(moduleName string, fn NativeModulePreloader) {
+	nativeModulePreloads[moduleName] = fn
 }
 
 // GetProjectRoot walks up from the current working directory until it finds main.go.
@@ -75,6 +88,11 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	modEnv := ast.NewEnvironment()
 	if _, err := LoadBuiltins(modEnv); err != nil {
 		return nil, err
+	}
+	if preload, ok := nativeModulePreloads[moduleName]; ok {
+		if err := preload(modEnv); err != nil {
+			return nil, fmt.Errorf("error preloading native module %s: %w", moduleName, err)
+		}
 	}
 
 	for _, file := range files {

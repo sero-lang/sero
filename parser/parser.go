@@ -258,6 +258,29 @@ func (p *Parser) parseNode() ast.Node {
 			Value: p.token.Literal,
 			Type:  ast.AKeywordType,
 		}
+	} else if p.token.Type == tokens.PREFIX_DOT {
+		dotTok := p.token
+		memberTok := p.NextToken()
+		if memberTok.Type != tokens.SYMBOL {
+			p.Errors = append(p.Errors, &ParserError{Token: memberTok, Error: "Expected member name after '.'."})
+			return nil
+		}
+		return &ast.List{
+			Token: *dotTok,
+			Value: []ast.Node{
+				&ast.Symbol{
+					Token: dotTok,
+					Value: ".",
+					Type:  ast.ASymbolType,
+				},
+				&ast.Symbol{
+					Token: memberTok,
+					Value: memberTok.Literal,
+					Type:  ast.ASymbolType,
+				},
+			},
+			Type: ast.AListType,
+		}
 	} else if p.token.Type == tokens.TILD {
 		return &ast.Symbol{
 			Token: p.token,

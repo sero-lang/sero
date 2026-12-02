@@ -19,9 +19,17 @@ defmacro -> [x ..forms]
                 match (car step)
                     (Keyword _)
                         cons x step
+                    ((List Any) head)
+                        if (= (car head) '.)
+                            if (= (car (cdr (cdr head))) nil)
+                                cons (list '. x (car (cdr head))) (cdr step)
+                                cons head (cons x (cdr step))
+                            cons head (cons x (cdr step))
                     _
                         if (= (car step) '.)
-                            list step x
+                            if (= (car (cdr (cdr step))) nil)
+                                list (list '. x (car (cdr step)))
+                                list step x
                             if (= (car step) 'fn)
                                 list step x
                                 cons (car step) (cons x (cdr step))

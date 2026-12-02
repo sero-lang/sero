@@ -1,0 +1,82 @@
+import core [-> Err]
+import core/cmd [$ Command Output ExecError command run]
+import core/testing [describe test all eq ok is_nil]
+
+describe "core/cmd"
+    describe "Command builders & Eq"
+        test "builds immutable Command values via -> and leading .msg"
+            let base (command "git" ["status"])
+            let dir "."
+            let c1
+                -> base
+                    .dir dir
+                    .arg "--short"
+                    .env "GIT_PAGER" "cat"
+                    .timeout_ms 5000
+            let c2
+                -> base
+                    .args ["-s" "-b"]
+                    .clear_env true
+                    .stdin "input"
+            all
+                eq (base :args) ["status"]
+                is_nil (base :dir)
+                eq (base :env) []
+                eq (c1 :args) ["status" "--short"]
+                eq (c1 :dir) "."
+                eq (c1 :env) [["GIT_PAGER" "cat"]]
+                eq (c1 :timeout_ms) 5000
+                eq (c2 :args) ["status" "-s" "-b"]
+                eq (c2 :clear_env) true
+                eq (c2 :stdin) "input"
+
+        test "supports Eq on Command, Output, and ExecError"
+            let o1 (Output {:code 0 :stdout "ok" :stderr ""})
+            let o2 (Output {:code 0 :stdout "ok" :stderr ""})
+            let o3 (Output {:code 1 :stdout "ok" :stderr ""})
+            let e1 (ExecError {:kind :invalid :message "bad" :code 1 :stdout "" :stderr ""})
+            let e2 (ExecError {:kind :invalid :message "bad" :code 1 :stdout "" :stderr ""})
+            all
+                eq (command "echo" ["a"]) (command "echo" ["a"])
+                eq o1 o2
+                ok (o1.ok?)
+                eq (o3.ok?) false
+                eq e1 e2
+
+    describe "execution & validation"
+        test "runs direct argv commands and checks validation / not_found errors"
+            let out_str
+                match (run "printf" ["%s" "hello"])
+                    (Err e)
+                        concat "ERR:" (e :message)
+                    out
+                        if (out.ok?) (out :stdout) "NOT_OK"
+            let empty_kind
+                match (run "" [])
+                    (Err e)
+                        e :kind
+                    out
+                        :unexpected
+            let missing_kind
+                match (run "lm_nonexistent_cmd_xyz_12345" [])
+                    (Err e)
+                        e :kind
+                    out
+                        :unexpected
+            all
+                eq out_str "hello"
+                eq empty_kind :invalid
+                eq missing_kind :not_found
+
+    describe "$ macro"
+        test "handles literal words, dot-chains, ~expr, and ~..flags"
+            let msg "world"
+            let flags ["a" "b"]
+            let res ($ printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(+ 1 2) main.go .gitignore ~..flags)
+            let out_str
+                match res
+                    (Err e)
+                        concat "ERR:" (e :message)
+                    out
+                        out :stdout
+            eq out_str "hello|world|3|main.go|.gitignore|a|b"

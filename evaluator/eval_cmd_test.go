@@ -1,0 +1,640 @@
+package evaluator
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/tokens"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestHelperProcess is a deterministic subprocess target invoked via os.Args[0]
+// with GO_WANT_HELPER_PROCESS=1 so core/cmd tests do not rely on external binaries.
+func TestHelperProcess(t *testing.T) {
+	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
+		return
+	}
+	args := os.Args
+	sep := -1
+	for i, a := range args {
+		if a == "--" {
+			sep = i
+			break
+		}
+	}
+	if sep == -1 || sep+1 >= len(args) {
+		os.Exit(2)
+	}
+	cmdArgs := args[sep+1:]
+	switch cmdArgs[0] {
+	case "echo":
+		_, _ = os.Stdout.WriteString(strings.Join(cmdArgs[1:], "|"))
+		os.Exit(0)
+	case "streams":
+		if len(cmdArgs) < 4 {
+			os.Exit(2)
+		}
+		_, _ = os.Stdout.WriteString(cmdArgs[1])
+		_, _ = os.Stderr.WriteString(cmdArgs[2])
+		code, _ := strconv.Atoi(cmdArgs[3])
+		os.Exit(code)
+	case "stdin":
+		data, _ := io.ReadAll(os.Stdin)
+		_, _ = os.Stdout.WriteString("stdin:" + string(data))
+		os.Exit(0)
+	case "pwd":
+		wd, err := os.Getwd()
+		if err != nil {
+			_, _ = os.Stderr.WriteString(err.Error())
+			os.Exit(1)
+		}
+		_, _ = os.Stdout.WriteString(wd)
+		os.Exit(0)
+	case "env":
+		if len(cmdArgs) < 2 {
+			os.Exit(2)
+		}
+		parts := make([]string, 0, len(cmdArgs)-1)
+		for _, k := range cmdArgs[1:] {
+			parts = append(parts, k+"="+os.Getenv(k))
+		}
+		_, _ = os.Stdout.WriteString(strings.Join(parts, "|"))
+		os.Exit(0)
+	case "sleep":
+		if len(cmdArgs) < 4 {
+			os.Exit(2)
+		}
+		ms, _ := strconv.Atoi(cmdArgs[1])
+		_, _ = os.Stdout.WriteString(cmdArgs[2])
+		_, _ = os.Stderr.WriteString(cmdArgs[3])
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		os.Exit(0)
+	default:
+		_, _ = fmt.Fprintf(os.Stderr, "unknown helper subcommand: %s", cmdArgs[0])
+		os.Exit(2)
+	}
+}
+
+func TestCoreCmdExecution(t *testing.T) {
+	helperBin := os.Args[0]
+
+	t.Run("captures stdout and stderr separately and returns Output on non-zero exit", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [-> Err]
+import core/cmd [command run]
+
+let ok_res (run %q ["-test.run=^TestHelperProcess$" "--" "streams" "hello-out" "hello-err" "0"])
+let ok_summary
+    match ok_res
+        (Err e)
+            concat "ERR:" (str (e :kind))
+        out
+            concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
+
+let fail_res
+    -> (command %q ["-test.run=^TestHelperProcess$" "--"])
+        .arg "streams"
+        .args ["bad-out" "bad-err" "42"]
+        .run
+
+let fail_summary
+    match fail_res
+        (Err e)
+            concat "ERR:" (str (e :kind))
+        out
+            concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
+
+concat ok_summary " || " fail_summary
+`, helperBin, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "true|0|hello-out|hello-err || false|42|bad-out|bad-err", val.String())
+	})
+
+	t.Run("stdin passes input directly to subprocess", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [-> Err]
+import core/cmd [command]
+
+let res
+    -> (command %q ["-test.run=^TestHelperProcess$" "--" "stdin"])
+        .stdin "hello from lm"
+        .run
+
+match res
+    (Err e)
+        concat "ERR:" (e :message)
+    out
+        out :stdout
+`, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "stdin:hello from lm", val.String())
+	})
+
+	t.Run("dir sets working directory and validates missing or non-directory paths", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		tmpDir := t.TempDir()
+		resolvedTmpDir, err := filepath.EvalSymlinks(tmpDir)
+		require.NoError(t, err)
+
+		tmpFile := filepath.Join(tmpDir, "not_a_dir.txt")
+		require.NoError(t, os.WriteFile(tmpFile, []byte("hi"), 0o644))
+		missingDir := filepath.Join(tmpDir, "does_not_exist")
+
+		env := setupTestEnv(t)
+		// Also verifies `let dir ...` does not shadow `.dir` in `->`.
+		code := fmt.Sprintf(`
+import core [-> Err]
+import core/cmd [command]
+
+let dir %q
+let ok_wd
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (.dir dir) .run)
+        (Err e)
+            concat "ERR:" (str (e :kind))
+        out
+            out :stdout
+
+let missing_kind
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (.dir %q) .run)
+        (Err e)
+            str (e :kind)
+        out
+            "UNEXPECTED_OK"
+
+let file_kind
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (.dir %q) .run)
+        (Err e)
+            str (e :kind)
+        out
+            "UNEXPECTED_OK"
+
+concat ok_wd "|" missing_kind "|" file_kind
+`, tmpDir, helperBin, helperBin, missingDir, helperBin, tmpFile)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, resolvedTmpDir+"|:not_found|:invalid", val.String())
+	})
+
+	t.Run("env layers over os.Environ and clear_env isolates environment", func(t *testing.T) {
+		t.Setenv("LM_CMD_INHERITED", "parent-val")
+		t.Setenv("LM_CMD_OVERRIDE", "old-val")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [-> Err]
+import core/cmd [command]
+
+let layered
+    -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "LM_CMD_INHERITED" "LM_CMD_OVERRIDE" "LM_CMD_ADDED"])
+        .env "GO_WANT_HELPER_PROCESS" "1"
+        .env "LM_CMD_OVERRIDE" "new-val"
+        .env "LM_CMD_ADDED" "extra"
+        .run
+
+let cleared
+    -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "LM_CMD_INHERITED" "LM_CMD_ADDED"])
+        .clear_env true
+        .env "GO_WANT_HELPER_PROCESS" "1"
+        .env "LM_CMD_ADDED" "only-this"
+        .run
+
+let s1
+    match layered
+        (Err e)
+            concat "ERR:" (str (e :kind))
+        out
+            out :stdout
+
+let s2
+    match cleared
+        (Err e)
+            concat "ERR:" (str (e :kind))
+        out
+            out :stdout
+
+concat s1 " || " s2
+`, helperBin, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "LM_CMD_INHERITED=parent-val|LM_CMD_OVERRIDE=new-val|LM_CMD_ADDED=extra || LM_CMD_INHERITED=|LM_CMD_ADDED=only-this", val.String())
+	})
+
+	t.Run("timeout_ms kills slow process with :timeout and preserves partial output", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [-> Err]
+import core/cmd [command]
+
+let res
+    -> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "part-out" "part-err"])
+        .timeout_ms 150
+        .run
+
+match res
+    (Err e)
+        concat (str (e :kind)) "|" (str (e :code)) "|" (e :stdout) "|" (e :stderr)
+    out
+        "UNEXPECTED_OK"
+`, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, ":timeout|-1|part-out|part-err", val.String())
+	})
+
+	t.Run("validation errors and missing binary classification", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [-> Err]
+import core/cmd [command run]
+
+let k_empty
+    match (run "" [])
+        (Err e)
+            str (e :kind)
+        out
+            "OK"
+
+let k_zero_timeout
+    match (-> (command %q []) (.timeout_ms 0) .run)
+        (Err e)
+            str (e :kind)
+        out
+            "OK"
+
+let k_empty_env_key
+    match (-> (command %q []) (.env "" "v") .run)
+        (Err e)
+            str (e :kind)
+        out
+            "OK"
+
+let k_eq_env_key
+    match (-> (command %q []) (.env "A=B" "v") .run)
+        (Err e)
+            str (e :kind)
+        out
+            "OK"
+
+let k_empty_dir
+    match (-> (command %q []) (.dir "") .run)
+        (Err e)
+            str (e :kind)
+        out
+            "OK"
+
+let k_not_found
+    match (run "lm_definitely_nonexistent_binary_9f8e7d6c" [])
+        (Err e)
+            str (e :kind)
+        out
+            "OK"
+
+concat k_empty "|" k_zero_timeout "|" k_empty_env_key "|" k_eq_env_key "|" k_empty_dir "|" k_not_found
+`, helperBin, helperBin, helperBin, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, ":invalid|:invalid|:invalid|:invalid|:invalid|:not_found", val.String())
+	})
+
+	t.Run("Command builders are pure and immutable and Eq works on Command, Output, ExecError", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [->]
+import core/cmd [Command Output ExecError command]
+
+let base (command "git" ["status"])
+let a
+    -> base
+        .arg "--short"
+        .dir "."
+        .env "K" "1"
+let b
+    -> base
+        .args ["--porcelain" "-b"]
+        .clear_env true
+        .stdin "x"
+        .timeout_ms 100
+
+let o1 (Output {:code 0 :stdout "hi" :stderr ""})
+let o2 (Output {:code 0 :stdout "hi" :stderr ""})
+let o3 (Output {:code 1 :stdout "hi" :stderr ""})
+
+let e1 (ExecError {:kind :not_found :message "missing" :code 1 :stdout "" :stderr ""})
+let e2 (ExecError {:kind :not_found :message "missing" :code 1 :stdout "" :stderr ""})
+let e3 (ExecError {:kind :timeout :message "missing" :code 1 :stdout "" :stderr ""})
+
+concat
+    str (= (base :args) ["status"])
+    "|"
+    str (= (base :dir) nil)
+    "|"
+    str (= (base :env) [])
+    "|"
+    str (= (a :args) ["status" "--short"])
+    "|"
+    str (= (b :args) ["status" "--porcelain" "-b"])
+    "|"
+    str (= base (command "git" ["status"]))
+    "|"
+    str (= a b)
+    "|"
+    str (= o1 o2)
+    "|"
+    str (= o1 o3)
+    "|"
+    str (= e1 e2)
+    "|"
+    str (= e1 e3)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "true|true|true|true|true|true|false|true|false|true|false", val.String())
+	})
+
+	t.Run("__cmd_exec is module-private and WithIsolatedModules cleanly reloads core/cmd", func(t *testing.T) {
+		mod, err := LoadModule("core/cmd")
+		require.NoError(t, err)
+		_, exported := mod.Exports["__cmd_exec"]
+		assert.False(t, exported, "__cmd_exec must not be exported by core/cmd")
+		assert.Contains(t, mod.Exports, "Command")
+		assert.Contains(t, mod.Exports, "Output")
+		assert.Contains(t, mod.Exports, "ExecError")
+		assert.Contains(t, mod.Exports, "command")
+		assert.Contains(t, mod.Exports, "run")
+		assert.Contains(t, mod.Exports, "$")
+		assert.Len(t, mod.Exports, 6)
+
+		// Importing __cmd_exec explicitly must fail.
+		env := setupTestEnv(t)
+		_, err = evalTestCode(t, env, nil, `import core/cmd [__cmd_exec]`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not export '__cmd_exec'")
+
+		// Calling __cmd_exec directly without import must fail.
+		env2 := setupTestEnv(t)
+		_, err = evalTestCode(t, env2, nil, `
+import core/cmd [command]
+__cmd_exec {:program "echo"}
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "__cmd_exec")
+
+		// WithIsolatedModules must re-invoke the native preloader cleanly.
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		WithIsolatedModules(func() {
+			isoEnv := setupTestEnv(t)
+			val, isoErr := evalTestCode(t, isoEnv, nil, fmt.Sprintf(`
+import core [Err]
+import core/cmd [run]
+
+match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
+    (Err e)
+        concat "ERR:" (e :message)
+    out
+        out :stdout
+`, helperBin))
+			require.NoError(t, isoErr)
+			assert.Equal(t, "isolated", val.String())
+		})
+	})
+	t.Run("low-level cmdExec rejects negative timeout and NUL bytes", func(t *testing.T) {
+		mkReq := func(program string, args []string, dir *string, envPairs [][2]string, timeout *int64) *ast.List {
+			argNodes := make([]ast.Node, len(args))
+			for i, a := range args {
+				argNodes[i] = &ast.String{Value: a, Type: ast.AStrType}
+			}
+			envNodes := make([]ast.Node, len(envPairs))
+			for i, kv := range envPairs {
+				envNodes[i] = &ast.Vector{
+					Value: []ast.Node{
+						&ast.String{Value: kv[0], Type: ast.AStrType},
+						&ast.String{Value: kv[1], Type: ast.AStrType},
+					},
+				}
+			}
+			var dirNode ast.Node = &ast.Nil{Type: ast.ANilType}
+			if dir != nil {
+				dirNode = &ast.String{Value: *dir, Type: ast.AStrType}
+			}
+			var timeoutNode ast.Node = &ast.Nil{Type: ast.ANilType}
+			if timeout != nil {
+				timeoutNode = &ast.Number{Value: *timeout, Type: ast.AIntType}
+			}
+			entry := func(k string, v ast.Node) *ast.StructField {
+				return &ast.StructField{Key: &ast.Keyword{Value: k, Type: ast.AKeywordType}, Value: v}
+			}
+			req := &ast.Struct{
+				Token: &tokens.Token{Type: tokens.STRUCT, Literal: "{}"},
+				Entries: map[string]*ast.StructField{
+					":program":    entry(":program", &ast.String{Value: program, Type: ast.AStrType}),
+					":args":       entry(":args", &ast.Vector{Value: argNodes}),
+					":dir":        entry(":dir", dirNode),
+					":env":        entry(":env", &ast.Vector{Value: envNodes}),
+					":clear_env":  entry(":clear_env", &ast.Boolean{Value: false, Type: ast.ABoolType}),
+					":stdin":      entry(":stdin", &ast.Nil{Type: ast.ANilType}),
+					":timeout_ms": entry(":timeout_ms", timeoutNode),
+				},
+			}
+			return &ast.List{Value: []ast.Node{req}}
+		}
+
+		neg := int64(-5)
+		badDir := "a\x00b"
+		cases := []struct {
+			name string
+			req  *ast.List
+		}{
+			{"negative timeout", mkReq("echo", nil, nil, nil, &neg)},
+			{"NUL in program", mkReq("ec\x00ho", nil, nil, nil, nil)},
+			{"NUL in arg", mkReq("echo", []string{"a\x00b"}, nil, nil, nil)},
+			{"NUL in env key", mkReq("echo", nil, nil, [][2]string{{"K\x001", "v"}}, nil)},
+			{"NUL in env val", mkReq("echo", nil, nil, [][2]string{{"K1", "v\x001"}}, nil)},
+			{"NUL in dir", mkReq("echo", nil, &badDir, nil, nil)},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				resNode, err := cmdExec(tc.req)
+				require.NoError(t, err)
+				res, ok := resNode.(*ast.Struct)
+				require.True(t, ok)
+				assert.Equal(t, false, res.Entries[":ok"].Value.(*ast.Boolean).Value)
+				assert.Equal(t, ":invalid", res.Entries[":err_kind"].Value.String())
+			})
+		}
+	})
+}
+
+func TestCoreCmdDollarMacro(t *testing.T) {
+	helperBin := os.Args[0]
+
+	t.Run("standalone import core/cmd [$] works hygienically with words, flags, ints, strings, and dot-chains", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [Err]
+import core/cmd [$]
+
+let res ($ %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" main.go app.tar.gz .gitignore ./script.sh "~")
+match res
+    (Err e)
+        concat "ERR:" (e :message)
+    out
+        out :stdout
+`, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "hello|-n|5|with spaces|main.go|app.tar.gz|.gitignore|./script.sh|~", val.String())
+	})
+
+	t.Run("interpolation ~var, ~expr, ~(struct :field), ~..flags, and dynamic ~prog", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [Err]
+import core/cmd [$]
+
+struct User {:name Str}
+
+let bin %q
+let msg "initial commit"
+let u (User {:name "alice"})
+let flags ["-n" "5" "--oneline"]
+let empty_flags []
+
+let res ($ ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
+match res
+    (Err e)
+        concat "ERR:" (e :message)
+    out
+        out :stdout
+`, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "-m|initial commit|3|alice|-n|5|--oneline|end", val.String())
+	})
+
+	t.Run("empty ($) returns :invalid ExecError", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [Err]
+import core/cmd [$]
+
+match ($)
+    (Err e)
+        str (e :kind)
+    out
+        "UNEXPECTED_OK"
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, ":invalid", val.String())
+	})
+
+	t.Run("user macro emitting quasiquoted ($ ...) preserves normal ~ semantics", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		env := setupTestEnv(t)
+		code := fmt.Sprintf(`
+import core [Err]
+import core/cmd [$]
+
+defmacro run_helper [bin arg]
+    `+"`"+`($ ~bin -test.run=^TestHelperProcess$ -- echo ~arg)
+
+match (run_helper %q hello-from-macro)
+    (Err e)
+        concat "ERR:" (e :message)
+    out
+        out :stdout
+`, helperBin)
+
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "hello-from-macro", val.String())
+	})
+
+	t.Run("Phase 2 static type errors in $ and Command builders", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			code    string
+			wantSub string
+		}{
+			{
+				name: "undeclared variable in ~missing",
+				code: `
+import core/cmd [$]
+$ echo ~missing
+`,
+				wantSub: "missing",
+			},
+			{
+				name: "non-(Vec Str) spliced in ~..xs",
+				code: `
+import core/cmd [$]
+let xs [1 2 3]
+$ echo ~..xs
+`,
+				wantSub: "expected (Vec Str)",
+			},
+			{
+				name: "wrong argument type to .timeout_ms",
+				code: `
+import core [->]
+import core/cmd [command]
+-> (command "echo" [])
+    .timeout_ms "fast"
+`,
+				wantSub: "expected Int, got Str",
+			},
+			{
+				name: "wrong argument type to .dir",
+				code: `
+import core [->]
+import core/cmd [command]
+-> (command "echo" [])
+    .dir 123
+`,
+				wantSub: "expected Str, got Int",
+			},
+			{
+				name: "reading :stdout without narrowing Result via match",
+				code: `
+import core/cmd [$]
+let res ($ echo hi)
+res :stdout
+`,
+				wantSub: "TypeError:",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				env := setupTestEnv(t)
+				_, err := evalTestCode(t, env, nil, tc.code)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantSub)
+			})
+		}
+	})
+}

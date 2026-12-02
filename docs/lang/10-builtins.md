@@ -48,3 +48,16 @@ Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../.
 | `test` / `test_case` | `defmacro test [name first ..rest]` (hygienic lazy thunk sugar) and `test_case : (Fn [Str (Fn [] Check)] TestCase)` |
 | `describe` | `(Fn [Str ..Test] Suite)` — groups test cases and nested suites |
 | `run` / `report` | `(Fn [Test] Summary)` — execute a suite purely in `lm` (`report` prints `line:col: msg` for REPL use) |
+
+## External Command Module (`core/cmd`)
+
+Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/cmd.x), [core/cmd/macros.x](../../core/cmd/macros.x)). Executes external processes directly via argv (no shell interpolation) and keeps working directory / environment stateless and explicit per command:
+
+| Name | Signature / Purpose |
+|---|---|
+| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Maybe Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Maybe Str) :timeout_ms (Maybe Int)}` (with `Eq` impl); immutable bound builders `arg`, `args`, `dir`, `env`, `clear_env`, `stdin`, `timeout_ms` and execution message `run : [Command] (Result ExecError Output)` |
+| `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq` impl); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `Output` (not `Err`) |
+| `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq` impl); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
+| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for bound-message chaining via `->` (`.dir`, `.arg`, `.args`, `.env`, `.clear_env`, `.stdin`, `.timeout_ms`, `.run`) |
+| `run` | `(Fn [Str (Vec Str)] (Result ExecError Output))` — shorthand for `(command prog args).run` |
+| `$` | `defmacro $ [..tokens]` — ergonomic command macro built on `command` + bound `.arg` / `.args` / `.run`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |

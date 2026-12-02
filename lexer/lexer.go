@@ -223,11 +223,11 @@ func (l *lexer) NextToken() *tokens.Token {
 			token.Literal = "."
 		} else if isSymbol(nextCh) && !isDigit(nextCh) {
 			hasPrev := dotPos > 0 && isDotReceiverEnd(l.input[dotPos-1])
-			if !hasPrev {
-				l.addErrorAt(token.Line, token.Col, "Unexpected '.'; attach '.' directly to the receiver (e.g. x.name)")
-				return nil
+			if hasPrev {
+				token.Type = tokens.DOT
+			} else {
+				token.Type = tokens.PREFIX_DOT
 			}
-			token.Type = tokens.DOT
 			token.Literal = tokens.DOT
 		} else {
 			l.addErrorAt(token.Line, token.Col, "Expected .")

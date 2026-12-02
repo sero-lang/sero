@@ -146,4 +146,72 @@ defn shout [s]
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "shout: argument 1: expected Str, got Int")
 	})
+
+	t.Run("thread-first -> with leading .msg bound message sends (multiline, inline, Vec, protocol)", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [->]
+
+struct User {:name Str :age Int}
+
+impl User
+    anno label [User] Str
+    msg label [u]
+        concat (u :name) ":" (str (u :age))
+    anno greet [User Str] Str
+    msg greet [u prefix]
+        concat prefix " " (u :name)
+
+protocol Printable [a]
+    anno show [a] Str
+
+impl Printable Int
+    msg show [n]
+        concat "#" (str n)
+
+anno shout [Str] Str
+defn shout [s]
+    concat s "!"
+
+let u (User {:name "alice" :age 30})
+let s1
+    -> u
+        .greet "hello"
+        shout
+
+let s2 (-> u .label shout)
+let s3
+    -> u
+        .label
+
+let n1
+    -> [1 2]
+        .push 3
+        .push 4
+        .len
+
+let n2 (-> [10 20] (.push 30) .len)
+let p1 (-> 7 .show)
+let p2
+    -> 8
+        .show
+
+concat s1 "|" s2 "|" s3 "|" (str n1) "|" (str n2) "|" p1 "|" p2
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "hello alice!|alice:30!|alice:30|4|3|#7|#8", val.String())
+	})
+
+	t.Run("leading .msg outside -> is rejected statically in Phase 2", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+struct User {:name Str}
+let u (User {:name "alice"})
+u .name
+`
+		_, err := evalTestCode(t, env, nil, code)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "selector requires a target and a member name")
+	})
 }

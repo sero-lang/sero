@@ -202,13 +202,22 @@ func TestDotSelectorTokens(t *testing.T) {
 		assert.Empty(t, l.Errors())
 	})
 
-	t.Run("space before dot member rejected", func(t *testing.T) {
-		l := NewLexer("u .name")
-		assert.Equal(t, &tokens.Token{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "u"}, l.NextToken())
-		assert.Nil(t, l.NextToken())
-		if assert.NotEmpty(t, l.Errors()) {
-			assert.Contains(t, l.Errors()[0].Error, "Unexpected '.'")
+	t.Run("leading dot without receiver emits PREFIX_DOT", func(t *testing.T) {
+		l := NewLexer("u .name (.dir \".\")")
+		expected := []*tokens.Token{
+			{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "u"},
+			{Type: tokens.PREFIX_DOT, Line: 1, Col: 3, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 4, Literal: "name"},
+			{Type: tokens.LPAREN, Line: 1, Col: 9, Literal: "("},
+			{Type: tokens.PREFIX_DOT, Line: 1, Col: 10, Literal: "."},
+			{Type: tokens.SYMBOL, Line: 1, Col: 11, Literal: "dir"},
+			{Type: tokens.STRING, Line: 1, Col: 15, Literal: "."},
+			{Type: tokens.RPAREN, Line: 1, Col: 18, Literal: ")"},
 		}
+		for _, want := range expected {
+			assert.Equal(t, want, l.NextToken())
+		}
+		assert.Empty(t, l.Errors())
 	})
 }
 

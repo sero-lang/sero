@@ -98,6 +98,26 @@ func TestDotSelectorParsing(t *testing.T) {
 			code: `:id.show`,
 			want: `( do ( ( . :id show ) ) )`,
 		},
+		{
+			name: "leading prefix dot selector",
+			code: `.dir`,
+			want: `( do ( ( . dir ) ) )`,
+		},
+		{
+			name: "leading prefix dot selector with arguments",
+			code: `(.dir ".")`,
+			want: `( do ( ( ( . dir ) . ) ) )`,
+		},
+		{
+			name: "space before dot does not attach to prior expr",
+			code: `u .name`,
+			want: `( do ( u ( . name ) ) )`,
+		},
+		{
+			name: "leading dot followed by postfix dot chain",
+			code: `./script.sh`,
+			want: `( do ( ( . ( . /script ) sh ) ) )`,
+		},
 	}
 
 	for _, tc := range cases {

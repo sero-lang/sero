@@ -145,6 +145,28 @@ describe "core/macros"
         test "threads through Vec messages"
             let n (-> [1 2] (Vec.push 3) (Vec.push 4) Vec.len)
             eq n 4
+        test "threads through leading .msg bound message sends"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let ml
+                -> u
+                    .greet "hi"
+                    shout
+            let inl (-> u .label shout)
+            let v_ml
+                -> [1 2]
+                    .push 3
+                    .push 4
+                    .len
+            let v_inl (-> [1 2] (.push 3) .len)
+            let proto_res
+                -> 9
+                    .show
+            all
+                eq ml "hi alice!"
+                eq inl "alice:30!"
+                eq v_ml 4
+                eq v_inl 3
+                eq proto_res "#9"
 
     describe "thread-last (->>)"
         test "handles single value and inline pipelines"

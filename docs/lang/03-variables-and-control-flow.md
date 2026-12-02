@@ -42,14 +42,21 @@ cond
 -> u
     :id 2
     :username "alice"
-    User.greet "hello"
+    .greet "hello"
     shout
 
 -> u
     :profile
     :city
 
+-> [1 2]
+    .push 3
+    .push 4
+    .len
+
 ->> (list 1 2 3)
     map Int.show
     reduce concat ""
 ```
+
+Inside `->`, leading `.msg` steps desugar directly to bound receiver message sends (`(.dir ".")` → `((. x dir) ".")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.msg` without an attached receiver is rejected statically by the typechecker.
