@@ -161,6 +161,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	eqProto := ast.NewBuiltinEqProtocol(builtinEqHandlers())
 	env.Set("Eq", eqProto)
 	env.RegisterProtocol(eqProto)
+	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(builtinVecHandlers()))
 
 	env.Set("=", &ast.BuiltIn{
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},

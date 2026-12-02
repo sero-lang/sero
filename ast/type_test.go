@@ -264,3 +264,33 @@ func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 	_, isTypo = IsBuiltinTypeTypo("a")
 	assert.False(t, isTypo)
 }
+
+func TestBuiltinVecMethodsAndStripReceiverFnType(t *testing.T) {
+	ConnectCircularReferences()
+
+	methods := NewBuiltinVecMethods(nil)
+	require.Contains(t, methods, "len")
+	require.Contains(t, methods, "get")
+	require.Contains(t, methods, "set")
+	require.Contains(t, methods, "push")
+
+	// StripReceiverFnType prunes unreferenced TypeParams (e.g. len : (Fn [(Vec a)] Int) -> (Fn [] Int))
+	strippedLen := StripReceiverFnType(methods["len"].Sig)
+	assert.Empty(t, strippedLen.TypeParams)
+	assert.Equal(t, "(Fn [] Int)", TypeName(strippedLen))
+
+	// StripReceiverFnType preserves still-referenced TypeParams (e.g. push : (Fn [(Vec a) a] (Vec a)) -> (Fn [a] (Vec a)))
+	strippedPush := StripReceiverFnType(methods["push"].Sig)
+	assert.Equal(t, []string{"a"}, strippedPush.TypeParams)
+	assert.Equal(t, "(Fn [a] (Vec a))", TypeName(strippedPush))
+
+	// Environment built-in method registration walks outward through parent frames
+	root := NewEnvironment()
+	root.RegisterBuiltinMethods("Vec", methods)
+	child := ExtendEnvironment(root)
+	m, ok := child.GetBuiltinMethod("Vec", "push")
+	require.True(t, ok)
+	assert.Equal(t, "(Fn [(Vec a) a] (Vec a))", TypeName(m.Sig))
+	_, ok = child.GetBuiltinMethod("Vec", "missing")
+	assert.False(t, ok)
+}

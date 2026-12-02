@@ -408,10 +408,10 @@ func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 		return nil, typeErr(sym.GetToken(), "%v", err)
 	}
 	// Record concrete inferred type on the binding symbol so Phase 3 can preserve
-	// concrete FnType / NominalType on values returned from generic functions across REPL lines.
+	// concrete FnType / NominalType / VecType on values across REPL lines.
 	if valType != nil && !ast.ContainsTypeVar(valType) {
 		switch valType.(type) {
-		case *ast.FnType, *ast.NominalType:
+		case *ast.FnType, *ast.NominalType, *ast.VecType:
 			sym.SetType(valType)
 		}
 	}

@@ -33,6 +33,7 @@
 //	dispatch.go      applyFn / applyBuiltIn / applyProtocolFn (calling convention)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
-//	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println +
-//	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols
+//	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println + and Vec methods
+//	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
+//	vec.go           Go handlers for built-in Vec messages (len, get, set, push)
 package evaluator

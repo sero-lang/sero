@@ -12,5 +12,5 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./repl`).
 - Create a `Session` with `NewSession()` and call `session.EvalInput(code, &buf)` or `session.EvalInputAt(code, startLine, &buf)` — no terminal required.
 - `session_test.go` — end-to-end REPL session, formatting, auto-imported `core`
 - `redefine_test.go` — staged top-level redefinition, rollback on errors, flat env
-- `location_test.go`, `comment_test.go`, `eq_test.go` — line numbers, `;` comments, `Eq`/`=`
+- `location_test.go`, `comment_test.go`, `eq_test.go`, `vec_test.go` — line numbers, `;` comments, `Eq`/`=`, `Vec` messages & `Empty` isolation
 - `buffer_test.go`, `indent_test.go`, `keys_test.go`, `history_test.go` — editor units (pure Go, no TTY)

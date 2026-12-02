@@ -45,7 +45,7 @@ make test       # or: go test ./...
 | [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, typed/residual union bindings, vector destructuring, `Result`/`Err` |
 | [8. Quoting & Macros](docs/lang/08-quoting-and-macros.md) | `quote`, `'`, quasiquote `` ` `` / `~` / `~..`, `eval`, `defmacro` |
 | [9. Modules](docs/lang/09-modules.md) | Directory-based `import`, aliases, selective exports |
-| [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions & types (`Eq`, `=`, list/string/IO), REPL auto-imports from `core/` |
+| [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `Vec` messages, list/string/IO, REPL auto-imports (`core/`) |
 
 ---
 

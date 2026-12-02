@@ -13,6 +13,10 @@
 | `cdr` | `(Fn [(List a)] (List a))` — rest of a list |
 | `cons` | `(Fn [a (List a)] (List a))` — prepend element to a list |
 | `append` | `(Fn [..(List a)] (List a))` — concatenate lists |
+| `Vec.len` | `(Fn [(Vec a)] Int)` — number of elements in a vector (`v.len`) |
+| `Vec.get` | `(Fn [(Vec a) Int] (Maybe a))` — indexed lookup (`v.get i`; `nil` if out of bounds) |
+| `Vec.set` | `(Fn [(Vec a) Int a] (Maybe (Vec a)))` — immutable copy with index `i` updated (`v.set i x`; `nil` if out of bounds) |
+| `Vec.push` | `(Fn [(Vec a) a] (Vec a))` — immutable copy with element appended (`v.push x`) |
 | `print` | `(Fn [..Any] Nil)` — print values without a trailing newline |
 | `println` | `(Fn [..Any] Nil)` — print values with a trailing newline |
 | `Any` | Universal top type accepting all runtime values |
@@ -22,3 +26,4 @@
 
 - **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`
 - **Types & Aliases** ([core/types.x](../../core/types.x)): `Maybe`, `Result`, `Err`
+- **Protocols** ([core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)`)

@@ -38,6 +38,7 @@
 //	protocol_method_type.go  ProtocolMethodType, FindDispatchIndices
 //	message.go               InherentMethod (`impl Type` + `msg`), BoundMethod (`x.msg` values)
 //	eq.go                    built-in Eq protocol signatures and impl rules
+//	vec_methods.go           built-in Vec inherent method signatures (`len`, `get`, `set`, `push`)
 //	builtin.go               BuiltIn (Go-implemented functions)
 //	fn.go macro.go           Fn (closures from defn/fn), Macro
 //	env.go                   Environment, Module

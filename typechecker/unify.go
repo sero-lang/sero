@@ -169,6 +169,21 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 			}
 			return c.unify(pat.ElementType, ast.CombineTypes(actLit.ElementType...), subst, freshVars, emptyContainerVars, env)
 		}
+		if actUnion, ok := actual.(*ast.Union); ok && actUnion != ast.ExpType && len(actUnion.Variants) > 0 {
+			if elemTypes, allVec, allEmpty := collectVecUnionElements(actUnion, make(map[*ast.Union]bool)); allVec {
+				if pat.ElementType == nil {
+					if allEmpty {
+						return nil
+					}
+					return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+				}
+				if allEmpty || len(elemTypes) == 0 {
+					markEmptyContainerVars(pat.ElementType, freshVars, emptyContainerVars)
+					return nil
+				}
+				return c.unify(pat.ElementType, ast.CombineTypes(elemTypes...), subst, freshVars, emptyContainerVars, env)
+			}
+		}
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 
 	case *ast.VecLiteralType:
@@ -519,4 +534,39 @@ func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.Prot
 		return nil
 	}
 	return c.unifyFnType(expFn, impl.Sig, subst, freshVars, make(map[string]bool), env)
+}
+
+func collectVecUnionElements(u *ast.Union, seen map[*ast.Union]bool) (elems []ast.TypeAsserter, allVec bool, allEmpty bool) {
+	if u == nil || u == ast.ExpType || len(u.Variants) == 0 || seen[u] {
+		return nil, false, false
+	}
+	seen[u] = true
+	defer delete(seen, u)
+	allEmpty = true
+	for _, variant := range u.Variants {
+		switch v := variant.(type) {
+		case *ast.VecType:
+			if v.ElementType != nil {
+				allEmpty = false
+				elems = append(elems, v.ElementType)
+			}
+		case *ast.VecLiteralType:
+			if len(v.ElementType) > 0 {
+				allEmpty = false
+				elems = append(elems, v.ElementType...)
+			}
+		case *ast.Union:
+			subElems, subVec, subEmpty := collectVecUnionElements(v, seen)
+			if !subVec {
+				return nil, false, false
+			}
+			if !subEmpty {
+				allEmpty = false
+			}
+			elems = append(elems, subElems...)
+		default:
+			return nil, false, false
+		}
+	}
+	return elems, true, allEmpty
 }

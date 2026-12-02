@@ -56,12 +56,7 @@ func NewSession() (*Session, error) {
 	if _, err := evaluator.LoadBuiltins(env); err != nil {
 		return nil, fmt.Errorf("failed to load builtins: %w", err)
 	}
-	for _, name := range []string{"cond", "->", "->>", "Maybe", "Result", "Err"} {
-		if exp, ok := coreMod.Exports[name]; ok {
-			env.Set(name, exp)
-		}
-	}
-	evaluator.MergeModuleProtocols(env, coreMod)
+	evaluator.ImportCoreModulePresets(env, coreMod, []string{"cond", "->", "->>", "Maybe", "Result", "Err", "Empty"})
 
 	return &Session{Env: env, nextLine: 1}, nil
 }

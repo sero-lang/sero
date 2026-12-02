@@ -12,12 +12,12 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./evaluator`).
 - **Module cache:** `LoadModule` caches modules in package-level `moduleRegistery`, shared across tests, and resolves paths via `GetProjectRoot()` (walks up from cwd to `main.go`).
 
 ## Test helpers & test map
-- Helpers in `test_helpers_test.go`: `mustLoadBuiltins(t, env)` (no core) or `setupTestEnv(t)` (loads `core`: `cond`, `Maybe`, `Result`, `Err` + `Eq` impl).
+- Helpers in `test_helpers_test.go`: `mustLoadBuiltins(t, env)` (no core) or `setupTestEnv(t)` (loads `core`: `cond`, `Maybe`, `Result`, `Err`, `Empty` + `Eq`/`Empty` impls).
 - `eval_test.go` — core forms, literals, `quote`, quasiquote, `if`, `let`, `do`, builtins
 - `eval_anno_test.go` — `anno`, `defn`, signatures
 - `eval_closure_test.go` — `fn`, lexical closures
 - `eval_generics_test.go` — rank-1 generics & `where`
 - `eval_protocol_test.go`, `eval_blanket_impl_test.go`, `eval_dispatch_test.go`, `eval_eq_test.go` — protocols, blanket impls, dispatch, `Eq`/`=`
-- `eval_selector_test.go`, `eval_struct_test.go`, `eval_nominal_test.go`, `eval_type_symbols_test.go`, `eval_param_type_test.go`, `eval_map_test.go` — dot selectors, `struct`, `type`, `alias`, `unwrap`, parameterized types, `Map`
+- `eval_selector_test.go`, `eval_vec_test.go`, `eval_struct_test.go`, `eval_nominal_test.go`, `eval_type_symbols_test.go`, `eval_param_type_test.go`, `eval_map_test.go` — dot selectors, `Vec` core messages, `struct`, `type`, `alias`, `unwrap`, parameterized types, `Map`
 - `eval_match_test.go`, `eval_macro_test.go`, `eval_threading_test.go`, `eval_module_test.go`, `eval_comment_test.go`, `eval_continuation_test.go` — `match`, macros, `->`/`->>`, modules, comments, `,` continuation
 - `special_forms_test.go` — drift guard asserting `evalRuntime`, `typechecker.Check`, and `macroExpandRec` stay in sync with `ast.SpecialForms`

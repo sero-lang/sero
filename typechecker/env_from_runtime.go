@@ -80,6 +80,9 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 		for _, p := range f.LocalProtocols() {
 			cur.RegisterProtocol(p)
 		}
+		for typeTag, methods := range f.LocalBuiltinMethods() {
+			cur.RegisterBuiltinMethods(typeTag, methods)
+		}
 		for name, node := range f.LocalStore() {
 			if b, ok := BindingFromNode(node, clonedProtos); ok {
 				cur.bindings[name] = b

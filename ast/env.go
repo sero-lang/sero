@@ -54,11 +54,49 @@ func (m *Module) GetType() TypeAsserter {
 }
 
 type Environment struct {
-	store        map[string]Node
-	annotations  map[string]TypeAsserter
-	protocols    []*Protocol
-	hiddenProtos map[*Protocol]bool
-	outer        *Environment
+	store          map[string]Node
+	annotations    map[string]TypeAsserter
+	protocols      []*Protocol
+	hiddenProtos   map[*Protocol]bool
+	builtinMethods map[string]map[string]*InherentMethod
+	outer          *Environment
+}
+
+// RegisterBuiltinMethods attaches built-in inherent methods (e.g. `Vec.len`) onto
+// this environment frame under typeTag without polluting the flat function namespace.
+func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]*InherentMethod) {
+	if e == nil || typeTag == "" || len(methods) == 0 {
+		return
+	}
+	if e.builtinMethods == nil {
+		e.builtinMethods = make(map[string]map[string]*InherentMethod)
+	}
+	tbl, ok := e.builtinMethods[typeTag]
+	if !ok {
+		tbl = make(map[string]*InherentMethod, len(methods))
+		e.builtinMethods[typeTag] = tbl
+	}
+	for name, m := range methods {
+		tbl[name] = m
+	}
+}
+
+// GetBuiltinMethod looks up a built-in inherent method for typeTag walking outward
+// through enclosing environment frames.
+func (e *Environment) GetBuiltinMethod(typeTag, name string) (*InherentMethod, bool) {
+	for cur := e; cur != nil; cur = cur.outer {
+		if tbl, ok := cur.builtinMethods[typeTag]; ok {
+			if m, exists := tbl[name]; exists {
+				return m, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// LocalBuiltinMethods returns built-in method tables registered directly on this frame.
+func (e *Environment) LocalBuiltinMethods() map[string]map[string]*InherentMethod {
+	return e.builtinMethods
 }
 
 // RegisterProtocol records a protocol whose impls are visible in this scope

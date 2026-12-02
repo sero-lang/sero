@@ -127,6 +127,11 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 					return nil, err
 				}
 				nominalReceivers[nt.Def] = true
+			} else if tag, ok := builtinMethodTypeTag(impl.DispatchTypes[0]); ok {
+				if _, hasBuiltin := env.GetBuiltinMethod(tag, methodSym.Value); hasBuiltin {
+					return nil, typeErr(methodSym.GetToken(), "protocol message '%s' collides with built-in message '%s' on %s",
+						methodSym.Value, methodSym.Value, tag)
+				}
 			}
 		}
 		if pf.HasDispatchKey(impl.DispatchKey) {

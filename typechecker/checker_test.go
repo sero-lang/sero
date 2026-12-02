@@ -86,6 +86,43 @@ func newTestTypeEnv() *TypeEnv {
 	eqProto.RegisterImplRule([]string{"e"}, []ast.TypeAsserter{errType}, []*ast.TypeConstraint{errConstraint})
 	errDef.RegisterProtocolFn("=", eqPF)
 
+	// Register Empty protocol + impl Empty (Vec a) matching core/vec.x
+	emptyTok := &tokens.Token{Type: "builtin", Literal: "Empty"}
+	emptyMethodTok := &tokens.Token{Type: "builtin", Literal: "empty?"}
+	tvEmpty := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
+	emptyParamSym := &ast.Symbol{Token: &tokens.Token{Literal: "a"}, Value: "a", Type: ast.ASymbolType}
+	emptySpec := &ast.ProtocolMethodSpec{
+		Name:            "empty?",
+		RawArgs:         &ast.Vector{Token: emptyMethodTok, Value: []ast.Node{emptyParamSym}, Type: ast.AVecType},
+		RawReturn:       &ast.Symbol{Token: emptyMethodTok, Value: "Bool", Type: ast.ASymbolType},
+		DispatchIndices: []int{0},
+		MinArity:        1,
+	}
+	emptyProto := &ast.Protocol{
+		Token:        emptyTok,
+		Name:         &ast.Symbol{Token: emptyTok, Value: "Empty", Type: ast.ASymbolType},
+		TypeParams:   []*ast.Symbol{emptyParamSym},
+		MethodList:   []*ast.ProtocolMethodSpec{emptySpec},
+		Methods:      map[string]*ast.ProtocolMethodSpec{"empty?": emptySpec},
+		Fns:          make(map[string]*ast.ProtocolFn, 1),
+		ExactTypes:   make(map[string]bool),
+		ImplTypeKeys: make(map[string]bool),
+	}
+	emptyPF := ast.NewProtocolFn(emptyMethodTok, emptyProto, emptySpec)
+	emptyProto.Fns["empty?"] = emptyPF
+	vecEmptyType := &ast.VecType{Token: emptyTok, ElementType: tvEmpty}
+	emptyVecSig := &ast.FnType{
+		Token:      emptyMethodTok,
+		TypeParams: []string{"a"},
+		Args:       []ast.TypeAsserter{vecEmptyType},
+		ReturnType: ast.ABoolType,
+	}
+	_ = emptyPF.AddImpl(emptyPF.BuildProtocolImpl(nil, emptyVecSig))
+	emptyProto.RegisterImplRule([]string{"a"}, []ast.TypeAsserter{vecEmptyType}, nil)
+	env.MarkLocalProtocol(emptyProto)
+	env.SetReplace("Empty", Binding{Kind: BindProtocol, Type: emptyProto, Def: emptyProto})
+	env.RegisterProtocol(emptyProto)
+
 	return env
 }
 

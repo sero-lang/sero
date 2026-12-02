@@ -83,13 +83,14 @@ type typeEnvState struct {
 
 // TypeEnv maps variable names to their static types / type definitions across lexical scopes.
 type TypeEnv struct {
-	bindings     map[string]Binding
-	annotations  map[string]ast.TypeAsserter
-	constraints  []*ast.TypeConstraint
-	protocols    []*ast.Protocol
-	hiddenProtos map[*ast.Protocol]bool
-	state        *typeEnvState
-	outer        *TypeEnv
+	bindings       map[string]Binding
+	annotations    map[string]ast.TypeAsserter
+	constraints    []*ast.TypeConstraint
+	protocols      []*ast.Protocol
+	hiddenProtos   map[*ast.Protocol]bool
+	builtinMethods map[string]map[string]*ast.InherentMethod
+	state          *typeEnvState
+	outer          *TypeEnv
 }
 
 // NewTypeEnv creates a root static environment pre-populated with built-in types and protocols.
@@ -117,7 +118,38 @@ func NewTypeEnv() *TypeEnv {
 		},
 	}
 	env.RegisterProtocol(eqProto)
+	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(nil))
 	return env
+}
+
+// RegisterBuiltinMethods records built-in inherent method signatures for typeTag on this TypeEnv frame.
+func (e *TypeEnv) RegisterBuiltinMethods(typeTag string, methods map[string]*ast.InherentMethod) {
+	if e == nil || typeTag == "" || len(methods) == 0 {
+		return
+	}
+	if e.builtinMethods == nil {
+		e.builtinMethods = make(map[string]map[string]*ast.InherentMethod)
+	}
+	tbl, ok := e.builtinMethods[typeTag]
+	if !ok {
+		tbl = make(map[string]*ast.InherentMethod, len(methods))
+		e.builtinMethods[typeTag] = tbl
+	}
+	for name, m := range methods {
+		tbl[name] = m
+	}
+}
+
+// GetBuiltinMethod looks up a built-in inherent method for typeTag walking outward through e.outer.
+func (e *TypeEnv) GetBuiltinMethod(typeTag, name string) (*ast.InherentMethod, bool) {
+	for cur := e; cur != nil; cur = cur.outer {
+		if tbl, ok := cur.builtinMethods[typeTag]; ok {
+			if m, exists := tbl[name]; exists {
+				return m, true
+			}
+		}
+	}
+	return nil, false
 }
 
 // Extend creates a child lexical scope sharing the root transactional method/protocol state.

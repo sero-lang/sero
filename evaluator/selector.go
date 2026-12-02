@@ -296,11 +296,21 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 					}
 					return resolveRuntimeTypeProtocolFn(dotTok, nt, nt.Def, memberSym.Value, env)
 				}
+				if tag := runtimeBuiltinTypeTag(n.Resolved); tag != "" {
+					if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+						return m.BuiltIn, nil
+					}
+				}
 				return resolveRuntimeTypeProtocolFn(dotTok, n.Resolved, nil, memberSym.Value, env)
 			}
 
 		default:
 			if ta, isTA := named.(ast.TypeAsserter); isTA {
+				if tag := runtimeBuiltinTypeTag(ta); tag != "" {
+					if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+						return m.BuiltIn, nil
+					}
+				}
 				return resolveRuntimeTypeProtocolFn(dotTok, ta, nil, memberSym.Value, env)
 			}
 		}
@@ -325,6 +335,19 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 				Receiver: nv,
 				Fn:       m.Fn,
 				Type:     ast.StripReceiverFnType(sig),
+			}, nil
+		}
+	}
+
+	// 3a-builtin. Built-in inherent method bound to receiver.
+	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
+		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+			return &ast.BoundMethod{
+				Token:    dotTok,
+				Name:     memberSym.Value,
+				Receiver: recv,
+				BuiltIn:  m.BuiltIn,
+				Type:     ast.StripReceiverFnType(m.Sig),
 			}, nil
 		}
 	}
@@ -459,6 +482,13 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 		}
 	}
 
+	// 3a-builtin. Built-in inherent method fast path.
+	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
+		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+			return applyBuiltIn(m.BuiltIn, allArgs, dotTok, env)
+		}
+	}
+
 	// 3b. Protocol message fast path.
 	candidates := collectRuntimeProtocolFns(recv, memberSym.Value, env)
 	var matched []*ast.ProtocolFn
@@ -489,8 +519,55 @@ func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *token
 	if bm.Fn != nil {
 		return applyFn(bm.Fn, allArgs, callTok, env)
 	}
+	if bm.BuiltIn != nil {
+		return applyBuiltIn(bm.BuiltIn, allArgs, callTok, env)
+	}
 	if bm.ProtocolFn != nil {
 		return applyProtocolFn(bm.ProtocolFn, allArgs, callTok, env)
 	}
 	return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("bound message %s has no target implementation", bm.Name)}
+}
+
+func runtimeBuiltinNodeTag(n ast.Node) string {
+	switch n.(type) {
+	case *ast.Vector:
+		return "Vec"
+	default:
+		return ""
+	}
+}
+
+func runtimeBuiltinTypeTag(t ast.TypeAsserter) string {
+	return runtimeBuiltinTypeTagRec(t, make(map[*ast.Union]bool))
+}
+
+func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) string {
+	if t == nil || t == ast.ExpType || t == ast.AAnyType {
+		return ""
+	}
+	switch v := t.(type) {
+	case *ast.VecType, *ast.VecLiteralType:
+		return "Vec"
+	case *ast.Union:
+		if len(v.Variants) == 0 || seen[v] {
+			return ""
+		}
+		seen[v] = true
+		defer delete(seen, v)
+		common := ""
+		for _, variant := range v.Variants {
+			tag := runtimeBuiltinTypeTagRec(variant, seen)
+			if tag == "" {
+				return ""
+			}
+			if common == "" {
+				common = tag
+			} else if common != tag {
+				return ""
+			}
+		}
+		return common
+	default:
+		return ""
+	}
 }

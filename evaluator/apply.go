@@ -35,6 +35,9 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 					return applyFn(fnVal, nil, el.GetToken(), env)
 				}
 			}
+			if bm, isBM := resolved.(*ast.BoundMethod); isBM && bm.Type != nil && len(bm.Type.Args) == 0 {
+				return applyBoundMethod(bm, nil, el.GetToken(), env)
+			}
 			// Bare single-token indented value (including non-0-arg functions) evaluates to itself.
 			return resolved, nil
 		}

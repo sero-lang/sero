@@ -14,6 +14,10 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Static typing inspired by Elm:** Follow Elm for type design (`Union`, `alias`, parameterized `type`, rank-1 erased generics).
 - **Immutable by default:** Bindings and values do not mutate in place; updates return new values. Intentional shared mutable state belongs in an explicit container (e.g. `Atom`/`Ref`).
 - **Eval enables macros:** `eval` exists so macros can execute Lisp code at expansion time.
+- **Core & stdlib implementation principles:**
+  - **Use `?` for predicate checks** in Lisp style (e.g. `empty?`).
+  - **Prefer defining messages/functions in `lm` itself (`core/*.x`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `= (v.len) 0` in `core/vec.x` rather than in Go).
+  - **Keep the core minimal — ask "do we need it right now?":** Removing a message, function, or feature later is far harder than adding it later.
 
 ---
 
@@ -86,6 +90,12 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   user :name          ; get -> "alice"
   user :name "alicia" ; set -> currently mutates in place; planned to return a shallow copy (see below)
   ```
+- **Collections (`List`, `Vec`, and planned fixed-size `Array`):**
+  - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`car`, `cdr`, `cons`, `append`).
+  - **`(Vec T)` / `[...]`** is `lm`'s dynamically sized, immutable, O(1)-indexed collection with core primitives (`len`, `get`, `set`, `push`) and `Empty.empty?` in `core/vec.x` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
+  - **Planned fixed-size `(Array T N)`:** When fixed-size arrays are added (e.g. for buffers, matrices, and Go `[N]T` codegen), they will use `(Array T N)` (element type first, compile-time non-negative integer literal `N` or size variable `n` second, e.g. `(Array Int 3)`, `(Array a n)`):
+    - Fixed-size arrays are strictly non-growable (`get`, `set`, `len`), zero-initialized to `N` zero-filled elements, and do not guard recursive `struct`/`type` cycles when `N > 0`.
+    - `Vec` will provide a `.to_array` message (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
 
 ---
 
@@ -159,7 +169,8 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 - **Immutable `struct` updates & ergonomics:** Switch `user :field val` from in-place mutation to shallow copy-on-update (updating `docs/lang/06-structs.md` and tests alongside), add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state.
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`).
-- **Typed core stdlib modules** (`core/list`, `core/vec`, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or`) and arithmetic/comparison/boolean builtins.
+- **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
+- **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **CLI `.x` file runner** (and Go transpilation backend).
 - **`match` exhaustiveness checking** on `Union` types (builds on residual union narrowing in `typechecker/match.go`).
 - **Deep destructuring** in `defn`, `let`, and `match`.

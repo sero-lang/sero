@@ -122,6 +122,17 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		}
 	}
 
+	// 3a-builtin. Built-in inherent method (e.g. Vec: v.len, v.get, v.set, v.push).
+	if tag, ok := builtinMethodTypeTag(recvType); ok {
+		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
+			sig, err := c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, recvType, env)
+			if err != nil {
+				return nil, err
+			}
+			return ast.StripReceiverFnType(sig), nil
+		}
+	}
+
 	// 3b. Protocol message bound to receiver value.
 	matched, known := collectProtocolFnsForType(recvType, memberSym.Value, env)
 	if len(matched) == 0 {
@@ -206,6 +217,14 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		if nt, ok := targetType.(*ast.NominalType); ok {
 			if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 				return InstantiateInherentMethodSig(m, nt), nil
+			}
+		}
+		if tag, ok := builtinMethodTypeTag(targetType); ok {
+			if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
+				if targetType == ast.AVecType {
+					return m.Sig, nil
+				}
+				return c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, targetType, env)
 			}
 		}
 		matched, known := collectProtocolFnsForType(targetType, memberSym.Value, env)
@@ -466,6 +485,36 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 			instSig := InstantiateInherentMethodSig(m, nt)
 			boundSig := ast.StripReceiverFnType(instSig)
 			return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value), boundSig, rest, env)
+		}
+	}
+
+	// 3a-builtin. Built-in inherent method call (e.g. Vec: v.len, v.get 0, v.set 0 1, v.push 4).
+	if tag, ok := builtinMethodTypeTag(recvType); ok {
+		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
+			restArgTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
+			if err != nil {
+				return nil, err
+			}
+			allArgNodes := make([]ast.Node, 1+len(rest.Value))
+			allArgNodes[0] = target
+			copy(allArgNodes[1:], rest.Value)
+
+			allArgTypes := make([]ast.TypeAsserter, 1+len(restArgTypes))
+			allArgTypes[0] = recvType
+			copy(allArgTypes[1:], restArgTypes)
+
+			callName := fmt.Sprintf("%s.%s", tag, memberSym.Value)
+			if m.Sig.IsGeneric() {
+				return c.checkGenericCall(callTok, callName, m.Sig, allArgNodes, allArgTypes, env)
+			}
+			resolvedArgs, err := c.fillDeferredFnArgs(m.Sig, allArgNodes, allArgTypes, env)
+			if err != nil {
+				return nil, err
+			}
+			if err := checkCallArgs(callTok, callName, m.Sig, allArgNodes, resolvedArgs, env); err != nil {
+				return nil, err
+			}
+			return m.Sig.ReturnType, nil
 		}
 	}
 

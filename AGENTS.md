@@ -40,7 +40,7 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`), `types.x` (`Maybe`, `Result`, `Err`, `Eq` impl for `Err`) |
+| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`), `types.x` (`Maybe`, `Result`, `Err`, `Eq` impl for `Err`), `vec.x` (`Empty`, `empty?`) |
 
 `ast/syntax.x` is a scratch example and is never loaded.
 
@@ -55,7 +55,10 @@ source → lexer → parser → (do ...) AST
 - **No OOP.** Records are `struct`s with `:keyword` fields: `user :name` reads, `user :name "x"` writes. Behaviour attaches via `impl Type` / `impl Protocol Type` with `msg`, called with dot selectors (`x.msg` → `(. x msg)`). Fields and messages are separate namespaces.
 - **Polymorphism = `protocol` + `impl` + Elm-style rank-1 erased generics** (`anno f [a] a` with optional `where (Proto a)`). Nominal `type`/`struct` never inherit impls from the wrapped type and never auto-unwrap (use `unwrap` or `match`).
 - **Single-definition, fixed-arity `defn`** (trailing variadic `[..xs]` allowed). `Environment.Set` rejects any redefinition in the same frame; only the REPL's staged mode allows top-level redefinition.
-- Naming: `snake_case` for values/functions; Capitalized types and protocols (enforced); lowercase type variables in `anno`.
+- Naming: `snake_case` for values/functions; Capitalized types and protocols (enforced); lowercase type variables in `anno`; `?` suffix for predicates (e.g. `empty?`).
+- **Core / stdlib minimalism & self-hosting:**
+  - Define messages/functions in `lm` itself (`core/*.x`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.x` is `= (v.len) 0`).
+  - Always ask *"do we need it right now?"* before adding a message, function, or feature — removing it later is much harder than adding it later.
 - Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond Maybe]`. Top-level `let`, `defn`, `struct`, `type`, `alias`, `protocol`, `defmacro` export automatically.
 
 ## Special forms
@@ -85,9 +88,11 @@ Current forms: `struct type alias unwrap anno protocol impl import do quote ` le
 
 **Add a built-in protocol impl** (pattern used by `Eq`): signatures and impl rules in `ast/eq.go`, Go handlers in `evaluator/eq.go`, registration in `LoadBuiltins`.
 
+**Add built-in inherent messages** (pattern used by `Vec`): signatures in `ast/vec_methods.go`, Go handlers in `evaluator/vec.go`, registration via `RegisterBuiltinMethods` in `LoadBuiltins` and `typechecker.NewTypeEnv()`.
+
 ## Testing conventions
 - `testify/assert` / `require`. Programs are Go raw strings parsed with `parser.NewParser(code)` + `p.Parse()`; assert `p.Errors` is empty, then `evaluator.Eval(p.Program, env, nil)` and compare `evaluated.String()`.
-- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)`, or `setupTestEnv(t)` when `core` exports (`cond`, `Maybe`, `Result`, `Err`) are needed (`evaluator/test_helpers_test.go`).
+- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)`, or `setupTestEnv(t)` when `core` exports (`cond`, `Maybe`, `Result`, `Err`, `Empty`) are needed (`evaluator/test_helpers_test.go`).
 - Typechecker tests: `checkCode(t, code)` / `newTestTypeEnv()` (`typechecker/checker_test.go`).
 - One test file per feature (`eval_<feature>_test.go`, `<feature>_test.go`). Lists print as `( a b c )`.
 - Inside raw-string fixtures use 4 spaces per indent level (tabs are rejected by the lexer).

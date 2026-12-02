@@ -27,13 +27,8 @@ func setupTestEnv(t *testing.T) *ast.Environment {
 	env := ast.NewEnvironment()
 	mustLoadBuiltins(t, env)
 
-	// Load core exports
-	for _, name := range []string{"cond", "Maybe", "Result", "Err"} {
-		if exp, ok := module.Exports[name]; ok {
-			env.Set(name, exp)
-		}
-	}
-	MergeModuleProtocols(env, module)
+	// Load core exports (cloning non-builtin protocols so tests stay isolated)
+	ImportCoreModulePresets(env, module, []string{"cond", "Maybe", "Result", "Err", "Empty"})
 
 	return env
 }

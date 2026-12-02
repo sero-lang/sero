@@ -208,6 +208,45 @@ func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 	}
 }
 
+// ImportCoreModulePresets copies core's auto-imported bindings and clones non-builtin
+// protocols into env so REPL sessions and tests never mutate the cached core module.
+func ImportCoreModulePresets(env *ast.Environment, coreMod *ast.Module, names []string) {
+	if env == nil || coreMod == nil {
+		return
+	}
+	clonedProtos := make(map[*ast.Protocol]*ast.Protocol)
+	for _, name := range names {
+		exp, ok := coreMod.Exports[name]
+		if !ok {
+			continue
+		}
+		if p, isProto := exp.(*ast.Protocol); isProto && !p.IsBuiltinEq {
+			cp, seen := clonedProtos[p]
+			if !seen {
+				cp = p.Clone()
+				clonedProtos[p] = cp
+			}
+			exp = cp
+		}
+		env.Set(name, exp)
+	}
+	dstEq := resolveRuntimeEqProtocol(env)
+	for _, p := range coreMod.Protocols {
+		if p == nil {
+			continue
+		}
+		if p.IsBuiltinEq && dstEq != nil {
+			ast.MergeBuiltinProtocolImpls(dstEq, p)
+			continue
+		}
+		if cp, ok := clonedProtos[p]; ok {
+			env.RegisterProtocol(cp)
+		} else {
+			env.RegisterProtocol(p.Clone())
+		}
+	}
+}
+
 func runtimeSameDispatchKind(a, b ast.Node) bool {
 	if a == nil || b == nil {
 		return a == b

@@ -42,6 +42,7 @@
 //	impl.go              impl Protocol checking and rollback
 //	protocol_call.go     protocol method call resolution, cross-variant Eq, union dispatch expansion
 //	selector.go          dot selectors, module members, bound/unbound messages, struct access
+//	builtin_methods.go   built-in inherent method tag resolution & receiver instantiation
 //	inherent_impl.go     inherent impl Type checking and method instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type
 //	match.go             match patterns and union narrowing

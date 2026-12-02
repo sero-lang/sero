@@ -189,8 +189,8 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node
 	if err != nil {
 		return nil, err
 	}
-	// Preserve concrete static FnType / NominalType inferred in Phase 2 on closure
-	// or erased generic nominal values stored in let bindings (e.g. across REPL lines).
+	// Preserve concrete static FnType / NominalType / VecType inferred in Phase 2 on closure,
+	// erased generic nominal values, or vectors stored in let bindings (e.g. across REPL lines).
 	if sym, ok := symbol.(*ast.Symbol); ok && sym.Type != nil && !ast.ContainsTypeVar(sym.Type) {
 		switch v := value.(type) {
 		case *ast.Fn:
@@ -209,6 +209,12 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node
 			if nt, isNT := sym.Type.(*ast.NominalType); isNT && v.Type == nil && nt.Def == v.Def {
 				cp := *v
 				cp.Type = nt
+				value = &cp
+			}
+		case *ast.Vector:
+			if vt, isVecT := sym.Type.(*ast.VecType); isVecT && (v.Type == nil || v.Type == ast.AVecType || ast.ContainsTypeVar(v.Type)) {
+				cp := *v
+				cp.Type = vt
 				value = &cp
 			}
 		}

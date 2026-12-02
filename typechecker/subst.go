@@ -45,12 +45,20 @@ func resolveUnboundEmptyReturn(ret ast.TypeAsserter, freshVars map[string]bool, 
 			return ast.AEmptyListType
 		}
 	}
-	// If return is `(Union Nil $a)` (e.g. `car '()`) and `$a` came from empty container, result is Nil.
+	// If return is `(Vec $a)` and `$a` came from empty vector `[]`, return `[]`.
+	if vt, ok := ret.(*ast.VecType); ok {
+		if tv, isTV := vt.ElementType.(*ast.TypeVar); isTV && freshVars[tv.Name] && (emptyVars[tv.Name] || zeroVariadic) {
+			return &ast.VecLiteralType{Token: vt.Token}
+		}
+	}
+	// If return is `(Union Nil $a)` (e.g. `car '()`, `[].get 0`) and `$a` came from empty container, result is Nil.
 	if u, ok := ret.(*ast.Union); ok {
 		fallback := make(map[string]ast.TypeAsserter)
 		for _, v := range u.Variants {
-			if tv, isTV := v.(*ast.TypeVar); isTV && freshVars[tv.Name] && (emptyVars[tv.Name] || zeroVariadic) {
-				fallback[tv.Name] = ast.ANilType
+			for _, tvName := range ast.CollectTypeVars(v) {
+				if freshVars[tvName] && (emptyVars[tvName] || zeroVariadic) {
+					fallback[tvName] = ast.ANilType
+				}
 			}
 		}
 		if len(fallback) > 0 {
