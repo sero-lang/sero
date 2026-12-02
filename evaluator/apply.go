@@ -104,7 +104,12 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	switch el := callee.(type) {
 	case *ast.Macro:
-		expanded, err := expandMacroOnce(el, params, callTok, env)
+		headSym := &ast.Symbol{Token: callTok, Value: el.Name.String(), Type: ast.ASymbolType}
+		callForm := ast.Cons(headSym, params)
+		if callTok != nil {
+			callForm.Token = *callTok
+		}
+		expanded, err := expandMacroOnce(el, callForm, params, callTok, env)
 		if err != nil {
 			return nil, err
 		}

@@ -136,6 +136,46 @@ func Add(l *ast.List) (ast.Node, error) {
 	return final, nil
 }
 
+func sourceLocStructType() *ast.StructType {
+	lineKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":line"}, Value: ":line", Type: ast.AKeywordType}
+	colKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":col"}, Value: ":col", Type: ast.AKeywordType}
+	return &ast.StructType{
+		Token: &tokens.Token{Literal: "Struct"},
+		Entries: map[string]*ast.FieldType{
+			":line": {Field: lineKey, Type: ast.AIntType},
+			":col":  {Field: colKey, Type: ast.AIntType},
+		},
+	}
+}
+
+// SourceLoc returns `{:line Int :col Int}` for an AST node's source token
+// (unwrapping INDENT and zero-token synthetic lists to their head element).
+func SourceLoc(l *ast.List) (ast.Node, error) {
+	node := ast.Car(l)
+	tok := nodeToken(node, nil)
+	var line, col int64
+	if tok != nil {
+		line = int64(tok.Line)
+		col = int64(tok.Col)
+	}
+	lineKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":line"}, Value: ":line", Type: ast.AKeywordType}
+	colKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":col"}, Value: ":col", Type: ast.AKeywordType}
+	return &ast.Struct{
+		Token: &tokens.Token{Type: tokens.STRUCT, Literal: "{}"},
+		Entries: map[string]*ast.StructField{
+			":line": {
+				Key:   lineKey,
+				Value: &ast.Number{Token: &tokens.Token{Type: tokens.INT, Literal: fmt.Sprintf("%d", line)}, Value: line, Type: ast.AIntType},
+			},
+			":col": {
+				Key:   colKey,
+				Value: &ast.Number{Token: &tokens.Token{Type: tokens.INT, Literal: fmt.Sprintf("%d", col)}, Value: col, Type: ast.AIntType},
+			},
+		},
+		Type: sourceLocStructType(),
+	}, nil
+}
+
 func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	// to prevent circular initialization
 	ast.ConnectCircularReferences()
@@ -262,6 +302,14 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 				},
 			},
 			ReturnType: ast.AIntType,
+		},
+	})
+	env.Set("source_loc", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "source_loc"},
+		EvalFn: SourceLoc,
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AAnyType},
+			ReturnType: sourceLocStructType(),
 		},
 	})
 	return env, nil

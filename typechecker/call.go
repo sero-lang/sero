@@ -46,6 +46,9 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 
 	// Explicit call or call with >= 1 argument.
 	callName := first.String()
+	if fn, ok := first.(*ast.Fn); ok && fn.Name != "" {
+		callName = fn.Name
+	}
 	callTok := nodeToken(first, form.GetToken())
 
 	// Dot-selector call head: `u.greet "hi"`, `(u.show)`, `m.User {...}`, `Printable.show u`, `User.show u`.

@@ -423,6 +423,11 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 			return
 		}
 		n.Env = n.Env.ReplaceFrame(stage, live)
+	case *ast.Macro:
+		if n == nil {
+			return
+		}
+		n.Env = n.Env.ReplaceFrame(stage, live)
 	case *ast.BoundMethod:
 		if n == nil {
 			return

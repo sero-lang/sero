@@ -100,7 +100,7 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 }
 
 func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	macro, err := buildMacroNode(form)
+	macro, err := buildMacroNode(form, env)
 	if err != nil {
 		return nil, err
 	}

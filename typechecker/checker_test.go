@@ -46,6 +46,21 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.ANilType,
 		},
 	})
+	locLineKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":line"}, Value: ":line", Type: ast.AKeywordType}
+	locColKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":col"}, Value: ":col", Type: ast.AKeywordType}
+	env.SetReplace("source_loc", Binding{
+		Kind: BindValue,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{ast.AAnyType},
+			ReturnType: &ast.StructType{
+				Token: &tokens.Token{Literal: "Struct"},
+				Entries: map[string]*ast.FieldType{
+					":line": {Field: locLineKey, Type: ast.AIntType},
+					":col":  {Field: locColKey, Type: ast.AIntType},
+				},
+			},
+		},
+	})
 	// Register Maybe, Err, and Result matching core/types.x
 	tvT := &ast.TypeVar{Token: &tokens.Token{Literal: "t"}, Name: "t"}
 	tvE := &ast.TypeVar{Token: &tokens.Token{Literal: "e"}, Name: "e"}

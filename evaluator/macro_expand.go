@@ -78,7 +78,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				// Validate and register macro in the expansion-local macroEnv so later forms
 				// in the same program can expand it, while leaving the defmacro node in place
 				// for Phase 3 to register/export in the real env.
-				macro, err := buildMacroNode(n)
+				macro, err := buildMacroNode(n, env)
 				if err != nil {
 					return nil, err
 				}
@@ -233,7 +233,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 			// Check if first symbol resolves to a Macro in env.
 			if bound, exists := env.Get(sym.Value); exists {
 				if macro, isMacro := bound.(*ast.Macro); isMacro {
-					expanded, err := expandMacroOnce(macro, rest, sym.GetToken(), env)
+					expanded, err := expandMacroOnce(macro, n, rest, sym.GetToken(), env)
 					if err != nil {
 						return nil, err
 					}
@@ -262,8 +262,10 @@ func nodeToken(node ast.Node, fallback *tokens.Token) *tokens.Token {
 	if node == nil {
 		return fallback
 	}
-	if list, ok := node.(*ast.List); ok && list.Token.Type == tokens.INDENT && len(list.Value) > 0 {
-		return nodeToken(list.Value[0], fallback)
+	if list, ok := node.(*ast.List); ok && len(list.Value) > 0 {
+		if list.Token.Type == tokens.INDENT || (list.Token.Line == 0 && list.Token.Col == 0) {
+			return nodeToken(list.Value[0], fallback)
+		}
 	}
 	if tok := node.GetToken(); tok != nil && (tok.Line > 0 || tok.Col > 0) {
 		return tok
@@ -271,7 +273,7 @@ func nodeToken(node ast.Node, fallback *tokens.Token) *tokens.Token {
 	return fallback
 }
 
-func buildMacroNode(form *ast.List) (*ast.Macro, error) {
+func buildMacroNode(form *ast.List, env *ast.Environment) (*ast.Macro, error) {
 	first := ast.Car(form)
 	rest := ast.Cdr(form)
 	if len(rest.Value) >= 1 {
@@ -301,6 +303,7 @@ func buildMacroNode(form *ast.List) (*ast.Macro, error) {
 		Name:  nameSym,
 		Args:  argsNode,
 		Body:  ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(rest))),
+		Env:   env,
 	}, nil
 }
 
@@ -335,8 +338,9 @@ func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
 }
 
 // expandMacroOnce runs macro.Body ONCE in an extended runtime environment with raw
-// unevaluated argument AST nodes bound, returning the expanded AST node.
-func expandMacroOnce(macro *ast.Macro, params *ast.List, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
+// unevaluated argument AST nodes bound (plus Clojure-style `&form` bound to the
+// invoking call list when not shadowed by a parameter), returning the expanded AST node.
+func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
 	errTok := callTok
 	if errTok == nil || (errTok.Line == 0 && errTok.Col == 0) {
 		errTok = macro.GetToken()
@@ -363,7 +367,15 @@ func expandMacroOnce(macro *ast.Macro, params *ast.List, callTok *tokens.Token, 
 		}
 	}
 
-	macroCallEnv := ast.ExtendEnvironment(env)
+	parentEnv := macro.Env
+	if parentEnv == nil {
+		parentEnv = env
+	}
+	macroCallEnv := ast.ExtendEnvironment(parentEnv)
 	bindEvaluatedArgs(macroCallEnv, normArgs, hasSpread, params.Value)
+	if callForm != nil {
+		// Bind implicit &form unless explicitly shadowed by a macro parameter.
+		_, _ = macroCallEnv.Set("&form", callForm)
+	}
 	return evalRuntime(macro.Body, macroCallEnv, nil)
 }

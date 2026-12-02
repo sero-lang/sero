@@ -1,4 +1,4 @@
-.PHONY: all build run test fmt vet check clean
+.PHONY: all build run test test-lm fmt vet check clean
 
 APP_NAME = lisp-pic
 
@@ -12,9 +12,13 @@ build:
 run:
 	go run main.go
 
-# Run all tests
+# Run all Go tests
 test:
 	go test ./...
+
+# Run self-hosted lm tests (*_test.x)
+test-lm:
+	go run main.go test
 
 # Format all go files
 fmt:

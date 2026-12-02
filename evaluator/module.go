@@ -39,10 +39,21 @@ func GetProjectRoot() (string, error) {
 	return "", nil
 }
 
+// WithIsolatedModules runs fn against a fresh temporary module cache and restores
+// the prior moduleRegistery when fn finishes, keeping test runs isolated.
+func WithIsolatedModules(fn func()) {
+	saved := moduleRegistery
+	moduleRegistery = make(map[string]*ast.Module)
+	defer func() {
+		moduleRegistery = saved
+	}()
+	fn()
+}
+
 // LoadModule loads and caches a directory-based module relative to GetProjectRoot().
-// Every `.x` file in the directory is evaluated in a single shared lexical environment
-// so exported functions can capture sibling helpers. Results are cached globally in
-// moduleRegistery (shared across tests and REPL sessions).
+// Every non-test `.x` file (skipping `*_test.x`) in the directory is evaluated in a
+// single shared lexical environment so exported functions can capture sibling helpers.
+// Results are cached globally in moduleRegistery (shared across tests and REPL sessions).
 func LoadModule(moduleName string) (*ast.Module, error) {
 	if cached, ok := moduleRegistery[moduleName]; ok {
 		return cached, nil
@@ -67,7 +78,7 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	}
 
 	for _, file := range files {
-		if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") {
+		if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") && !strings.HasSuffix(file.Name(), "_test.x") {
 			filePath := filepath.Join(projectRoot, moduleName, file.Name())
 			content, err := os.ReadFile(filePath)
 			if err != nil {

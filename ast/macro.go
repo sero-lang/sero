@@ -7,6 +7,8 @@ type Macro struct {
 	Name  Node
 	Args  Node
 	Body  *List
+	// Env is the lexical environment captured when this macro was defined.
+	Env *Environment
 }
 
 func (f *Macro) TokenLiteral() string {

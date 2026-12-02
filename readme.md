@@ -24,8 +24,11 @@ make run        # or: go run main.go
 # Build the binary (outputs ./lisp-pic)
 make build
 
-# Run tests
+# Run Go tests
 make test       # or: go test ./...
+
+# Run self-hosted lm tests (*_test.x)
+make test-lm    # or: go run main.go test [-v] [-run regexp] [paths...]
 ```
 
 > **Note:** Run commands from inside the repository so the interpreter can locate `core/` modules relative to `main.go`. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.

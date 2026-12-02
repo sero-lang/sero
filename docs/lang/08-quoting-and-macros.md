@@ -36,3 +36,13 @@ defmacro derive_printable [type_name prefix]
         (msg show [x] (concat ~prefix (str (unwrap x))))
         (msg describe [x label] (concat label "=" ~prefix (str (unwrap x)))))
 ```
+
+### Call-Site Reflection (`&form` and `source_loc`)
+
+Every `defmacro` body implicitly receives `&form` bound to the unevaluated call list (unless shadowed by an explicit parameter named `&form`). Combined with the built-in `source_loc` (`[Any] {:line Int :col Int}`), macros can bake call-site line and column numbers into expanded code at zero runtime cost (used by `core/testing` assertions):
+
+```lisp
+defmacro my_eq [actual expected]
+    let loc (source_loc &form)
+    `(~eq_at ~actual ~expected ~(loc :line) ~(loc :col))
+```

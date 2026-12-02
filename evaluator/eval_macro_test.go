@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sero-lang/lm/ast"
@@ -106,4 +108,124 @@ sum 1 2`
 	val, err := evalTestCode(t, env, nil, code)
 	require.NoError(t, err)
 	assert.Equal(t, "3", val.String())
+}
+
+func TestModuleMacroHygienicHelperSplicing(t *testing.T) {
+	root, err := GetProjectRoot()
+	require.NoError(t, err)
+
+	modName := "_tmp_macro_hygiene_mod"
+	modDir := filepath.Join(root, modName)
+	require.NoError(t, os.MkdirAll(modDir, 0o755))
+	defer func() {
+		delete(moduleRegistery, modName)
+		_ = os.RemoveAll(modDir)
+	}()
+
+	modSrc := `
+anno wrap_pair [Str (Fn [] Int)] Str
+defn wrap_pair [label f]
+    concat label "=" (str (f))
+
+defmacro named_num [label first ..rest]
+    ` + "`(~wrap_pair ~label (fn [] ~first ~..rest))" + `
+`
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.x"), []byte(modSrc), 0o644))
+
+	t.Run("splices module helper without caller importing it and resists shadowing", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+import _tmp_macro_hygiene_mod [named_num]
+
+let wrap_pair "shadowed"
+named_num "sum"
+    let a 20
+    let b 22
+    + a b
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "sum=42", val.String())
+	})
+
+	t.Run("static type error on spliced module helper reports helper name", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+import _tmp_macro_hygiene_mod [named_num]
+
+named_num "bad"
+    "not-an-int"
+`
+		_, err := evalTestCode(t, env, nil, code)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "wrap_pair: argument 2: expected (Fn [] Int), got (Fn [] Str)")
+	})
+}
+
+func TestMacroFormAndSourceLoc(t *testing.T) {
+	t.Run("&form and source_loc capture indented, parenthesized, and argument locations", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro loc_str [x]
+    let fl (source_loc &form)
+    let xl (source_loc x)
+    ` + "`" + `(concat (str ~(fl :line)) ":" (str ~(fl :col)) "|" (str ~(xl :line)) ":" (str ~(xl :col)))
+
+let a
+    loc_str 42
+let b (loc_str (+ 1 2))
+list a b
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "( 8:5|8:13 9:7|9:16 )", val.String())
+	})
+
+	t.Run("source_loc &form preserves original step location through -> pipelines", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+import core [->]
+
+defmacro step_loc [x expected]
+    let fl (source_loc &form)
+    ` + "`" + `(concat (str ~x) "@" (str ~(fl :line)) ":" (str ~(fl :col)))
+
+-> 10
+    + 5
+    step_loc 15
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "15@10:5", val.String())
+	})
+
+	t.Run("explicit &form parameter shadows implicit &form binding", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro custom [&form]
+    ` + "`" + `(+ ~&form 1)
+
+custom 41
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "42", val.String())
+	})
+
+	t.Run("source_loc works directly on quoted expressions in regular code", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+let loc (source_loc '(+ 1 2))
+concat (str (loc :line)) ":" (str (loc :col))
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "2:22", val.String())
+	})
 }

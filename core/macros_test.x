@@ -1,0 +1,171 @@
+import core [cond -> ->> Maybe]
+import core/testing [describe test all eq ok is_nil]
+
+struct Profile {:city Str}
+struct User {:name Str :age Int :profile Profile}
+
+impl User
+    anno label [User] Str
+    msg label [u]
+        concat (u :name) ":" (str (u :age))
+
+    anno greet [User Str] Str
+    msg greet [u prefix]
+        concat prefix " " (u :name)
+
+protocol Printable [a]
+    anno show [a] Str
+
+impl Printable Int
+    msg show [n]
+        concat "#" (str n)
+
+anno shout [Str] Str
+defn shout [s]
+    concat s "!"
+
+anno wrap [Str Str Str] Str
+defn wrap [s left right]
+    concat left s right
+
+anno classify [Int] (Maybe Str)
+defn classify [n]
+    cond
+        (= n 0) "zero"
+        (= n 1) "one"
+        true "many"
+
+anno map [(Fn [a] b) (List a)] (List b)
+defn map [f xs]
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map f (cdr xs))
+
+anno filter [(Fn [a] Bool) (List a)] (List a)
+defn filter [pred xs]
+    match (car xs)
+        Nil
+            '()
+        head
+            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+
+anno reduce [(Fn [b a] b) b (List a)] b
+defn reduce [f acc xs]
+    match (car xs)
+        Nil
+            acc
+        head
+            reduce f (f acc head) (cdr xs)
+
+anno not_two [Int] Bool
+defn not_two [n]
+    if (= n 2) false true
+
+describe "core/macros"
+    describe "cond"
+        test "selects first matching branch and ignores later matches"
+            let res
+                cond
+                    (= 1 2) "first"
+                    (= 2 2) "second"
+                    (= 3 3) "third"
+            eq res "second"
+        test "falls through to nil when no clause matches"
+            let res
+                cond
+                    (= 1 2) "nope"
+                    false "also nope"
+                    nil "still nope"
+            is_nil res
+        test "treats only false and nil as falsy (0, empty string, empty vec/list are truthy)"
+            let r_zero (cond (0 "zero") (true "fallback"))
+            let r_str (cond ("" "empty-str") (true "fallback"))
+            let r_vec (cond ([] "empty-vec") (true "fallback"))
+            let r_list (cond ('() "empty-list") (true "fallback"))
+            all
+                eq r_zero "zero"
+                eq r_str "empty-str"
+                eq r_vec "empty-vec"
+                eq r_list "empty-list"
+        test "works inside defn, anonymous fn, and nested cond"
+            let tag_fn
+                fn [(Int n)]
+                    cond
+                        (= n 10)
+                            cond
+                                (= 1 1) "ten"
+                                true "never"
+                        true "other"
+            all
+                eq (classify 0) "zero"
+                eq (classify 1) "one"
+                eq (classify 9) "many"
+                eq (tag_fn 10) "ten"
+                eq (tag_fn 3) "other"
+
+    describe "thread-first (->)"
+        test "handles single value and inline arithmetic pipelines"
+            all
+                eq (-> 42) 42
+                eq (-> 10 (+ 5) (+ 27)) 42
+        test "threads through unbound messages, multi-arg calls, and bare functions"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let res
+                -> u
+                    User.greet "hello"
+                    wrap "[" "]"
+                    shout
+            eq res "[hello alice]!"
+        test "threads through inline and multiline anonymous fn steps"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let multiline
+                -> u
+                    User.label
+                    (fn [(Str s)] (concat "label=" s))
+            let inline (-> u User.label (fn [(Str s)] (concat "inline=" s)))
+            all
+                eq multiline "label=alice:30"
+                eq inline "inline=alice:30"
+        test "threads through keyword struct reads and chained writes"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let city_inline (-> u :profile :city)
+            let city_multiline
+                -> u
+                    :profile
+                    :city
+            -> u
+                :age 31
+                :name "bob"
+            all
+                eq city_inline "Paris"
+                eq city_multiline "Paris"
+                eq (u.label) "bob:31"
+        test "threads through Vec messages"
+            let n (-> [1 2] (Vec.push 3) (Vec.push 4) Vec.len)
+            eq n 4
+
+    describe "thread-last (->>)"
+        test "handles single value and inline pipelines"
+            all
+                eq (->> 99) 99
+                eq (->> "c" (concat "b-") (concat "a-")) "a-b-c"
+        test "threads list pipelines through filter, map, reduce, type messages, and protocol methods"
+            let via_type
+                ->> (list 1 2 3 4)
+                    filter not_two
+                    map Int.show
+                    reduce concat ""
+            let via_proto
+                ->> (list 7 8)
+                    map Printable.show
+                    reduce concat ""
+            let via_fn
+                ->> (list 1 2 3)
+                    map (fn [n] (+ n 10))
+                    (fn [((List Int) xs)] (reduce + 0 xs))
+            all
+                eq via_type "#1#3#4"
+                eq via_proto "#7#8"
+                eq via_fn 36
