@@ -54,15 +54,16 @@ let city2
         :profile
         :city
 
--> u
-    :age 31
-    :name "bob"
+let updated
+    -> u
+        :age 31
+        :name "bob"
 
-concat (str n1) "|" (str n2) "|" s1 "|" s2 "|" s3 "|" city1 "|" city2 "|" (u.label)
+concat (str n1) "|" (str n2) "|" s1 "|" s2 "|" s3 "|" city1 "|" city2 "|" (u.label) "|" (updated.label)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "42|42|[hello alice]!|label=alice:30|inline=alice:30|Paris|Paris|bob:31", val.String())
+		assert.Equal(t, "42|42|[hello alice]!|label=alice:30|inline=alice:30|Paris|Paris|alice:30|bob:31", val.String())
 	})
 
 	t.Run("thread-last ->> inline and multiline with map, filter, reduce, and protocol methods", func(t *testing.T) {

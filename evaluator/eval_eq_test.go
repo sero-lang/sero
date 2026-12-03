@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/sero-lang/lm/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,6 +113,22 @@ concat maybe_res "|" res_res "|" expr_res "|" tree_res
 
 	t.Run("variadic 3+-arg = across built-ins, custom Eq, unions, and short-circuiting", func(t *testing.T) {
 		env := setupTestEnv(t)
+		var eqCalls int64
+		_, err := env.Set("eq_tick", &ast.BuiltIn{
+			Type: &ast.FnType{Args: []ast.TypeAsserter{}, ReturnType: ast.AIntType},
+			EvalFn: func(_ *ast.List) (ast.Node, error) {
+				eqCalls++
+				return &ast.Number{Value: eqCalls, Type: ast.AIntType}, nil
+			},
+		})
+		require.NoError(t, err)
+		_, err = env.Set("eq_count", &ast.BuiltIn{
+			Type: &ast.FnType{Args: []ast.TypeAsserter{}, ReturnType: ast.AIntType},
+			EvalFn: func(_ *ast.List) (ast.Node, error) {
+				return &ast.Number{Value: eqCalls, Type: ast.AIntType}, nil
+			},
+		})
+		require.NoError(t, err)
 		code := `
 struct User {:id Int :name Str}
 impl Eq User
@@ -140,20 +157,19 @@ let custom (concat (str (= u1 u2 u2)) (str (= u1 u2 u3)) (str (= (list u1) (list
 let m (car (list 1 2))
 let unions (concat (str (= m 1 1)) (str (= m 1 nil)) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (str (eq_expr3 '(1 2) '(1 2) '(1 2))) (str (eq_expr3 '(1 2) '(1 2) 'foo)))
 
-let counter {:n 0}
 struct Tracked {:v Int}
 impl Eq Tracked
     msg = [a b]
-        let _ (counter :n (+ (counter :n) 1))
+        let _ (eq_tick)
         (a :v).= (b :v)
 
 let t1 (Tracked {:v 1})
 let t2 (Tracked {:v 1})
 let t3 (Tracked {:v 2})
 let sc1 (= t1 t3 t2)
-let c_after_sc1 (counter :n)
+let c_after_sc1 (eq_count)
 let sc2 (= t1 t2 t3)
-let c_after_sc2 (counter :n)
+let c_after_sc2 (eq_count)
 let sc (concat (str sc1) ":" (str c_after_sc1) ":" (str sc2) ":" (str c_after_sc2))
 
 concat prims "|" colls "|" custom "|" unions "|" sc

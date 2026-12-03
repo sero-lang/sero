@@ -207,7 +207,8 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
-	// Mutating a struct field via keyword set updates the value in place and returns the struct.
-	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `u :name "bob"`))
-	assert.Equal(t, `"yo! bob" : Str`, evalSession(session, `u.greet "yo"`))
+	// Updating a struct field via keyword set returns a shallow copy without mutating the original.
+	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `let u2 (u :name "bob")`))
+	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
+	assert.Equal(t, `"yo! bob" : Str`, evalSession(session, `u2.greet "yo"`))
 }

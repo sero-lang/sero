@@ -590,7 +590,7 @@ func (c *Checker) checkCallableType(callTok *tokens.Token, callName string, call
 	}
 }
 
-// checkStructAccess validates `s :field` (get) and `s :field val` (in-place set returning s).
+// checkStructAccess validates `s :field` (get) and `s :field val` (immutable shallow copy-on-update).
 // Dynamic keyword keys and untyped Struct field access are rejected statically.
 func (c *Checker) checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, st *ast.StructType, argNodes []ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(argNodes) != 1 && len(argNodes) != 2 {

@@ -67,20 +67,12 @@ impl Output
         = (o :code) 0
 
 impl Command
-    anno arg [Command Str] Command
-    msg arg [c a]
-        Command {
-            :program (c :program)
-            :args ((c :args).push a)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
+    anno push_arg [Command Str] Command
+    msg push_arg [c a]
+        c :args ((c :args).push a)
 
-    anno args [Command (Vec Str)] Command
-    msg args [c extra]
+    anno push_args [Command (Vec Str)] Command
+    msg push_args [c extra]
         anno go [(Vec Str) Int] (Vec Str)
         defn go [acc i]
             match (extra.get i)
@@ -88,75 +80,11 @@ impl Command
                     acc
                 item
                     go (acc.push item) (+ i 1)
-        Command {
-            :program (c :program)
-            :args (go (c :args) 0)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
+        c :args (go (c :args) 0)
 
-    anno dir [Command Str] Command
-    msg dir [c d]
-        Command {
-            :program (c :program)
-            :args (c :args)
-            :dir d
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
-
-    anno env [Command Str Str] Command
-    msg env [c k v]
-        Command {
-            :program (c :program)
-            :args (c :args)
-            :dir (c :dir)
-            :env ((c :env).push [k v])
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
-
-    anno clear_env [Command Bool] Command
-    msg clear_env [c flag]
-        Command {
-            :program (c :program)
-            :args (c :args)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env flag
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
-
-    anno stdin [Command Str] Command
-    msg stdin [c input]
-        Command {
-            :program (c :program)
-            :args (c :args)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin input
-            :timeout_ms (c :timeout_ms)
-        }
-
-    anno timeout_ms [Command Int] Command
-    msg timeout_ms [c ms]
-        Command {
-            :program (c :program)
-            :args (c :args)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms ms
-        }
+    anno push_env [Command Str Str] Command
+    msg push_env [c k v]
+        c :env ((c :env).push [k v])
 
     anno run [Command] (Result ExecError Output)
     msg run [c]

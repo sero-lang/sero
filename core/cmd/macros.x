@@ -1,4 +1,4 @@
-; Pure Lisp `$` command macro built strictly on `command` and bound `.arg` / `.args` / `.run`.
+; Pure Lisp `$` command macro built strictly on `command` and bound `.push_arg` / `.push_args` / `.run`.
 ; Bare words (symbols, flags, ints, strings, dot-chains like main.go / .gitignore / ./script.sh)
 ; become literal string arguments; `~expr` interpolates an evaluated expression via `str`;
 ; `~..expr` splices a `(Vec Str)`.
@@ -36,18 +36,18 @@ defmacro $ [..tokens]
                     if (= tok '~)
                         match (car after)
                             Nil
-                                `((. ~acc arg) "~")
+                                `((. ~acc push_arg) "~")
                             next
                                 if (is_spread next)
                                     match (car (cdr after))
                                         Nil
-                                            `((. ~acc arg) "~..")
+                                            `((. ~acc push_arg) "~..")
                                         expr
-                                            self self `((. ~acc args) ~expr) (cdr (cdr after))
-                                    self self `((. ~acc arg) (~str ~next)) (cdr after)
+                                            self self `((. ~acc push_args) ~expr) (cdr (cdr after))
+                                    self self `((. ~acc push_arg) (~str ~next)) (cdr after)
                         do
                             let val (lit_str lit_str tok)
-                            self self `((. ~acc arg) ~val) after
+                            self self `((. ~acc push_arg) ~val) after
     match (car tokens)
         Nil
             `((. (~command "" []) run))

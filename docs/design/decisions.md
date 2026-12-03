@@ -88,7 +88,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   struct User {:name Str :age Int}
   let user (User {:name "alice" :age 30})
   user :name          ; get -> "alice"
-  user :name "alicia" ; set -> currently mutates in place; planned to return a shallow copy (see below)
+  user :name "alicia" ; set -> returns an updated shallow copy without mutating user
   ```
 - **Collections (`List`, `Vec`, and planned fixed-size `Array`):**
   - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`car`, `cdr`, `cons`, `append`).
@@ -101,7 +101,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Mutability, Value Semantics & Performance
 
-- **Decision — Immutable by default:** `lm` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, and lists (`cons`, `cdr`, `append`) are already immutable; the `struct` field setter (`user :name "alicia"`) is currently the only in-place mutation and is planned to switch to shallow copy-on-update.
+- **Decision — Immutable by default:** `lm` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, lists (`cons`, `cdr`, `append`), vectors (`push`, `set`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
 - **Why immutable by default fits `lm`:**
   - **AST-as-value & macro safety:** Because quoted AST nodes are runtime values, immutability guarantees user code can never accidentally corrupt quoted code.
   - **Type system simplicity & soundness:** Eliminates mutable-container variance bugs and aliasing hazards without needing borrow checking, lifetimes, or `mut`/`readonly` qualifiers.
@@ -167,7 +167,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Planned / Open TODOs
 
-- **Immutable `struct` updates & ergonomics:** Switch `user :field val` from in-place mutation to shallow copy-on-update (updating `docs/lang/06-structs.md` and tests alongside), add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state.
+- **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).

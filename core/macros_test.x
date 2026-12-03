@@ -128,20 +128,22 @@ describe "core/macros"
             all
                 eq multiline "label=alice:30"
                 eq inline "inline=alice:30"
-        test "threads through keyword struct reads and chained writes"
+        test "threads through keyword struct reads and immutable chained writes"
             let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
             let city_inline (-> u :profile :city)
             let city_multiline
                 -> u
                     :profile
                     :city
-            -> u
-                :age 31
-                :name "bob"
+            let updated
+                -> u
+                    :age 31
+                    :name "bob"
             all
                 eq city_inline "Paris"
                 eq city_multiline "Paris"
-                eq (u.label) "bob:31"
+                eq (u.label) "alice:30"
+                eq (updated.label) "bob:31"
         test "threads through Vec messages"
             let n (-> [1 2] (Vec.push 3) (Vec.push 4) Vec.len)
             eq n 4

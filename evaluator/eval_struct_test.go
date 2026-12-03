@@ -9,7 +9,7 @@ import (
 )
 
 func TestEvalStruct(t *testing.T) {
-	t.Run("struct get and fluent in-place set", func(t *testing.T) {
+	t.Run("struct get and immutable copy-on-update set", func(t *testing.T) {
 		code := `
 struct User {
     :id Int
@@ -22,7 +22,7 @@ defn get-username [user]
 
 let auser (User {:id 1 :username "blah"})
 let updated ((auser :id 2) :username "alicia")
-concat (str (auser :id)) ":" (get-username updated)
+concat (str (auser :id)) ":" (get-username auser) "|" (str (updated :id)) ":" (get-username updated)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -37,7 +37,62 @@ concat (str (auser :id)) ":" (get-username updated)
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, `2:alicia`, evaluated.String())
+		assert.Equal(t, `1:blah|2:alicia`, evaluated.String())
+	})
+
+	t.Run("unnamed struct copy-on-update does not mutate original or siblings", func(t *testing.T) {
+		code := `
+let base {:x 1 :y "orig"}
+let b1 (base :x 10)
+let b2 (base :y "changed")
+concat (str (base :x)) ":" (base :y) "|" (str (b1 :x)) ":" (b1 :y) "|" (str (b2 :x)) ":" (b2 :y)
+    `
+		env := ast.NewEnvironment()
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
+		p := parser.NewParser(code)
+		p.Parse()
+		if len(p.Errors) != 0 {
+			t.Fatalf("Parser error: %s", p.Errors[0].Error)
+		}
+		evaluated, err := Eval(p.Program, env, nil)
+		if err != nil {
+			t.Fatalf("Eval error: %s", err)
+		}
+		assert.Equal(t, `1:orig|10:orig|1:changed`, evaluated.String())
+	})
+
+	t.Run("parameterized nominal struct copy-on-update preserves nominal wrapper and original", func(t *testing.T) {
+		code := `
+struct Box [t] {
+    :value t
+    :label Str
+}
+
+impl (Box t)
+    anno show [(Box t)] Str
+    msg show [b]
+        concat (b :label) "=" (str (b :value))
+
+let b1 (Box {:value 1 :label "a"})
+let b2 ((b1 :value 42) :label "b")
+concat (b1.show) "|" (b2.show)
+    `
+		env := ast.NewEnvironment()
+		if _, err := LoadBuiltins(env); err != nil {
+			t.Fatal(err)
+		}
+		p := parser.NewParser(code)
+		p.Parse()
+		if len(p.Errors) != 0 {
+			t.Fatalf("Parser error: %s", p.Errors[0].Error)
+		}
+		evaluated, err := Eval(p.Program, env, nil)
+		if err != nil {
+			t.Fatalf("Eval error: %s", err)
+		}
+		assert.Equal(t, `a=1|b=42`, evaluated.String())
 	})
 
 	t.Run("struct with default values", func(t *testing.T) {

@@ -205,8 +205,9 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 	}
 }
 
-// applyStructAccess evaluates `:keyword` field reads (`s :k`) and in-place writes
-// (`s :k v`, returning owner so chained updates preserve nominal wrappers).
+// applyStructAccess evaluates `:keyword` field reads (`s :k`) and immutable
+// shallow copy-on-update writes (`s :k v`, returning a new struct or nominal
+// wrapper without mutating the original).
 func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	numberOfArgs := len(params.Value)
 	if numberOfArgs != 1 && numberOfArgs != 2 {
@@ -233,14 +234,34 @@ func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, par
 	if numberOfArgs == 1 {
 		return keyVal.Value, nil
 	}
-	// set (in-place mutation returning the struct)
+	// set (immutable shallow copy-on-update returning a new struct/nominal value)
 	arg2 := ast.Car(ast.Cdr(params))
 	val, err := evalRuntime(arg2, env, module)
 	if err != nil {
 		return nil, err
 	}
-	keyVal.Value = val
-	return owner, nil
+	copiedEntries := make(map[string]*ast.StructField, len(s.Entries))
+	for k, entry := range s.Entries {
+		if k == fieldName {
+			copiedEntries[k] = &ast.StructField{Key: entry.Key, Value: val}
+		} else {
+			copiedEntries[k] = entry
+		}
+	}
+	updatedStruct := &ast.Struct{
+		Token:   s.Token,
+		Entries: copiedEntries,
+		Type:    s.Type,
+	}
+	if nv, isNominal := owner.(*ast.NominalValue); isNominal {
+		return &ast.NominalValue{
+			Token: nv.Token,
+			Def:   nv.Def,
+			Value: updatedStruct,
+			Type:  nv.Type,
+		}, nil
+	}
+	return updatedStruct, nil
 }
 
 // applyTypeConstructor constructs a runtime value for a concrete or instantiated

@@ -21,7 +21,7 @@ defn unbox [b]
     b :value
 
 let b1 (Box {:value 41})
-b1 :value (+ (b1 :value) 1)
+let b1_updated (b1 :value (+ (b1 :value) 1))
 let b2 ((Box Int) {})
 
 anno inspect_box [(Maybe (Box Int))] Int
@@ -32,11 +32,11 @@ defn inspect_box [m]
         (Box b)
             b :value
 
-+ (unbox b1) (unbox b2) (inspect_box b1) (inspect_box nil)
++ (unbox b1) (unbox b1_updated) (unbox b2) (inspect_box b1_updated) (inspect_box nil)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "84", val.String())
+		assert.Equal(t, "125", val.String())
 	})
 
 	t.Run("recursive generic struct Node with Maybe next", func(t *testing.T) {

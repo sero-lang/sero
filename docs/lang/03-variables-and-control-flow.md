@@ -59,4 +59,4 @@ cond
     reduce concat ""
 ```
 
-Inside `->`, leading `.msg` steps desugar directly to bound receiver message sends (`(.dir ".")` → `((. x dir) ".")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.msg` without an attached receiver is rejected statically by the typechecker.
+Inside `->`, leading `.msg` steps desugar directly to bound receiver message sends (`(.push_arg "-s")` → `((. x push_arg) "-s")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.msg` without an attached receiver is rejected statically by the typechecker.

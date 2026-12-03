@@ -103,8 +103,8 @@ let ok_summary
 
 let fail_res
     -> (command %q ["-test.run=^TestHelperProcess$" "--"])
-        .arg "streams"
-        .args ["bad-out" "bad-err" "42"]
+        .push_arg "streams"
+        .push_args ["bad-out" "bad-err" "42"]
         .run
 
 let fail_summary
@@ -131,7 +131,7 @@ import core/cmd [command]
 
 let res
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "stdin"])
-        .stdin "hello from lm"
+        :stdin "hello from lm"
         .run
 
 match res
@@ -157,28 +157,29 @@ match res
 		missingDir := filepath.Join(tmpDir, "does_not_exist")
 
 		env := setupTestEnv(t)
-		// Also verifies `let dir ...` does not shadow `.dir` in `->`.
+		// Also verifies `let push_arg ...` does not shadow `.push_arg` in `->`.
 		code := fmt.Sprintf(`
 import core [-> Err]
 import core/cmd [command]
 
 let dir %q
+let push_arg "pwd"
 let ok_wd
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (.dir dir) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir dir) .run)
         (Err e)
             concat "ERR:" (str (e :kind))
         out
             out :stdout
 
 let missing_kind
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (.dir %q) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir %q) .run)
         (Err e)
             str (e :kind)
         out
             "UNEXPECTED_OK"
 
 let file_kind
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (.dir %q) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir %q) .run)
         (Err e)
             str (e :kind)
         out
@@ -202,16 +203,16 @@ import core/cmd [command]
 
 let layered
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "LM_CMD_INHERITED" "LM_CMD_OVERRIDE" "LM_CMD_ADDED"])
-        .env "GO_WANT_HELPER_PROCESS" "1"
-        .env "LM_CMD_OVERRIDE" "new-val"
-        .env "LM_CMD_ADDED" "extra"
+        .push_env "GO_WANT_HELPER_PROCESS" "1"
+        .push_env "LM_CMD_OVERRIDE" "new-val"
+        .push_env "LM_CMD_ADDED" "extra"
         .run
 
 let cleared
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "LM_CMD_INHERITED" "LM_CMD_ADDED"])
-        .clear_env true
-        .env "GO_WANT_HELPER_PROCESS" "1"
-        .env "LM_CMD_ADDED" "only-this"
+        :clear_env true
+        .push_env "GO_WANT_HELPER_PROCESS" "1"
+        .push_env "LM_CMD_ADDED" "only-this"
         .run
 
 let s1
@@ -245,7 +246,7 @@ import core/cmd [command]
 
 let res
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "part-out" "part-err"])
-        .timeout_ms 150
+        :timeout_ms 150
         .run
 
 match res
@@ -274,28 +275,28 @@ let k_empty
             "OK"
 
 let k_zero_timeout
-    match (-> (command %q []) (.timeout_ms 0) .run)
+    match (-> (command %q []) (:timeout_ms 0) .run)
         (Err e)
             str (e :kind)
         out
             "OK"
 
 let k_empty_env_key
-    match (-> (command %q []) (.env "" "v") .run)
+    match (-> (command %q []) (.push_env "" "v") .run)
         (Err e)
             str (e :kind)
         out
             "OK"
 
 let k_eq_env_key
-    match (-> (command %q []) (.env "A=B" "v") .run)
+    match (-> (command %q []) (.push_env "A=B" "v") .run)
         (Err e)
             str (e :kind)
         out
             "OK"
 
 let k_empty_dir
-    match (-> (command %q []) (.dir "") .run)
+    match (-> (command %q []) (:dir "") .run)
         (Err e)
             str (e :kind)
         out
@@ -325,15 +326,15 @@ import core/cmd [Command Output ExecError command]
 let base (command "git" ["status"])
 let a
     -> base
-        .arg "--short"
-        .dir "."
-        .env "K" "1"
+        .push_arg "--short"
+        :dir "."
+        .push_env "K" "1"
 let b
     -> base
-        .args ["--porcelain" "-b"]
-        .clear_env true
-        .stdin "x"
-        .timeout_ms 100
+        .push_args ["--porcelain" "-b"]
+        :clear_env true
+        :stdin "x"
+        :timeout_ms 100
 
 let o1 (Output {:code 0 :stdout "hi" :stderr ""})
 let o2 (Output {:code 0 :stdout "hi" :stderr ""})
@@ -598,22 +599,32 @@ $ echo ~..xs
 				wantSub: "expected (Vec Str)",
 			},
 			{
-				name: "wrong argument type to .timeout_ms",
+				name: "wrong argument type to :timeout_ms",
 				code: `
 import core [->]
 import core/cmd [command]
 -> (command "echo" [])
-    .timeout_ms "fast"
+    :timeout_ms "fast"
 `,
-				wantSub: "expected Int, got Str",
+				wantSub: "field :timeout_ms: expected (Union Nil Int), got Str",
 			},
 			{
-				name: "wrong argument type to .dir",
+				name: "wrong argument type to :dir",
 				code: `
 import core [->]
 import core/cmd [command]
 -> (command "echo" [])
-    .dir 123
+    :dir 123
+`,
+				wantSub: "field :dir: expected (Union Nil Str), got Int",
+			},
+			{
+				name: "wrong argument type to .push_arg",
+				code: `
+import core [->]
+import core/cmd [command]
+-> (command "echo" [])
+    .push_arg 123
 `,
 				wantSub: "expected Str, got Int",
 			},

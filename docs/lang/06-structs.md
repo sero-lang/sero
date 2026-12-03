@@ -16,15 +16,15 @@ defn get_name [user]
 
 let user (User {:name "alice" :age 30})
 user :name
-user :name "alicia"
-get_name user
+let updated (user :name "alicia")
+get_name updated
 
 let b (Box {:value 42})
 b :value
 ```
 
 - **Get a field**: `user :name` (supports threading like `(-> user :profile :city)`)
-- **Set a field**: `user :name "alicia"` (mutates the field in place and returns the struct, enabling chaining like `((user :name "alicia") :age 31)` and `->` cascades)
+- **Set a field**: `user :name "alicia"` (returns an updated shallow copy without mutating `user`, enabling immutable chaining like `((user :name "alicia") :age 31)` and `->` pipelines)
 - **Static keyword literals only**: field keys must be compile-time `:keyword` literals on concrete structs; dynamic keyword variables and field access on untyped `Struct` are rejected statically.
 - **Zero-value defaults**: any field omitted during construction is automatically populated with its type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `[]` for `Vec`, `()` for `List`):
 

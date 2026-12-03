@@ -4,20 +4,24 @@ import core/testing [describe test all eq ok is_nil]
 
 describe "core/cmd"
     describe "Command builders & Eq"
-        test "builds immutable Command values via -> and leading .msg"
+        test "builds immutable Command values via ->, keyword fields, and leading .msg"
             let base (command "git" ["status"])
             let dir "."
             let c1
                 -> base
-                    .dir dir
-                    .arg "--short"
-                    .env "GIT_PAGER" "cat"
-                    .timeout_ms 5000
+                    :dir dir
+                    .push_arg "--short"
+                    .push_env "GIT_PAGER" "cat"
+                    :timeout_ms 5000
             let c2
                 -> base
-                    .args ["-s" "-b"]
-                    .clear_env true
-                    .stdin "input"
+                    .push_args ["-s" "-b"]
+                    :clear_env true
+                    :stdin "input"
+            let c3
+                -> c1
+                    :dir nil
+                    :timeout_ms nil
             all
                 eq (base :args) ["status"]
                 is_nil (base :dir)
@@ -29,6 +33,10 @@ describe "core/cmd"
                 eq (c2 :args) ["status" "-s" "-b"]
                 eq (c2 :clear_env) true
                 eq (c2 :stdin) "input"
+                is_nil (c3 :dir)
+                is_nil (c3 :timeout_ms)
+                eq (c1 :dir) "."
+                eq (c1 :timeout_ms) 5000
 
         test "supports Eq on Command, Output, and ExecError"
             let o1 (Output {:code 0 :stdout "ok" :stderr ""})

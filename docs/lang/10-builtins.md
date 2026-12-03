@@ -69,12 +69,12 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 
 | Name | Signature / Purpose |
 |---|---|
-| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Maybe Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Maybe Str) :timeout_ms (Maybe Int)}` (with `Eq` impl); immutable bound builders `arg`, `args`, `dir`, `env`, `clear_env`, `stdin`, `timeout_ms` and execution message `run : [Command] (Result ExecError Output)` |
+| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Maybe Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Maybe Str) :timeout_ms (Maybe Int)}` (with `Eq` impl); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, and execute with `run : [Command] (Result ExecError Output)` |
 | `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq` impl); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `Output` (not `Err`) |
 | `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq` impl); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
-| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for bound-message chaining via `->` (`.dir`, `.arg`, `.args`, `.env`, `.clear_env`, `.stdin`, `.timeout_ms`, `.run`) |
+| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `.push_arg`, `.push_args`, `.push_env`, `.run`) |
 | `run` | `(Fn [Str (Vec Str)] (Result ExecError Output))` — shorthand for `(command prog args).run` |
-| `$` | `defmacro $ [..tokens]` — ergonomic command macro built on `command` + bound `.arg` / `.args` / `.run`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+| `$` | `defmacro $ [..tokens]` — ergonomic command macro built on `command` + bound `.push_arg` / `.push_args` / `.run`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
 
 ## Process & OS Module (`core/os`)
 

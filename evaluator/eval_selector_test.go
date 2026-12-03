@@ -97,7 +97,7 @@ concat (str (b1.get)) "|" (str (b2.get)) "|" (b3.get)
 		assert.Equal(t, "20|42|n=42", val.String())
 	})
 
-	t.Run("nested fluent field mutation and callable struct fields", func(t *testing.T) {
+	t.Run("nested immutable field updates and callable struct fields", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 struct Profile {:city Str}
@@ -107,15 +107,14 @@ struct Button {:label Str :on_click (Fn [Str] Str)}
 let u1 (User {:name "alice" :profile (Profile {:city "Paris"})})
 let u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
 
-u1 :name "bob"
-(u1 :profile) :city "Tokyo"
+let u1_updated ((u1 :name "bob") :profile ((u1 :profile) :city "Tokyo"))
 
 let btn (Button {:label "Save" :on_click (fn [(Str arg)] (concat "saved:" arg))})
-concat (u1 :name) "@" ((u1 :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))
+concat (u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_updated :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "bob@Tokyo|carol@Rome|saved:Save", val.String())
+		assert.Equal(t, "alice@Paris|bob@Tokyo|carol@Rome|saved:Save", val.String())
 	})
 
 	t.Run("operator protocol message = with bound partial application in filter", func(t *testing.T) {
