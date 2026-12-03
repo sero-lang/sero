@@ -1,5 +1,5 @@
-import core [cond -> ->> Maybe]
-import core/testing [describe test all eq ok is_nil]
+import core [cond -> ->> and or Maybe]
+import core/testing [describe test all eq ok is_false is_nil]
 
 struct Profile {:city Str}
 struct User {:name Str :age Int :profile Profile}
@@ -191,3 +191,27 @@ describe "core/macros"
                 eq via_type "#1#3#4"
                 eq via_proto "#7#8"
                 eq via_fn 36
+
+    describe "and / or"
+        test "handles 0, 1, and multiple operands"
+            all
+                ok (and)
+                ok (and true)
+                is_false (and false)
+                ok (and true true true)
+                is_false (and true false true)
+                is_false (or)
+                ok (or true)
+                is_false (or false)
+                ok (or false true false)
+                is_false (or false false)
+
+        test "short-circuits before evaluating later branches"
+            anno boom [] Bool
+            defn boom []
+                match 1
+                    2
+                        true
+            all
+                is_false (and false (boom))
+                ok (or true (boom))

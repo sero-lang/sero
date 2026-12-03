@@ -141,6 +141,8 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 		default:
 			return nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
 		}
+	case *ast.Unquote:
+		return nil, typeErr(n.GetToken(), "unquote '~' can only be used inside quasiquote")
 	case *ast.Vector:
 		elemTypes := make([]ast.TypeAsserter, len(n.Value))
 		for i, elem := range n.Value {
@@ -461,43 +463,54 @@ func (c *Checker) checkSyntaxQuote(template ast.Node, env *TypeEnv) (ast.TypeAss
 	if err := c.checkUnquotes(template, env); err != nil {
 		return nil, err
 	}
-	return ast.AListType, nil
+	switch template.(type) {
+	case *ast.Vector:
+		return ast.AVecType, nil
+	case *ast.Struct:
+		return ast.AAnyStructType, nil
+	default:
+		return ast.AListType, nil
+	}
 }
 
 func (c *Checker) checkUnquotes(node ast.Node, env *TypeEnv) error {
 	switch n := node.(type) {
+	case *ast.Unquote:
+		_, err := c.Check(n.Value, env)
+		return err
 	case *ast.List:
-		unquote := false
-		for _, elem := range n.Value {
-			if elem.TokenLiteral() == "~" {
-				unquote = true
-				continue
-			}
-			if unquote {
-				if elem.TokenLiteral() == ".." {
-					continue
-				}
-				if _, err := c.Check(elem, env); err != nil {
-					return err
-				}
-				unquote = false
-				continue
-			}
-			if err := c.checkUnquotes(elem, env); err != nil {
-				return err
-			}
-		}
+		return c.checkSeqUnquotes(n.Value, env)
 	case *ast.Vector:
-		for _, elem := range n.Value {
-			if err := c.checkUnquotes(elem, env); err != nil {
-				return err
-			}
-		}
+		return c.checkSeqUnquotes(n.Value, env)
 	case *ast.Struct:
 		for _, kv := range n.Entries {
 			if err := c.checkUnquotes(kv.Value, env); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func (c *Checker) checkSeqUnquotes(elems []ast.Node, env *TypeEnv) error {
+	unquote := false
+	for _, elem := range elems {
+		if elem.TokenLiteral() == "~" {
+			unquote = true
+			continue
+		}
+		if unquote {
+			if elem.TokenLiteral() == ".." {
+				continue
+			}
+			if _, err := c.Check(elem, env); err != nil {
+				return err
+			}
+			unquote = false
+			continue
+		}
+		if err := c.checkUnquotes(elem, env); err != nil {
+			return err
 		}
 	}
 	return nil

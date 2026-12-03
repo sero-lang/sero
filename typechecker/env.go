@@ -119,6 +119,10 @@ func NewTypeEnv() *TypeEnv {
 	}
 	env.RegisterProtocol(eqProto)
 	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(nil))
+	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(nil))
+	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(nil))
+	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(nil))
+	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(nil))
 	return env
 }
 

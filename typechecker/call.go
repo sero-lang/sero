@@ -144,6 +144,39 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 	if len(rest.Value) != 1 {
 		return nil, typeErr(tok, "%s: type constructor expects 1 argument, got %d", name, len(rest.Value))
 	}
+
+	// Built-in dynamic AST constructors on existing types:
+	//   (Symbol s)     accepts Symbol or Str
+	//   (Keyword s)    accepts Keyword or Str
+	//   (Struct pairs) accepts Struct or (List [Keyword Any])
+	if targetType == ast.ASymbolType || targetType == ast.AKeywordType {
+		argType, err := c.Check(rest.Value[0], env)
+		if err != nil {
+			return nil, err
+		}
+		if isAssignableInEnv(argType, targetType, env) || isAssignableInEnv(argType, ast.AStrType, env) {
+			return targetType, nil
+		}
+		return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected %s or Str)",
+			name, ast.TypeName(targetType), ast.TypeName(argType), ast.TypeName(targetType))
+	}
+	if targetType == ast.AAnyStructType {
+		pairType := &ast.VecLiteralType{
+			Token:       tok,
+			ElementType: []ast.TypeAsserter{ast.AKeywordType, ast.AAnyType},
+		}
+		entriesListType := &ast.ListType{Token: tok, ElementType: pairType}
+		argType, err := c.Check(rest.Value[0], env)
+		if err != nil {
+			return nil, err
+		}
+		if isAssignableInEnv(argType, ast.AAnyStructType, env) || isAssignableInEnv(argType, entriesListType, env) {
+			return ast.AAnyStructType, nil
+		}
+		return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected Struct or (List [Keyword Any]))",
+			name, ast.TypeName(targetType), ast.TypeName(argType))
+	}
+
 	var expectedArg ast.TypeAsserter = targetType
 	if nt, ok := targetType.(*ast.NominalType); ok {
 		expectedArg = nt.InstantiatedBody()

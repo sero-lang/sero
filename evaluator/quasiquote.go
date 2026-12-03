@@ -1,102 +1,207 @@
 package evaluator
 
 import (
+	"fmt"
+	"sort"
+
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
 
-// evalSyntaxQuote lowers a quasiquote template (“ `(...) “) into an executable
-// `(list ...)` / `(append ...)` expression that evalRuntime then evaluates.
-// Unquote (`~expr`) inserts a single evaluated value; unquote-splicing (`~..expr`)
-// splices a list into the surrounding list via `append`.
-func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
-	var l, _ = node.(*ast.List)
-	var unquote = false
-	var nextIsSpread = false
-	spreads := []ast.Node{}
-	newList := &ast.List{
-		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
-		Type:  ast.AListType,
+var (
+	qqBuildVecBuiltin = &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__qq_vec"},
+		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+			elems := make([]ast.Node, len(args))
+			copy(elems, args)
+			return &ast.Vector{
+				Token: &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET},
+				Value: elems,
+				Type:  ast.AVecType,
+			}, nil
+		},
 	}
-	var values []ast.Node
-	for _, node := range l.Value {
-		// fmt.Println(i, node.String())
-		if node.TokenLiteral() == "~" {
+
+	qqSpliceVecBuiltin = &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__qq_vec_splice"},
+		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+			elems := make([]ast.Node, 0, len(args))
+			for _, arg := range args {
+				switch seq := arg.(type) {
+				case *ast.List:
+					elems = append(elems, seq.Value...)
+				case *ast.Vector:
+					elems = append(elems, seq.Value...)
+				default:
+					return nil, &EvalError{
+						Token:    arg.GetToken(),
+						ErrorMsg: fmt.Sprintf("unquote-splicing in vector requires a List or Vec, got %s", ast.DescribeValueType(arg)),
+					}
+				}
+			}
+			return &ast.Vector{
+				Token: &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET},
+				Value: elems,
+				Type:  ast.AVecType,
+			}, nil
+		},
+	}
+
+	qqBuildStructBuiltin = &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__qq_struct"},
+		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+			entries := make(map[string]*ast.StructField, len(args)/2)
+			for i := 0; i+1 < len(args); i += 2 {
+				kw, ok := args[i].(*ast.Keyword)
+				if !ok {
+					return nil, &EvalError{
+						Token:    args[i].GetToken(),
+						ErrorMsg: fmt.Sprintf("struct key must be a Keyword, got %s", ast.DescribeValueType(args[i])),
+					}
+				}
+				entries[kw.String()] = &ast.StructField{Key: kw, Value: args[i+1]}
+			}
+			return &ast.Struct{
+				Token:   &tokens.Token{Type: tokens.STRUCT, Literal: "{}"},
+				Entries: entries,
+				Type:    ast.AAnyStructType,
+			}, nil
+		},
+	}
+)
+
+func quoteExpr(node ast.Node) ast.Node {
+	return &ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Value: []ast.Node{
+			&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}},
+			node,
+		},
+		Type: ast.AListType,
+	}
+}
+
+func wrapSingleList(expr ast.Node) ast.Node {
+	return &ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Value: []ast.Node{
+			&ast.Symbol{
+				Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"},
+				Value: "list",
+				Type:  ast.ASymbolType,
+			},
+			expr,
+		},
+		Type: ast.AListType,
+	}
+}
+
+// evalSyntaxQuote lowers a quasiquote template (“ `(...) “, “ `[...] “, “ `{...} “)
+// into an executable expression that evalRuntime then evaluates.
+// Unquote (`~expr`) inserts a single evaluated value; unquote-splicing (`~..expr`)
+// splices a sequence into surrounding lists or vectors.
+func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
+	switch n := node.(type) {
+	case *ast.Unquote:
+		return n.Value
+	case *ast.List:
+		return lowerSeqSyntaxQuote(n.Value, false, env)
+	case *ast.Vector:
+		return lowerSeqSyntaxQuote(n.Value, true, env)
+	case *ast.Struct:
+		keys := make([]string, 0, len(n.Entries))
+		for k := range n.Entries {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		call := &ast.List{
+			Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+			Value: make([]ast.Node, 0, 1+2*len(keys)),
+			Type:  ast.AListType,
+		}
+		call.Value = append(call.Value, qqBuildStructBuiltin)
+		for _, k := range keys {
+			entry := n.Entries[k]
+			call.Value = append(call.Value, quoteExpr(entry.Key), evalSyntaxQuote(entry.Value, env))
+		}
+		return call
+	default:
+		return quoteExpr(node)
+	}
+}
+
+func lowerSeqSyntaxQuote(elems []ast.Node, isVec bool, env *ast.Environment) ast.Node {
+	var unquote bool
+	var nextIsSpread bool
+	values := make([]ast.Node, 0, len(elems))
+	isSpread := make([]bool, 0, len(elems))
+	hasSpread := false
+
+	for _, elem := range elems {
+		if elem.TokenLiteral() == "~" {
 			unquote = true
 			continue
 		}
-
 		if nextIsSpread {
-			spreads = append(spreads, node)
+			values = append(values, elem)
+			isSpread = append(isSpread, true)
+			hasSpread = true
 			nextIsSpread = false
-		}
-
-		if unquote {
-			if node.TokenLiteral() == ".." {
-				nextIsSpread = true
-				continue
-			}
-
-			values = append(values, node)
 			unquote = false
 			continue
 		}
-
-		switch node.(type) {
-		case *ast.List:
-			values = append(values, evalSyntaxQuote(node, env))
-		default:
-			values = append(
-				values,
-				// TODO: fill in types here
-				&ast.List{
-					Value: []ast.Node{
-						&ast.Quote{Token: &tokens.Token{Type: tokens.QUOTE, Literal: tokens.QUOTE}},
-						node,
-					},
-					Type: ast.AListType,
-				},
-			)
+		if unquote {
+			if elem.TokenLiteral() == ".." {
+				nextIsSpread = true
+				continue
+			}
+			values = append(values, elem)
+			isSpread = append(isSpread, false)
+			unquote = false
+			continue
 		}
+		values = append(values, evalSyntaxQuote(elem, env))
+		isSpread = append(isSpread, false)
 	}
 
-	firstSymbol := "list"
-	if len(spreads) > 0 {
-		firstSymbol = "append"
+	call := &ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Value: make([]ast.Node, 0, 1+len(values)),
+		Type:  ast.AListType,
 	}
-	newList.Value = append(
-		newList.Value,
-		&ast.Symbol{
-			Token: &tokens.Token{Type: tokens.SYMBOL, Literal: firstSymbol},
-			Value: firstSymbol,
-			Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
-		})
-	hasSpread := len(spreads) > 0
-	for _, value := range values {
-		// fmt.Println(i, spreads)
+
+	if isVec {
 		if hasSpread {
-			if len(spreads) > 0 && spreads[0] == value {
-				newList.Value = append(newList.Value, value)
-				spreads = spreads[1:]
-			} else {
-				newList.Value = append(
-					newList.Value,
-					&ast.List{
-						Value: []ast.Node{
-							&ast.Symbol{
-								Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"},
-								Value: "list",
-								Type:  &ast.SymbolType{Token: &tokens.Token{Literal: "Symbol"}},
-							},
-							value,
-						},
-						Type: ast.AListType,
-					},
-				)
+			call.Value = append(call.Value, qqSpliceVecBuiltin)
+			for i, v := range values {
+				if isSpread[i] {
+					call.Value = append(call.Value, v)
+				} else {
+					call.Value = append(call.Value, wrapSingleList(v))
+				}
 			}
 		} else {
-			newList.Value = append(newList.Value, value)
+			call.Value = append(call.Value, qqBuildVecBuiltin)
+			call.Value = append(call.Value, values...)
+		}
+		return call
+	}
+
+	headName := "list"
+	if hasSpread {
+		headName = "append"
+	}
+	call.Value = append(call.Value, &ast.Symbol{
+		Token: &tokens.Token{Type: tokens.SYMBOL, Literal: headName},
+		Value: headName,
+		Type:  ast.ASymbolType,
+	})
+	for i, v := range values {
+		if hasSpread && !isSpread[i] {
+			call.Value = append(call.Value, wrapSingleList(v))
+		} else {
+			call.Value = append(call.Value, v)
 		}
 	}
-	return newList
+	return call
 }

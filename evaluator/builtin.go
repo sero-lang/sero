@@ -112,12 +112,12 @@ func Str(l *ast.List) (ast.Node, error) {
 }
 
 func Print(l *ast.List) (ast.Node, error) {
-	fmt.Print(stringifyNodes(ast.Car(l).(*ast.List).Value))
+	fmt.Fprint(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
 	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }
 
 func Println(l *ast.List) (ast.Node, error) {
-	fmt.Println(stringifyNodes(ast.Car(l).(*ast.List).Value))
+	fmt.Fprintln(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
 	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
 }
 
@@ -202,6 +202,10 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.Set("Eq", eqProto)
 	env.RegisterProtocol(eqProto)
 	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(builtinVecHandlers()))
+	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(builtinStrHandlers()))
+	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(builtinIntHandlers()))
+	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(builtinBoolHandlers()))
+	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(builtinStructHandlers()))
 
 	env.Set("=", &ast.BuiltIn{
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},
@@ -310,6 +314,14 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AAnyType},
 			ReturnType: sourceLocStructType(),
+		},
+	})
+	env.Set("gensym", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "gensym"},
+		EvalFn: Gensym,
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AStrType},
+			ReturnType: ast.ASymbolType,
 		},
 	})
 	return env, nil

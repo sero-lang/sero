@@ -532,6 +532,14 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 	switch n.(type) {
 	case *ast.Vector:
 		return "Vec"
+	case *ast.String:
+		return "Str"
+	case *ast.Number:
+		return "Int"
+	case *ast.Boolean:
+		return "Bool"
+	case *ast.Struct:
+		return "Struct"
 	default:
 		return ""
 	}
@@ -548,6 +556,14 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 	switch v := t.(type) {
 	case *ast.VecType, *ast.VecLiteralType:
 		return "Vec"
+	case *ast.StrType:
+		return "Str"
+	case *ast.IntType:
+		return "Int"
+	case *ast.BoolType:
+		return "Bool"
+	case *ast.StructType:
+		return "Struct"
 	case *ast.Union:
 		if len(v.Variants) == 0 || seen[v] {
 			return ""

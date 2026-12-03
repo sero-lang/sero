@@ -83,10 +83,17 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 		backquoteTok := p.token
 		p.NextToken()
 		var body ast.Node
-		if p.token.Type == tokens.LPAREN {
+		switch p.token.Type {
+		case tokens.LPAREN:
 			body = p.parseClassicList()
 			p.NextToken()
-		} else {
+		case tokens.LBRACKET:
+			body = p.parseVector()
+			p.NextToken()
+		case tokens.LBRACE:
+			body = p.parseStruct()
+			p.NextToken()
+		default:
 			body = p.parseIndentListBody(indentTok, indentLevel)
 		}
 		return &ast.List{
@@ -299,11 +306,17 @@ func (p *Parser) parseNode() ast.Node {
 			Token: p.token,
 			Type:  ast.ASymbolType})
 		nextToken := p.NextToken()
-		if nextToken.Type != tokens.LPAREN {
-			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected ("})
+		switch nextToken.Type {
+		case tokens.LPAREN:
+			node.Value = append(node.Value, p.parseClassicList())
+		case tokens.LBRACKET:
+			node.Value = append(node.Value, p.parseVector())
+		case tokens.LBRACE:
+			node.Value = append(node.Value, p.parseStruct())
+		default:
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected (, [, or {"})
 			return nil
 		}
-		node.Value = append(node.Value, p.parseClassicList())
 		return &node
 		// 'sym and '(+ 1 2); postfix `.` binds outside the quote so `'().show` parses as `(. (' ()) show)`.
 	} else if p.token.Type == tokens.QUOTE {
@@ -413,7 +426,24 @@ func (p *Parser) parseStruct() *ast.Struct {
 				Type:  ast.AKeywordType,
 			}
 		} else {
-			curStructField.Value = p.parseExpr()
+			if p.token.Type == tokens.TILD {
+				tildTok := p.token
+				p.NextToken()
+				for p.token.Type == tokens.INDENT {
+					p.NextToken()
+				}
+				if p.token.Type == tokens.RBRACE || p.token.Type == tokens.EOF {
+					p.Errors = append(p.Errors, &ParserError{Token: tildTok, Error: "Expected expression after '~'."})
+					return nil
+				}
+				if p.token.Type == tokens.SPREAD {
+					p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Unquote-splicing '~..' is not allowed in struct field value position; use (Struct pairs) for dynamic fields."})
+					return nil
+				}
+				curStructField.Value = &ast.Unquote{Token: tildTok, Value: p.parseExpr()}
+			} else {
+				curStructField.Value = p.parseExpr()
+			}
 			s.Entries[curStructField.Key.String()] = curStructField
 			curStructField = &ast.StructField{}
 		}

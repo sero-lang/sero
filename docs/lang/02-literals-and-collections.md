@@ -3,7 +3,7 @@
 | Kind | Examples | Type |
 |---|---|---|
 | Integer | `0`, `42` | `Int` |
-| String | `"hello world"` | `Str` |
+| String | `"hello world"`, `"line1\nline2"` (supports `\n`, `\t`, `\r`, `\"`, `\\`, plus raw multi-line strings) | `Str` |
 | Boolean | `true`, `false` | `Bool` |
 | Nil | `nil` | `Nil` |
 | Symbol | `add`, `my_var`, `+` (`snake_case` by convention) | `Symbol` |
@@ -24,4 +24,18 @@ v.empty?        ; -> false
 v.get 1         ; -> 20 (Maybe Int; nil if out of bounds)
 v.push 40       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
 v.set 1 99      ; -> [ 10 99 30 ] (Maybe (Vec Int); nil if out of bounds)
+```
+
+## Core `Str`, `Int`, `Bool`, and `Struct` Messages
+
+Built-in primitives and unnamed structs expose inherent messages via dot-selectors (nominal `type`/`struct` wrappers never inherit them):
+
+```lisp
+"café".len                  ; -> 4 (Unicode rune count)
+"--dry-run".starts_with? "--" ; -> true
+"--env=A=B".split_once "="  ; -> [ "--env" "A=B" ] (Maybe [Str Str])
+"8080".parse_int            ; -> 8080 (Maybe Int; nil on invalid int)
+10.- 3                      ; -> 7  (also +, <, <=, >, >=)
+true.not                    ; -> false
+{:a 1 :b "x"}.entries       ; -> ( [ :a 1 ] [ :b "x" ] ) (sorted by key)
 ```

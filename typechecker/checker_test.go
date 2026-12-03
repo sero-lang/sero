@@ -61,6 +61,13 @@ func newTestTypeEnv() *TypeEnv {
 			},
 		},
 	})
+	env.SetReplace("gensym", Binding{
+		Kind: BindValue,
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AStrType},
+			ReturnType: ast.ASymbolType,
+		},
+	})
 	// Register Maybe, Err, and Result matching core/types.x
 	tvT := &ast.TypeVar{Token: &tokens.Token{Literal: "t"}, Name: "t"}
 	tvE := &ast.TypeVar{Token: &tokens.Token{Literal: "e"}, Name: "e"}

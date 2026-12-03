@@ -29,9 +29,9 @@ if (= 1 2) "yes" "no"
 if nil "only-when-truthy"
 ```
 
-## `cond`, `->`, and `->>`
+## `cond`, `and`, `or`, `->`, and `->>`
 
-Multi-branch `cond` and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
+Multi-branch `cond`, short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
 
 ```lisp
 cond

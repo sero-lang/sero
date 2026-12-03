@@ -39,6 +39,10 @@
 //	message.go               InherentMethod (`impl Type` + `msg`), BoundMethod (`x.msg` values)
 //	eq.go                    built-in Eq protocol signatures and impl rules
 //	vec_methods.go           built-in Vec inherent method signatures (`len`, `get`, `set`, `push`)
+//	str_methods.go           built-in Str inherent method signatures (`len`, `starts_with?`, `split_once`, `parse_int`, ...)
+//	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `<`, `<=`, `>`, `>=`)
+//	bool_methods.go          built-in Bool inherent method signatures (`not`)
+//	struct_methods.go        built-in unnamed Struct inherent method signatures (`entries`)
 //	builtin.go               BuiltIn (Go-implemented functions)
 //	fn.go macro.go           Fn (closures from defn/fn), Macro
 //	env.go                   Environment, Module

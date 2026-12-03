@@ -2,8 +2,10 @@ package evaluator
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/lexer"
 	"github.com/sero-lang/lm/tokens"
 	"github.com/sero-lang/lm/typechecker"
 )
@@ -37,6 +39,11 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 			}
 			if bm, isBM := resolved.(*ast.BoundMethod); isBM && bm.Type != nil && len(bm.Type.Args) == 0 {
 				return applyBoundMethod(bm, nil, el.GetToken(), env)
+			}
+			if bi, isBI := resolved.(*ast.BuiltIn); isBI {
+				if ft, isFT := bi.Type.(*ast.FnType); isFT && len(ft.Args) == 0 {
+					return applyBuiltIn(bi, nil, el.GetToken(), env)
+				}
 			}
 			// Bare single-token indented value (including non-0-arg functions) evaluates to itself.
 			return resolved, nil
@@ -249,6 +256,37 @@ func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *as
 	val, err := evalRuntime(ast.Car(params), env, module)
 	if err != nil {
 		return nil, err
+	}
+	if ta == ast.ASymbolType {
+		if strVal, ok := val.(*ast.String); ok {
+			if !lexer.IsValidSymbol(strVal.Value) {
+				return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("Symbol: invalid symbol name %q", strVal.Value)}
+			}
+			return &ast.Symbol{
+				Token: &tokens.Token{Type: tokens.SYMBOL, Literal: strVal.Value},
+				Value: strVal.Value,
+				Type:  ast.ASymbolType,
+			}, nil
+		}
+	}
+	if ta == ast.AKeywordType {
+		if strVal, ok := val.(*ast.String); ok {
+			name := strings.TrimPrefix(strVal.Value, ":")
+			if !lexer.IsValidKeywordName(name) {
+				return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("Keyword: invalid keyword name %q", strVal.Value)}
+			}
+			kw := ":" + name
+			return &ast.Keyword{
+				Token: &tokens.Token{Type: tokens.KEYWORD, Literal: kw},
+				Value: kw,
+				Type:  ast.AKeywordType,
+			}, nil
+		}
+	}
+	if ta == ast.AAnyStructType {
+		if listVal, ok := val.(*ast.List); ok {
+			return buildStructFromPairs(listVal, callTok)
+		}
 	}
 	if nt, ok := ta.(*ast.NominalType); ok {
 		nv, err := nt.ConstructValue(val, callTok)

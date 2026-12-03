@@ -171,7 +171,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
-- **CLI `.x` file runner** (and Go transpilation backend).
+- **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
 - **`match` exhaustiveness checking** on `Union` types (builds on residual union narrowing in `typechecker/match.go`).
 - **Deep destructuring** in `defn`, `let`, and `match`.
 - **`nil` / empty list / falsy semantics:** explore `nil == ()`, `(car nil) -> nil`, `(cdr nil) -> ()`.

@@ -29,14 +29,20 @@
 //	apply.go         Apply, applyForm, applyResolved, struct field access, type construction
 //	eval_defs.go     anno, unwrap, fn, defn, defmacro, struct, type, alias runtime definitions
 //	module.go        GetProjectRoot, LoadModule, RegisterNativeModulePreloader, WithIsolatedModules, import
-//	quasiquote.go    evalSyntaxQuote (quasiquote lowering)
+//	quasiquote.go    evalSyntaxQuote (quasiquote lowering for lists, vectors, and structs)
 //	match.go         matchPattern, evalMatch
 //	macro_expand.go  Phase 1: MacroExpand, defmacro registration, macro application
 //	dispatch.go      applyFn / applyBuiltIn / applyProtocolFn (calling convention)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
-//	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println + and Vec methods
+//	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println + source_loc gensym and built-in methods
+//	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	vec.go           Go handlers for built-in Vec messages (len, get, set, push)
+//	str.go           Go handlers for built-in Str messages (len, starts_with?, split_once, slice, parse_int, ...)
+//	int.go           Go handlers for built-in Int messages (+, -, <, <=, >, >=)
+//	bool.go          Go handlers for built-in Bool messages (not)
+//	struct_methods.go Go handlers for built-in unnamed Struct messages (entries) and Struct constructor from pairs
 //	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec primitive)
+//	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, eprint/eprintln, exit)
 package evaluator

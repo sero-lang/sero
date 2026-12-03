@@ -53,3 +53,27 @@ defmacro ->> [x ..forms]
         step
             let threaded (list step x)
             `(->> ~threaded ~..(cdr forms))
+
+defmacro and [..forms]
+    match (car forms)
+        Nil
+            true
+        first
+            let rest (cdr forms)
+            match (car rest)
+                Nil
+                    first
+                _
+                    `(if ~first (and ~..rest) false)
+
+defmacro or [..forms]
+    match (car forms)
+        Nil
+            false
+        first
+            let rest (cdr forms)
+            match (car rest)
+                Nil
+                    first
+                _
+                    `(if ~first true (or ~..rest))

@@ -56,7 +56,7 @@ func NewSession() (*Session, error) {
 	if _, err := evaluator.LoadBuiltins(env); err != nil {
 		return nil, fmt.Errorf("failed to load builtins: %w", err)
 	}
-	evaluator.ImportCoreModulePresets(env, coreMod, []string{"cond", "->", "->>", "Maybe", "Result", "Err", "Empty"})
+	evaluator.ImportCoreModulePresets(env, coreMod, []string{"cond", "->", "->>", "and", "or", "Maybe", "Result", "Err", "Empty"})
 
 	return &Session{Env: env, nextLine: 1}, nil
 }
@@ -89,6 +89,10 @@ func (s *Session) EvalInputAt(code string, startLine int, out io.Writer) {
 
 	defer func() {
 		if r := recover(); r != nil {
+			if sig, ok := r.(evaluator.ExitSignal); ok {
+				fmt.Fprintf(out, "Process exited with code %d\n", sig.Code)
+				return
+			}
 			fmt.Fprintf(out, "Runtime panic: %v\n", r)
 		}
 	}()

@@ -17,17 +17,31 @@
 | `Vec.get` | `(Fn [(Vec a) Int] (Maybe a))` — indexed lookup (`v.get i`; `nil` if out of bounds) |
 | `Vec.set` | `(Fn [(Vec a) Int a] (Maybe (Vec a)))` — immutable copy with index `i` updated (`v.set i x`; `nil` if out of bounds) |
 | `Vec.push` | `(Fn [(Vec a) a] (Vec a))` — immutable copy with element appended (`v.push x`) |
-| `print` | `(Fn [..Any] Nil)` — print values without a trailing newline |
-| `println` | `(Fn [..Any] Nil)` — print values with a trailing newline |
+| `Str.len` | `(Fn [Str] Int)` — Unicode rune length (`s.len`) |
+| `Str.starts_with?` / `ends_with?` / `contains?` | `(Fn [Str Str] Bool)` — prefix, suffix, and substring predicates |
+| `Str.trim` / `trim_prefix` / `trim_suffix` | `(Fn [Str] Str)` / `(Fn [Str Str] Str)` — whitespace and affix trimming |
+| `Str.replace` | `(Fn [Str Str Str] Str)` — replace all occurrences (`s.replace old new`) |
+| `Str.split` / `split_once` | `(Fn [Str Str] (Vec Str))` / `(Fn [Str Str] (Maybe [Str Str]))` — full split or first split on delimiter |
+| `Str.slice` | `(Fn [Str Int Int] (Maybe Str))` — rune-indexed half-open slice `[start, end)` (`nil` if out of bounds) |
+| `Str.upper` / `lower` | `(Fn [Str] Str)` — uppercase / lowercase conversion |
+| `Str.parse_int` | `(Fn [Str] (Maybe Int))` — strict base-10 integer parse (`nil` on invalid input or overflow) |
+| `Int.+` / `Int.-` | `(Fn [Int Int] Int)` — binary integer addition and subtraction messages (`a.+ b`, `a.- b`) |
+| `Int.<` / `<=` / `>` / `>=` | `(Fn [Int Int] Bool)` — integer ordering comparison messages (`a.< b`, etc.) |
+| `Bool.not` | `(Fn [Bool] Bool)` — boolean negation message (`flag.not`, `(v.empty?).not`) |
+| `Struct.entries` | `(Fn [Struct] (List [Keyword Any]))` — sorted `[key value]` pairs of an unnamed `Struct` (separate from `:entries` field access; not inherited by nominal `struct`s) |
+| `Symbol` / `Keyword` / `Struct` | Type constructors also accept `Str` (`(Symbol "Foo")`, `(Keyword "dry_run")`) and `(List [Keyword Any])` (`(Struct pairs)`) for dynamic AST construction in macros |
+| `print` | `(Fn [..Any] Nil)` — print values to stdout without a trailing newline |
+| `println` | `(Fn [..Any] Nil)` — print values to stdout with a trailing newline |
 | `source_loc` | `(Fn [Any] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
+| `gensym` | `(Fn [Str] Symbol)` — generate a unique lowercase-initial symbol for macro hygiene (`(gensym "opts")`) |
 | `Any` | Universal top type accepting all runtime values |
 | `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ## Auto-Imported from `core/` in the REPL
 
-- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`
+- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`
 - **Types & Aliases** ([core/types.x](../../core/types.x)): `Maybe`, `Result`, `Err`
-- **Protocols** ([core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)`)
+- **Protocols** ([core/empty.x](../../core/empty.x), [core/str.x](../../core/str.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)` and `Str`)
 
 ## Standard Testing Module (`core/testing`)
 
@@ -61,3 +75,14 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 | `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for bound-message chaining via `->` (`.dir`, `.arg`, `.args`, `.env`, `.clear_env`, `.stdin`, `.timeout_ms`, `.run`) |
 | `run` | `(Fn [Str (Vec Str)] (Result ExecError Output))` — shorthand for `(command prog args).run` |
 | `$` | `defmacro $ [..tokens]` — ergonomic command macro built on `command` + bound `.arg` / `.args` / `.run`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+
+## Process & OS Module (`core/os`)
+
+Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)). Provides script arguments (passed verbatim after `<file.x>` in `lm run <file.x> [args...]`), environment lookup, stderr printing, and clean process exit:
+
+| Name | Signature / Purpose |
+|---|---|
+| `args` | `(Fn [] (Vec Str))` — CLI arguments passed to the running script (empty in REPL/`lm test`) |
+| `env` | `(Fn [Str] (Maybe Str))` — lookup an environment variable (`nil` when unset) |
+| `eprint` / `eprintln` | `(Fn [..Any] Nil)` — print values to stderr without / with a trailing newline |
+| `exit` | `(Fn [Int] Nil)` — terminate the script cleanly with the given exit status code |

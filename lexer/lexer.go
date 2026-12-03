@@ -234,14 +234,12 @@ func (l *lexer) NextToken() *tokens.Token {
 			return nil
 		}
 	} else if l.ch == '"' {
-		l.readChar()
-		token.Type = tokens.STRING
-		token.Literal = l.read(notStringEnd)
-		if l.ch != '"' {
-			l.addErrorAt(token.Line, token.Col, "Unterminated string literal")
+		lit, ok := l.readString(token.Line, token.Col)
+		if !ok {
 			return nil
 		}
-		// even though we stoped at " and didn't capture it, we do want to move past it
+		token.Type = tokens.STRING
+		token.Literal = lit
 	} else if l.ch == ':' {
 		l.readChar()
 		if !isSymbol(l.ch) {
@@ -355,6 +353,77 @@ func isSymbol(ch byte) bool {
 
 func notStringEnd(ch byte) bool {
 	return ch != '"' && ch != 0
+}
+
+// readString scans a double-quoted string literal starting at the opening '"',
+// decoding \n, \t, \r, \", and \\ escape sequences while preserving raw multi-line
+// strings. Leaves l.ch positioned at the closing '"'.
+func (l *lexer) readString(startLine, startCol int) (string, bool) {
+	l.readChar() // move past opening '"'
+	var buf []byte
+	for l.ch != '"' && l.ch != 0 {
+		if l.ch == '\\' {
+			escLine, escCol := l.line, l.col
+			l.readChar()
+			if l.ch == 0 || (l.ch == '\n' && l.readPosition >= l.inputLength) {
+				l.addErrorAt(startLine, startCol, "Unterminated string literal")
+				return "", false
+			}
+			switch l.ch {
+			case 'n':
+				buf = append(buf, '\n')
+			case 't':
+				buf = append(buf, '\t')
+			case 'r':
+				buf = append(buf, '\r')
+			case '"':
+				buf = append(buf, '"')
+			case '\\':
+				buf = append(buf, '\\')
+			default:
+				l.addErrorAt(escLine, escCol, fmt.Sprintf("Invalid escape sequence '\\%c' in string literal", l.ch))
+				return "", false
+			}
+			l.readChar()
+			continue
+		}
+		buf = append(buf, l.ch)
+		l.readChar()
+	}
+	if l.ch != '"' {
+		l.addErrorAt(startLine, startCol, "Unterminated string literal")
+		return "", false
+	}
+	return string(buf), true
+}
+
+// IsValidSymbol reports whether s is a valid lm symbol name (matching the lexer's
+// symbol rules: non-empty, not starting with a digit, not nil/true/false, and all
+// bytes allowed in symbols).
+func IsValidSymbol(s string) bool {
+	if len(s) == 0 || s == "nil" || s == "true" || s == "false" || isDigit(s[0]) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isSymbol(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// IsValidKeywordName reports whether s (without the leading ':') is a valid lm
+// keyword name matching the lexer's ':' scanning rules.
+func IsValidKeywordName(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isSymbol(s[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func isDigit(ch byte) bool {

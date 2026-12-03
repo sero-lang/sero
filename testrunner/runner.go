@@ -254,6 +254,10 @@ func runFileWithFilter(filePath, displayPath string, filter *regexp.Regexp) File
 func evalFileSafely(program *ast.List, env *ast.Environment) (val ast.Node, err error, panicMsg string) {
 	defer func() {
 		if r := recover(); r != nil {
+			if sig, ok := r.(evaluator.ExitSignal); ok {
+				panicMsg = fmt.Sprintf("process exited with code %d", sig.Code)
+				return
+			}
 			panicMsg = fmt.Sprintf("%v", r)
 		}
 	}()
@@ -347,7 +351,11 @@ func runSingleCase(name string, caseLine, caseCol int, runFn ast.Node, env *ast.
 	outcome.Col = caseCol
 	defer func() {
 		if r := recover(); r != nil {
-			outcome.Panic = fmt.Sprintf("%v", r)
+			if sig, ok := r.(evaluator.ExitSignal); ok {
+				outcome.Panic = fmt.Sprintf("process exited with code %d", sig.Code)
+			} else {
+				outcome.Panic = fmt.Sprintf("%v", r)
+			}
 		}
 		outcome.Duration = time.Since(start)
 	}()

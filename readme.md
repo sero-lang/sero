@@ -27,6 +27,9 @@ make build
 # Run Go tests
 make test       # or: go test ./...
 
+# Run an lm source file (trailing args passed verbatim to core/os.args)
+go run main.go run path/to/app.x --port 8080
+
 # Run self-hosted lm tests (*_test.x)
 make test-lm    # or: go run main.go test [-v] [-run regexp] [paths...]
 ```
@@ -55,4 +58,4 @@ make test-lm    # or: go run main.go test [-v] [-run regexp] [paths...]
 ## Design & Roadmap
 
 - Design decisions, rationale, and open TODOs live in [docs/design/decisions.md](docs/design/decisions.md).
-- Planned / not yet implemented: `match` exhaustiveness checking on `Union` types, deep destructuring in `defn`/`let`/`match`, runtime `Map` literals & operations (`Map` is currently type-only), and CLI `.x` file execution / Go transpilation backend.
+- Planned / not yet implemented: `match` exhaustiveness checking on `Union` types, deep destructuring in `defn`/`let`/`match`, runtime `Map` literals & operations (`Map` is currently type-only), and a Go transpilation backend.
