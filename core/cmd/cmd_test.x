@@ -1,5 +1,5 @@
 import core [-> Err]
-import core/cmd [$ Command Output ExecError command run]
+import core/cmd [$ $! Command Output ExecError command run exec]
 import core/testing [describe test all eq ok is_nil]
 
 describe "core/cmd"
@@ -76,11 +76,11 @@ describe "core/cmd"
                 eq empty_kind :invalid
                 eq missing_kind :not_found
 
-    describe "$ macro"
-        test "handles literal words, dot-chains, ~expr, and ~..flags"
+    describe "$! and $ macros"
+        test "$! captures output with literal words, dot-chains, ~expr, and ~..flags"
             let msg "world"
             let flags ["a" "b"]
-            let res ($ printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(+ 1 2) main.go .gitignore ~..flags)
+            let res ($! printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(+ 1 2) main.go .gitignore ~..flags)
             let out_str
                 match res
                     (Err e)
@@ -88,3 +88,22 @@ describe "core/cmd"
                     out
                         out :stdout
             eq out_str "hello|world|3|main.go|.gitignore|a|b"
+
+        test "$ streams output and returns exit code"
+            let res ($ true)
+            let code
+                match res
+                    (Err e)
+                        0.- 1
+                    c
+                        c
+            let res_exec (exec "false" [])
+            let false_code
+                match res_exec
+                    (Err e)
+                        0.- 1
+                    c
+                        c
+            all
+                eq code 0
+                eq false_code 1

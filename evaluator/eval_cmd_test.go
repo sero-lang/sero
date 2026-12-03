@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -377,13 +378,18 @@ concat
 		require.NoError(t, err)
 		_, exported := mod.Exports["__cmd_exec"]
 		assert.False(t, exported, "__cmd_exec must not be exported by core/cmd")
+		_, streamExported := mod.Exports["__cmd_exec_stream"]
+		assert.False(t, streamExported, "__cmd_exec_stream must not be exported by core/cmd")
 		assert.Contains(t, mod.Exports, "Command")
 		assert.Contains(t, mod.Exports, "Output")
 		assert.Contains(t, mod.Exports, "ExecError")
 		assert.Contains(t, mod.Exports, "command")
 		assert.Contains(t, mod.Exports, "run")
+		assert.Contains(t, mod.Exports, "exec")
 		assert.Contains(t, mod.Exports, "$")
-		assert.Len(t, mod.Exports, 6)
+		assert.Contains(t, mod.Exports, "$!")
+		assert.Contains(t, mod.Exports, "build_cmd_ast")
+		assert.Len(t, mod.Exports, 9)
 
 		// Importing __cmd_exec explicitly must fail.
 		env := setupTestEnv(t)
@@ -488,14 +494,14 @@ match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
 func TestCoreCmdDollarMacro(t *testing.T) {
 	helperBin := os.Args[0]
 
-	t.Run("standalone import core/cmd [$] works hygienically with words, flags, ints, strings, and dot-chains", func(t *testing.T) {
+	t.Run("standalone import core/cmd [$!] works hygienically with words, flags, ints, strings, and dot-chains", func(t *testing.T) {
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
 import core [Err]
-import core/cmd [$]
+import core/cmd [$!]
 
-let res ($ %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" main.go app.tar.gz .gitignore ./script.sh "~")
+let res ($! %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" main.go app.tar.gz .gitignore ./script.sh "~")
 match res
     (Err e)
         concat "ERR:" (e :message)
@@ -508,12 +514,12 @@ match res
 		assert.Equal(t, "hello|-n|5|with spaces|main.go|app.tar.gz|.gitignore|./script.sh|~", val.String())
 	})
 
-	t.Run("interpolation ~var, ~expr, ~(struct :field), ~..flags, and dynamic ~prog", func(t *testing.T) {
+	t.Run("interpolation ~var, ~expr, ~(struct :field), ~..flags, and dynamic ~prog in $!", func(t *testing.T) {
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
 import core [Err]
-import core/cmd [$]
+import core/cmd [$!]
 
 struct User {:name Str}
 
@@ -523,7 +529,7 @@ let u (User {:name "alice"})
 let flags ["-n" "5" "--oneline"]
 let empty_flags []
 
-let res ($ ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
+let res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
 match res
     (Err e)
         concat "ERR:" (e :message)
@@ -536,32 +542,73 @@ match res
 		assert.Equal(t, "-m|initial commit|3|alice|-n|5|--oneline|end", val.String())
 	})
 
-	t.Run("empty ($) returns :invalid ExecError", func(t *testing.T) {
-		env := setupTestEnv(t)
-		code := `
+	t.Run("$ streams stdout and stderr live to ProcessContext and returns exit code", func(t *testing.T) {
+		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+		var outBuf, errBuf bytes.Buffer
+		WithProcessContext(ProcessContext{Stdout: &outBuf, Stderr: &errBuf}, func() {
+			env := setupTestEnv(t)
+			code := fmt.Sprintf(`
 import core [Err]
 import core/cmd [$]
 
-match ($)
-    (Err e)
-        str (e :kind)
-    out
-        "UNEXPECTED_OK"
+let r1 ($ %q -test.run=^TestHelperProcess$ -- echo live stream)
+let r2 ($ %q -test.run=^TestHelperProcess$ -- streams "" boom-stderr 7)
+let c1
+    match r1
+        (Err _)
+            0.- 1
+        c
+            c
+let c2
+    match r2
+        (Err _)
+            0.- 1
+        c
+            c
+[c1 c2]
+`, helperBin, helperBin)
+			val, err := evalTestCode(t, env, nil, code)
+			require.NoError(t, err)
+			assert.Equal(t, "[ 0 7 ]", val.String())
+		})
+		assert.Equal(t, "live|stream", outBuf.String())
+		assert.Equal(t, "boom-stderr", errBuf.String())
+	})
+
+	t.Run("empty ($) and ($!) return :invalid ExecError", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [Err]
+import core/cmd [$ $!]
+
+let k1
+    match ($)
+        (Err e)
+            str (e :kind)
+        _
+            "UNEXPECTED_OK"
+let k2
+    match ($!)
+        (Err e)
+            str (e :kind)
+        _
+            "UNEXPECTED_OK"
+[k1 k2]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, ":invalid", val.String())
+		assert.Equal(t, "[ :invalid :invalid ]", val.String())
 	})
 
-	t.Run("user macro emitting quasiquoted ($ ...) preserves normal ~ semantics", func(t *testing.T) {
+	t.Run("user macro emitting quasiquoted ($! ...) preserves normal ~ semantics", func(t *testing.T) {
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
 import core [Err]
-import core/cmd [$]
+import core/cmd [$!]
 
 defmacro run_helper [bin arg]
-    `+"`"+`($ ~bin -test.run=^TestHelperProcess$ -- echo ~arg)
+    `+"`"+`($! ~bin -test.run=^TestHelperProcess$ -- echo ~arg)
 
 match (run_helper %q hello-from-macro)
     (Err e)
@@ -631,8 +678,8 @@ import core/cmd [command]
 			{
 				name: "reading :stdout without narrowing Result via match",
 				code: `
-import core/cmd [$]
-let res ($ echo hi)
+import core/cmd [$!]
+let res ($! echo hi)
 res :stdout
 `,
 				wantSub: "TypeError:",

@@ -55,6 +55,10 @@ func NewLexerWithStartLine(input string, startLine int) Lexer {
 		inputLength:  len(normalizedInput),
 	}
 	l.readChar()
+	// Skip an optional leading shebang line (#!...) at byte 0 while preserving line numbers.
+	if l.ch == '#' && l.readPosition < l.inputLength && l.input[l.readPosition] == '!' {
+		l.skipComment()
+	}
 	return l
 }
 

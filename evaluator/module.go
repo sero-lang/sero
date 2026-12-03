@@ -2,11 +2,13 @@ package evaluator
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/core"
 	"github.com/sero-lang/lm/parser"
 )
 
@@ -63,7 +65,73 @@ func WithIsolatedModules(fn func()) {
 	fn()
 }
 
-// LoadModule loads and caches a directory-based module relative to GetProjectRoot().
+type moduleSourceFile struct {
+	name    string
+	path    string
+	content []byte
+}
+
+func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
+	projectRoot, err := GetProjectRoot()
+	if err != nil {
+		return nil, err
+	}
+
+	diskDir := filepath.Join(projectRoot, moduleName)
+	files, diskErr := os.ReadDir(diskDir)
+	if diskErr == nil {
+		sources := make([]moduleSourceFile, 0, len(files))
+		for _, file := range files {
+			if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") && !strings.HasSuffix(file.Name(), "_test.x") {
+				filePath := filepath.Join(diskDir, file.Name())
+				content, err := os.ReadFile(filePath)
+				if err != nil {
+					return nil, fmt.Errorf("error reading file %s: %w", file.Name(), err)
+				}
+				sources = append(sources, moduleSourceFile{
+					name:    file.Name(),
+					path:    filePath,
+					content: content,
+				})
+			}
+		}
+		return sources, nil
+	}
+
+	if moduleName == "core" || strings.HasPrefix(moduleName, "core/") {
+		embedDir := "."
+		if strings.HasPrefix(moduleName, "core/") {
+			embedDir = strings.TrimPrefix(moduleName, "core/")
+		}
+		entries, embedErr := fs.ReadDir(core.FS, embedDir)
+		if embedErr == nil {
+			sources := make([]moduleSourceFile, 0, len(entries))
+			for _, entry := range entries {
+				if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".x") && !strings.HasSuffix(entry.Name(), "_test.x") {
+					relPath := entry.Name()
+					if embedDir != "." {
+						relPath = embedDir + "/" + entry.Name()
+					}
+					content, err := fs.ReadFile(core.FS, relPath)
+					if err != nil {
+						return nil, fmt.Errorf("error reading embedded file %s: %w", relPath, err)
+					}
+					sources = append(sources, moduleSourceFile{
+						name:    entry.Name(),
+						path:    "core/" + relPath,
+						content: content,
+					})
+				}
+			}
+			return sources, nil
+		}
+	}
+
+	return nil, fmt.Errorf("cannot load module %s: %w", moduleName, diskErr)
+}
+
+// LoadModule loads and caches a directory-based module relative to GetProjectRoot(),
+// falling back to embedded core/ sources when core/... is not present on disk.
 // Every non-test `.x` file (skipping `*_test.x`) in the directory is evaluated in a
 // single shared lexical environment so exported functions can capture sibling helpers.
 // Results are cached globally in moduleRegistery (shared across tests and REPL sessions).
@@ -72,16 +140,12 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 		return cached, nil
 	}
 
-	projectRoot, err := GetProjectRoot()
+	sources, err := readModuleFiles(moduleName)
 	if err != nil {
 		return nil, err
 	}
 
 	module := ast.NewModule(moduleName)
-	files, err := os.ReadDir(filepath.Join(projectRoot, moduleName))
-	if err != nil {
-		return nil, fmt.Errorf("cannot load module %s: %w", moduleName, err)
-	}
 
 	// Share one lexical environment across all .x files in the module so exported
 	// functions lexically capture module-private helpers and sibling-file bindings.
@@ -95,22 +159,14 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 		}
 	}
 
-	for _, file := range files {
-		if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") && !strings.HasSuffix(file.Name(), "_test.x") {
-			filePath := filepath.Join(projectRoot, moduleName, file.Name())
-			content, err := os.ReadFile(filePath)
-			if err != nil {
-				return nil, fmt.Errorf("error reading file %s: %w", file.Name(), err)
-			}
-
-			p := parser.NewParser(string(content))
-			p.Parse()
-			if len(p.Errors) != 0 {
-				return nil, fmt.Errorf("couldn't parse %s: %s", filePath, p.Errors[0].String())
-			}
-			if _, err := Eval(p.Program, modEnv, module); err != nil {
-				return nil, fmt.Errorf("error loading module %s (%s): %w", moduleName, file.Name(), err)
-			}
+	for _, src := range sources {
+		p := parser.NewParser(string(src.content))
+		p.Parse()
+		if len(p.Errors) != 0 {
+			return nil, fmt.Errorf("couldn't parse %s: %s", src.path, p.Errors[0].String())
+		}
+		if _, err := Eval(p.Program, modEnv, module); err != nil {
+			return nil, fmt.Errorf("error loading module %s (%s): %w", moduleName, src.name, err)
 		}
 	}
 

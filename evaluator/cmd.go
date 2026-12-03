@@ -20,13 +20,19 @@ func init() {
 }
 
 func preloadCoreCmd(modEnv *ast.Environment) error {
+	execType := &ast.FnType{
+		Args:       []ast.TypeAsserter{cmdExecRequestType()},
+		ReturnType: cmdExecResponseType(),
+	}
 	modEnv.Set("__cmd_exec", &ast.BuiltIn{
 		Token:  &tokens.Token{Type: "builtin", Literal: "__cmd_exec"},
 		EvalFn: cmdExec,
-		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{cmdExecRequestType()},
-			ReturnType: cmdExecResponseType(),
-		},
+		Type:   execType,
+	})
+	modEnv.Set("__cmd_exec_stream", &ast.BuiltIn{
+		Token:  &tokens.Token{Type: "builtin", Literal: "__cmd_exec_stream"},
+		EvalFn: cmdExecStream,
+		Type:   execType,
 	})
 	return nil
 }
@@ -132,6 +138,14 @@ func structField(s *ast.Struct, key string) ast.Node {
 }
 
 func cmdExec(l *ast.List) (ast.Node, error) {
+	return runCmdExec(l, false)
+}
+
+func cmdExecStream(l *ast.List) (ast.Node, error) {
+	return runCmdExec(l, true)
+}
+
+func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 	req, ok := ast.Car(l).(*ast.Struct)
 	if !ok {
 		return nil, &EvalError{ErrorMsg: "__cmd_exec expects a struct"}
@@ -272,10 +286,20 @@ func cmdExec(l *ast.List) (ast.Node, error) {
 	cmd.Env = append(cmd.Env, envPairs...)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
-	cmd.Stdout = &stdoutBuf
-	cmd.Stderr = &stderrBuf
-	if hasStdin {
-		cmd.Stdin = strings.NewReader(stdinStr)
+	if stream {
+		cmd.Stdout = currentStdout()
+		cmd.Stderr = currentStderr()
+		if hasStdin {
+			cmd.Stdin = strings.NewReader(stdinStr)
+		} else {
+			cmd.Stdin = os.Stdin
+		}
+	} else {
+		cmd.Stdout = &stdoutBuf
+		cmd.Stderr = &stderrBuf
+		if hasStdin {
+			cmd.Stdin = strings.NewReader(stdinStr)
+		}
 	}
 
 	err := cmd.Run()

@@ -26,7 +26,8 @@
 // ';' starts a line comment outside string literals, running to end of line
 // (closing delimiters included, so "(+ 1 2 ; add)" is an unclosed paren).
 // Comments are dropped by skipComment; comment-only lines behave like blank lines
-// and never emit INDENT. ';' also terminates a symbol.
+// and never emit INDENT. ';' also terminates a symbol. A leading '#!...' shebang
+// line at byte 0 is likewise skipped while preserving line numbers.
 //
 // Errors are collected (Errors()) rather than returned.
 //

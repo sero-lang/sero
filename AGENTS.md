@@ -10,17 +10,18 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 ## Commands
 | Task | Command |
 |---|---|
-| REPL | `go run main.go` / `make run` |
-| Build | `make build` (outputs `./lisp-pic`) |
-| Tests | `go test ./...` / `make test` |
+| REPL | `go run main.go` / `./tasks.x run` |
+| Build | `go run main.go tasks.x build` (outputs `./lisp-pic`) |
+| Tests | `go test ./...` / `go run main.go tasks.x test` |
+| Self-hosted tests | `go run main.go test` / `go run main.go tasks.x test_lm` |
 | Single test | `go test ./evaluator -run 'TestEval/quote'` |
-| Format | `make fmt` (`go fmt ./...`) |
-| Full check | `make check` (`gofmt` + `go vet` + `go test`) |
+| Format | `go fmt ./...` / `go run main.go tasks.x fmt` |
+| Full check | `go run main.go tasks.x check` (`gofmt` + `go vet` + `go test` + `lm test`) |
 | Package overview | `go doc ./typechecker` (any package) |
 
-**Test baseline:** all packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`) pass `go test ./...`.
+**Test baseline:** all packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.x` suites pass `go run main.go test`.
 
-**Working directory matters:** `evaluator.GetProjectRoot()` walks up from the cwd to the directory containing `main.go`; `.x` modules (e.g. `core`) load relative to it. Run commands from inside the repo.
+**Module resolution:** `evaluator.GetProjectRoot()` walks up from the cwd to the directory containing `main.go`; `core/...` falls back to embedded `core.FS` (`core/embed.go`) when not found on disk so standalone `#!/usr/bin/env lm` scripts run from any directory.
 
 ## Pipeline & layout
 ```

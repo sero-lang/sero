@@ -112,6 +112,28 @@ impl Command
                 :stderr (res :stderr)
             })
 
+    anno exec [Command] (Result ExecError Int)
+    msg exec [c]
+        let req {
+            :program (c :program)
+            :args (c :args)
+            :dir (c :dir)
+            :env (c :env)
+            :clear_env (c :clear_env)
+            :stdin (c :stdin)
+            :timeout_ms (c :timeout_ms)
+        }
+        let res (__cmd_exec_stream req)
+        if (res :ok)
+            res :code
+            Err (ExecError {
+                :kind (res :err_kind)
+                :message (res :err_msg)
+                :code (res :code)
+                :stdout (res :stdout)
+                :stderr (res :stderr)
+            })
+
 anno command [Str (Vec Str)] Command
 defn command [program cmd_args]
     Command {
@@ -122,3 +144,7 @@ defn command [program cmd_args]
 anno run [Str (Vec Str)] (Result ExecError Output)
 defn run [program cmd_args]
     (command program cmd_args).run
+
+anno exec [Str (Vec Str)] (Result ExecError Int)
+defn exec [program cmd_args]
+    (command program cmd_args).exec

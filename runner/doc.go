@@ -14,4 +14,5 @@
 //	doc.go          package overview
 //	runner.go       RunCLI, RunFile, usage output
 //	runner_test.go  unit tests and end-to-end mini defcmd macro integration test
+//	task_test.go    end-to-end core/task integration tests from an external directory
 package runner

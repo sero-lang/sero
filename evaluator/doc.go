@@ -14,7 +14,8 @@
 // and type construction (MyInt 1, User {...}).
 //
 // Modules: LoadModule loads every non-test .x file (skipping *_test.x) in
-// <project root>/<name> into one shared env (invoking any registered
+// <project root>/<name> (falling back to embedded core/ sources when core/...
+// is not on disk) into one shared env (invoking any registered
 // NativeModulePreloader first to inject module-private native primitives) and
 // caches the result in moduleRegistery. WithIsolatedModules runs a callback
 // with a fresh temporary cache. The project root is found by GetProjectRoot,

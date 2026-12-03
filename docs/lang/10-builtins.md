@@ -69,12 +69,14 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 
 | Name | Signature / Purpose |
 |---|---|
-| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Maybe Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Maybe Str) :timeout_ms (Maybe Int)}` (with `Eq` impl); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, and execute with `run : [Command] (Result ExecError Output)` |
+| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Maybe Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Maybe Str) :timeout_ms (Maybe Int)}` (with `Eq` impl); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, capture silently with `run : [Command] (Result ExecError Output)`, or stream stdio live with `exec : [Command] (Result ExecError Int)` |
 | `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq` impl); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `Output` (not `Err`) |
 | `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq` impl); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
-| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `.push_arg`, `.push_args`, `.push_env`, `.run`) |
-| `run` | `(Fn [Str (Vec Str)] (Result ExecError Output))` — shorthand for `(command prog args).run` |
-| `$` | `defmacro $ [..tokens]` — ergonomic command macro built on `command` + bound `.push_arg` / `.push_args` / `.run`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `.push_arg`, `.push_args`, `.push_env`, `.run`, `.exec`) |
+| `run` | `(Fn [Str (Vec Str)] (Result ExecError Output))` — shorthand for `(command prog args).run` (silent capture) |
+| `exec` | `(Fn [Str (Vec Str)] (Result ExecError Int))` — shorthand for `(command prog args).exec` (live stdio streaming) |
+| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command macro built on `command` + `.exec`, returning `(Result ExecError Int)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+| `$!` | `defmacro $! [..tokens]` — silent capture counterpart to `$`, built on `command` + `.run`, returning `(Result ExecError Output)` |
 
 ## Process & OS Module (`core/os`)
 
@@ -100,3 +102,18 @@ Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/c
 | `args` | `(Fn [] (Vec Str))` — parsed positional arguments from `(os.args)` |
 | `flags` | `(Fn [] Flags)` — parsed bare flags from `(os.args)` |
 | `kwargs` | `(Fn [] Kwargs)` — parsed key-value options from `(os.args)` |
+
+## Task Runner Module (`core/task`)
+
+Import explicitly via `import core/task [...]` ([core/task/base.x](../../core/task/base.x), [core/task/doc.x](../../core/task/doc.x), [core/task/exec.x](../../core/task/exec.x), [core/task/parse.x](../../core/task/parse.x), [core/task/runner.x](../../core/task/runner.x), [core/task/syntax.x](../../core/task/syntax.x)). Pure-`lm` Rake/Makefile-style task runner with typed positional args, kwargs, flags, strict schema-aware CLI parsing, and automatic `--help` / `--list` / `help <task>` documentation. Pair with `#!/usr/bin/env lm` for standalone executable taskfiles (such as [tasks.x](../../tasks.x)):
+
+| Name | Signature / Purpose |
+|---|---|
+| `deftask` | `defmacro deftask [name ..clauses]` — defines a normal typed function `name` returning `(Result Str Nil)` plus task metadata. Supports 4-space indented `:doc "..."`, `:arg var Type "desc"` (or `{:default ... :desc "..."}`), `:kwarg var Type {:long "..." :short "..." :default ... :desc "..."}`, and `:flag var {:long "..." :short "..." :desc "..."}` clauses; supported types are `Str`, `Int`, `(Maybe Str)`, `(Maybe Int)`, `(Vec Str)`, `(Vec Int)` (and `Bool` for `:flag`). Compose tasks by calling them directly as ordinary functions |
+| `exec` | `defmacro exec [..tokens]` — echoes `+ <cmd...>` to stderr, streams output live via `core/cmd` `.exec`, and returns `(Result Str Nil)` (`nil` on exit `0`, `Err` on spawn error or non-zero exit) |
+| `ok_exec` | `(Fn [(Result ExecError Int)] (Result Str Nil))` — converts a raw `core/cmd.$` / `.exec` result into `(Result Str Nil)` |
+| `format_cmd` | `(Fn [Command] Str)` — formats a `Command` as `+ prog args...` with shell-safe quoting for spaces/newlines |
+| `app` / `run_cli` | `defmacro app [opts? [t1 t2 ...]]` builds a pure `App` from task names; `defmacro run_cli [opts? [t1 t2 ...]]` dispatches against `(os.args)` and exits with `0` (ok/help), `1` (runtime `Err`), or `2` (CLI usage/validation error) |
+| `dispatch` | `(Fn [App (Vec Str)] DispatchResult)` — pure CLI dispatcher supporting `-h`/`--help`, `-l`/`--list`, `help <task>`, `<task> --help`, `:default` task, strict option validation, and schema-aware flag/kwarg/positional parsing |
+| `format_help` / `format_list` / `format_task_help` | Pure documentation formatters returning `Str` for app overview, task list, and per-task typed parameter help |
+| `Task` / `App` / `DispatchResult` | Core immutable data types (`ArgSpec`, `KwargSpec`, `FlagSpec`, `ParsedInput`, `TaskFailure`, `TaskResult`) |

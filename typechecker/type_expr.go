@@ -428,6 +428,11 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				Token:       n.GetToken(),
 				ElementType: elementTypes,
 			}, nil
+		case *ast.TypeAlias:
+			if len(n.TypeParams) > 0 {
+				return nil, typeErr(n.GetToken(), "parameterized alias %s expects %d type argument(s)", n.Name.Value, len(n.TypeParams))
+			}
+			return n.Resolved, nil
 		default:
 			if ta, ok := n.(ast.TypeAsserter); ok {
 				return ta, nil
@@ -678,6 +683,50 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 			case BindType:
 				return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 			}
+		} else if al, ok := first.(*ast.TypeAlias); ok {
+			if len(al.TypeParams) == 0 {
+				return nil, typeErr(first.GetToken(), "alias %s does not take type arguments", al.Name.Value)
+			}
+			if len(rest.Value) != len(al.TypeParams) {
+				return nil, typeErr(first.GetToken(), "alias %s expects %d type argument(s), got %d",
+					al.Name.Value, len(al.TypeParams), len(rest.Value))
+			}
+			argTypes := make([]ast.TypeAsserter, len(rest.Value))
+			for i, argNode := range rest.Value {
+				at, err := evalTypeExprRec(typeName, argNode, env, rec)
+				if err != nil {
+					return nil, err
+				}
+				argTypes[i] = at
+			}
+			inst, err := al.Instantiate(argTypes)
+			if err != nil {
+				return nil, typeErr(first.GetToken(), "%v", err)
+			}
+			return inst, nil
+		} else if def, ok := first.(*ast.NominalDef); ok {
+			if len(rest.Value) != len(def.TypeParams) {
+				kind := "type"
+				if def.IsStruct {
+					kind = "struct"
+				}
+				return nil, typeErr(first.GetToken(), "%s %s expects %d type argument(s), got %d",
+					kind, def.Name.Value, len(def.TypeParams), len(rest.Value))
+			}
+			guardedRec := rec.withGuarded()
+			argTypes := make([]ast.TypeAsserter, len(rest.Value))
+			for i, argNode := range rest.Value {
+				at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
+				if err != nil {
+					return nil, err
+				}
+				argTypes[i] = at
+			}
+			return &ast.NominalType{
+				Token:    first.GetToken(),
+				Def:      def,
+				TypeArgs: argTypes,
+			}, nil
 		}
 		return nil, typeErr(first.GetToken(), "Unknown type: %s", first.String())
 	}
