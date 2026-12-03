@@ -396,3 +396,55 @@ run_deploy (args)
 		assert.Contains(t, stderr.String(), ":nonexistent")
 	})
 }
+
+func TestRunCLIWithCoreCLI(t *testing.T) {
+	script := `
+import core/os os
+import core/cli [args flags kwargs]
+
+let raw (os.args)
+let pos (args)
+let fl (flags)
+let kw (kwargs)
+let env
+    match (kw.get "env")
+        Nil
+            "none"
+        v
+            v
+let missing
+    match (kw.get "missing")
+        Nil
+            "nil"
+        v
+            v
+println "raw=" raw
+println "args=" pos
+println "dry=" (fl.has? "dry-run") " v=" (fl.count "v")
+println "env=" env " tags=" (kw.get_all "tag") " keys=" (kw.keys) " missing=" missing
+`
+	path := writeTempScript(t, "cli_demo.x", script)
+
+	var stdout, stderr bytes.Buffer
+	code := RunCLI([]string{
+		path,
+		"deploy",
+		"--env", "prod",
+		"--dry-run",
+		"-vv",
+		"--tag=web",
+		"--tag", "api",
+		"--",
+		"--extra",
+	}, &stdout, &stderr)
+
+	assert.Equal(t, 0, code, "stderr: %s", stderr.String())
+	assert.Empty(t, stderr.String())
+	assert.Equal(t,
+		"raw=[ deploy --env prod --dry-run -vv --tag=web --tag api -- --extra ]\n"+
+			"args=[ deploy --extra ]\n"+
+			"dry=true v=2\n"+
+			"env=prod tags=[ web api ] keys=[ env tag ] missing=nil\n",
+		stdout.String(),
+	)
+}

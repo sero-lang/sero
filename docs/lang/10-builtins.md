@@ -86,3 +86,17 @@ Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)
 | `env` | `(Fn [Str] (Maybe Str))` — lookup an environment variable (`nil` when unset) |
 | `eprint` / `eprintln` | `(Fn [..Any] Nil)` — print values to stderr without / with a trailing newline |
 | `exit` | `(Fn [Int] Nil)` — terminate the script cleanly with the given exit status code |
+
+## CLI Argument Parsing Module (`core/cli`)
+
+Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/cli.x)). Pure-`lm` Unix/GNU flag parser built on top of `core/os.args`, splitting raw argv into positional args, bare flags (`Flags`), and key-value options (`Kwargs`). Preserves flag names verbatim (e.g. `"dry-run"`), expands `-abc` clusters as bare flags only, treats `-` and negative numbers (`-5`, `-3.14`) as values/positionals, and stops flag parsing at `--`:
+
+| Name | Signature / Purpose |
+|---|---|
+| `Flags` | Nominal `type Flags (Vec Str)` (with `Eq`, `Empty` impls) — bare flags only; inherent messages `has? : [Flags Str] Bool`, `count : [Flags Str] Int`, `all : [Flags] (Vec Str)` |
+| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `Empty` impls) — key-value options only; inherent messages `get : [Kwargs Str] (Maybe Str)` (last value wins, `nil` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
+| `ParsedArgs` | `struct ParsedArgs {:args (Vec Str) :flags Flags :kwargs Kwargs}` (with `Eq` impl) |
+| `parse_args` | `(Fn [(Vec Str)] ParsedArgs)` — pure parser for any raw argument vector |
+| `args` | `(Fn [] (Vec Str))` — parsed positional arguments from `(os.args)` |
+| `flags` | `(Fn [] Flags)` — parsed bare flags from `(os.args)` |
+| `kwargs` | `(Fn [] Kwargs)` — parsed key-value options from `(os.args)` |
