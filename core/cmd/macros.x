@@ -13,8 +13,7 @@ defn build_cmd_ast [tokens]
                 s
             ((List Expr) lst)
                 if (= (car lst) '.)
-                    do
-                        let parts (cdr lst)
+                    local [parts (cdr lst)]
                         if (= (car (cdr parts)) nil)
                             concat "." (lit_str (car parts))
                             concat (lit_str (car parts)) "." (lit_str (car (cdr parts)))
@@ -49,8 +48,7 @@ defn build_cmd_ast [tokens]
                                     expr
                                         build `((. ~acc push_args) ~expr) (cdr (cdr after))
                                 build `((. ~acc push_arg) (~str ~next)) (cdr after)
-                    do
-                        let val (lit_str tok)
+                    local [val (lit_str tok)]
                         build `((. ~acc push_arg) ~val) after
 
     match (car tokens)
@@ -63,11 +61,10 @@ defn build_cmd_ast [tokens]
                     Nil
                         `(~command "~" [])
                     next
-                        let base `(~command (~str ~next) [])
-                        build base (cdr after)
-                do
-                    let prog (lit_str first)
-                    let base `(~command ~prog [])
+                        local [base `(~command (~str ~next) [])]
+                            build base (cdr after)
+                local [prog (lit_str first)
+                       base `(~command ~prog [])]
                     build base after
 
 defmacro $ [..tokens]

@@ -41,3 +41,17 @@ cfg :count
 ```
 
 - **Exact field sets for unnamed structs**: `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to `Struct` / `Expr`, while nominal `struct` values only match their own nominal type (or `Any` / protocols they `impl`).
+- **Opt-in structural equality (`derive [Eq]`)**: nominal `struct`s and `type`s do not inherit `Eq` automatically. Wrap a definition in `derive [Eq]` (from `core/macros.x`, auto-imported in the REPL) to generate a structural `impl Eq` (including `where (Eq a)` constraints for parameterized types):
+
+```lisp
+import core [derive]
+
+derive [Eq]
+    struct Output {
+        :code Int
+        :stdout Str
+    }
+
+derive [Eq]
+    struct Box [a] {:val a}
+```

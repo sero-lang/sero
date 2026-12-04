@@ -67,17 +67,14 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 				if !isNV || nv.Def != def {
 					return nil, false
 				}
-				bindings := map[string]ast.Node{}
-				if len(p.Value) >= 2 {
-					if bindSym, ok := p.Value[1].(*ast.Symbol); ok && bindSym.Value != "_" {
-						if def.IsStruct {
-							bindings[bindSym.Value] = nv
-						} else {
-							bindings[bindSym.Value] = nv.Value
-						}
-					}
+				if len(p.Value) < 2 {
+					return map[string]ast.Node{}, true
 				}
-				return bindings, true
+				inner := ast.Node(nv)
+				if !def.IsStruct {
+					inner = nv.Value
+				}
+				return matchPattern(inner, p.Value[1], env)
 			}
 		}
 		typeAsserter, err := typechecker.EvalTypeExpr(nil, p.Value[0], typechecker.FromEnvDirect(env))
@@ -85,23 +82,20 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 			return nil, false
 		}
 		if ast.MatchesValue(typeAsserter, value) {
-			bindings := map[string]ast.Node{}
-			if len(p.Value) >= 2 {
-				if bindSym, ok := p.Value[1].(*ast.Symbol); ok && bindSym.Value != "_" {
-					if nt, isNT := typeAsserter.(*ast.NominalType); isNT && !nt.Def.IsStruct {
-						if nv, isNV := value.(*ast.NominalValue); isNV {
-							bindings[bindSym.Value] = nv.Value
-							return bindings, true
-						}
-					}
-					bindings[bindSym.Value] = value
+			if len(p.Value) < 2 {
+				return map[string]ast.Node{}, true
+			}
+			inner := value
+			if nt, isNT := typeAsserter.(*ast.NominalType); isNT && !nt.Def.IsStruct {
+				if nv, isNV := value.(*ast.NominalValue); isNV {
+					inner = nv.Value
 				}
 			}
-			return bindings, true
+			return matchPattern(inner, p.Value[1], env)
 		}
 		return nil, false
 
-	// Vector destructure: [x y]
+	// Vector destructure: [x y], [[a b] {:x x}], [0 y]
 	case *ast.Vector:
 		vec, ok := value.(*ast.Vector)
 		if !ok || len(vec.Value) != len(p.Value) {
@@ -109,13 +103,34 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		bindings := map[string]ast.Node{}
 		for i, elem := range p.Value {
-			sym, ok := elem.(*ast.Symbol)
-			if !ok {
-				// Not a binding symbol, could be a literal - for now skip
+			sub, matched := matchPattern(vec.Value[i], elem, env)
+			if !matched {
 				return nil, false
 			}
-			if sym.Value != "_" {
-				bindings[sym.String()] = vec.Value[i]
+			for k, v := range sub {
+				bindings[k] = v
+			}
+		}
+		return bindings, true
+
+	// Struct destructure: {:name n :age a}, {:code 0 :stdout s}, {:profile {:city c}}
+	case *ast.Struct:
+		s := unwrapRuntimeStruct(value)
+		if s == nil {
+			return nil, false
+		}
+		bindings := map[string]ast.Node{}
+		for k, fieldPat := range p.Entries {
+			entry, exists := s.Entries[k]
+			if !exists {
+				return nil, false
+			}
+			sub, matched := matchPattern(entry.Value, fieldPat.Value, env)
+			if !matched {
+				return nil, false
+			}
+			for name, val := range sub {
+				bindings[name] = val
 			}
 		}
 		return bindings, true

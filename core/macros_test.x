@@ -1,8 +1,17 @@
-import core [cond -> ->> and or Maybe]
-import core/testing [describe test all eq ok is_false is_nil]
+import core [cond -> ->> and or derive Maybe]
+import core/testing [describe test all eq neq ok is_false is_nil]
 
-struct Profile {:city Str}
-struct User {:name Str :age Int :profile Profile}
+derive [Eq]
+    struct Profile {:city Str}
+
+derive [Eq]
+    struct User {:name Str :age Int :profile Profile}
+
+derive [Eq]
+    struct Box [a] {:val a}
+
+derive [Eq]
+    type Tag [a] a
 
 impl User
     anno label [User] Str
@@ -217,3 +226,38 @@ describe "core/macros"
             all
                 is_false (and false (boom))
                 ok (or true (boom))
+
+    describe "derive [Eq], local, and destructuring"
+        test "derive [Eq] works on concrete and parameterized structs and types"
+            local [u1 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+                   u2 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+                   u3 (User {:name "bob" :age 30 :profile (Profile {:city "Paris"})})]
+                all
+                    eq u1 u2
+                    neq u1 u3
+                    eq (Box {:val 42}) (Box {:val 42})
+                    neq (Box {:val 42}) (Box {:val 99})
+                    eq (Tag "ok") (Tag "ok")
+                    neq (Tag "ok") (Tag "no")
+
+        test "local scopes sequential bindings, shadows outer bindings, and supports destructuring"
+            let outer 100
+            let res
+                local [outer 10
+                       {:name n :profile {:city c}} (User {:name "ada" :age outer :profile (Profile {:city "London"})})
+                       (Tag t) (Tag "v1")
+                       [k v] ["env" "prod"]]
+                    concat n "@" c ":" t ":" k "=" v ":" (str outer)
+            all
+                eq outer 100
+                eq res "ada@London:v1:env=prod:10"
+
+        test "match supports deep struct and nested tuple patterns"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let city_check
+                match u
+                    {:name "alice" :profile {:city c}}
+                        concat "alice-in-" c
+                    {:name n}
+                        n
+            eq city_check "alice-in-Paris"

@@ -104,6 +104,8 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 			return evalRuntime(syntaxQuote, env, module)
 		case "let":
 			return evalLet(rest, env, module)
+		case "local":
+			return evalLocal(first, rest, env)
 		case ".":
 			return evalDot(form, first, rest, env, module)
 		case "fn":
@@ -181,54 +183,6 @@ func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 		return evalRuntime(falseClause, env, nil)
 	}
 	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
-}
-
-func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	symbol := ast.Car(node)
-	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil)
-	if err != nil {
-		return nil, err
-	}
-	// Preserve concrete static FnType / NominalType / VecType inferred in Phase 2 on closure,
-	// erased generic nominal values, or vectors stored in let bindings (e.g. across REPL lines).
-	if sym, ok := symbol.(*ast.Symbol); ok && sym.Type != nil && !ast.ContainsTypeVar(sym.Type) {
-		switch v := value.(type) {
-		case *ast.Fn:
-			if ft, isFnT := sym.Type.(*ast.FnType); isFnT && (v.Type == nil || ast.ContainsTypeVar(v.Type)) {
-				cp := *v
-				cp.Type = ft
-				value = &cp
-			}
-		case *ast.BoundMethod:
-			if ft, isFnT := sym.Type.(*ast.FnType); isFnT {
-				cp := *v
-				cp.Type = ft
-				value = &cp
-			}
-		case *ast.NominalValue:
-			if nt, isNT := sym.Type.(*ast.NominalType); isNT && v.Type == nil && nt.Def == v.Def {
-				cp := *v
-				cp.Type = nt
-				value = &cp
-			}
-		case *ast.Vector:
-			if vt, isVecT := sym.Type.(*ast.VecType); isVecT && (v.Type == nil || v.Type == ast.AVecType || ast.ContainsTypeVar(v.Type)) {
-				cp := *v
-				cp.Type = vt
-				value = &cp
-			}
-		}
-	}
-	if _, err := env.Set(symbol.TokenLiteral(), value); err != nil {
-		return nil, &EvalError{Token: symbol.GetToken(), ErrorMsg: err.Error()}
-	}
-
-	// only register top level defs
-	if module != nil {
-		module.Exports[symbol.TokenLiteral()] = value
-	}
-	// if token literal does not start with _ add it to exports
-	return value, nil
 }
 
 func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {

@@ -48,11 +48,10 @@ describe "core/cli"
 
     describe "long and short kwargs"
         test "parses --key val, --key=val, -k val, and -k=val"
-            let p (parse_args ["--port" "8080" "--env=prod" "-h" "localhost" "-t=30"])
-            let kw (p :kwargs)
+            let {:args a :flags fl :kwargs kw} (parse_args ["--port" "8080" "--env=prod" "-h" "localhost" "-t=30"])
             all
-                eq (p :args) []
-                ok ((p :flags).empty?)
+                eq a []
+                ok (fl.empty?)
                 is_false (kw.empty?)
                 eq (kw.get "port") "8080"
                 eq (kw.get "env") "prod"
@@ -62,43 +61,39 @@ describe "core/cli"
                 eq (kw.keys) ["port" "env" "h" "t"]
 
         test "preserves hyphenated names verbatim and keeps extra = in value"
-            let p (parse_args ["--max-retries" "3" "--set=FOO=bar=baz"])
-            let kw (p :kwargs)
+            let {:kwargs kw} (parse_args ["--max-retries" "3" "--set=FOO=bar=baz"])
             all
                 eq (kw.get "max-retries") "3"
                 is_nil (kw.get "max_retries")
                 eq (kw.get "set") "FOO=bar=baz"
 
         test "explicit empty value --prefix=, -p=, and --port \"\" store empty string, not nil or flag"
-            let p (parse_args ["--prefix=" "-p=" "--port" "" ""])
-            let kw (p :kwargs)
+            let {:args a :flags fl :kwargs kw} (parse_args ["--prefix=" "-p=" "--port" "" ""])
             all
-                eq (p :args) [""]
-                ok ((p :flags).empty?)
+                eq a [""]
+                ok (fl.empty?)
                 eq (kw.get "prefix") ""
                 eq (kw.get "p") ""
                 eq (kw.get "port") ""
 
         test "single-dash multi-char with = parses as kwarg"
-            let p (parse_args ["-port=9000"])
+            let {:flags fl :kwargs kw} (parse_args ["-port=9000"])
             all
-                ok ((p :flags).empty?)
-                eq ((p :kwargs).get "port") "9000"
+                ok (fl.empty?)
+                eq (kw.get "port") "9000"
 
         test "negative numbers and single dash work as kwarg values"
-            let p (parse_args ["--offset" "-5" "--rate" "-3.14" "--file" "-" "-n" "-1"])
-            let kw (p :kwargs)
+            let {:args a :flags fl :kwargs kw} (parse_args ["--offset" "-5" "--rate" "-3.14" "--file" "-" "-n" "-1"])
             all
-                eq (p :args) []
-                ok ((p :flags).empty?)
+                eq a []
+                ok (fl.empty?)
                 eq (kw.get "offset") "-5"
                 eq (kw.get "rate") "-3.14"
                 eq (kw.get "file") "-"
                 eq (kw.get "n") "-1"
 
         test "repeated kwargs use last-wins for get, preserve order in get_all/entries, and deduplicate keys"
-            let p (parse_args ["--tag" "a" "--env" "dev" "--tag=b" "--env=prod" "--tag" "c"])
-            let kw (p :kwargs)
+            let {:kwargs kw} (parse_args ["--tag" "a" "--env" "dev" "--tag=b" "--env=prod" "--tag" "c"])
             all
                 eq (kw.get "tag") "c"
                 eq (kw.get "env") "prod"
@@ -110,11 +105,9 @@ describe "core/cli"
 
     describe "bare flags and short clusters"
         test "bare long and short flags at end or before another flag"
-            let p (parse_args ["--dry-run" "-v" "--port" "8080" "--verbose"])
-            let fl (p :flags)
-            let kw (p :kwargs)
+            let {:args a :flags fl :kwargs kw} (parse_args ["--dry-run" "-v" "--port" "8080" "--verbose"])
             all
-                eq (p :args) []
+                eq a []
                 is_false (fl.empty?)
                 ok (fl.has? "dry-run")
                 is_false (fl.has? "dry_run")
@@ -126,11 +119,10 @@ describe "core/cli"
                 is_nil (kw.get "verbose")
 
         test "short flag clusters expand into individual bare flags and do not consume following positional"
-            let p (parse_args ["-la" "./src" "-vvv" "target"])
-            let fl (p :flags)
+            let {:args a :flags fl :kwargs kw} (parse_args ["-la" "./src" "-vvv" "target"])
             all
-                eq (p :args) ["./src" "target"]
-                ok ((p :kwargs).empty?)
+                eq a ["./src" "target"]
+                ok (kw.empty?)
                 ok (fl.has? "l")
                 ok (fl.has? "a")
                 ok (fl.has? "v")

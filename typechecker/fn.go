@@ -214,6 +214,8 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 			return c.checkFn(form, first, rest, extractExpectedFnType(expected), nil, env)
 		case "do":
 			return c.checkDoWithExpected(rest, expected, env)
+		case "local":
+			return c.checkLocalWithExpected(first, rest, expected, env)
 		case "if":
 			return c.checkIfWithExpected(first, rest, expected, env)
 		case "match":

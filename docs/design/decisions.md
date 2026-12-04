@@ -37,7 +37,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   defn add [x y]
       + x y
   ```
-- **Single-definition, fixed-arity `defn`:** No multi-arity functions, no `MultiFn`, no positional default arguments.
+- **Single-definition, fixed-arity `defn` & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments. Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
   - **Why:** Keeps `Environment.store`, `anno` signatures, higher-order functions, and future deep destructuring simple and unambiguous.
   - Trailing variadic `[..xs]` is supported.
   - For optional values, use `Maybe` (`Union Nil t`) or an options `struct`.
@@ -168,12 +168,12 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Planned / Open TODOs
 
 - **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
-- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + stdlib `derive` macros for nominal `type` wrappers (so wrappers like `MyInt` can opt in to operations cleanly without inheriting methods automatically or leaking ops onto types like `UserId` / `Err`).
+- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (e.g. `derive [Eq]` is implemented for concrete & parameterized `struct`/`type` using `Struct.entries`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
 - **`match` exhaustiveness checking** on `Union` types (builds on residual union narrowing in `typechecker/match.go`).
-- **Deep destructuring** in `defn`, `let`, and `match`.
+- **Parameter destructuring in `defn`/`fn`** (deep destructuring is implemented in `let`, `local`, and `match`; `fn` parameter destructuring needs disambiguation from `(Type sym)` parameter annotations).
 - **`nil` / empty list / falsy semantics:** explore `nil == ()`, `(car nil) -> nil`, `(cdr nil) -> ()`.
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
 - **`format` / `printf`** string formatting.

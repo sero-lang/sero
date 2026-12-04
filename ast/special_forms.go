@@ -20,6 +20,7 @@ var SpecialForms = []string{
 	"import",
 	"let",
 	"list",
+	"local",
 	"match",
 	"protocol",
 	"quote",

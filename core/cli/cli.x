@@ -2,14 +2,11 @@
 ; Splits raw argv tokens into positional args, bare flags (Flags), and
 ; key-value options (Kwargs) using standard Unix/GNU flag conventions.
 
-import core [Maybe Empty and]
+import core [Maybe Empty and derive]
 import core/os os
 
-type Flags (Vec Str)
-
-impl Eq Flags
-    msg = [a b]
-        = (unwrap a) (unwrap b)
+derive [Eq]
+    type Flags (Vec Str)
 
 impl Empty Flags
     msg empty? [f]
@@ -48,11 +45,8 @@ impl Flags
     msg all [f]
         unwrap f
 
-type Kwargs (Vec [Str Str])
-
-impl Eq Kwargs
-    msg = [a b]
-        = (unwrap a) (unwrap b)
+derive [Eq]
+    type Kwargs (Vec [Str Str])
 
 impl Empty Kwargs
     msg empty? [kw]
@@ -116,17 +110,12 @@ impl Kwargs
     msg entries [kw]
         unwrap kw
 
-struct ParsedArgs {
-    :args (Vec Str)
-    :flags Flags
-    :kwargs Kwargs
-}
-
-impl Eq ParsedArgs
-    msg = [a b]
-        let sa {:args (a :args) :flags (a :flags) :kwargs (a :kwargs)}
-        let sb {:args (b :args) :flags (b :flags) :kwargs (b :kwargs)}
-        = sa sb
+derive [Eq]
+    struct ParsedArgs {
+        :args (Vec Str)
+        :flags Flags
+        :kwargs Kwargs
+    }
 
 anno parse_args [(Vec Str)] ParsedArgs
 defn parse_args [raw]
@@ -149,8 +138,7 @@ defn parse_args [raw]
             if (tok.starts_with? "--")
                 ((tok.trim_prefix "--").starts_with? "=").not
                 if (and (tok.starts_with? "-") ((= tok "-").not))
-                    do
-                        let short_rest (tok.trim_prefix "-")
+                    local [short_rest (tok.trim_prefix "-")]
                         and ((short_rest.starts_with? "=").not) ((starts_with_digit? short_rest).not)
                     false
 
@@ -187,8 +175,7 @@ defn parse_args [raw]
                         :kwargs (Kwargs kw)
                     }
                     if (tok.starts_with? "--")
-                        do
-                            let long_rest (tok.trim_prefix "--")
+                        local [long_rest (tok.trim_prefix "--")]
                             match (long_rest.split_once "=")
                                 Nil
                                     match (raw.get (i.+ 1))
@@ -203,8 +190,7 @@ defn parse_args [raw]
                                         step (i.+ 1) (pos.push tok) fl kw
                                         step (i.+ 1) pos fl (kw.push [k v])
                         if (and (tok.starts_with? "-") ((= tok "-").not))
-                            do
-                                let short_rest (tok.trim_prefix "-")
+                            local [short_rest (tok.trim_prefix "-")]
                                 if (starts_with_digit? short_rest)
                                     step (i.+ 1) (pos.push tok) fl kw
                                     match (short_rest.split_once "=")

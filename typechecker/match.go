@@ -69,80 +69,90 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 
 // checkPattern validates one match clause pattern against the residual targetType.
 // Returns the variable bindings introduced in the clause body and the matched type
-// to subtract from subsequent clauses' residual union type (nil for catch-alls/wildcards).
+// to subtract from subsequent clauses' residual union type (nil for catch-alls/wildcards
+// or partially matching refutable sub-patterns).
 func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (map[string]ast.TypeAsserter, ast.TypeAsserter, error) {
+	bindings, matchedType, _, err := checkPatternRec(pattern, targetType, env, make(map[string]bool))
+	return bindings, matchedType, err
+}
+
+func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv, seen map[string]bool) (map[string]ast.TypeAsserter, ast.TypeAsserter, bool, error) {
 	switch p := pattern.(type) {
 	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Err`, `Box`)
 	case *ast.Symbol:
 		if p.Value == "_" {
-			return map[string]ast.TypeAsserter{}, nil, nil
+			return map[string]ast.TypeAsserter{}, nil, true, nil
 		}
 		if ast.IsLowercaseIdent(p.Value) {
-			return map[string]ast.TypeAsserter{p.Value: targetType}, nil, nil
+			if seen[p.Value] {
+				return nil, nil, false, typeErr(p.GetToken(), "duplicate binding '%s' in pattern", p.Value)
+			}
+			seen[p.Value] = true
+			return map[string]ast.TypeAsserter{p.Value: targetType}, nil, true, nil
 		}
 		if b, found := env.Get(p.Value); found && b.Kind == BindNominalDef {
 			def := b.Def.(*ast.NominalDef)
 			matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-			return map[string]ast.TypeAsserter{}, matchedType, nil
+			return map[string]ast.TypeAsserter{}, matchedType, true, nil
 		}
 		patType, err := EvalTypeExpr(nil, p, env)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 		if tv, ok := patType.(*ast.TypeVar); ok {
-			return nil, nil, typeErr(p.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
+			return nil, nil, false, typeErr(p.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
 		}
-		return map[string]ast.TypeAsserter{}, patType, nil
+		return map[string]ast.TypeAsserter{}, patType, true, nil
 
-	// Type + binding: (Int n), (MyInt n), (Err e), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
+	// Type + sub-pattern: (Int n), (MyInt n), (Err e), (TestCase {:name n :run f}), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
 	case *ast.List:
 		if b, isMod, err := ResolveModuleMemberBinding(p, env); isMod {
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, false, err
 			}
 			if b.Kind == BindNominalDef {
 				def := b.Def.(*ast.NominalDef)
 				matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-				return map[string]ast.TypeAsserter{}, matchedType, nil
+				return map[string]ast.TypeAsserter{}, matchedType, true, nil
 			}
 			patType, err := EvalTypeExpr(nil, p, env)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, false, err
 			}
-			return map[string]ast.TypeAsserter{}, patType, nil
+			return map[string]ast.TypeAsserter{}, patType, true, nil
 		}
 		if len(p.Value) < 1 || len(p.Value) > 2 {
-			return nil, nil, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
+			return nil, nil, false, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
 		}
 		if sym, ok := p.Value[0].(*ast.Symbol); ok {
 			if ast.IsLowercaseIdent(sym.Value) {
-				return nil, nil, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
+				return nil, nil, false, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
 			}
 		}
-		// Bare generic nominal constructor pattern: `(Err e)`, `(Box b)`, `(m.Box b)`
+		// Bare generic nominal constructor pattern: `(Err e)`, `(Box b)`, `(m.Box b)`, `(Err {:kind k})`
 		if b, found, err := resolveNamedBinding(p.Value[0], env); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		} else if found && b.Kind == BindNominalDef {
 			def := b.Def.(*ast.NominalDef)
 			matchedType, bindType := resolveNominalDefPatternTypes(def, targetType)
-			bindings := map[string]ast.TypeAsserter{}
-			if len(p.Value) == 2 {
-				bindSym, ok := p.Value[1].(*ast.Symbol)
-				if !ok {
-					return nil, nil, typeErr(p.Value[1].GetToken(), "expected a binding symbol in match pattern, got %T", p.Value[1])
-				}
-				if bindSym.Value != "_" {
-					bindings[bindSym.Value] = bindType
-				}
+			if len(p.Value) == 1 {
+				return map[string]ast.TypeAsserter{}, matchedType, true, nil
 			}
-			return bindings, matchedType, nil
+			subBindings, _, subExh, err := checkPatternRec(p.Value[1], bindType, env, seen)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			if subExh {
+				return subBindings, matchedType, true, nil
+			}
+			return subBindings, nil, false, nil
 		}
 		patType, err := EvalTypeExpr(nil, p.Value[0], env)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 		if tv, ok := patType.(*ast.TypeVar); ok {
-			return nil, nil, typeErr(p.Value[0].GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
+			return nil, nil, false, typeErr(p.Value[0].GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
 		}
 		bindType := patType
 		// Nominal wrapper `type` destructures one wrapper layer: `(MyInt n)` -> `n : Int`, `((Err Str) e)` -> `e : Str`.
@@ -161,54 +171,90 @@ func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (
 				patType = narrowed
 			}
 		}
-		bindings := map[string]ast.TypeAsserter{}
-		if len(p.Value) == 2 {
-			bindSym, ok := p.Value[1].(*ast.Symbol)
-			if !ok {
-				return nil, nil, typeErr(p.Value[1].GetToken(), "expected a binding symbol in match pattern, got %T", p.Value[1])
-			}
-			if bindSym.Value != "_" {
-				bindings[bindSym.Value] = bindType
-			}
+		if len(p.Value) == 1 {
+			return map[string]ast.TypeAsserter{}, patType, true, nil
 		}
-		return bindings, patType, nil
-
-	// Vector destructure: [a b]
-	case *ast.Vector:
-		elemTypes, err := resolveVectorPatternTypes(p, targetType)
+		subBindings, _, subExh, err := checkPatternRec(p.Value[1], bindType, env, seen)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
-		bindings := make(map[string]ast.TypeAsserter, len(p.Value))
+		if subExh {
+			return subBindings, patType, true, nil
+		}
+		return subBindings, nil, false, nil
+
+	// Vector destructure: [a b], [[a b] {:x x}], [0 y]
+	case *ast.Vector:
+		elemTypes, fixedExact, err := resolveVectorPatternTypes(p, targetType)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		bindings := make(map[string]ast.TypeAsserter)
+		allSubExh := true
 		for i, elem := range p.Value {
-			sym, ok := elem.(*ast.Symbol)
-			if !ok {
-				return nil, nil, typeErr(elem.GetToken(), "expected a binding symbol in vector match pattern, got %T", elem)
+			sub, _, subExh, err := checkPatternRec(elem, elemTypes[i], env, seen)
+			if err != nil {
+				return nil, nil, false, err
 			}
-			if sym.Value != "_" {
-				bindings[sym.Value] = elemTypes[i]
+			if !subExh {
+				allSubExh = false
+			}
+			for k, v := range sub {
+				bindings[k] = v
 			}
 		}
-		return bindings, nil, nil
+		exhaustive := fixedExact && allSubExh
+		var matched ast.TypeAsserter
+		if exhaustive {
+			matched = targetType
+		}
+		return bindings, matched, exhaustive, nil
+
+	// Struct destructure: {:name n :age a}, {:code 0 :stdout s}, {:profile {:city c}}
+	case *ast.Struct:
+		fieldTypes, matchedStruct, coversTarget, err := resolveStructPatternFields(p, targetType)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		bindings := make(map[string]ast.TypeAsserter)
+		allSubExh := true
+		for _, k := range sortedStructKeys(p) {
+			sub, _, subExh, err := checkPatternRec(p.Entries[k].Value, fieldTypes[k], env, seen)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			if !subExh {
+				allSubExh = false
+			}
+			for name, typ := range sub {
+				bindings[name] = typ
+			}
+		}
+		exhaustive := coversTarget && allSubExh
+		var matched ast.TypeAsserter
+		if allSubExh && matchedStruct != nil {
+			matched = matchedStruct
+		}
+		return bindings, matched, exhaustive, nil
 
 	// Literal patterns
 	case *ast.Number:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AIntType, targetType)
-		return b, nil, err
+		return b, nil, false, err
 	case *ast.String:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AStrType, targetType)
-		return b, nil, err
+		return b, nil, false, err
 	case *ast.Boolean:
 		b, err := checkLiteralPattern(p.GetToken(), ast.ABoolType, targetType)
-		return b, nil, err
+		return b, nil, false, err
 	case *ast.Nil:
 		b, err := checkLiteralPattern(p.GetToken(), ast.ANilType, targetType)
-		return b, ast.ANilType, err
+		return b, ast.ANilType, targetType == ast.ANilType, err
 	case *ast.Keyword:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AKeywordType, targetType)
-		return b, nil, err
+		return b, nil, false, err
 	default:
-		return nil, nil, typeErr(pattern.GetToken(), "unsupported match pattern %T", pattern)
+		return nil, nil, false, typeErr(pattern.GetToken(), "unsupported match pattern %T", pattern)
 	}
 }
 
@@ -344,28 +390,28 @@ func isLiteralCompatibleWithTarget(litType, targetType ast.TypeAsserter) bool {
 	return false
 }
 
-func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]ast.TypeAsserter, error) {
+func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]ast.TypeAsserter, bool, error) {
 	n := len(vec.Value)
 	if targetType == ast.AAnyType {
 		res := make([]ast.TypeAsserter, n)
 		for i := range res {
 			res[i] = ast.AAnyType
 		}
-		return res, nil
+		return res, false, nil
 	}
 	if targetType == ast.ExpType {
 		res := make([]ast.TypeAsserter, n)
 		for i := range res {
 			res[i] = ast.ExpType
 		}
-		return res, nil
+		return res, false, nil
 	}
 	switch t := targetType.(type) {
 	case *ast.VecLiteralType:
 		if len(t.ElementType) != n {
-			return nil, typeErr(vec.GetToken(), "vector pattern has %d elements, but target tuple has %d", n, len(t.ElementType))
+			return nil, false, typeErr(vec.GetToken(), "vector pattern has %d elements, but target tuple has %d", n, len(t.ElementType))
 		}
-		return t.ElementType, nil
+		return t.ElementType, true, nil
 	case *ast.VecType:
 		elem := t.ElementType
 		if elem == nil {
@@ -375,13 +421,17 @@ func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]
 		for i := range res {
 			res[i] = elem
 		}
-		return res, nil
+		return res, false, nil
 	case *ast.Union:
 		// Find vector variants in the union that can match this pattern length.
 		var perPos [][]ast.TypeAsserter
+		exactMatches := 0
 		for _, v := range t.Variants {
-			sub, err := resolveVectorPatternTypes(vec, v)
+			sub, subExact, err := resolveVectorPatternTypes(vec, v)
 			if err == nil {
+				if subExact {
+					exactMatches++
+				}
 				if perPos == nil {
 					perPos = make([][]ast.TypeAsserter, n)
 				}
@@ -395,10 +445,10 @@ func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]
 			for i := 0; i < n; i++ {
 				res[i] = ast.CombineTypes(perPos[i]...)
 			}
-			return res, nil
+			return res, exactMatches == len(t.Variants), nil
 		}
-		return nil, typeErr(vec.GetToken(), "vector pattern cannot match type %s", ast.TypeName(targetType))
+		return nil, false, typeErr(vec.GetToken(), "vector pattern cannot match type %s", ast.TypeName(targetType))
 	default:
-		return nil, typeErr(vec.GetToken(), "vector pattern cannot match type %s", ast.TypeName(targetType))
+		return nil, false, typeErr(vec.GetToken(), "vector pattern cannot match type %s", ast.TypeName(targetType))
 	}
 }

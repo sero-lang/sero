@@ -1,65 +1,34 @@
 ; External command execution module (stateless, argv-only).
 ; Backed by a module-private Go primitive (__cmd_exec) injected by evaluator/cmd.go.
 
-import core [Maybe Result Err]
+import core [Maybe Result Err derive]
 
-struct Command {
-    :program Str
-    :args (Vec Str)
-    :dir (Maybe Str)
-    :env (Vec [Str Str])
-    :clear_env Bool
-    :stdin (Maybe Str)
-    :timeout_ms (Maybe Int)
-}
+derive [Eq]
+    struct Command {
+        :program Str
+        :args (Vec Str)
+        :dir (Maybe Str)
+        :env (Vec [Str Str])
+        :clear_env Bool
+        :stdin (Maybe Str)
+        :timeout_ms (Maybe Int)
+    }
 
-struct Output {
-    :code Int
-    :stdout Str
-    :stderr Str
-}
+derive [Eq]
+    struct Output {
+        :code Int
+        :stdout Str
+        :stderr Str
+    }
 
-struct ExecError {
-    :kind Keyword
-    :message Str
-    :code Int
-    :stdout Str
-    :stderr Str
-}
-
-impl Eq Command
-    msg = [a b]
-        let sa {
-            :program (a :program)
-            :args (a :args)
-            :dir (a :dir)
-            :env (a :env)
-            :clear_env (a :clear_env)
-            :stdin (a :stdin)
-            :timeout_ms (a :timeout_ms)
-        }
-        let sb {
-            :program (b :program)
-            :args (b :args)
-            :dir (b :dir)
-            :env (b :env)
-            :clear_env (b :clear_env)
-            :stdin (b :stdin)
-            :timeout_ms (b :timeout_ms)
-        }
-        = sa sb
-
-impl Eq Output
-    msg = [a b]
-        let sa {:code (a :code) :stdout (a :stdout) :stderr (a :stderr)}
-        let sb {:code (b :code) :stdout (b :stdout) :stderr (b :stderr)}
-        = sa sb
-
-impl Eq ExecError
-    msg = [a b]
-        let sa {:kind (a :kind) :message (a :message) :code (a :code) :stdout (a :stdout) :stderr (a :stderr)}
-        let sb {:kind (b :kind) :message (b :message) :code (b :code) :stdout (b :stdout) :stderr (b :stderr)}
-        = sa sb
+derive [Eq]
+    struct ExecError {
+        :kind Keyword
+        :message Str
+        :code Int
+        :stdout Str
+        :stderr Str
+    }
 
 impl Output
     anno ok? [Output] Bool

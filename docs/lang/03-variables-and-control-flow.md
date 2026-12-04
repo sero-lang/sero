@@ -2,17 +2,41 @@
 
 ## `let`
 
-Binds a symbol in the current scope (and exports it automatically when at module top level):
+Binds a symbol or **irrefutable pattern** in the current scope (and exports all bound names automatically when at module top level). Supported irrefutable patterns include symbols, wildcards (`_`), struct patterns (`{:field pat ...}` on nominal or unnamed structs, arbitrarily nested), fixed-length tuples (`[a b]`), and exact nominal wrappers (`(Flags items)`):
 
 ```lisp
 let name "alice"
 let greeting
     if (= name "alice") "Yo" "Hello"
+
+let {:args a :flags fl :kwargs kw} (parse_args raw)
+let {:profile {:city c}} user
+let [k v] ["env" "prod"]
+let (Flags items) fl
+let _ (println "ignored")
+```
+
+Refutable patterns (literals, union variants, dynamic `(Vec T)`) are rejected statically in `let` — use `match` for those.
+
+## `local`
+
+Introduces a fresh child lexical scope with sequential multi-binding pairs `[pat1 expr1, pat2 expr2 ...]` followed by one or more body expressions (returning the last value). Outer variables may be shadowed, while duplicate names in the same `local` vector are rejected. Supports the same irrefutable destructuring patterns as `let`, making it ideal inside `if` branches without leaking bindings:
+
+```lisp
+if (tok.starts_with? "-")
+    local [short_rest (tok.trim_prefix "-")]
+        and ((short_rest.starts_with? "=").not) ((starts_with_digit? short_rest).not)
+    false
+
+local [x 10
+       y (+ x 5)
+       {:name n} user]
+    concat n ":" (str (+ x y))
 ```
 
 ## `do`
 
-Evaluates a sequence of expressions in order and returns the last value:
+Evaluates a sequence of expressions in order and returns the last value. `do` intentionally does **not** open a new scope so macros can expand into multiple top-level definitions:
 
 ```lisp
 do

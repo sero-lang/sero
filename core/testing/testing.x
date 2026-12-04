@@ -3,19 +3,14 @@
 ; nominal Check (empty list = pass; non-empty = Failure records). Tests wrap lazy
 ; thunks in TestCase/Suite trees, and `run`/`report` execute suites in lm.
 
-struct Failure {
-    :msg Str
-    :line Int
-    :col Int
-}
+import core [derive]
 
-impl Eq Failure
-    msg = [a b]
-        if (= (a :msg) (b :msg))
-            if (= (a :line) (b :line))
-                = (a :col) (b :col)
-                false
-            false
+derive [Eq]
+    struct Failure {
+        :msg Str
+        :line Int
+        :col Int
+    }
 
 anno failure_messages [(List Failure)] (List Str)
 defn failure_messages [fs]
@@ -201,14 +196,11 @@ defn map_concat [f xs]
 anno run_prefixed [Str Test] (List CaseResult)
 defn run_prefixed [prefix item]
     match item
-        (TestCase tc)
-            let full_name (join_path prefix (tc :name))
-            let fn_run (tc :run)
-            let check (fn_run)
-            list (CaseResult {:name full_name :failures (unwrap check)})
-        (Suite s)
-            let next_prefix (join_path prefix (s :name))
-            map_concat (fn [child] (run_prefixed next_prefix child)) (s :items)
+        (TestCase {:name tc_name :run fn_run})
+            list (CaseResult {:name (join_path prefix tc_name) :failures (unwrap (fn_run))})
+        (Suite {:name s_name :items s_items})
+            local [next_prefix (join_path prefix s_name)]
+                map_concat (fn [child] (run_prefixed next_prefix child)) s_items
 
 anno count_passed [(List CaseResult)] Int
 defn count_passed [results]

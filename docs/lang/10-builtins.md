@@ -39,7 +39,7 @@
 
 ## Auto-Imported from `core/` in the REPL
 
-- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`
+- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive`
 - **Types & Aliases** ([core/types.x](../../core/types.x)): `Maybe`, `Result`, `Err`
 - **Protocols** ([core/empty.x](../../core/empty.x), [core/str.x](../../core/str.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)` and `Str`)
 

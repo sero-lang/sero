@@ -113,7 +113,40 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				}
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
-				vals[1] = rest.Value[0] // binding symbol
+				vals[1] = rest.Value[0] // binding pattern
+				for i := 1; i < len(rest.Value); i++ {
+					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+					if err != nil {
+						return nil, err
+					}
+					vals[i+1] = exp
+				}
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
+
+			case "local":
+				if len(rest.Value) < 2 {
+					return n, nil
+				}
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				if bindVec, ok := rest.Value[0].(*ast.Vector); ok {
+					newElems := make([]ast.Node, len(bindVec.Value))
+					for i, elem := range bindVec.Value {
+						if i%2 == 0 {
+							// Keep binding pattern verbatim.
+							newElems[i] = elem
+						} else {
+							exp, err := macroExpandRec(elem, env, module, depth)
+							if err != nil {
+								return nil, err
+							}
+							newElems[i] = exp
+						}
+					}
+					vals[1] = &ast.Vector{Token: bindVec.Token, Value: newElems, Type: bindVec.Type}
+				} else {
+					vals[1] = rest.Value[0]
+				}
 				for i := 1; i < len(rest.Value); i++ {
 					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
 					if err != nil {

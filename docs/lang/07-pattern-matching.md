@@ -4,9 +4,10 @@
 
 - **Literals**: integers (`1`), strings (`"hello"`), booleans (`true`/`false`), keywords (`:ok`), `nil`
 - **Bare types**: `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, custom type names, or 1-parameter protocols
-- **Typed bindings**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`, `(Printable p)`
+- **Typed patterns**: `(Int n)`, `(Str s)`, `(User u)`, `(Err e)`, `(Printable p)`, or recursive sub-patterns like `(TestCase {:name n :run f})` and `(Err {:kind :not_found :msg m})`
 - **Wildcard & catch-all bindings**: `_` ignores the value; a bare lowercase symbol (`val`) binds the value with its **narrowed residual union type** (for example, matching `Nil` then `val` on `(Maybe a)` gives `val : a`)
-- **Vector destructuring**: `[a b]` (supports `_` to ignore elements)
+- **Vector destructuring**: `[a b]`, `[0 [label _]]` (supports nested patterns, literals, and `_`)
+- **Struct destructuring**: `{:name n :age a}`, `{:code 0 :stdout s}`, `{:profile {:city c}}` (partial field matching on nominal `struct`s and unnamed `Struct`s, arbitrarily nested)
 
 ```lisp
 let v 42

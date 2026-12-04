@@ -230,7 +230,7 @@ func lineOpensBlock(lines [][]rune, row int) bool {
 		return len(toks) <= 2
 	case "cond", "do":
 		return len(toks) == 1
-	case "let":
+	case "let", "local", "derive":
 		return len(toks) == 2
 	case "anno":
 		return len(toks) == 2

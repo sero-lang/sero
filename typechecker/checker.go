@@ -76,6 +76,8 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 			return c.checkDo(rest, env)
 		case "let":
 			return c.checkLet(first, rest, env)
+		case "local":
+			return c.checkLocal(first, rest, env)
 		case ".":
 			return c.checkDot(form, first, rest, env)
 		case "if":
@@ -392,32 +394,6 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		return nil, typeErr(aliasNode.GetToken(), "Expected a symbol or a vector of symbols, got %T", aliasNode)
 	}
 	return ast.ANilType, nil
-}
-
-func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "let requires a symbol and a value expression")
-	}
-	sym, ok := rest.Value[0].(*ast.Symbol)
-	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "Expected a symbol in let, got %T", rest.Value[0])
-	}
-	valType, err := c.Check(rest.Value[1], env)
-	if err != nil {
-		return nil, err
-	}
-	if err := env.Set(sym.Value, Binding{Kind: BindValue, Type: valType}); err != nil {
-		return nil, typeErr(sym.GetToken(), "%v", err)
-	}
-	// Record concrete inferred type on the binding symbol so Phase 3 can preserve
-	// concrete FnType / NominalType / VecType on values across REPL lines.
-	if valType != nil && !ast.ContainsTypeVar(valType) {
-		switch valType.(type) {
-		case *ast.FnType, *ast.NominalType, *ast.VecType:
-			sym.SetType(valType)
-		}
-	}
-	return valType, nil
 }
 
 func (c *Checker) checkIf(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {

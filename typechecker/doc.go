@@ -26,7 +26,8 @@
 //
 // File map:
 //
-//	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/let/if/import/defn/anno/quote)
+//	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/if/import/defn/anno/quote)
+//	destructure.go       let, local, irrefutable deep destructuring, struct match field resolution
 //	call.go              function calls, argument checking, type & generic nominal construction
 //	env.go               TypeError, Binding, TypeEnv (scopes, annos, protocols, nominal tables, constraints)
 //	env_from_runtime.go  FromEnv / FromEnvDirect snapshot, BindingFromNode, runtime value type inference
