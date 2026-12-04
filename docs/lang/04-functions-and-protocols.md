@@ -11,7 +11,20 @@ add 2 3
 ```
 
 - **Single-definition & fixed-arity**: plain `defn` bindings cannot be redefined in the same scope (matching `let`), and each function has one fixed arity (or a trailing variadic parameter `[..xs]`).
-- **Lexical closures & anonymous `fn`**: both `defn` and anonymous `fn` capture their defining lexical environment. Parameter types in `fn` are inferred bidirectionally from the expected function type (e.g. `defn` return types, higher-order calls like `map`/`reduce`, or protocol `fold`), and standalone lambdas accept explicit `(Type name)` parameter annotations:
+- **Parameter destructuring**: `defn`, `msg` (inside `impl`), and anonymous `fn` accept the exact same strictly irrefutable patterns as `let`/`local` — symbols, wildcards `_`, struct patterns `{:field pat ...}`, fixed-length tuple vectors `[a b]`, and nominal wrapper patterns `(Flags items)` / `(User {:name n})`. Inline parameter type annotations are not used in `defn`, `msg`, or `fn` — types always come from `anno` or bidirectional inference:
+
+```lisp
+anno full_name [User] Str
+defn full_name [{:first f :last l}]
+    concat f " " l
+
+impl Flags
+    anno count [Flags Str] Int
+    msg count [(Flags items) name]
+        ...
+```
+
+- **Lexical closures & anonymous `fn`**: both `defn` and anonymous `fn` capture their defining lexical environment. Parameter types in `fn` are inferred bidirectionally from the expected function type (e.g. `defn` return types, higher-order calls like `map`/`reduce`, protocol `fold`, struct/vector/list literals with expected types, or immediately invoked lambdas such as `->`/`->>` steps). For a standalone typed function, use `anno` + `defn` (top-level or local):
 
 ```lisp
 anno make_adder [Int] (Fn [Int] Int)
@@ -21,8 +34,8 @@ defn make_adder [n]
 let add5 (make_adder 5)
 add5 37
 
-let add_pair (fn [(Int a) (Int b)] (+ a b))
-add_pair 20 22
+map (fn [{:name n}] n) users
+-> user (fn [{:name n :age a}] (concat n ":" (str a)))
 ```
 
 - **First-class functions**: functions, built-ins, closures, and protocol methods live in the same lexical scope as variables and can be bound with `let` or passed as callbacks:

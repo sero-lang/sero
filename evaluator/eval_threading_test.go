@@ -45,9 +45,9 @@ let s1
 let s2
     -> u
         User.label
-        (fn [(Str s)] (concat "label=" s))
+        (fn [s] (concat "label=" s))
 
-let s3 (-> u User.label (fn [(Str s)] (concat "inline=" s)))
+let s3 (-> u User.label (fn [s] (concat "inline=" s)))
 let city1 (-> u :profile :city)
 let city2
     -> u

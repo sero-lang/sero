@@ -1,124 +1,9 @@
 package typechecker
 
 import (
-	"fmt"
-
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
-
-type parsedFnParam struct {
-	name         string
-	explicitType ast.TypeAsserter
-	isVariadic   bool
-	tok          *tokens.Token
-}
-
-// ExtractFnParamNames extracts parameter names and variadic flag from an anonymous
-// `fn` parameter vector (supporting both bare `x` / `..xs` and typed `(Int x)` / `..(Int xs)`).
-func ExtractFnParamNames(argsNode ast.Node) (normArgs []string, hasSpread bool, err error) {
-	vec, ok := argsNode.(*ast.Vector)
-	if !ok {
-		return nil, false, fmt.Errorf("expected a parameter vector, got %T", argsNode)
-	}
-	seen := make(map[string]bool, len(vec.Value))
-	for i := 0; i < len(vec.Value); i++ {
-		elem := vec.Value[i]
-		isSpread := false
-		if _, ok := elem.(*ast.Spread); ok {
-			if i+1 >= len(vec.Value) {
-				return nil, false, fmt.Errorf("expected a parameter after '..'")
-			}
-			if i+2 != len(vec.Value) {
-				return nil, false, fmt.Errorf("variadic parameter '..' must be the last parameter")
-			}
-			isSpread = true
-			i++
-			elem = vec.Value[i]
-		}
-		var name string
-		switch p := elem.(type) {
-		case *ast.Symbol:
-			name = p.Value
-		case *ast.List:
-			if len(p.Value) != 2 {
-				return nil, false, fmt.Errorf("typed fn parameter must be (Type name)")
-			}
-			sym, ok := p.Value[1].(*ast.Symbol)
-			if !ok {
-				return nil, false, fmt.Errorf("expected a parameter name symbol in (Type name), got %T", p.Value[1])
-			}
-			name = sym.Value
-		default:
-			return nil, false, fmt.Errorf("expected parameter name or (Type name), got %T", elem)
-		}
-		if seen[name] {
-			return nil, false, fmt.Errorf("duplicate parameter name '%s'", name)
-		}
-		seen[name] = true
-		normArgs = append(normArgs, name)
-		if isSpread {
-			hasSpread = true
-		}
-	}
-	return normArgs, hasSpread, nil
-}
-
-func parseFnParams(argsNode ast.Node, env *TypeEnv) ([]parsedFnParam, error) {
-	vec, ok := argsNode.(*ast.Vector)
-	if !ok {
-		return nil, typeErr(nodeToken(argsNode, nil), "fn requires a parameter vector, got %T", argsNode)
-	}
-	seen := make(map[string]bool, len(vec.Value))
-	params := make([]parsedFnParam, 0, len(vec.Value))
-	for i := 0; i < len(vec.Value); i++ {
-		elem := vec.Value[i]
-		isSpread := false
-		if _, ok := elem.(*ast.Spread); ok {
-			if i+1 >= len(vec.Value) {
-				return nil, typeErr(elem.GetToken(), "expected a parameter after '..'")
-			}
-			if i+2 != len(vec.Value) {
-				return nil, typeErr(elem.GetToken(), "variadic parameter '..' must be the last parameter")
-			}
-			isSpread = true
-			i++
-			elem = vec.Value[i]
-		}
-
-		var param parsedFnParam
-		param.isVariadic = isSpread
-		switch p := elem.(type) {
-		case *ast.Symbol:
-			param.name = p.Value
-			param.tok = p.GetToken()
-		case *ast.List:
-			if len(p.Value) != 2 {
-				return nil, typeErr(nodeToken(p, nil), "typed fn parameter must be (Type name)")
-			}
-			sym, ok := p.Value[1].(*ast.Symbol)
-			if !ok {
-				return nil, typeErr(p.Value[1].GetToken(), "expected a parameter name symbol in (Type name), got %T", p.Value[1])
-			}
-			ta, err := EvalTypeExpr(nil, p.Value[0], env)
-			if err != nil {
-				return nil, err
-			}
-			param.name = sym.Value
-			param.explicitType = ta
-			param.tok = sym.GetToken()
-		default:
-			return nil, typeErr(nodeToken(elem, nil), "expected parameter name or (Type name) in fn, got %T", elem)
-		}
-
-		if seen[param.name] {
-			return nil, typeErr(param.tok, "duplicate parameter name '%s'", param.name)
-		}
-		seen[param.name] = true
-		params = append(params, param)
-	}
-	return params, nil
-}
 
 // isAnonymousFnNode checks whether node is an anonymous `(fn ...)` expression,
 // unwrapping a single-element indented list wrapper if present.
@@ -138,8 +23,9 @@ func isAnonymousFnNode(node ast.Node) (*ast.List, bool) {
 	return nil, false
 }
 
-// hasUnannotatedFnParam reports whether an anonymous `(fn [...] ...)` form contains
-// at least one parameter without an explicit `(Type name)` annotation.
+// hasUnannotatedFnParam reports whether an anonymous `(fn [...] ...)` form takes
+// at least one parameter (whose types are always inferred bidirectionally from
+// an expected FnType — inline parameter type annotations are not used in lm).
 func hasUnannotatedFnParam(fnForm *ast.List) bool {
 	if len(fnForm.Value) < 2 {
 		return false
@@ -148,15 +34,7 @@ func hasUnannotatedFnParam(fnForm *ast.List) bool {
 	if !ok {
 		return false
 	}
-	for _, elem := range vec.Value {
-		if _, isSpread := elem.(*ast.Spread); isSpread {
-			continue
-		}
-		if _, isBareSym := elem.(*ast.Symbol); isBareSym {
-			return true
-		}
-	}
-	return false
+	return len(vec.Value) > 0
 }
 
 func extractExpectedFnType(expected ast.TypeAsserter) *ast.FnType {
@@ -182,7 +60,8 @@ func extractExpectedFnType(expected ast.TypeAsserter) *ast.FnType {
 }
 
 // checkExprWithExpected checks node with an optional expected type propagated
-// bidirectionally into anonymous `fn` forms (including through `do`, `if`, and `match`).
+// bidirectionally into anonymous `fn` forms (including through `do`, `local`,
+// `if`, `match`, `list`, struct literals, and vector literals).
 func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	if node == nil {
 		return ast.ANilType, nil
@@ -191,18 +70,74 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 		return c.Check(node, env)
 	}
 
+	switch n := node.(type) {
+	case *ast.Struct:
+		var expStruct *ast.StructType
+		switch e := expected.(type) {
+		case *ast.StructType:
+			if e.Entries != nil {
+				expStruct = e
+			}
+		case *ast.NominalType:
+			if e.Def.IsStruct {
+				expStruct, _ = e.InstantiatedBody().(*ast.StructType)
+			}
+		}
+		if expStruct == nil {
+			return c.Check(node, env)
+		}
+		entries := make(map[string]*ast.FieldType, len(n.Entries))
+		for _, k := range sortedStructKeys(n) {
+			kv := n.Entries[k]
+			var expField ast.TypeAsserter
+			if ef, ok := expStruct.Entries[k]; ok {
+				expField = ef.Type
+			}
+			vt, err := c.checkExprWithExpected(kv.Value, expField, env)
+			if err != nil {
+				return nil, err
+			}
+			entries[k] = &ast.FieldType{Field: kv.Key, Type: vt}
+		}
+		return &ast.StructType{Token: n.GetToken(), Entries: entries}, nil
+
+	case *ast.Vector:
+		elemTypes := make([]ast.TypeAsserter, len(n.Value))
+		for i, elem := range n.Value {
+			var expElem ast.TypeAsserter
+			switch e := expected.(type) {
+			case *ast.VecType:
+				expElem = e.ElementType
+			case *ast.VecLiteralType:
+				if i < len(e.ElementType) {
+					expElem = e.ElementType[i]
+				}
+			}
+			et, err := c.checkExprWithExpected(elem, expElem, env)
+			if err != nil {
+				return nil, err
+			}
+			elemTypes[i] = et
+		}
+		return &ast.VecLiteralType{Token: n.GetToken(), ElementType: elemTypes}, nil
+	}
+
 	form, ok := node.(*ast.List)
 	if !ok || len(form.Value) == 0 {
 		return c.Check(node, env)
 	}
 
-	// Unwrap bare single-element indented wrapper (e.g. `(fn [x] (+ x 1))` on an indented line),
-	// except dot selectors `(. x msg)` where the INDENT wrapper triggers 0-arg message auto-calling.
+	// Unwrap bare single-element indented wrapper (e.g. `(fn [x] (+ x 1))`, `[(fn [x] ...)]`,
+	// or `{:on_click (fn [s] ...)}` on an indented line), except dot selectors `(. x msg)`
+	// where the INDENT wrapper triggers 0-arg message auto-calling.
 	if form.Token.Type == tokens.INDENT && len(form.Value) == 1 {
-		if inner, isList := form.Value[0].(*ast.List); isList {
+		switch inner := form.Value[0].(type) {
+		case *ast.List:
 			if _, _, _, isDot := IsDotList(inner); !isDot {
 				return c.checkExprWithExpected(inner, expected, env)
 			}
+		case *ast.Vector, *ast.Struct:
+			return c.checkExprWithExpected(inner, expected, env)
 		}
 	}
 
@@ -220,9 +155,33 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 			return c.checkIfWithExpected(first, rest, expected, env)
 		case "match":
 			return c.checkMatchWithExpected(first, rest, expected, env)
+		case "list":
+			return c.checkListWithExpected(rest, expected, env)
 		}
 	}
 	return c.Check(node, env)
+}
+
+func (c *Checker) checkListWithExpected(rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+	if len(rest.Value) == 0 {
+		return ast.AEmptyListType, nil
+	}
+	var expElem ast.TypeAsserter
+	if lt, ok := expected.(*ast.ListType); ok && lt.ElementType != nil && lt.ElementType != ast.AAnyType {
+		expElem = lt.ElementType
+	}
+	elemTypes := make([]ast.TypeAsserter, len(rest.Value))
+	for i, elem := range rest.Value {
+		et, err := c.checkExprWithExpected(elem, expElem, env)
+		if err != nil {
+			return nil, err
+		}
+		elemTypes[i] = et
+	}
+	return &ast.ListType{
+		Token:       &tokens.Token{Literal: "List"},
+		ElementType: ast.CombineTypes(elemTypes...),
+	}, nil
 }
 
 func (c *Checker) checkDoWithExpected(rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -268,9 +227,9 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 	if len(rest.Value) < 2 {
 		return nil, typeErr(first.GetToken(), "fn requires a parameter vector and body")
 	}
-	params, err := parseFnParams(rest.Value[0], env)
+	paramPats, _, hasFnVar, err := ast.ParseParamPatterns(rest.Value[0], nil)
 	if err != nil {
-		return nil, err
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "fn: %v", err)
 	}
 
 	var expMin int
@@ -283,8 +242,7 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 		}
 	}
 
-	hasFnVar := len(params) > 0 && params[len(params)-1].isVariadic
-	fnMin := len(params)
+	fnMin := len(paramPats)
 	if hasFnVar {
 		fnMin--
 	}
@@ -307,13 +265,15 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 		}
 	}
 
-	fnArgTypes := make([]ast.TypeAsserter, len(params))
+	fnArgTypes := make([]ast.TypeAsserter, len(paramPats))
 	bodyEnv := env.Extend()
+	seen := make(map[string]bool, len(paramPats))
 
-	for i, p := range params {
+	for i, pat := range paramPats {
+		isVariadic := hasFnVar && i == len(paramPats)-1
 		var expParamType ast.TypeAsserter
 		if expected != nil {
-			if p.isVariadic {
+			if isVariadic {
 				if expVar {
 					expParamType = expVarElem
 				} else if i < expMin {
@@ -326,29 +286,26 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 			}
 		}
 
-		var resolvedType ast.TypeAsserter
-		if p.explicitType != nil {
-			resolvedType = p.explicitType
-			if expParamType != nil && !containsAnyFreshVar(expParamType, freshVars) {
-				if !isAssignableInEnv(expParamType, resolvedType, env) {
-					return nil, typeErr(p.tok, "fn parameter '%s': expected %s, got %s",
-						p.name, ast.TypeName(expParamType), ast.TypeName(resolvedType))
-				}
-			}
-		} else {
-			if expParamType == nil || containsAnyFreshVar(expParamType, freshVars) {
-				return nil, typeErr(p.tok, "cannot infer parameter type for '%s' in anonymous fn; annotate parameter like (Int %s) or use fn where a function type is expected",
-					p.name, p.name)
-			}
-			resolvedType = expParamType
+		if expParamType == nil || containsAnyFreshVar(expParamType, freshVars) {
+			return nil, typeErr(nodeToken(pat, first.GetToken()), "cannot infer parameter type for '%s' in anonymous fn; use fn where a function type is expected or define a typed function with 'anno' and 'defn'",
+				pat.String())
 		}
 
-		if p.isVariadic {
-			fnArgTypes[i] = &ast.VariadicType{Token: p.tok, ElementType: resolvedType}
-			bodyEnv.SetReplace(p.name, Binding{Kind: BindValue, Type: &ast.ListType{Token: p.tok, ElementType: resolvedType}})
+		var patTargetType ast.TypeAsserter
+		if isVariadic {
+			fnArgTypes[i] = &ast.VariadicType{Token: nodeToken(pat, first.GetToken()), ElementType: expParamType}
+			patTargetType = &ast.ListType{Token: nodeToken(pat, first.GetToken()), ElementType: expParamType}
 		} else {
-			fnArgTypes[i] = resolvedType
-			bodyEnv.SetReplace(p.name, Binding{Kind: BindValue, Type: resolvedType})
+			fnArgTypes[i] = expParamType
+			patTargetType = expParamType
+		}
+
+		vars, err := checkIrrefutablePattern(pat, patTargetType, env, seen)
+		if err != nil {
+			return nil, err
+		}
+		for _, bv := range vars {
+			bodyEnv.SetReplace(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ})
 		}
 	}
 

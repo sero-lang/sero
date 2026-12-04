@@ -240,10 +240,7 @@ func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	}
 	nt, ok := argType.(*ast.NominalType)
 	if !ok {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap expects a nominal wrapper type, got %s", ast.TypeName(argType))
-	}
-	if nt.Def.IsStruct {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on struct type %s; access fields with :field instead", ast.TypeName(nt))
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap expects a nominal struct or type, got %s", ast.TypeName(argType))
 	}
 	return nt.InstantiatedBody(), nil
 }
@@ -301,7 +298,7 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 
 	argsNode := rest.Value[1]
-	normArgs, _, err := ast.ParseDefnParams(argsNode, fnType)
+	paramPats, _, _, err := ast.ParseParamPatterns(argsNode, fnType)
 	if err != nil {
 		return nil, typeErr(argsNode.GetToken(), "defn %s: %v", name, err)
 	}
@@ -312,7 +309,10 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 
 	bodyEnv := env.Extend()
-	bindParamsToTypeEnv(bodyEnv, normArgs, fnType)
+	if err := bindParamPatternsToTypeEnv(bodyEnv, paramPats, fnType, env); err != nil {
+		env.Unset(name)
+		return nil, err
+	}
 	if len(fnType.Constraints) > 0 {
 		bodyEnv.AddConstraints(fnType.Constraints...)
 	}
@@ -334,18 +334,6 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			name, ast.TypeName(fnType.ReturnType), ast.TypeName(bodyType))
 	}
 	return fnType, nil
-}
-
-func bindParamsToTypeEnv(bodyEnv *TypeEnv, normArgs []string, fnType *ast.FnType) {
-	for i, paramName := range normArgs {
-		var paramType ast.TypeAsserter
-		if vt, isVar := fnType.Args[i].(*ast.VariadicType); isVar {
-			paramType = &ast.ListType{Token: vt.Token, ElementType: vt.ElementType}
-		} else {
-			paramType = fnType.Args[i]
-		}
-		bodyEnv.SetReplace(paramName, Binding{Kind: BindValue, Type: paramType})
-	}
 }
 
 func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {

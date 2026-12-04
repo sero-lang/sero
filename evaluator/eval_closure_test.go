@@ -84,16 +84,20 @@ anno compose [(Fn [b] c) (Fn [a] b)] (Fn [a] c)
 defn compose [f g]
     fn [x] (f (g x))
 
+anno inc [Int] Int
+defn inc [x] (+ x 1)
+
+anno labeler [Int] (Maybe Str)
+defn labeler [n]
+    cond
+        (= n 22) "ok"
+        true "nope"
+
 let nums (list 1 2 3 4)
 let kept (filter (fn [x] (if (= x 2) false true)) nums)
-let inc_and_double (compose (fn [y] (+ y y)) (fn [(Int x)] (+ x 1)))
+let inc_and_double (compose (fn [y] (+ y y)) inc)
 let mapped (map inc_and_double kept)
 let total (reduce (fn [acc x] (+ acc x)) 0 mapped)
-let labeler
-    fn [(Int n)]
-        cond
-            (= n 22) "ok"
-            true "nope"
 let label (labeler total)
 let label_str
     match label
@@ -109,22 +113,29 @@ concat (str total) ":" label_str
 		assert.Equal(t, "22:ok", val.String())
 	})
 
-	t.Run("standalone typed fn, variadic fn, and closure persistence across Eval calls", func(t *testing.T) {
+	t.Run("contextual variadic fn, IIFE fn, and closure persistence across Eval calls", func(t *testing.T) {
 		env := setupTestEnv(t)
 		_, err := evalTestCode(t, env, nil, `
 anno make_const [a] (Fn [Int] a)
 defn make_const [v]
-    fn [ignored] v
+    fn [_] v
 
-let add (fn [(Int x) (Int y)] (+ x y))
-let always_hi (make_const "hi")
-let sum_all
-    fn [..(Int xs)]
+anno make_adder_pair [] (Fn [Int Int] Int)
+defn make_adder_pair []
+    fn [x y] (+ x y)
+
+anno make_head_var [] (Fn [..Int] Int)
+defn make_head_var []
+    fn [..xs]
         match (car xs)
             Nil
                 0
             head
                 head
+
+let add (make_adder_pair)
+let always_hi (make_const "hi")
+let sum_all (make_head_var)
 `)
 		require.NoError(t, err)
 

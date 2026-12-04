@@ -462,3 +462,88 @@ func ParseDefnParams(argsNode Node, fnType *FnType) (normArgs []string, hasSprea
 
 	return normArgs, hasSpread, nil
 }
+
+// ParseParamPatterns validates a function/message/fn parameter vector shape against an
+// optional FnType. Parameters may be irrefutable patterns (symbols, wildcards `_`,
+// struct patterns `{...}`, tuple vectors `[...]`, or nominal wrappers `(Type pat)`),
+// with an optional trailing variadic symbol/wildcard `..rest` / `.._`.
+//
+// When every parameter is a plain non-`_` symbol, normArgs is populated for the fast
+// O(1) argument-binding path; otherwise normArgs is nil and callers bind via ParamPats.
+func ParseParamPatterns(argsNode Node, fnType *FnType) (pats []Node, normArgs []string, hasSpread bool, err error) {
+	vec, ok := argsNode.(*Vector)
+	if !ok {
+		return nil, nil, false, fmt.Errorf("expected a parameter vector, got %T", argsNode)
+	}
+	allPlainSyms := true
+	seen := make(map[string]bool, len(vec.Value))
+	pats = make([]Node, 0, len(vec.Value))
+	normArgs = make([]string, 0, len(vec.Value))
+
+	for i := 0; i < len(vec.Value); i++ {
+		arg := vec.Value[i]
+		if _, isSpread := arg.(*Spread); isSpread {
+			if i+1 >= len(vec.Value) {
+				return nil, nil, false, fmt.Errorf("expected a parameter name after '..'")
+			}
+			if i+2 != len(vec.Value) {
+				return nil, nil, false, fmt.Errorf("variadic parameter '..' must be the last parameter")
+			}
+			sym, ok := vec.Value[i+1].(*Symbol)
+			if !ok {
+				return nil, nil, false, fmt.Errorf("expected a symbol after '..', got %T", vec.Value[i+1])
+			}
+			if sym.Value == "_" {
+				allPlainSyms = false
+			} else {
+				if seen[sym.Value] {
+					return nil, nil, false, fmt.Errorf("duplicate parameter name '%s'", sym.Value)
+				}
+				seen[sym.Value] = true
+				normArgs = append(normArgs, sym.Value)
+			}
+			pats = append(pats, sym)
+			hasSpread = true
+			i++
+			continue
+		}
+
+		switch a := arg.(type) {
+		case *Symbol:
+			if a.Value == "_" {
+				allPlainSyms = false
+			} else {
+				if seen[a.Value] {
+					return nil, nil, false, fmt.Errorf("duplicate parameter name '%s'", a.Value)
+				}
+				seen[a.Value] = true
+				normArgs = append(normArgs, a.Value)
+			}
+			pats = append(pats, a)
+		case *Struct, *Vector, *List:
+			allPlainSyms = false
+			pats = append(pats, a)
+		default:
+			return nil, nil, false, fmt.Errorf("cannot use refutable pattern %s as parameter", arg.String())
+		}
+	}
+
+	if fnType != nil {
+		minArity, isVariadic := FnArity(fnType)
+		if isVariadic != hasSpread {
+			if isVariadic {
+				return nil, nil, false, fmt.Errorf("annotation declares variadic parameter '..' but defn does not")
+			}
+			return nil, nil, false, fmt.Errorf("defn declares variadic parameter '..' but annotation does not")
+		}
+		expectedParams := len(fnType.Args)
+		if len(pats) != expectedParams {
+			return nil, nil, false, fmt.Errorf("parameter count mismatch: annotation expects %d parameters (min %d), defn has %d", expectedParams, minArity, len(pats))
+		}
+	}
+
+	if !allPlainSyms {
+		normArgs = nil
+	}
+	return pats, normArgs, hasSpread, nil
+}

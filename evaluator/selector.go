@@ -102,7 +102,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			delete(annos, nameSym.Value)
 
 			argsNode := msgRest.Value[1]
-			normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, callSig)
+			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, callSig)
 			if err != nil {
 				return nil, &EvalError{
 					Token:    argsNode.GetToken(),
@@ -116,6 +116,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 				Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
 				Env:       env,
 				Type:      callSig,
+				ParamPats: paramPats,
 				NormArgs:  normArgs,
 				HasSpread: hasSpread,
 			}

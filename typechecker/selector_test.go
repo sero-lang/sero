@@ -408,7 +408,7 @@ defn take_int_show [f]
     f 99
 
 let u (User {:name "alice"})
-let btn (Button {:on_click (fn [(Str s)] (concat "clicked:" s))})
+let btn (Button {:on_click (fn [s] (concat "clicked:" s))})
 let btn2 (btn :on_click (fn [s] (concat "updated:" s)))
 let f0 u.label
 let f1 u.greet

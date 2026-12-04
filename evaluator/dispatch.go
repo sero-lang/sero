@@ -11,22 +11,26 @@ import (
 // No per-call AssertType validation is performed (Phase 2 already verified types);
 // only O(1) anonymous-struct zero-value filling is applied where required.
 func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
-	normArgs := fn.NormArgs
-	hasSpread := fn.HasSpread
-	if len(normArgs) == 0 && !hasSpread {
+	if len(fn.ParamPats) == 0 && len(fn.NormArgs) == 0 && !fn.HasSpread {
 		if vec, ok := fn.Args.(*ast.Vector); ok && len(vec.Value) > 0 {
-			var err error
 			fnType, _ := fn.Type.(*ast.FnType)
-			normArgs, hasSpread, err = ast.ParseDefnParams(vec, fnType)
+			pats, normArgs, hasSpread, err := ast.ParseParamPatterns(vec, fnType)
 			if err != nil {
 				return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
 			}
+			fn.ParamPats = pats
 			fn.NormArgs = normArgs
 			fn.HasSpread = hasSpread
 		}
 	}
 
-	minArgs := len(normArgs)
+	paramCount := len(fn.ParamPats)
+	if paramCount == 0 {
+		paramCount = len(fn.NormArgs)
+	}
+	hasSpread := fn.HasSpread
+
+	minArgs := paramCount
 	if hasSpread {
 		minArgs--
 	}
@@ -49,7 +53,13 @@ func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.
 		parentEnv = env
 	}
 	callEnv := ast.ExtendEnvironment(parentEnv)
-	bindEvaluatedArgs(callEnv, normArgs, hasSpread, evaledArgs)
+	if len(fn.NormArgs) > 0 || paramCount == 0 {
+		bindEvaluatedArgs(callEnv, fn.NormArgs, hasSpread, evaledArgs)
+	} else {
+		if err := bindEvaluatedParamPatterns(callEnv, fn.ParamPats, hasSpread, evaledArgs); err != nil {
+			return nil, err
+		}
+	}
 	return evalRuntime(fn.Body, callEnv, nil)
 }
 
@@ -166,4 +176,29 @@ func bindEvaluatedArgs(callEnv *ast.Environment, normArgs []string, hasSpread bo
 		Value: restSlice,
 		Type:  ast.AListType,
 	})
+}
+
+func bindEvaluatedParamPatterns(callEnv *ast.Environment, pats []ast.Node, hasSpread bool, evaledArgs []ast.Node) error {
+	if !hasSpread {
+		for i, pat := range pats {
+			if err := bindIrrefutablePattern(pat, evaledArgs[i], callEnv, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	fixed := len(pats) - 1
+	for i := 0; i < fixed; i++ {
+		if err := bindIrrefutablePattern(pats[i], evaledArgs[i], callEnv, nil); err != nil {
+			return err
+		}
+	}
+	restSlice := make([]ast.Node, len(evaledArgs)-fixed)
+	copy(restSlice, evaledArgs[fixed:])
+	restList := &ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Value: restSlice,
+		Type:  ast.AListType,
+	}
+	return bindIrrefutablePattern(pats[fixed], restList, callEnv, nil)
 }

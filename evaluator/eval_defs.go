@@ -32,10 +32,7 @@ func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, 
 	}
 	nv, ok := val.(*ast.NominalValue)
 	if !ok {
-		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap expects a nominal wrapper value, got %s", ast.DescribeValueType(val))}
-	}
-	if nv.Def.IsStruct {
-		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap cannot be used on struct %s; access fields with :field instead", nv.Def.Name.Value)}
+		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: fmt.Sprintf("unwrap expects a nominal struct or type value, got %s", ast.DescribeValueType(val))}
 	}
 	return nv.Value, nil
 }
@@ -45,13 +42,13 @@ func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment) (a
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: "fn requires a parameter vector and body"}
 	}
 	argsNode := l.Value[0]
-	normArgs, hasSpread, err := typechecker.ExtractFnParamNames(argsNode)
+	paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, nil)
 	if err != nil {
 		return nil, &EvalError{Token: argsNode.GetToken(), ErrorMsg: fmt.Sprintf("fn: %v", err)}
 	}
 	var fnType ast.TypeAsserter
 	if ft, ok := form.GetType().(*ast.FnType); ok {
-		fnType = ft
+		fnType = rebindRuntimeNominalTypes(ft, env)
 	}
 	return &ast.Fn{
 		Token:     node.GetToken(),
@@ -60,6 +57,7 @@ func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment) (a
 		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
 		Env:       env,
 		Type:      fnType,
+		ParamPats: paramPats,
 		NormArgs:  normArgs,
 		HasSpread: hasSpread,
 	}, nil
@@ -76,7 +74,7 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 	}
 	fnType, _ := typeAsserter.(*ast.FnType)
 	argsNode := ast.Car(ast.Cdr(l))
-	normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, fnType)
+	paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, fnType)
 	if err != nil {
 		return nil, &EvalError{Token: argsNode.GetToken(), ErrorMsg: fmt.Sprintf("defn %s: %v", name, err)}
 	}
@@ -87,6 +85,7 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
 		Env:       env,
 		Type:      typeAsserter,
+		ParamPats: paramPats,
 		NormArgs:  normArgs,
 		HasSpread: hasSpread,
 	}

@@ -114,12 +114,12 @@ inc_my (MyInt 5)
 		assert.Equal(t, "MyInt", ast.TypeName(typ))
 
 		unwrapStruct := `
-struct User {:name Str}
-unwrap (User {:name "a"})
+struct User {:name Str :age Int}
+unwrap (User {:name "a" :age 30})
 `
-		_, err = checkGenericsCode(t, unwrapStruct)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "unwrap cannot be used on struct type User")
+		typ, err = checkGenericsCode(t, unwrapStruct)
+		require.NoError(t, err)
+		assert.Equal(t, "{:age Int :name Str}", ast.TypeName(typ))
 	})
 
 	t.Run("unnamed structural struct requires exact fields and rejects protocol impl", func(t *testing.T) {

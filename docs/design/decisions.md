@@ -37,7 +37,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   defn add [x y]
       + x y
   ```
-- **Single-definition, fixed-arity `defn` & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments. Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
+- **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn`, `msg`, or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`let`, `local`, `match`, `defn`, `msg`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
   - **Why:** Keeps `Environment.store`, `anno` signatures, higher-order functions, and future deep destructuring simple and unambiguous.
   - Trailing variadic `[..xs]` is supported.
   - For optional values, use `Maybe` (`Union Nil t`) or an options `struct`.
@@ -47,7 +47,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Polymorphism: `protocol`, `impl`, and Generics
 
 - **Strict nominal dispatch (Option P1):** `type UserId Int` creates a distinct concrete type (not an alias) and does **not** inherit `Int`'s protocol impls — it must opt in explicitly via `impl Proto UserId`.
-- **No automatic wrap/unwrap coercion for nominal `type` wrappers (`type MyInt Int`):** Explicit construction (`MyInt ...`) and extraction (`unwrap` / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Err`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites).
+- **No automatic wrap/unwrap coercion for nominal `type` / `struct`:** Explicit construction (`MyInt ...`, `User {...}`) and extraction (`unwrap` / destructuring / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Err`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites). `(unwrap x)` works uniformly on both nominal `type` wrappers and nominal `struct` records (returning the underlying immutable unnamed struct in O(1)).
 - **Existential 1-parameter protocols:** A 1-parameter protocol can also be used directly as an existential type in `anno` and `match` (single-dispatch methods only; multi-position methods like `combine [a a] a` require a constrained generic with `where`).
 - **Elm-style capitalization (enforced):** Capitalized (`A-Z`) for types and protocols; lowercase (`a-z`) for type variables and `match` catch-all bindings.
 - **Rank-1 erased generics with `where`:** Generic functions use lowercase type variables in `anno` with optional `where` protocol constraints, erased after Phase 2 with zero runtime overhead:
@@ -168,12 +168,11 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Planned / Open TODOs
 
 - **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
-- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (e.g. `derive [Eq]` is implemented for concrete & parameterized `struct`/`type` using `Struct.entries`).
+- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (`derive [Eq]` is implemented for concrete & parameterized `struct`/`type` via `(= (unwrap a) (unwrap b))`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
 - **`match` exhaustiveness checking** on `Union` types (builds on residual union narrowing in `typechecker/match.go`).
-- **Parameter destructuring in `defn`/`fn`** (deep destructuring is implemented in `let`, `local`, and `match`; `fn` parameter destructuring needs disambiguation from `(Type sym)` parameter annotations).
 - **`nil` / empty list / falsy semantics:** explore `nil == ()`, `(car nil) -> nil`, `(cdr nil) -> ()`.
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
 - **`format` / `printf`** string formatting.

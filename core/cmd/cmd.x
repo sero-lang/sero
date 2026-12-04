@@ -32,8 +32,8 @@ derive [Eq]
 
 impl Output
     anno ok? [Output] Bool
-    msg ok? [o]
-        = (o :code) 0
+    msg ok? [{:code code}]
+        = code 0
 
 impl Command
     anno push_arg [Command Str] Command
@@ -57,16 +57,7 @@ impl Command
 
     anno run [Command] (Result ExecError Output)
     msg run [c]
-        let req {
-            :program (c :program)
-            :args (c :args)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
-        let res (__cmd_exec req)
+        let res (__cmd_exec (unwrap c))
         if (res :ok)
             Output {
                 :code (res :code)
@@ -83,16 +74,7 @@ impl Command
 
     anno exec [Command] (Result ExecError Int)
     msg exec [c]
-        let req {
-            :program (c :program)
-            :args (c :args)
-            :dir (c :dir)
-            :env (c :env)
-            :clear_env (c :clear_env)
-            :stdin (c :stdin)
-            :timeout_ms (c :timeout_ms)
-        }
-        let res (__cmd_exec_stream req)
+        let res (__cmd_exec_stream (unwrap c))
         if (res :ok)
             res :code
             Err (ExecError {

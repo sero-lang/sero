@@ -243,3 +243,136 @@ defn f [p]
 		assert.Contains(t, err.Error(), "duplicate binding 'x' in pattern")
 	})
 }
+
+func TestUnwrapNominalStructAndParamDestructuring(t *testing.T) {
+	t.Run("unwrap extracts unnamed struct from concrete and generic nominal structs", func(t *testing.T) {
+		code := `
+struct User {:name Str :age Int}
+struct Box [a] {:val a}
+
+let u (User {:name "ada" :age 36})
+let raw (unwrap u)
+let raw_box (unwrap (Box {:val 42}))
+let rebuilt (User raw)
++ (raw :age) (raw_box :val) (rebuilt :age)
+`
+		typ, err := checkCode(t, code)
+		require.NoError(t, err)
+		assert.Equal(t, "Int", ast.TypeName(typ))
+	})
+
+	t.Run("unwrap rejects non-nominal values including unnamed structs", func(t *testing.T) {
+		_, err := checkCode(t, `unwrap {:a 1}`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "unwrap expects a nominal struct or type")
+	})
+
+	t.Run("defn, inherent msg, protocol msg, and anonymous fn support deep irrefutable parameter destructuring", func(t *testing.T) {
+		code := `
+struct Profile {:city Str}
+struct User {:name Str :profile Profile}
+type Flags (Vec Str)
+type Box [a] a
+
+protocol Labelable [a]
+    anno label [a] Str
+
+impl Labelable User
+    msg label [{:name n :profile {:city c}}]
+        concat n "@" c
+
+impl Flags
+    anno count_items [Flags] Int
+    msg count_items [(Flags items)]
+        items.len
+
+anno combine [User [Str Int] (Box Int) Str ..Int] Str
+defn combine [(User {:name n}) [k v] (Box b) _ .._]
+    concat n ":" k ":" (str (+ v b))
+
+anno apply_pair [(Fn [[Int Int]] Int) [Int Int]] Int
+defn apply_pair [f p]
+    f p
+
+anno apply_flags [(Fn [Flags] Int) Flags] Int
+defn apply_flags [f fl]
+    f fl
+
+anno make_fns [] (Vec (Fn [Int] Int))
+defn make_fns []
+    [(fn [x] (+ x 1)) (fn [_] 0)]
+
+let u (User {:name "alice" :profile (Profile {:city "Paris"})})
+let r1 (combine u ["p" 10] (Box 5) "ignored" 1 2 3)
+let r2 (u.label)
+let r3 (apply_pair (fn [[a b]] (+ a b)) [2 3])
+let r4 (apply_flags (fn [(Flags xs)] (xs.len)) (Flags ["a" "b"]))
+let r5 ((fn [{:name n} ..rest] (concat n ":" (str rest))) u 9)
+let fns (make_fns)
+concat r1 "|" r2 "|" (str r3) "|" (str r4) "|" r5 "|" (str (fns.len))
+`
+		typ, err := checkCode(t, code)
+		require.NoError(t, err)
+		assert.Equal(t, "Str", ast.TypeName(typ))
+	})
+
+	t.Run("rejects duplicate bindings across parameters, refutable params, inline annotations, and destructured spread", func(t *testing.T) {
+		dupAcross := `
+struct A {:x Int}
+struct B {:x Int}
+anno f [A B] Int
+defn f [{:x v} {:x v}]
+    v
+`
+		_, err := checkCode(t, dupAcross)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "duplicate binding 'v' in pattern")
+
+		refutableParam := `
+anno f [Int] Int
+defn f [1]
+    1
+`
+		_, err = checkCode(t, refutableParam)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot use refutable pattern 1")
+
+		dynamicVecParam := `
+anno f [(Vec Int)] Int
+defn f [[a b]]
+    + a b
+`
+		_, err = checkCode(t, dynamicVecParam)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot destructure dynamic (Vec Int)")
+
+		spreadPattern := `
+anno f [..Int] Int
+defn f [..[a b]]
+    + a b
+`
+		_, err = checkCode(t, spreadPattern)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected a symbol after '..'")
+
+		inlineDefnAnnot := `
+anno f [Int] Int
+defn f [(Int x)]
+    x
+`
+		_, err = checkCode(t, inlineDefnAnnot)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot destructure nominal pattern Int against Int")
+
+		inlineMsgAnnot := `
+struct S {:v Int}
+impl S
+    anno get [S Int] Int
+    msg get [s (Int x)]
+        + (s :v) x
+`
+		_, err = checkCode(t, inlineMsgAnnot)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "cannot destructure nominal pattern Int against Int")
+	})
+}

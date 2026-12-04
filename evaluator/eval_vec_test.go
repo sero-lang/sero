@@ -115,6 +115,9 @@ concat (str lens) "|" (str empties) "|" (str vec_empties) "|" (str (is_empty_any
 	t.Run("bidirectional fn inside Vec.push and Vec.set", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
+anno id_int [Int] Int
+defn id_int [x] x
+
 alias FnVec (Vec (Fn [Int] Int))
 let fs (FnVec [])
 let fs2 (fs.push (fn [x] (+ x 1)))
@@ -127,13 +130,13 @@ let fs3
 let f1
     match (fs2.get 0)
         Nil
-            (fn [(Int x)] x)
+            id_int
         f
             f
 let f2
     match (fs3.get 0)
         Nil
-            (fn [(Int x)] x)
+            id_int
         f
             f
 + (f1 5) (f2 5)

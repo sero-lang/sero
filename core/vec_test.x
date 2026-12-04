@@ -121,6 +121,8 @@ describe "core/vec"
                 eq xs2 [5 6 7]
                 is_false (Ints.empty? xs2)
         test "supports bidirectional anonymous fn inference in Vec.push and Vec.set"
+            anno id_int [Int] Int
+            defn id_int [x] x
             let fs (FnVec [])
             let fs2 (fs.push (fn [x] (+ x 1)))
             let fs3
@@ -132,13 +134,13 @@ describe "core/vec"
             let f1
                 match (fs2.get 0)
                     Nil
-                        (fn [(Int x)] x)
+                        id_int
                     f
                         f
             let f2
                 match (fs3.get 0)
                     Nil
-                        (fn [(Int x)] x)
+                        id_int
                     f
                         f
             eq (+ (f1 5) (f2 5)) 21

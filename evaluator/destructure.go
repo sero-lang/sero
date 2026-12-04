@@ -60,7 +60,7 @@ func bindIrrefutablePattern(pattern ast.Node, value ast.Node, env *ast.Environme
 		if p.Value == "_" {
 			return nil
 		}
-		value = preserveConcreteBindingType(p, value)
+		value = preserveConcreteBindingType(p, value, env)
 		if _, err := env.Set(p.Value, value); err != nil {
 			return &EvalError{Token: p.GetToken(), ErrorMsg: err.Error()}
 		}
@@ -135,38 +135,210 @@ func unwrapRuntimeStruct(value ast.Node) *ast.Struct {
 	return nil
 }
 
-// preserveConcreteBindingType preserves concrete static FnType / NominalType / VecType
-// inferred in Phase 2 on closure, erased generic nominal values, or vectors stored in
-// let/local bindings (e.g. across REPL lines).
-func preserveConcreteBindingType(sym *ast.Symbol, value ast.Node) ast.Node {
+// preserveConcreteBindingType preserves concrete static FnType / NominalType / VecType /
+// StructType inferred in Phase 2 on closure, erased generic nominal values, vectors, or
+// structs stored in let/local bindings (e.g. across REPL lines).
+func preserveConcreteBindingType(sym *ast.Symbol, value ast.Node, env *ast.Environment) ast.Node {
 	if sym.Type == nil || ast.ContainsTypeVar(sym.Type) {
 		return value
 	}
+	resolved := rebindRuntimeNominalTypes(sym.Type, env)
 	switch v := value.(type) {
 	case *ast.Fn:
-		if ft, isFnT := sym.Type.(*ast.FnType); isFnT && (v.Type == nil || ast.ContainsTypeVar(v.Type)) {
+		if ft, isFnT := resolved.(*ast.FnType); isFnT && (v.Type == nil || ast.ContainsTypeVar(v.Type)) {
 			cp := *v
 			cp.Type = ft
 			return &cp
 		}
 	case *ast.BoundMethod:
-		if ft, isFnT := sym.Type.(*ast.FnType); isFnT {
+		if ft, isFnT := resolved.(*ast.FnType); isFnT {
 			cp := *v
 			cp.Type = ft
 			return &cp
 		}
 	case *ast.NominalValue:
-		if nt, isNT := sym.Type.(*ast.NominalType); isNT && v.Type == nil && nt.Def == v.Def {
+		if nt, isNT := resolved.(*ast.NominalType); isNT && v.Type == nil && nt.Def == v.Def {
 			cp := *v
 			cp.Type = nt
 			return &cp
 		}
 	case *ast.Vector:
-		if vt, isVecT := sym.Type.(*ast.VecType); isVecT && (v.Type == nil || v.Type == ast.AVecType || ast.ContainsTypeVar(v.Type)) {
+		if vt, isVecT := resolved.(*ast.VecType); isVecT && (v.Type == nil || v.Type == ast.AVecType || ast.ContainsTypeVar(v.Type)) {
 			cp := *v
 			cp.Type = vt
 			return &cp
 		}
+	case *ast.Struct:
+		if st, isST := resolved.(*ast.StructType); isST && st.Entries != nil && (v.Type == nil || v.Type == ast.AAnyStructType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = st
+			return &cp
+		}
 	}
 	return value
+}
+
+// rebindRuntimeNominalTypes replaces any Phase 2 temporary *ast.NominalDef pointers
+// stamped onto AST types (e.g. anonymous fn types or binding hints) with Phase 3's
+// live *ast.NominalDef from env when both originated from the exact same parsed symbol.
+func rebindRuntimeNominalTypes(t ast.TypeAsserter, env *ast.Environment) ast.TypeAsserter {
+	if t == nil || env == nil {
+		return t
+	}
+	return rebindRuntimeNominalTypesRec(t, env, make(map[ast.TypeAsserter]bool))
+}
+
+func rebindRuntimeNominalTypesRec(t ast.TypeAsserter, env *ast.Environment, seen map[ast.TypeAsserter]bool) ast.TypeAsserter {
+	if t == nil {
+		return nil
+	}
+	switch v := t.(type) {
+	case *ast.NominalType:
+		def := v.Def
+		if def != nil && def.Name != nil {
+			if raw, ok := env.Get(def.Name.Value); ok {
+				switch live := raw.(type) {
+				case *ast.NominalType:
+					if live.Def != nil && live.Def.Name == def.Name {
+						def = live.Def
+					}
+				case *ast.NominalDef:
+					if live.Name == def.Name {
+						def = live
+					}
+				}
+			}
+		}
+		if len(v.TypeArgs) == 0 {
+			if def != v.Def && def.ZeroType != nil {
+				return def.ZeroType
+			}
+			return v
+		}
+		changed := def != v.Def
+		args := make([]ast.TypeAsserter, len(v.TypeArgs))
+		for i, a := range v.TypeArgs {
+			na := rebindRuntimeNominalTypesRec(a, env, seen)
+			if na != a {
+				changed = true
+			}
+			args[i] = na
+		}
+		if !changed {
+			return v
+		}
+		return &ast.NominalType{Token: v.Token, Def: def, TypeArgs: args}
+
+	case *ast.FnType:
+		changed := false
+		args := make([]ast.TypeAsserter, len(v.Args))
+		for i, a := range v.Args {
+			na := rebindRuntimeNominalTypesRec(a, env, seen)
+			if na != a {
+				changed = true
+			}
+			args[i] = na
+		}
+		ret := rebindRuntimeNominalTypesRec(v.ReturnType, env, seen)
+		if ret != v.ReturnType {
+			changed = true
+		}
+		if !changed {
+			return v
+		}
+		return &ast.FnType{
+			Token:       v.Token,
+			TypeParams:  v.TypeParams,
+			Constraints: v.Constraints,
+			Args:        args,
+			ReturnType:  ret,
+		}
+
+	case *ast.VariadicType:
+		el := rebindRuntimeNominalTypesRec(v.ElementType, env, seen)
+		if el == v.ElementType {
+			return v
+		}
+		return &ast.VariadicType{Token: v.Token, ElementType: el}
+
+	case *ast.ListType:
+		el := rebindRuntimeNominalTypesRec(v.ElementType, env, seen)
+		if el == v.ElementType {
+			return v
+		}
+		return &ast.ListType{Token: v.Token, ElementType: el}
+
+	case *ast.VecType:
+		el := rebindRuntimeNominalTypesRec(v.ElementType, env, seen)
+		if el == v.ElementType {
+			return v
+		}
+		return &ast.VecType{Token: v.Token, ElementType: el}
+
+	case *ast.VecLiteralType:
+		changed := false
+		elems := make([]ast.TypeAsserter, len(v.ElementType))
+		for i, e := range v.ElementType {
+			ne := rebindRuntimeNominalTypesRec(e, env, seen)
+			if ne != e {
+				changed = true
+			}
+			elems[i] = ne
+		}
+		if !changed {
+			return v
+		}
+		return &ast.VecLiteralType{Token: v.Token, ElementType: elems}
+
+	case *ast.StructType:
+		if v.Entries == nil {
+			return v
+		}
+		changed := false
+		entries := make(map[string]*ast.FieldType, len(v.Entries))
+		for k, ft := range v.Entries {
+			nt := rebindRuntimeNominalTypesRec(ft.Type, env, seen)
+			if nt != ft.Type {
+				changed = true
+				entries[k] = &ast.FieldType{Field: ft.Field, Type: nt}
+			} else {
+				entries[k] = ft
+			}
+		}
+		if !changed {
+			return v
+		}
+		return &ast.StructType{Token: v.Token, Entries: entries}
+
+	case *ast.Union:
+		if v == ast.ExpType || seen[v] {
+			return v
+		}
+		seen[v] = true
+		defer delete(seen, v)
+		changed := false
+		variants := make([]ast.TypeAsserter, len(v.Variants))
+		for i, vr := range v.Variants {
+			nv := rebindRuntimeNominalTypesRec(vr, env, seen)
+			if nv != vr {
+				changed = true
+			}
+			variants[i] = nv
+		}
+		if !changed {
+			return v
+		}
+		return &ast.Union{Token: v.Token, Variants: variants}
+
+	case *ast.MapType:
+		k := rebindRuntimeNominalTypesRec(v.KeyType, env, seen)
+		val := rebindRuntimeNominalTypesRec(v.ValueType, env, seen)
+		if k == v.KeyType && val == v.ValueType {
+			return v
+		}
+		return &ast.MapType{Token: v.Token, KeyType: k, ValueType: val}
+
+	default:
+		return t
+	}
 }

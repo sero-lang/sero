@@ -12,7 +12,7 @@ type pendingImplMethod struct {
 	pf        *ast.ProtocolFn
 	impl      *ast.ProtocolImpl
 	bodySig   *ast.FnType
-	normArgs  []string
+	paramPats []ast.Node
 	hasSpread bool
 	body      *ast.List
 	tok       *tokens.Token
@@ -98,7 +98,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		bodySig := hdr.BodySigs[methodSym.Value]
 		callSig := hdr.CallSigs[methodSym.Value]
 		argsNode := msgRest.Value[1]
-		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, bodySig)
+		paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, bodySig)
 		if err != nil {
 			return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", proto.Name.Value, methodSym.Value, err)
 		}
@@ -117,6 +117,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			Args:      argsNode,
 			Body:      body,
 			Type:      callSig,
+			ParamPats: paramPats,
 			NormArgs:  normArgs,
 			HasSpread: hasSpread,
 		}
@@ -150,7 +151,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			pf:        pf,
 			impl:      impl,
 			bodySig:   bodySig,
-			normArgs:  normArgs,
+			paramPats: paramPats,
 			hasSpread: hasSpread,
 			body:      body,
 			tok:       clauseTok,
@@ -201,7 +202,10 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	// Statically type-check every message body against its body signature with impl & method constraints active.
 	for _, pm := range pending {
 		bodyEnv := env.Extend()
-		bindParamsToTypeEnv(bodyEnv, pm.normArgs, pm.bodySig)
+		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, env); err != nil {
+			rollbackAll()
+			return nil, err
+		}
 		if len(hdr.ImplConstraints) > 0 {
 			bodyEnv.AddConstraints(hdr.ImplConstraints...)
 		}

@@ -287,17 +287,17 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 		},
 		{
 			name:    "top-level = rejects unnamed struct with non-Eq Fn field",
-			code:    `= {:f (fn [(Int x)] x)} {:f (fn [(Int x)] x)}`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n= {:f id_int} {:f id_int}",
 			wantErr: "field :f of {:f (Fn [Int] Int)}",
 		},
 		{
 			name:    "dot .= rejects unnamed struct with non-Eq Fn field",
-			code:    `{:f (fn [(Int x)] x)}.= {:f (fn [(Int x)] x)}`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n{:f id_int}.= {:f id_int}",
 			wantErr: "field :f of {:f (Fn [Int] Int)}",
 		},
 		{
 			name:    "bound message rejects unnamed struct with non-Eq Fn field",
-			code:    `let p {:f (fn [(Int x)] x)}.=`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\nlet p {:f id_int}.=",
 			wantErr: "field :f of {:f (Fn [Int] Int)}",
 		},
 		{
@@ -307,22 +307,22 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 		},
 		{
 			name:    "top-level = rejects Fn values",
-			code:    `= (fn [(Int x)] x) (fn [(Int x)] x)`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n= id_int id_int",
 			wantErr: "does not satisfy constraint (Eq (Fn [Int] Int))",
 		},
 		{
 			name:    "top-level = rejects List of Fn",
-			code:    `= (list (fn [(Int x)] x)) (list (fn [(Int x)] x))`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n= (list id_int) (list id_int)",
 			wantErr: "does not satisfy constraint (Eq (Fn [Int] Int))",
 		},
 		{
 			name:    "empty list .= List of Fn rejects non-Eq element type",
-			code:    `'().= (list (fn [(Int x)] x))`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n'().= (list id_int)",
 			wantErr: "does not satisfy constraint (Eq (Fn [Int] Int))",
 		},
 		{
 			name:    "Vec of Fn rejected",
-			code:    `= [(fn [(Int x)] x)] [(fn [(Int x)] x)]`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n= [id_int] [id_int]",
 			wantErr: "does not satisfy constraint (Eq (Fn [Int] Int))",
 		},
 		{
@@ -404,10 +404,12 @@ zip_with = (list 1 2) (list "a" "b")
 		{
 			name: "HOF zip_with = rejects non-Eq element type",
 			code: `
+anno id_int [Int] Int
+defn id_int [x] x
 anno zip_with [(Fn [a b] c) (List a) (List b)] (List c)
 defn zip_with [f xs ys]
     '()
-zip_with = (list (fn [(Int x)] x)) (list (fn [(Int x)] x))
+zip_with = (list id_int) (list id_int)
 `,
 			wantErr: "does not satisfy constraint (Eq (Fn [Int] Int))",
 		},
@@ -455,7 +457,7 @@ impl Ord Secret
 		},
 		{
 			name:    "top-level = rejects non-Eq element introduced in 3rd variadic position",
-			code:    `= '() '() (list (fn [(Int x)] x))`,
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\n= '() '() (list id_int)",
 			wantErr: "does not satisfy constraint (Eq (Fn [Int] Int))",
 		},
 		{

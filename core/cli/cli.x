@@ -9,13 +9,12 @@ derive [Eq]
     type Flags (Vec Str)
 
 impl Empty Flags
-    msg empty? [f]
-        = ((unwrap f).len) 0
+    msg empty? [(Flags items)]
+        = (items.len) 0
 
 impl Flags
     anno has? [Flags Str] Bool
-    msg has? [f name]
-        let items (unwrap f)
+    msg has? [(Flags items) name]
         anno go [Int] Bool
         defn go [i]
             match (items.get i)
@@ -28,8 +27,7 @@ impl Flags
         go 0
 
     anno count [Flags Str] Int
-    msg count [f name]
-        let items (unwrap f)
+    msg count [(Flags items) name]
         anno go [Int Int] Int
         defn go [i acc]
             match (items.get i)
@@ -42,20 +40,19 @@ impl Flags
         go 0 0
 
     anno all [Flags] (Vec Str)
-    msg all [f]
-        unwrap f
+    msg all [(Flags items)]
+        items
 
 derive [Eq]
     type Kwargs (Vec [Str Str])
 
 impl Empty Kwargs
-    msg empty? [kw]
-        = ((unwrap kw).len) 0
+    msg empty? [(Kwargs items)]
+        = (items.len) 0
 
 impl Kwargs
     anno get [Kwargs Str] (Maybe Str)
-    msg get [kw name]
-        let items (unwrap kw)
+    msg get [(Kwargs items) name]
         anno go [Int] (Maybe Str)
         defn go [i]
             if (i.< 0)
@@ -70,8 +67,7 @@ impl Kwargs
         go ((items.len).- 1)
 
     anno get_all [Kwargs Str] (Vec Str)
-    msg get_all [kw name]
-        let items (unwrap kw)
+    msg get_all [(Kwargs items) name]
         anno go [Int (Vec Str)] (Vec Str)
         defn go [i acc]
             match (items.get i)
@@ -84,8 +80,7 @@ impl Kwargs
         go 0 []
 
     anno keys [Kwargs] (Vec Str)
-    msg keys [kw]
-        let items (unwrap kw)
+    msg keys [(Kwargs items)]
         anno seen? [(Vec Str) Str Int] Bool
         defn seen? [xs target i]
             match (xs.get i)
@@ -107,8 +102,8 @@ impl Kwargs
         go 0 []
 
     anno entries [Kwargs] (Vec [Str Str])
-    msg entries [kw]
-        unwrap kw
+    msg entries [(Kwargs items)]
+        items
 
 derive [Eq]
     struct ParsedArgs {

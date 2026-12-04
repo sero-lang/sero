@@ -93,6 +93,45 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		}
 	}
 
+	// Immediately-invoked anonymous fn (including `->` / `->>` inline lambdas):
+	// check arguments first so their concrete types flow into the fn's parameter patterns.
+	if fnForm, isFn := isAnonymousFnNode(first); isFn && len(fnForm.Value) >= 2 {
+		argTypes := make([]ast.TypeAsserter, len(rest.Value))
+		for i, arg := range rest.Value {
+			at, err := c.Check(arg, env)
+			if err != nil {
+				return nil, err
+			}
+			argTypes[i] = at
+		}
+		pats, _, hasSpread, err := ast.ParseParamPatterns(fnForm.Value[1], nil)
+		if err != nil {
+			return nil, typeErr(nodeToken(fnForm.Value[1], callTok), "fn: %v", err)
+		}
+		var expFn *ast.FnType
+		if hasSpread {
+			fixedCount := len(pats) - 1
+			if len(argTypes) < fixedCount {
+				return nil, typeErr(callTok, "fn: expected at least %d arguments, got %d", fixedCount, len(argTypes))
+			}
+			expArgs := make([]ast.TypeAsserter, fixedCount+1)
+			copy(expArgs[:fixedCount], argTypes[:fixedCount])
+			var varElem ast.TypeAsserter = ast.AAnyType
+			if len(argTypes) > fixedCount {
+				varElem = ast.CombineTypes(argTypes[fixedCount:]...)
+			}
+			expArgs[fixedCount] = &ast.VariadicType{Token: callTok, ElementType: varElem}
+			expFn = &ast.FnType{Token: callTok, Args: expArgs}
+		} else {
+			expFn = &ast.FnType{Token: callTok, Args: argTypes}
+		}
+		fnType, err := c.checkFn(fnForm, ast.Car(fnForm), ast.Cdr(fnForm), expFn, nil, env)
+		if err != nil {
+			return nil, err
+		}
+		return fnType.ReturnType, nil
+	}
+
 	calleeType, err := c.Check(first, env)
 	if err != nil {
 		return nil, err

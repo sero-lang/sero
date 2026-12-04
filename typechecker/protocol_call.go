@@ -50,7 +50,7 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 	// where `xs : IntList` uniquely determines `Foldable IntList Int`), resolve via non-nil positions.
 	if hasNilDispatch {
 		if !hasConcreteDispatch {
-			return nil, typeErr(callTok, "%s: cannot dispatch protocol %s on unannotated anonymous fn; annotate parameter types", pf.Name, pf.Protocol.Name.Value)
+			return nil, typeErr(callTok, "%s: cannot dispatch protocol %s on anonymous fn without expected types; define a typed function with 'anno' and 'defn'", pf.Name, pf.Protocol.Name.Value)
 		}
 		if hasTypeVarDispatch {
 			sig, ok, err := c.resolveProtocolSigFromConstraintsPartial(pf, dispatchArgTypes, env)
@@ -83,7 +83,7 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		if len(matches) == 0 {
 			return nil, typeErr(callTok, "%s: no implementation of protocol %s matching known arguments", pf.Name, pf.Protocol.Name.Value)
 		}
-		return nil, typeErr(callTok, "%s: ambiguous dispatch for protocol %s with unannotated anonymous fn; annotate parameter types", pf.Name, pf.Protocol.Name.Value)
+		return nil, typeErr(callTok, "%s: ambiguous dispatch for protocol %s with anonymous fn; define a typed function with 'anno' and 'defn'", pf.Name, pf.Protocol.Name.Value)
 	}
 
 	// Case A0: Generic constraint dispatch (dispatch args contain rigid TypeVars from an enclosing generic fn).

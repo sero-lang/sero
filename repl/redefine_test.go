@@ -55,8 +55,10 @@ func TestREPLClosuresAndTopLevelRedefinition(t *testing.T) {
 	assert.Equal(t, "100 : Int", evalSession(session, `let offset 100`))
 	assert.Equal(t, "106 : Int", evalSession(session, `add5 1`))
 
-	// Standalone explicitly typed anonymous fn persists its type across REPL lines.
-	assert.Equal(t, "<fn> : (Fn [Int Int] Int)", evalSession(session, `let add (fn [(Int a) (Int b)] (+ a b))`))
+	// Contextual anonymous fn returned from defn persists its concrete type across REPL lines.
+	assert.Equal(t, "(Fn [] (Fn [Int Int] Int))", evalSession(session, `anno make_add [] (Fn [Int Int] Int)`))
+	assert.Equal(t, "<fn make_add> : (Fn [] (Fn [Int Int] Int))", evalSession(session, "defn make_add []\n    fn [a b] (+ a b)"))
+	assert.Equal(t, "<fn> : (Fn [Int Int] Int)", evalSession(session, `let add (make_add)`))
 	assert.Equal(t, "42 : Int", evalSession(session, `add 40 2`))
 }
 
@@ -211,4 +213,9 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `let u2 (u :name "bob")`))
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"yo! bob" : Str`, evalSession(session, `u2.greet "yo"`))
+
+	// Unwrapping a generic nominal struct preserves its concrete unnamed StructType across REPL lines.
+	assert.Equal(t, `<struct Box>`, evalSession(session, `struct Box [a] {:val a}`))
+	assert.Equal(t, `{:val 42} : {:val Int}`, evalSession(session, `let raw (unwrap (Box {:val 42}))`))
+	assert.Equal(t, `42 : Int`, evalSession(session, `raw :val`))
 }

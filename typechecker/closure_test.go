@@ -86,26 +86,35 @@ let folded ((IntList doubled).fold 0 (fn [acc x] (+ acc x)))
 		assert.Equal(t, "Int", ast.TypeName(typ))
 	})
 
-	t.Run("explicitly typed standalone fn and 0-arg / variadic fn", func(t *testing.T) {
+	t.Run("0-arg fn, IIFE fn, and contextual variadic fn", func(t *testing.T) {
 		code := `
-let add (fn [(Int x) (Int y)] (+ x y))
+anno make_add [] (Fn [Int Int] Int)
+defn make_add []
+    fn [x y] (+ x y)
+
+anno make_first_int [] (Fn [..Int] (Maybe Int))
+defn make_first_int []
+    fn [..xs] (car xs)
+
+let add (make_add)
 let answer (fn [] 42)
-let first_int (fn [..(Int xs)] (car xs))
+let first_int (make_first_int)
+let iife ((fn [a b] (+ a b)) 1 2)
 
 let r1 (add 10 20)
 let r2 (answer)
 match (first_int 1 2 3)
     Nil
-        + r1 r2
+        + r1 r2 iife
     n
-        + r1 r2 n
+        + r1 r2 iife n
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
 		assert.Equal(t, "Int", ast.TypeName(typ))
 	})
 
-	t.Run("rejects unannotated standalone fn, arity mismatch, and wrong param/body types", func(t *testing.T) {
+	t.Run("rejects unannotated standalone fn, inline type annotation, arity mismatch, and wrong body types", func(t *testing.T) {
 		_, err := checkGenericsCode(t, `let f (fn [x] (+ x 1))`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot infer parameter type for 'x' in anonymous fn")
@@ -120,15 +129,15 @@ apply_int (fn [x y] (+ x y)) 1
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "fn has 2 parameter(s)")
 
-		wrongParamAnnot := `
+		inlineAnnotRejected := `
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f x]
     f x
 apply_int (fn [(Str s)] 1) 1
 `
-		_, err = checkGenericsCode(t, wrongParamAnnot)
+		_, err = checkGenericsCode(t, inlineAnnotRejected)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "fn parameter 's': expected Int, got Str")
+		assert.Contains(t, err.Error(), "cannot destructure nominal pattern Str against Int")
 
 		badBodyInGeneric := `
 anno map [(Fn [a] b) (List a)] (List b)

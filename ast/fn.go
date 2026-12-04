@@ -12,6 +12,7 @@ type Fn struct {
 	// Env is the lexical environment captured when this function was created.
 	Env       *Environment
 	Type      TypeAsserter
+	ParamPats []Node
 	NormArgs  []string
 	HasSpread bool
 }

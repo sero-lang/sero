@@ -179,12 +179,12 @@ func EvalInherentMethodAnno(
 }
 
 type pendingInherentMethod struct {
-	method  *ast.InherentMethod
-	bodySig *ast.FnType
-	norm    []string
-	body    *ast.List
-	tok     *tokens.Token
-	retTok  *tokens.Token
+	method    *ast.InherentMethod
+	bodySig   *ast.FnType
+	paramPats []ast.Node
+	body      *ast.List
+	tok       *tokens.Token
+	retTok    *tokens.Token
 }
 
 func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -257,7 +257,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			seen[nameSym.Value] = true
 
 			argsNode := msgRest.Value[1]
-			normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, pa.bodySig)
+			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, pa.bodySig)
 			if err != nil {
 				return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", def.Name.Value, nameSym.Value, err)
 			}
@@ -274,6 +274,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				Args:      argsNode,
 				Body:      body,
 				Type:      pa.callSig,
+				ParamPats: paramPats,
 				NormArgs:  normArgs,
 				HasSpread: hasSpread,
 			}
@@ -285,12 +286,12 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				Sig:        pa.callSig,
 			}
 			pending = append(pending, &pendingInherentMethod{
-				method:  method,
-				bodySig: pa.bodySig,
-				norm:    normArgs,
-				body:    body,
-				tok:     clauseTok,
-				retTok:  retTok,
+				method:    method,
+				bodySig:   pa.bodySig,
+				paramPats: paramPats,
+				body:      body,
+				tok:       clauseTok,
+				retTok:    retTok,
 			})
 
 		default:
@@ -315,7 +316,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 
 	for _, pm := range pending {
 		bodyEnv := implScopeEnv.Extend()
-		bindParamsToTypeEnv(bodyEnv, pm.norm, pm.bodySig)
+		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, implScopeEnv); err != nil {
+			env.RestoreNominalTable(def, snap)
+			return nil, err
+		}
 		if len(pm.bodySig.Constraints) > 0 {
 			bodyEnv.AddConstraints(pm.bodySig.Constraints...)
 		}

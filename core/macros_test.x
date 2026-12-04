@@ -99,20 +99,21 @@ describe "core/macros"
                 eq r_vec "empty-vec"
                 eq r_list "empty-list"
         test "works inside defn, anonymous fn, and nested cond"
-            let tag_fn
-                fn [(Int n)]
-                    cond
-                        (= n 10)
-                            cond
-                                (= 1 1) "ten"
-                                true "never"
-                        true "other"
+            let tags
+                map
+                    fn [n]
+                        cond
+                            (= n 10)
+                                cond
+                                    (= 1 1) "ten"
+                                    true "never"
+                            true "other"
+                    list 10 3
             all
                 eq (classify 0) "zero"
                 eq (classify 1) "one"
                 eq (classify 9) "many"
-                eq (tag_fn 10) "ten"
-                eq (tag_fn 3) "other"
+                eq tags (list "ten" "other")
 
     describe "thread-first (->)"
         test "handles single value and inline arithmetic pipelines"
@@ -132,8 +133,8 @@ describe "core/macros"
             let multiline
                 -> u
                     User.label
-                    (fn [(Str s)] (concat "label=" s))
-            let inline (-> u User.label (fn [(Str s)] (concat "inline=" s)))
+                    (fn [s] (concat "label=" s))
+            let inline (-> u User.label (fn [s] (concat "inline=" s)))
             all
                 eq multiline "label=alice:30"
                 eq inline "inline=alice:30"
@@ -197,7 +198,7 @@ describe "core/macros"
             let via_fn
                 ->> (list 1 2 3)
                     map (fn [n] (+ n 10))
-                    (fn [((List Int) xs)] (reduce + 0 xs))
+                    (fn [xs] (reduce + 0 xs))
             all
                 eq via_type "#1#3#4"
                 eq via_proto "#7#8"
@@ -261,3 +262,38 @@ describe "core/macros"
                     {:name n}
                         n
             eq city_check "alice-in-Paris"
+
+        test "unwrap extracts unnamed struct from concrete and generic nominal structs"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let raw (unwrap u)
+            let raw_box (unwrap (Box {:val 42}))
+            all
+                eq (raw :name) "alice"
+                eq (raw :age) 30
+                eq (raw_box :val) 42
+                eq (User raw) u
+
+        test "parameter destructuring works uniformly in defn, msg, and anonymous fn"
+            anno user_summary [User] Str
+            defn user_summary [{:name n :profile {:city c}}]
+                concat n "@" c
+
+            anno swap_pair [[a b]] [b a]
+            defn swap_pair [[a b]]
+                [b a]
+
+            anno tag_label [(Tag Str)] Str
+            defn tag_label [(Tag s)]
+                concat "#" s
+
+            let u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
+            let cities (map (fn [{:profile {:city c}}] c) (list u))
+            let unwrapped_tags (map (fn [(Tag s)] s) (list (Tag "a") (Tag "b")))
+            let piped (-> u (fn [{:name n :age a}] (concat n ":" (str a))))
+            all
+                eq (user_summary u) "ada@London"
+                eq (swap_pair ["k" 1]) [1 "k"]
+                eq (tag_label (Tag "v1")) "#v1"
+                eq cities (list "London")
+                eq unwrapped_tags (list "a" "b")
+                eq piped "ada:36"

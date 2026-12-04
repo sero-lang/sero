@@ -24,16 +24,16 @@ type Check (List Failure)
 
 impl Check
     anno passed? [Check] Bool
-    msg passed? [c]
-        = (unwrap c) '()
+    msg passed? [(Check fs)]
+        = fs '()
 
     anno failures [Check] (List Failure)
-    msg failures [c]
-        unwrap c
+    msg failures [(Check fs)]
+        fs
 
     anno messages [Check] (List Str)
-    msg messages [c]
-        failure_messages (unwrap c)
+    msg messages [(Check fs)]
+        failure_messages fs
 
 struct TestCase {
     :name Str
@@ -54,12 +54,12 @@ struct CaseResult {
 
 impl CaseResult
     anno passed? [CaseResult] Bool
-    msg passed? [r]
-        = (r :failures) '()
+    msg passed? [{:failures fs}]
+        = fs '()
 
     anno messages [CaseResult] (List Str)
-    msg messages [r]
-        failure_messages (r :failures)
+    msg messages [{:failures fs}]
+        failure_messages fs
 
 struct Summary {
     :passed Int
@@ -69,8 +69,8 @@ struct Summary {
 
 impl Summary
     anno ok? [Summary] Bool
-    msg ok? [s]
-        = (s :failed) 0
+    msg ok? [{:failed n}]
+        = n 0
 
 ; --- Assertions ---
 
@@ -161,8 +161,8 @@ defn prefix_all [prefix fs]
             cons (Failure {:msg (concat prefix ": " (head :msg)) :line (head :line) :col (head :col)}) (prefix_all prefix (cdr fs))
 
 anno label [Str Check] Check
-defn label [msg c]
-    Check (prefix_all msg (unwrap c))
+defn label [msg (Check fs)]
+    Check (prefix_all msg fs)
 
 ; --- Test & Suite Constructors ---
 
@@ -224,10 +224,10 @@ defn run [t]
     Summary {:passed (count_passed results) :failed (count_failed results) :results results}
 
 anno format_failure [Failure] Str
-defn format_failure [f]
-    if (= (f :line) 0)
-        f :msg
-        concat (str (f :line)) ":" (str (f :col)) ": " (f :msg)
+defn format_failure [{:msg msg :line line :col col}]
+    if (= line 0)
+        msg
+        concat (str line) ":" (str col) ": " msg
 
 anno print_failures [(List Failure)] Nil
 defn print_failures [fs]

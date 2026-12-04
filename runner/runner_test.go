@@ -387,7 +387,7 @@ run_deploy (args)
 	})
 
 	t.Run("Phase 2 statically rejects invalid field access on generated DeployOpts", func(t *testing.T) {
-		badScript := script + "\nlet check_bad (fn [(DeployOpts o)] (o :nonexistent))\n"
+		badScript := script + "\nanno check_bad [DeployOpts] Int\ndefn check_bad [o]\n    o :nonexistent\n"
 		badPath := writeTempScript(t, "deploy_bad.x", badScript)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{badPath}, &stdout, &stderr)

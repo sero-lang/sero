@@ -99,11 +99,15 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 		}
 		seen[p.Value] = true
 		// Record concrete inferred type on the binding symbol so Phase 3 can preserve
-		// concrete FnType / NominalType / VecType on values across REPL lines.
+		// concrete FnType / NominalType / VecType / StructType on values across REPL lines.
 		if valType != nil && !ast.ContainsTypeVar(valType) {
-			switch valType.(type) {
+			switch vt := valType.(type) {
 			case *ast.FnType, *ast.NominalType, *ast.VecType:
 				p.SetType(valType)
+			case *ast.StructType:
+				if vt.Entries != nil {
+					p.SetType(valType)
+				}
 			}
 		}
 		return []boundPatternVar{{sym: p, typ: valType}}, nil
@@ -218,6 +222,29 @@ func checkIrrefutableNominalHead(head ast.Node, target *ast.NominalType, env *Ty
 	}
 	if patNT.Def != target.Def || !ast.IsAssignableTo(target, patNT) {
 		return typeErr(nodeToken(head, nil), "nominal pattern %s cannot destructure value of type %s", head.String(), ast.TypeName(target))
+	}
+	return nil
+}
+
+// bindParamPatternsToTypeEnv validates each parameter pattern in pats against its
+// corresponding type in fnType (sharing one duplicate-binding set across all parameters)
+// and binds every extracted variable into bodyEnv.
+func bindParamPatternsToTypeEnv(bodyEnv *TypeEnv, pats []ast.Node, fnType *ast.FnType, env *TypeEnv) error {
+	seen := make(map[string]bool, len(pats))
+	for i, pat := range pats {
+		var paramType ast.TypeAsserter
+		if vt, isVar := fnType.Args[i].(*ast.VariadicType); isVar {
+			paramType = &ast.ListType{Token: vt.Token, ElementType: vt.ElementType}
+		} else {
+			paramType = fnType.Args[i]
+		}
+		vars, err := checkIrrefutablePattern(pat, paramType, env, seen)
+		if err != nil {
+			return err
+		}
+		for _, bv := range vars {
+			bodyEnv.SetReplace(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ})
+		}
 	}
 	return nil
 }

@@ -297,7 +297,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 
 		sig := hdr.CallSigs[methodSym.Value]
 		argsNode := msgRest.Value[1]
-		normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, sig)
+		paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, sig)
 		if err != nil {
 			return nil, &EvalError{
 				Token:    argsNode.GetToken(),
@@ -312,6 +312,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
 			Env:       env,
 			Type:      sig,
+			ParamPats: paramPats,
 			NormArgs:  normArgs,
 			HasSpread: hasSpread,
 		}

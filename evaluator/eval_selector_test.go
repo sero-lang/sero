@@ -109,7 +109,7 @@ let u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
 
 let u1_updated ((u1 :name "bob") :profile ((u1 :profile) :city "Tokyo"))
 
-let btn (Button {:label "Save" :on_click (fn [(Str arg)] (concat "saved:" arg))})
+let btn (Button {:label "Save" :on_click (fn [arg] (concat "saved:" arg))})
 concat (u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_updated :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))
 `
 		val, err := evalTestCode(t, env, nil, code)

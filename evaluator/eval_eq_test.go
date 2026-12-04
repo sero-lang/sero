@@ -278,7 +278,10 @@ defn is_eq [v]
         _
             false
 
-concat (str (is_eq 1)) (str (is_eq (list 1 2))) (str (is_eq {:a 1})) (str (is_eq (User {:id 1}))) (str (is_eq (Secret 1))) (str (is_eq (fn [(Int x)] x))) (str (is_eq {:f (fn [(Int x)] x)})) (str (is_eq {:s (Secret 1)}))
+anno id_int [Int] Int
+defn id_int [x] x
+
+concat (str (is_eq 1)) (str (is_eq (list 1 2))) (str (is_eq {:a 1})) (str (is_eq (User {:id 1}))) (str (is_eq (Secret 1))) (str (is_eq id_int)) (str (is_eq {:f id_int})) (str (is_eq {:s (Secret 1)}))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

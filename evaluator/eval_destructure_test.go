@@ -212,3 +212,75 @@ derive [Eq]
 		assert.Contains(t, err.Error(), "Eq")
 	})
 }
+
+func TestUnwrapNominalStructAndParamDestructuringRuntime(t *testing.T) {
+	t.Run("unwrap extracts underlying unnamed struct from concrete and generic nominal structs", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+
+		code := `
+struct User {:name Str :age Int}
+struct Box [a] {:val a}
+
+let u (User {:name "alice" :age 30})
+let raw (unwrap u)
+let raw_box (unwrap (Box {:val 42}))
+let rebuilt (User raw)
+concat (raw :name) ":" (str (raw :age)) ":" (str (raw_box :val)) ":" (str (= raw (unwrap rebuilt))) ":" (str (car (raw.entries)))
+`
+		got := mustEvalDestructure(t, code, env)
+		assert.Equal(t, `alice:30:42:true:[ :age 30 ]`, got.String())
+	})
+
+	t.Run("parameter destructuring runs in defn, inherent msg, protocol msg, and anonymous fn (including IIFE, HOF, struct/vec literals)", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [->]
+
+struct Profile {:city Str}
+struct User {:name Str :profile Profile}
+type Flags (Vec Str)
+type Tag [a] a
+
+protocol Labelable [a]
+    anno label [a] Str
+
+impl Labelable User
+    msg label [{:name n :profile {:city c}}]
+        concat n "@" c
+
+impl Flags
+    anno count_all [Flags] Int
+    msg count_all [(Flags items)]
+        items.len
+
+anno summarize [User [Str Int] (Tag Str) Str ..Int] Str
+defn summarize [(User {:name n}) [k v] (Tag t) _ ..rest]
+    concat n "|" k "=" (str v) "|" t "|" (str rest)
+
+anno map_list [(Fn [a] b) (List a)] (List b)
+defn map_list [f xs]
+    match (car xs)
+        Nil
+            '()
+        head
+            cons (f head) (map_list f (cdr xs))
+
+struct Handler {:on_user (Fn [User] Str)}
+
+let u (User {:name "ada" :profile (Profile {:city "London"})})
+let h (Handler {:on_user (fn [{:name n :profile {:city c}}] (concat n " in " c))})
+let fl (Flags ["v" "q"])
+let from_defn (summarize u ["port" 8080] (Tag "prod") "skip" 1 2)
+let from_proto (u.label)
+let from_inherent (fl.count_all)
+let from_hof (map_list (fn [(Tag s)] (concat "#" s)) (list (Tag "a") (Tag "b")))
+let from_iife (-> u (fn [{:name n}] (concat "hi:" n)))
+let from_handler ((h :on_user) u)
+let from_var_iife ((fn [_ ..xs] (str xs)) "ignored" 7 8)
+concat from_defn " / " from_proto " / " (str from_inherent) " / " (str from_hof) " / " from_iife " / " from_handler " / " from_var_iife
+`
+		got := mustEvalDestructure(t, code, env)
+		assert.Equal(t, "ada|port=8080|prod|( 1 2 ) / ada@London / 2 / ( #a #b ) / hi:ada / ada in London / ( 7 8 )", got.String())
+	})
+}

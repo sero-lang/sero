@@ -41,7 +41,15 @@ cfg :count
 ```
 
 - **Exact field sets for unnamed structs**: `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to `Struct` / `Expr`, while nominal `struct` values only match their own nominal type (or `Any` / protocols they `impl`).
-- **Opt-in structural equality (`derive [Eq]`)**: nominal `struct`s and `type`s do not inherit `Eq` automatically. Wrap a definition in `derive [Eq]` (from `core/macros.x`, auto-imported in the REPL) to generate a structural `impl Eq` (including `where (Eq a)` constraints for parameterized types):
+- **Unpacking to an unnamed struct (`unwrap`)**: `(unwrap u)` extracts a nominal `struct`'s underlying immutable unnamed record (`{:name Str :age Int}` for `User`, or `{:value Int}` for `(Box Int)`) in O(1) without copying — useful for passing to `Struct`-accepting primitives, inspecting `.entries`, or structural `Eq`:
+
+```lisp
+let u (User {:name "alice" :age 30})
+let raw (unwrap u)        ; {:age 30 :name "alice"} : {:age Int :name Str}
+let rebuilt (User raw)    ; User
+```
+
+- **Opt-in structural equality (`derive [Eq]`)**: nominal `struct`s and `type`s do not inherit `Eq` automatically. Wrap a definition in `derive [Eq]` (from `core/macros.x`, auto-imported in the REPL) to generate a structural `impl Eq` (expanding to `(= (unwrap a) (unwrap b))` with `where (Eq a)` constraints for parameterized types):
 
 ```lisp
 import core [derive]

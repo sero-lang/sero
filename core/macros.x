@@ -95,31 +95,16 @@ defmacro derive [protos def_form]
             p
                 cons `(~proto ~p) (map_constraints proto (cdr params))
 
-    anno build_field_eq [(List [Keyword Any]) Any Any] Any
-    defn build_field_eq [entries a b]
-        match (car entries)
-            Nil
-                true
-            [k _]
-                local [rest (cdr entries)
-                       cmp `(= (~a ~k) (~b ~k))]
-                    match (car rest)
-                        Nil
-                            cmp
-                        _
-                            `(if ~cmp ~(build_field_eq rest a b) false)
-
-    let kind (car def_form)
     let after_kind (cdr def_form)
     let name (car after_kind)
     let rest1 (cdr after_kind)
     let second (car rest1)
-    let [type_params body]
+    let type_params
         match second
             (Vec params)
-                [params (car (cdr rest1))]
+                params
             _
-                [[] second]
+                []
     let param_list (vec_to_list type_params 0)
     let target
         if (= (type_params.len) 0)
@@ -131,10 +116,7 @@ defmacro derive [protos def_form]
         if (= proto 'Eq)
             local [a (gensym "a")
                    b (gensym "b")
-                   eq_body (if (= kind 'type)
-                               `(= (unwrap ~a) (unwrap ~b))
-                               (build_field_eq (body.entries) a b))
-                   msg_form `(msg = [~a ~b] ~eq_body)]
+                   msg_form `(msg = [~a ~b] (= (unwrap ~a) (unwrap ~b)))]
                 if (= (type_params.len) 0)
                     `(impl Eq ~target ~msg_form)
                     local [where_form (cons 'where (map_constraints 'Eq param_list))]
