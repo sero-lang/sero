@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sero-lang/lm/ast"
@@ -71,12 +72,15 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 		return 1
 	}
 
+	scriptDir := resolveScriptDir(filePath)
+
 	exitCode := 0
 	evaluator.WithIsolatedModules(func() {
 		ctx := evaluator.ProcessContext{
-			Args:   scriptArgs,
-			Stdout: stdout,
-			Stderr: stderr,
+			Args:      scriptArgs,
+			Stdout:    stdout,
+			Stderr:    stderr,
+			ScriptDir: scriptDir,
 		}
 		evaluator.WithProcessContext(ctx, func() {
 			env := ast.NewEnvironment()
@@ -106,6 +110,17 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 	})
 
 	return exitCode
+}
+
+func resolveScriptDir(filePath string) string {
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		return filepath.Dir(filePath)
+	}
+	if resolved, err := filepath.EvalSymlinks(absPath); err == nil {
+		return filepath.Dir(resolved)
+	}
+	return filepath.Dir(absPath)
 }
 
 func writeLine(w io.Writer, msg string) {

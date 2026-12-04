@@ -19,13 +19,13 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
 
 ```bash
 # Run the interactive REPL
-go run main.go                  # or: ./tasks.x run
+go run main.go                  # or: lake run
 
 # Build the binary (outputs ./lisp-pic)
-go run main.go tasks.x build    # or: ./tasks.x build (once lm is on PATH)
+go build -o lisp-pic main.go    # or: lake build
 
 # Run Go tests
-go test ./...                   # or: ./tasks.x test
+go test ./...                   # or: lake test
 
 # Run an lm source file directly or via `lm run` (trailing args passed verbatim to core/os.args)
 go run main.go run path/to/app.x --port 8080
@@ -34,9 +34,9 @@ go run main.go path/to/script.x --port 8080
 # Run self-hosted lm tests (*_test.x)
 go run main.go test [-v] [-run regexp] [paths...]
 
-# List or run project tasks (replaces Makefile)
-go run main.go tasks.x --help
-go run main.go tasks.x check
+# List or run project tasks with lake (reads ./tasks.x)
+lake --help
+lake check
 ```
 
 > **Note:** Built-in `core/` modules are embedded in the `lm` binary via `go:embed` (falling back when `core/` is not found on disk), so standalone `#!/usr/bin/env lm` scripts work from any directory. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.

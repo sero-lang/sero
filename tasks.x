@@ -1,37 +1,48 @@
-#!/usr/bin/env lm
-
-import core [Err Empty]
+import core [Err Empty Result]
 import core/cmd [$!]
 import core/os [eprintln]
-import core/task [deftask run_cli exec]
+import task [deftask $]
 
 let default_app "lisp-pic"
 
+anno run_vet [] (Result Str Nil)
+defn run_vet []
+    $ go vet "./..."
+
+anno run_go_tests [] (Result Str Nil)
+defn run_go_tests []
+    $ go test "./..."
+
+anno run_lm_tests [(Vec Str)] (Result Str Nil)
+defn run_lm_tests [paths]
+    $ go run main.go test ~..paths
+
 deftask build
     :doc "Build the executable"
+    :default
     :kwarg out Str {:long "out" :short "o" :default default_app :desc "Output binary path"}
-    exec go build -o ~out main.go
+    $ go build -o ~out main.go
 
 deftask run
     :doc "Start the interactive REPL"
-    exec go run main.go
+    $ go run main.go
 
 deftask test
     :doc "Run all Go tests"
-    exec go test "./..."
+    run_go_tests
 
 deftask test_lm
     :doc "Run self-hosted lm test suites (*_test.x)"
     :arg paths (Vec Str) "Optional test files or directories"
-    exec go run main.go test ~..paths
+    run_lm_tests paths
 
 deftask fmt
     :doc "Format all Go files"
-    exec go fmt "./..."
+    $ go fmt "./..."
 
 deftask vet
     :doc "Vet all Go packages"
-    exec go vet "./..."
+    run_vet
 
 deftask check
     :doc "Run formatting, vet, Go tests, and lm tests"
@@ -41,15 +52,15 @@ deftask check
         out
             let unformatted ((out :stdout).trim)
             if (unformatted.empty?)
-                match (vet)
+                match (run_vet)
                     (Err e)
                         Err e
                     Nil
-                        match (test)
+                        match (run_go_tests)
                             (Err e)
                                 Err e
                             Nil
-                                test_lm []
+                                run_lm_tests []
                 do
                     eprintln "Unformatted files:\n" unformatted
                     Err "gofmt check failed"
@@ -57,7 +68,4 @@ deftask check
 deftask clean
     :doc "Remove built binary"
     :kwarg out Str {:long "out" :short "o" :default default_app :desc "Binary path to remove"}
-    exec rm -f ~out
-
-run_cli {:name "./tasks.x" :desc "lm build, test, and verification tasks" :default "build"}
-    , [build run test test_lm fmt vet check clean]
+    $ rm -f ~out

@@ -21,12 +21,13 @@ func (e ExitSignal) Error() string {
 }
 
 // ProcessContext supplies script CLI arguments, standard output/error writers,
-// and environment lookup for `print`/`println` and the `core/os` module.
+// environment lookup, and the running script's resolved directory for module loading.
 type ProcessContext struct {
 	Args      []string
 	Stdout    io.Writer
 	Stderr    io.Writer
 	LookupEnv func(string) (string, bool)
+	ScriptDir string
 }
 
 var (
@@ -79,6 +80,13 @@ func currentArgs() []string {
 	cp := make([]string, len(args))
 	copy(cp, args)
 	return cp
+}
+
+func currentScriptDir() string {
+	processCtxMu.RLock()
+	dir := processCtx.ScriptDir
+	processCtxMu.RUnlock()
+	return dir
 }
 
 func lookupProcessEnv(key string) (string, bool) {

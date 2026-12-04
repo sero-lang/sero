@@ -444,6 +444,12 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	case *Protocol:
 		return target.HasImplForValue(n)
 	case *Union:
+		if target == ExpType {
+			switch n.(type) {
+			case *Spread, *Quote, *Unquote:
+				return true
+			}
+		}
 		for _, variant := range target.Variants {
 			if MatchesValue(variant, n) {
 				return true

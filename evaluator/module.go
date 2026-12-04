@@ -71,34 +71,77 @@ type moduleSourceFile struct {
 	content []byte
 }
 
-func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
+func readDiskModuleFiles(diskDir string) ([]moduleSourceFile, error) {
+	files, err := os.ReadDir(diskDir)
+	if err != nil {
+		return nil, err
+	}
+	sources := make([]moduleSourceFile, 0, len(files))
+	for _, file := range files {
+		if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") && !strings.HasSuffix(file.Name(), "_test.x") {
+			filePath := filepath.Join(diskDir, file.Name())
+			content, err := os.ReadFile(filePath)
+			if err != nil {
+				return nil, fmt.Errorf("error reading file %s: %w", file.Name(), err)
+			}
+			sources = append(sources, moduleSourceFile{
+				name:    file.Name(),
+				path:    filePath,
+				content: content,
+			})
+		}
+	}
+	return sources, nil
+}
+
+func moduleSearchBases() ([]string, error) {
+	bases := make([]string, 0, 3)
+	addBase := func(dir string) {
+		if dir == "" {
+			return
+		}
+		clean := filepath.Clean(dir)
+		for _, existing := range bases {
+			if existing == clean {
+				return
+			}
+		}
+		bases = append(bases, clean)
+	}
+
+	if scriptDir := currentScriptDir(); scriptDir != "" {
+		addBase(scriptDir)
+	}
 	projectRoot, err := GetProjectRoot()
 	if err != nil {
 		return nil, err
 	}
+	if projectRoot != "" {
+		addBase(projectRoot)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	addBase(cwd)
+	return bases, nil
+}
 
-	diskDir := filepath.Join(projectRoot, moduleName)
-	files, diskErr := os.ReadDir(diskDir)
-	if diskErr == nil {
-		sources := make([]moduleSourceFile, 0, len(files))
-		for _, file := range files {
-			if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") && !strings.HasSuffix(file.Name(), "_test.x") {
-				filePath := filepath.Join(diskDir, file.Name())
-				content, err := os.ReadFile(filePath)
-				if err != nil {
-					return nil, fmt.Errorf("error reading file %s: %w", file.Name(), err)
-				}
-				sources = append(sources, moduleSourceFile{
-					name:    file.Name(),
-					path:    filePath,
-					content: content,
-				})
+func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
+	isCore := moduleName == "core" || strings.HasPrefix(moduleName, "core/")
+
+	if isCore {
+		projectRoot, err := GetProjectRoot()
+		if err != nil {
+			return nil, err
+		}
+		if projectRoot != "" {
+			diskDir := filepath.Join(projectRoot, moduleName)
+			if sources, diskErr := readDiskModuleFiles(diskDir); diskErr == nil && len(sources) > 0 {
+				return sources, nil
 			}
 		}
-		return sources, nil
-	}
 
-	if moduleName == "core" || strings.HasPrefix(moduleName, "core/") {
 		embedDir := "."
 		if strings.HasPrefix(moduleName, "core/") {
 			embedDir = strings.TrimPrefix(moduleName, "core/")
@@ -125,9 +168,24 @@ func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
 			}
 			return sources, nil
 		}
+		return nil, fmt.Errorf("cannot load module %s: %w", moduleName, embedErr)
 	}
 
-	return nil, fmt.Errorf("cannot load module %s: %w", moduleName, diskErr)
+	bases, err := moduleSearchBases()
+	if err != nil {
+		return nil, err
+	}
+	var lastErr error
+	for _, base := range bases {
+		diskDir := filepath.Join(base, moduleName)
+		sources, diskErr := readDiskModuleFiles(diskDir)
+		if diskErr == nil {
+			return sources, nil
+		}
+		lastErr = diskErr
+	}
+
+	return nil, fmt.Errorf("cannot load module %s: %w", moduleName, lastErr)
 }
 
 // LoadModule loads and caches a directory-based module relative to GetProjectRoot(),

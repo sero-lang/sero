@@ -13,13 +13,14 @@
 // ProtocolFn, BoundMethod, struct getters/setters (user :name / user :name v),
 // and type construction (MyInt 1, User {...}).
 //
-// Modules: LoadModule loads every non-test .x file (skipping *_test.x) in
-// <project root>/<name> (falling back to embedded core/ sources when core/...
-// is not on disk) into one shared env (invoking any registered
-// NativeModulePreloader first to inject module-private native primitives) and
-// caches the result in moduleRegistery. WithIsolatedModules runs a callback
-// with a fresh temporary cache. The project root is found by GetProjectRoot,
-// which walks up from the cwd to the directory holding main.go.
+// Modules: LoadModule loads every non-test .x file (skipping *_test.x) into one
+// shared env (invoking any registered NativeModulePreloader first to inject
+// module-private native primitives) and caches the result in moduleRegistery.
+// Non-core imports search (1) the active script's symlink-resolved directory
+// (ProcessContext.ScriptDir), (2) GetProjectRoot() (walking up from cwd to
+// main.go), and (3) cwd. core/... imports check disk under GetProjectRoot()
+// first and fall back to embedded core/ sources. WithIsolatedModules runs a
+// callback with a fresh temporary cache.
 //
 // Errors are *EvalError, printed as "Eval: L:C: msg\n". match panics when no
 // clause matches.
@@ -44,6 +45,8 @@
 //	int.go           Go handlers for built-in Int messages (+, -, <, <=, >, >=)
 //	bool.go          Go handlers for built-in Bool messages (not)
 //	struct_methods.go Go handlers for built-in unnamed Struct messages (entries) and Struct constructor from pairs
-//	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec primitive)
+//	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec / __cmd_exec_stream primitives)
+//	fs.go            Native module preloader for core/fs (__fs_read_file, __fs_exists)
 //	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, eprint/eprintln, exit)
+//	parse.go         Native module preloader for core/parser (__parser_parse)
 package evaluator

@@ -10,18 +10,18 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 ## Commands
 | Task | Command |
 |---|---|
-| REPL | `go run main.go` / `./tasks.x run` |
-| Build | `go run main.go tasks.x build` (outputs `./lisp-pic`) |
-| Tests | `go test ./...` / `go run main.go tasks.x test` |
-| Self-hosted tests | `go run main.go test` / `go run main.go tasks.x test_lm` |
+| REPL | `go run main.go` / `lake run` |
+| Build | `go build -o lisp-pic main.go` / `lake build` |
+| Tests | `go test ./...` / `lake test` |
+| Self-hosted tests | `go run main.go test` / `lake test_lm` |
 | Single test | `go test ./evaluator -run 'TestEval/quote'` |
-| Format | `go fmt ./...` / `go run main.go tasks.x fmt` |
-| Full check | `go run main.go tasks.x check` (`gofmt` + `go vet` + `go test` + `lm test`) |
+| Format | `go fmt ./...` / `lake fmt` |
+| Full check | `lake check` (`gofmt` + `go vet` + `go test` + `lm test`) |
 | Package overview | `go doc ./typechecker` (any package) |
 
 **Test baseline:** all packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.x` suites pass `go run main.go test`.
 
-**Module resolution:** `evaluator.GetProjectRoot()` walks up from the cwd to the directory containing `main.go`; `core/...` falls back to embedded `core.FS` (`core/embed.go`) when not found on disk so standalone `#!/usr/bin/env lm` scripts run from any directory.
+**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `main.go`), and (3) `os.Getwd()`. `core/...` checks disk under `GetProjectRoot()` first and falls back to embedded `core.FS` (`core/embed.go`) so standalone `#!/usr/bin/env lm` scripts run from any directory.
 
 ## Pipeline & layout
 ```

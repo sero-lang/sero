@@ -103,17 +103,19 @@ Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/c
 | `flags` | `(Fn [] Flags)` — parsed bare flags from `(os.args)` |
 | `kwargs` | `(Fn [] Kwargs)` — parsed key-value options from `(os.args)` |
 
-## Task Runner Module (`core/task`)
+## Filesystem Module (`core/fs`)
 
-Import explicitly via `import core/task [...]` ([core/task/base.x](../../core/task/base.x), [core/task/doc.x](../../core/task/doc.x), [core/task/exec.x](../../core/task/exec.x), [core/task/parse.x](../../core/task/parse.x), [core/task/runner.x](../../core/task/runner.x), [core/task/syntax.x](../../core/task/syntax.x)). Pure-`lm` Rake/Makefile-style task runner with typed positional args, kwargs, flags, strict schema-aware CLI parsing, and automatic `--help` / `--list` / `help <task>` documentation. Pair with `#!/usr/bin/env lm` for standalone executable taskfiles (such as [tasks.x](../../tasks.x)):
+Import explicitly via `import core/fs [...]` ([core/fs/fs.x](../../core/fs/fs.x)). Minimal filesystem inspection and file reading:
 
 | Name | Signature / Purpose |
 |---|---|
-| `deftask` | `defmacro deftask [name ..clauses]` — defines a normal typed function `name` returning `(Result Str Nil)` plus task metadata. Supports 4-space indented `:doc "..."`, `:arg var Type "desc"` (or `{:default ... :desc "..."}`), `:kwarg var Type {:long "..." :short "..." :default ... :desc "..."}`, and `:flag var {:long "..." :short "..." :desc "..."}` clauses; supported types are `Str`, `Int`, `(Maybe Str)`, `(Maybe Int)`, `(Vec Str)`, `(Vec Int)` (and `Bool` for `:flag`). Compose tasks by calling them directly as ordinary functions |
-| `exec` | `defmacro exec [..tokens]` — echoes `+ <cmd...>` to stderr, streams output live via `core/cmd` `.exec`, and returns `(Result Str Nil)` (`nil` on exit `0`, `Err` on spawn error or non-zero exit) |
-| `ok_exec` | `(Fn [(Result ExecError Int)] (Result Str Nil))` — converts a raw `core/cmd.$` / `.exec` result into `(Result Str Nil)` |
-| `format_cmd` | `(Fn [Command] Str)` — formats a `Command` as `+ prog args...` with shell-safe quoting for spaces/newlines |
-| `app` / `run_cli` | `defmacro app [opts? [t1 t2 ...]]` builds a pure `App` from task names; `defmacro run_cli [opts? [t1 t2 ...]]` dispatches against `(os.args)` and exits with `0` (ok/help), `1` (runtime `Err`), or `2` (CLI usage/validation error) |
-| `dispatch` | `(Fn [App (Vec Str)] DispatchResult)` — pure CLI dispatcher supporting `-h`/`--help`, `-l`/`--list`, `help <task>`, `<task> --help`, `:default` task, strict option validation, and schema-aware flag/kwarg/positional parsing |
-| `format_help` / `format_list` / `format_task_help` | Pure documentation formatters returning `Str` for app overview, task list, and per-task typed parameter help |
-| `Task` / `App` / `DispatchResult` | Core immutable data types (`ArgSpec`, `KwargSpec`, `FlagSpec`, `ParsedInput`, `TaskFailure`, `TaskResult`) |
+| `read_file` | `(Fn [Str] (Result Str Str))` — read the entire file at `path` into a `Str`, or return `Err` with the OS error message |
+| `exists?` | `(Fn [Str] Bool)` — return `true` if `path` exists on disk, `false` otherwise |
+
+## Parser Module (`core/parser`)
+
+Import explicitly via `import core/parser [...]` ([core/parser/parser.x](../../core/parser/parser.x)). Parses `lm` source code into its AST while preserving original `line:col` tokens:
+
+| Name | Signature / Purpose |
+|---|---|
+| `parse` | `(Fn [Str] (Result Str (List Expr)))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection or `eval`), or return `Err` with formatted parser errors |

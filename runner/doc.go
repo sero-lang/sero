@@ -11,8 +11,8 @@
 //
 // File map:
 //
-//	doc.go          package overview
-//	runner.go       RunCLI, RunFile, usage output
-//	runner_test.go  unit tests and end-to-end mini defcmd macro integration test
-//	task_test.go    end-to-end core/task integration tests from an external directory
+//	doc.go                      package overview
+//	runner.go                   RunCLI, RunFile, symlink-aware script-dir resolution, usage output
+//	runner_test.go              unit tests and end-to-end mini defcmd macro integration test
+//	module_resolution_test.go   script-dir, symlink, cwd, and embedded core/ module resolution tests
 package runner
