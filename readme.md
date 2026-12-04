@@ -39,7 +39,71 @@ lake --help
 lake check
 ```
 
-> **Note:** Built-in `core/` modules are embedded in the `lm` binary via `go:embed` (falling back when `core/` is not found on disk), so standalone `#!/usr/bin/env lm` scripts work from any directory. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.
+## Building & Installing Standalone `lm`
+
+`lm` compiles into a single self-contained native binary. All built-in `core/` standard library modules are embedded in the binary via `go:embed` ([core/embed.go](core/embed.go)), so the installed executable runs from any directory with no external runtime dependencies and no need for this repository on disk.
+
+### Build a standalone binary
+
+```bash
+# Standard build
+go build -o lm .
+
+# Static, stripped binary (recommended for distribution / copying to another machine)
+CGO_ENABLED=0 go build -ldflags="-s -w" -o lm .
+```
+
+### Install onto `PATH`
+
+Choose either option:
+
+```bash
+# Option 1: Install to ~/.local/bin (make sure ~/.local/bin is in your PATH)
+mkdir -p ~/.local/bin
+CGO_ENABLED=0 go build -ldflags="-s -w" -o ~/.local/bin/lm .
+
+# Option 2: Install via Go (places `lm` in $(go env GOPATH)/bin)
+go install .
+```
+
+Verify the installation from outside the repo:
+
+```bash
+cd /tmp
+which lm
+lm --help
+```
+
+### Cross-compiling
+
+Because `lm` is pure Go, you can build standalone binaries for other platforms with `GOOS`/`GOARCH`:
+
+```bash
+GOOS=linux  GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/lm-linux-amd64 .
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/lm-darwin-arm64 .
+```
+
+### Using standalone `lm`
+
+Once `lm` is on your `PATH`, you can run it from anywhere:
+
+```bash
+lm                           # interactive multi-line REPL
+lm script.x arg1 arg2        # run a script directly
+lm run script.x arg1 arg2    # explicit run subcommand
+lm test                      # run *_test.x suites in the current directory
+```
+
+Executable scripts with a shebang also work from any directory:
+
+```lisp
+#!/usr/bin/env lm
+import core/os [println]
+
+println "hello from standalone lm"
+```
+
+> **Note:** When running from inside a directory containing a local `core/` folder with `.x` files, `lm` loads `core/` from disk (useful when developing `lm` itself); everywhere else it transparently falls back to the embedded `core/` modules. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.
 
 ---
 
