@@ -28,9 +28,9 @@ impl Printable (List a)
     where (Printable a)
     msg show [xs]
         match (car xs)
-            Nil
+            None
                 ""
-            head
+            (Some head)
                 concat (head.show) "," ((cdr xs).show)
 
 impl Printable (Box a)
@@ -81,9 +81,9 @@ impl Printable (List a)
     where (Printable a)
     msg show [xs]
         match (car xs)
-            Nil
+            None
                 ""
-            head
+            (Some head)
                 concat (head.show) ((cdr xs).show)
 
 impl Printable (Box a)
@@ -94,9 +94,9 @@ impl Printable (Box a)
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno render_existential [Printable] Str
@@ -296,9 +296,9 @@ protocol Size [a]
 impl Size (List a)
     msg size [xs]
         match (car xs)
-            Nil
+            None
                 0
-            _
+            (Some _)
                 + 1 ((cdr xs).size)
 
 let ok ((Box {:value 1}).lt (Box {:value 2}))
@@ -344,9 +344,9 @@ impl Printable (List a)
     where (Printable a)
     msg show [xs]
         match (car xs)
-            Nil
+            None
                 ""
-            head
+            (Some head)
                 concat (head.show) ((cdr xs).show)
 
 protocol Merge [a b out]

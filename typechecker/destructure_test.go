@@ -73,14 +73,15 @@ let {:missing m} (User {:name "a"})
 
 	t.Run("rejects refutable union pattern in let", func(t *testing.T) {
 		code := `
-anno f [(Union (Err Str) Int)] Int
+type Fail [e] e
+anno f [(Union (Fail Str) Int)] Int
 defn f [r]
-    let (Err msg) r
+    let (Fail msg) r
     1
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot destructure nominal pattern Err against")
+		assert.Contains(t, err.Error(), "cannot destructure nominal pattern Fail against")
 	})
 
 	t.Run("rejects literal pattern in let", func(t *testing.T) {
@@ -184,21 +185,22 @@ defn label [it]
 	t.Run("refutable nested pattern does NOT prematurely subtract variant from residual union", func(t *testing.T) {
 		code := `
 struct MyErr {:kind Keyword :msg Str}
-alias Res [e t] (Union (Err e) t)
+type Fail [e] e
+alias Res [e t] (Union (Fail e) t)
 
 anno handle [(Res MyErr Int)] Str
 defn handle [r]
     match r
-        (Err {:kind :not_found :msg m})
+        (Fail {:kind :not_found :msg m})
             concat "missing:" m
-        (Err {:msg m})
+        (Fail {:msg m})
             concat "other:" m
         n
             str (+ n 1)
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
-		assert.Equal(t, "(Fn [(Union (Err MyErr) Int)] Str)", ast.TypeName(typ))
+		assert.Equal(t, "(Fn [(Union (Fail MyErr) Int)] Str)", ast.TypeName(typ))
 	})
 
 	t.Run("nested vector and literal patterns", func(t *testing.T) {

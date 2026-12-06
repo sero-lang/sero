@@ -76,14 +76,18 @@ func (d *FnType) AssertType(node Node) (Node, error) {
 			return c, nil
 		}
 		return nil, fmt.Errorf("expected %s, got %s", d.String(), TypeName(c.Type))
+	case *EnumConstructor:
+		if c.Type != nil && IsAssignableTo(c.Type, d) {
+			return c, nil
+		}
+		return nil, fmt.Errorf("expected %s, got %s", d.String(), TypeName(c.Type))
 	default:
 		return nil, fmt.Errorf("expected %s, got %T", d.String(), node)
 	}
 }
 
 func (d *FnType) ZeroValue() Node {
-	// Functions don't have a meaningful zero value, return nil
-	return &Nil{Token: &tokens.Token{Type: "nil", Literal: "nil"}, Type: ANilType}
+	return UnitValue()
 }
 
 // verdict type

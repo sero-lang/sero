@@ -1,12 +1,12 @@
 import core [-> Empty]
-import core/testing [describe test all eq ok is_false is_nil]
+import core/testing [describe test all eq ok is_false is_none]
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno is_empty_any [a] Bool
@@ -74,16 +74,16 @@ describe "core/vec"
                 eq bare_len 3
                 eq bare_bound_len 3
                 eq (map Vec.len (list [1] [2 3] [])) (list 1 2 0)
-        test "get returns element in bounds and nil when out of bounds or empty"
+        test "get returns Some element in bounds and None when out of bounds or empty"
             let orig [10 20 30]
             let empty_vec []
             all
-                eq (orig.get 0) 10
-                eq (orig.get 1) 20
-                eq (orig.get 2) 30
-                is_nil (orig.get 3)
-                is_nil (orig.get 99)
-                is_nil (empty_vec.get 0)
+                eq (orig.get 0) (Some 10)
+                eq (orig.get 1) (Some 20)
+                eq (orig.get 2) (Some 30)
+                is_none (orig.get 3)
+                is_none (orig.get 99)
+                is_none (empty_vec.get 0)
         test "push returns a new vector without mutating or aliasing the original"
             let orig [10 20 30]
             let pushed1 (orig.push 40)
@@ -95,20 +95,20 @@ describe "core/vec"
                 eq pushed1 [10 20 30 40]
                 eq pushed2 [10 20 30 99]
                 eq pushed3 [10 20 30 50]
-        test "set returns an updated copy without mutating original, and nil out of bounds"
+        test "set returns Some updated copy without mutating original, and None out of bounds"
             let orig [10 20 30]
             let updated
                 match (orig.set 1 200)
-                    Nil
+                    None
                         []
-                    v
+                    (Some v)
                         v
             all
                 eq orig [10 20 30]
                 eq updated [10 200 30]
-                is_nil (orig.set 3 99)
-                is_nil (orig.set 10 99)
-                is_nil ([].set 0 1)
+                is_none (orig.set 3 99)
+                is_none (orig.set 10 99)
+                is_none ([].set 0 1)
         test "chains cleanly in -> pipelines and through type aliases"
             let piped_len (-> [1 2] (Vec.push 3) (Vec.push 4) Vec.len)
             let piped_empty (-> [1 2] (Vec.push 3) Vec.empty?)
@@ -127,20 +127,20 @@ describe "core/vec"
             let fs2 (fs.push (fn [x] (+ x 1)))
             let fs3
                 match (fs2.set 0 (fn [x] (+ x 10)))
-                    Nil
+                    None
                         fs2
-                    v
+                    (Some v)
                         v
             let f1
                 match (fs2.get 0)
-                    Nil
+                    None
                         id_int
-                    f
+                    (Some f)
                         f
             let f2
                 match (fs3.get 0)
-                    Nil
+                    None
                         id_int
-                    f
+                    (Some f)
                         f
             eq (+ (f1 5) (f2 5)) 21

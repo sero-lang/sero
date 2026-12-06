@@ -82,16 +82,20 @@ defn use_shadow [x]
 		mustLoadBuiltins(t, env)
 
 		code := `
-anno head_or_zero [..Int] Expr
+anno head_or_zero [..Int] Int
 defn head_or_zero [..xs]
-    car xs
+    match (car xs)
+        None
+            0
+        (Some h)
+            h
 
 anno join_with_prefix [Str ..Str] Str
 defn join_with_prefix [prefix ..parts]
     match (car parts)
-        (Str first)
+        (Some first)
             concat prefix ":" first
-        Nil
+        None
             prefix
 
 concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_prefix "tag" "a" "b") "," (join_with_prefix "empty")

@@ -40,6 +40,10 @@ func collectProtocolFnsForType(recvType ast.TypeAsserter, methodName string, env
 				for _, pf := range env.GetNominalProtocolFns(v.Def, methodName) {
 					addCandidate(pf)
 				}
+			case *ast.EnumType:
+				for _, pf := range env.GetNominalProtocolFns(v.Def, methodName) {
+					addCandidate(pf)
+				}
 			case *ast.Union:
 				if v == ast.ExpType {
 					return

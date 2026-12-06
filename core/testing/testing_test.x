@@ -1,5 +1,5 @@
 import core [-> Maybe]
-import core/testing [describe test test_case all eq neq ok is_false is_nil pass fail label run Check Failure CaseResult Summary]
+import core/testing [describe test test_case all eq neq ok is_false is_none pass fail label run Check Failure CaseResult Summary]
 
 type Score Int
 
@@ -10,17 +10,17 @@ impl Eq Score
 anno result_names [(List CaseResult)] (List Str)
 defn result_names [xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (head :name) (result_names (cdr xs))
 
 anno result_statuses [(List CaseResult)] (List Bool)
 defn result_statuses [xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (head.passed?) (result_statuses (cdr xs))
 
 describe "core/testing"
@@ -45,11 +45,12 @@ describe "core/testing"
                 eq 42 42
                 eq "hello" "hello"
                 eq true true
+                eq unit unit
                 eq (list 1 2 3) (list 1 2 3)
                 eq [1 2 3] [1 2 3]
                 eq {:x 1 :y "a"} {:x 1 :y "a"}
-                eq maybe_hit 10
-                eq maybe_miss nil
+                eq maybe_hit (Some 10)
+                eq maybe_miss None
                 eq (Score 7) (Score 7)
         test "eq works naturally in -> pipelines"
             -> 10
@@ -69,7 +70,7 @@ describe "core/testing"
                 is_false (bad.passed?)
                 eq (bad.messages) (list "expected value not equal to same")
 
-    describe "ok, is_false, and is_nil"
+    describe "ok, is_false, and is_none"
         test "ok and is_false check booleans and format failure messages"
             let bad_ok (ok false)
             let bad_false (is_false true)
@@ -80,19 +81,19 @@ describe "core/testing"
                 eq (bad_ok.messages) (list "expected true, got false")
                 is_false (bad_false.passed?)
                 eq (bad_false.messages) (list "expected false, got true")
-        test "is_nil accepts nil and rejects non-nil values"
-            let bad_nil (is_nil 99)
+        test "is_none accepts None and rejects Some values"
+            let bad_none (is_none (Some 99))
             all
-                is_nil nil
-                is_nil (car '())
-                is_false (bad_nil.passed?)
-                eq (bad_nil.messages) (list "expected nil, got 99")
+                is_none None
+                is_none (car '())
+                is_false (bad_none.passed?)
+                eq (bad_none.messages) (list "expected None, got (Some 99)")
 
     describe "all, label, and source locations"
         test "all with no checks or all passing checks passes"
             all
                 ok ((all).passed?)
-                ok ((all (eq 1 1) (ok true) (is_nil nil)).passed?)
+                ok ((all (eq 1 1) (ok true) (is_none None)).passed?)
         test "all collects every failure message in order"
             let combined
                 all
@@ -121,21 +122,21 @@ describe "core/testing"
                     eq 99
             let f1
                 match (car (first_bad.failures))
-                    Nil
+                    None
                         Failure {:msg "" :line 0 :col 0}
-                    f
+                    (Some f)
                         f
             let f2
                 match (car (second_bad.failures))
-                    Nil
+                    None
                         Failure {:msg "" :line 0 :col 0}
-                    f
+                    (Some f)
                         f
             let f3
                 match (car (piped_bad.failures))
-                    Nil
+                    None
                         Failure {:msg "" :line 0 :col 0}
-                    f
+                    (Some f)
                         f
             all
                 eq (f1 :msg) "expected 2, got 1"

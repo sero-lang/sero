@@ -13,6 +13,7 @@ var SpecialForms = []string{
 	"defmacro",
 	"defn",
 	"do",
+	"enum",
 	"eval",
 	"fn",
 	"if",

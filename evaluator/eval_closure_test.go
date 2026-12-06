@@ -59,25 +59,25 @@ concat (info "started") " | " (warn "low mem")
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
     match (car xs)
-        Nil
+        None
             acc
-        head
+        (Some head)
             reduce f (f acc head) (cdr xs)
 
 anno compose [(Fn [b] c) (Fn [a] b)] (Fn [a] c)
@@ -90,8 +90,8 @@ defn inc [x] (+ x 1)
 anno labeler [Int] (Maybe Str)
 defn labeler [n]
     cond
-        (= n 22) "ok"
-        true "nope"
+        (= n 22) (Some "ok")
+        else (Some "nope")
 
 let nums (list 1 2 3 4)
 let kept (filter (fn [x] (if (= x 2) false true)) nums)
@@ -101,10 +101,10 @@ let total (reduce (fn [acc x] (+ acc x)) 0 mapped)
 let label (labeler total)
 let label_str
     match label
-        (Str s)
+        (Some s)
             s
-        Nil
-            "nil"
+        None
+            "none"
 concat (str total) ":" label_str
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -128,9 +128,9 @@ anno make_head_var [] (Fn [..Int] Int)
 defn make_head_var []
     fn [..xs]
         match (car xs)
-            Nil
+            None
                 0
-            head
+            (Some head)
                 head
 
 let add (make_adder_pair)

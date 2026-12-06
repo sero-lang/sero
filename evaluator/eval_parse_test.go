@@ -26,13 +26,13 @@ let good
     match (parse "let a 10\n+ a 5\n")
         (Err e)
             0
-        prog
+        (Ok prog)
             eval prog
 let bad
     match (parse "(+ 1 2")
         (Err e)
             e.contains? "Parser error"
-        _
+        (Ok _)
             false
 [good bad]
 `
@@ -57,9 +57,13 @@ let src "defn f [..xs]\n    let q 'foo\n    let m {:a ~xs}\n    xs\n"
 match (parse src)
     (Err e)
         e
-    prog
+    (Ok prog)
         let h (Holder {:ast prog})
-        str (car (h :ast))
+        match (car (h :ast))
+            None
+                ""
+            (Some head)
+                str head
 `
 	WithIsolatedModules(func() {
 		p := parser.NewParser(code)

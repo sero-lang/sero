@@ -1,7 +1,7 @@
 ; External command execution module (stateless, argv-only).
 ; Backed by a module-private Go primitive (__cmd_exec) injected by evaluator/cmd.go.
 
-import core [Maybe Result Err derive]
+import core [Maybe Result Err Ok derive]
 
 derive [Eq]
     struct Command {
@@ -45,9 +45,9 @@ impl Command
         anno go [(Vec Str) Int] (Vec Str)
         defn go [acc i]
             match (extra.get i)
-                Nil
+                None
                     acc
-                item
+                (Some item)
                     go (acc.push item) (+ i 1)
         c :args (go (c :args) 0)
 
@@ -59,11 +59,11 @@ impl Command
     msg run [c]
         let res (__cmd_exec (unwrap c))
         if (res :ok)
-            Output {
+            Ok (Output {
                 :code (res :code)
                 :stdout (res :stdout)
                 :stderr (res :stderr)
-            }
+            })
             Err (ExecError {
                 :kind (res :err_kind)
                 :message (res :err_msg)
@@ -76,7 +76,7 @@ impl Command
     msg exec [c]
         let res (__cmd_exec_stream (unwrap c))
         if (res :ok)
-            res :code
+            Ok (res :code)
             Err (ExecError {
                 :kind (res :err_kind)
                 :message (res :err_msg)
@@ -90,6 +90,9 @@ defn command [program cmd_args]
     Command {
         :program program
         :args cmd_args
+        :dir None
+        :stdin None
+        :timeout_ms None
     }
 
 anno run [Str (Vec Str)] (Result ExecError Output)

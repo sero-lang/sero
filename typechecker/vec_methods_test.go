@@ -16,8 +16,8 @@ func TestVecMethodsStaticTypesAndSelectors(t *testing.T) {
 			want string
 		}{
 			{name: "Vec.len", code: `Vec.len`, want: "(Fn [(Vec a)] Int)"},
-			{name: "Vec.get", code: `Vec.get`, want: "(Fn [(Vec a) Int] (Union Nil a))"},
-			{name: "Vec.set", code: `Vec.set`, want: "(Fn [(Vec a) Int a] (Union Nil (Vec a)))"},
+			{name: "Vec.get", code: `Vec.get`, want: "(Fn [(Vec a) Int] (Maybe a))"},
+			{name: "Vec.set", code: `Vec.set`, want: "(Fn [(Vec a) Int a] (Maybe (Vec a)))"},
 			{name: "Vec.push", code: `Vec.push`, want: "(Fn [(Vec a) a] (Vec a))"},
 			{name: "Vec.empty?", code: `Vec.empty?`, want: "(Fn [(Vec a)] Bool)"},
 			{name: "Empty.empty?", code: `Empty.empty?`, want: "(ProtocolMethod Empty.empty?)"},
@@ -48,14 +48,14 @@ func TestVecMethodsStaticTypesAndSelectors(t *testing.T) {
 			{name: "bare concrete empty? auto-calls", code: `[1 2].empty?`, want: "Bool"},
 			{name: "empty empty?", code: `let f [].empty?`, want: "(Fn [] Bool)"},
 			{name: "bare empty empty? auto-calls", code: `[].empty?`, want: "Bool"},
-			{name: "concrete get", code: `[1 2].get`, want: "(Fn [Int] (Union Nil Int))"},
-			{name: "empty get", code: `[].get`, want: "(Fn [Int] Nil)"},
-			{name: "concrete set", code: `[1 2].set`, want: "(Fn [Int Int] (Union Nil (Vec Int)))"},
-			{name: "empty set", code: `[].set`, want: "(Fn [Int a] (Union Nil (Vec a)))"},
+			{name: "concrete get", code: `[1 2].get`, want: "(Fn [Int] (Maybe Int))"},
+			{name: "empty get", code: `[].get`, want: "(Fn [Int] (Maybe _))"},
+			{name: "concrete set", code: `[1 2].set`, want: "(Fn [Int Int] (Maybe (Vec Int)))"},
+			{name: "empty set", code: `[].set`, want: "(Fn [Int a] (Maybe (Vec a)))"},
 			{name: "concrete push", code: `[1 2].push`, want: "(Fn [Int] (Vec Int))"},
 			{name: "empty push", code: `[].push`, want: "(Fn [a] (Vec a))"},
 			{name: "heterogeneous push", code: `[1 "a"].push`, want: "(Fn [(Union Int Str)] (Vec (Union Int Str)))"},
-			{name: "heterogeneous get", code: `[1 "a"].get`, want: "(Fn [Int] (Union Nil Int Str))"},
+			{name: "heterogeneous get", code: `[1 "a"].get`, want: "(Fn [Int] (Maybe (Union Int Str)))"},
 			{
 				name: "rigid generic (Vec a) bound push",
 				code: "anno f [(Vec a)] (Fn [a] (Vec a))\ndefn f [v]\n    v.push\nf",
@@ -94,17 +94,17 @@ defn push_all [v x]
 anno get_or [a (Vec a) Int] a
 defn get_or [fallback v idx]
     match (v.get idx)
-        Nil
+        None
             fallback
-        val
+        (Some val)
             val
 
 anno update_or_keep [(Vec a) Int a] (Vec a)
 defn update_or_keep [v idx val]
     match (v.set idx val)
-        Nil
+        None
             v
-        updated
+        (Some updated)
             updated
 
 anno bare_len [(Vec Int)] Int
@@ -151,7 +151,7 @@ let g0_res (g0 0)
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)
-		assert.Equal(t, "[Int Bool Int Bool Int Int Bool Bool (Fn [] Int) Int Int Nil Nil]", ast.TypeName(got))
+		assert.Equal(t, "[Int Bool Int Bool Int Int Bool Bool (Fn [] Int) Int Int (Maybe _) (Maybe _)]", ast.TypeName(got))
 	})
 
 	t.Run("errors: type mismatches, nominal isolation, and protocol collision", func(t *testing.T) {

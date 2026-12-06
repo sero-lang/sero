@@ -15,9 +15,9 @@ derive [Eq]
 anno failure_messages [(List Failure)] (List Str)
 defn failure_messages [fs]
     match (car fs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (head :msg) (failure_messages (cdr fs))
 
 type Check (List Failure)
@@ -128,24 +128,24 @@ defmacro is_false [cond]
     let loc (source_loc &form)
     `(~is_false_at ~cond ~(loc :line) ~(loc :col))
 
-anno is_nil_at [Any Int Int] Check
-defn is_nil_at [val line col]
+anno is_none_at [(Maybe a) Int Int] Check
+defn is_none_at [val line col]
     match val
-        Nil
+        None
             Check '()
-        other
-            Check (list (Failure {:msg (concat "expected nil, got " (str other)) :line line :col col}))
+        (Some other)
+            Check (list (Failure {:msg (concat "expected None, got (Some " (str other) ")") :line line :col col}))
 
-defmacro is_nil [val]
+defmacro is_none [val]
     let loc (source_loc &form)
-    `(~is_nil_at ~val ~(loc :line) ~(loc :col))
+    `(~is_none_at ~val ~(loc :line) ~(loc :col))
 
 anno collect_checks [(List Check)] (List Failure)
 defn collect_checks [checks]
     match (car checks)
-        Nil
+        None
             '()
-        head
+        (Some head)
             append (unwrap head) (collect_checks (cdr checks))
 
 anno all [..Check] Check
@@ -155,9 +155,9 @@ defn all [..checks]
 anno prefix_all [Str (List Failure)] (List Failure)
 defn prefix_all [prefix fs]
     match (car fs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (Failure {:msg (concat prefix ": " (head :msg)) :line (head :line) :col (head :col)}) (prefix_all prefix (cdr fs))
 
 anno label [Str Check] Check
@@ -188,9 +188,9 @@ defn join_path [prefix name]
 anno map_concat [(Fn [a] (List b)) (List a)] (List b)
 defn map_concat [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             append (f head) (map_concat f (cdr xs))
 
 anno run_prefixed [Str Test] (List CaseResult)
@@ -205,17 +205,17 @@ defn run_prefixed [prefix item]
 anno count_passed [(List CaseResult)] Int
 defn count_passed [results]
     match (car results)
-        Nil
+        None
             0
-        head
+        (Some head)
             + (if (head.passed?) 1 0) (count_passed (cdr results))
 
 anno count_failed [(List CaseResult)] Int
 defn count_failed [results]
     match (car results)
-        Nil
+        None
             0
-        head
+        (Some head)
             + (if (head.passed?) 0 1) (count_failed (cdr results))
 
 anno run [Test] Summary
@@ -229,21 +229,21 @@ defn format_failure [{:msg msg :line line :col col}]
         msg
         concat (str line) ":" (str col) ": " msg
 
-anno print_failures [(List Failure)] Nil
+anno print_failures [(List Failure)] Unit
 defn print_failures [fs]
     match (car fs)
-        Nil
-            nil
-        head
+        None
+            unit
+        (Some head)
             println "        " (format_failure head)
             print_failures (cdr fs)
 
-anno print_results [(List CaseResult)] Nil
+anno print_results [(List CaseResult)] Unit
 defn print_results [results]
     match (car results)
-        Nil
-            nil
-        head
+        None
+            unit
+        (Some head)
             if (head.passed?)
                 println "    PASS: " (head :name)
                 do

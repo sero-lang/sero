@@ -25,9 +25,9 @@ Macros expand in **Phase 1** (before static type checking and runtime evaluation
 
 ```lisp
 defmacro unless [condition ..body]
-    `(if ~condition nil (do ~..body))
+    `(if ~condition unit (do ~..body))
 
-unless false (+ 1 2)
+unless false (println "ran")
 ```
 
 Macros work seamlessly with `protocol` and `impl` (for example, generating boilerplate `impl` blocks that are automatically verified by the static type checker):

@@ -11,14 +11,14 @@ anno env [Str] (Maybe Str)
 defn env [name]
     __os_env name
 
-anno eprint [..Any] Nil
+anno eprint [..Any] Unit
 defn eprint [..vals]
     __os_eprint vals
 
-anno eprintln [..Any] Nil
+anno eprintln [..Any] Unit
 defn eprintln [..vals]
     __os_eprintln vals
 
-anno exit [Int] Nil
+anno exit [Int] Unit
 defn exit [code]
     __os_exit code

@@ -28,14 +28,14 @@ anno join_shown [(List a)] Str
     where (Printable a)
 defn join_shown [xs]
     match (car xs)
-        Nil
+        None
             ""
-        head
+        (Some head)
             let rest (cdr xs)
             match (car rest)
-                Nil
+                None
                     head.show
-                _
+                (Some _)
                     concat (head.show) ", " (join_shown rest)
 
 impl Printable (List a)
@@ -51,9 +51,9 @@ impl Printable (Box a)
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno show_empty_int_list [(List Int)] Str
@@ -81,9 +81,9 @@ protocol Foldable [c a]
 impl Foldable (List a) a
     msg fold [xs acc f]
         match (car xs)
-            Nil
+            None
                 acc
-            head
+            (Some head)
                 (cdr xs).fold (f acc head) f
 
 let total ((list 10 20 30).fold 0 (fn [acc x] (+ acc x)))
@@ -112,9 +112,9 @@ impl Printable (List a)
     where (Printable a)
     msg show [xs]
         match (car xs)
-            Nil
+            None
                 "[]"
-            head
+            (Some head)
                 concat (head.show) ":" ((cdr xs).show)
 
 impl Printable (Box a)
@@ -155,9 +155,9 @@ impl Printable (List a)
     where (Printable a)
     msg show [xs]
         match (car xs)
-            Nil
+            None
                 ""
-            head
+            (Some head)
                 concat (head.show) ((cdr xs).show)
 
 protocol Merge [a b out]

@@ -18,9 +18,9 @@ impl Flags
         anno go [Int] Bool
         defn go [i]
             match (items.get i)
-                Nil
+                None
                     false
-                item
+                (Some item)
                     if (= item name)
                         true
                         go (i.+ 1)
@@ -31,9 +31,9 @@ impl Flags
         anno go [Int Int] Int
         defn go [i acc]
             match (items.get i)
-                Nil
+                None
                     acc
-                item
+                (Some item)
                     if (= item name)
                         go (i.+ 1) (acc.+ 1)
                         go (i.+ 1) acc
@@ -56,13 +56,13 @@ impl Kwargs
         anno go [Int] (Maybe Str)
         defn go [i]
             if (i.< 0)
-                nil
+                None
                 match (items.get i)
-                    Nil
-                        nil
-                    [k v]
+                    None
+                        None
+                    (Some [k v])
                         if (= k name)
-                            v
+                            Some v
                             go (i.- 1)
         go ((items.len).- 1)
 
@@ -71,9 +71,9 @@ impl Kwargs
         anno go [Int (Vec Str)] (Vec Str)
         defn go [i acc]
             match (items.get i)
-                Nil
+                None
                     acc
-                [k v]
+                (Some [k v])
                     if (= k name)
                         go (i.+ 1) (acc.push v)
                         go (i.+ 1) acc
@@ -84,18 +84,18 @@ impl Kwargs
         anno seen? [(Vec Str) Str Int] Bool
         defn seen? [xs target i]
             match (xs.get i)
-                Nil
+                None
                     false
-                item
+                (Some item)
                     if (= item target)
                         true
                         seen? xs target (i.+ 1)
         anno go [Int (Vec Str)] (Vec Str)
         defn go [i acc]
             match (items.get i)
-                Nil
+                None
                     acc
-                [k _]
+                (Some [k _])
                     if (seen? acc k 0)
                         go (i.+ 1) acc
                         go (i.+ 1) (acc.push k)
@@ -117,13 +117,13 @@ defn parse_args [raw]
     anno starts_with_digit? [Str] Bool
     defn starts_with_digit? [s]
         match (s.slice 0 1)
-            Nil
+            None
                 false
-            ch
+            (Some ch)
                 match (ch.parse_int)
-                    Nil
+                    None
                         false
-                    _
+                    (Some _)
                         true
 
     anno is_flag_token? [Str] Bool
@@ -140,29 +140,29 @@ defn parse_args [raw]
     anno push_rest [Int (Vec Str)] (Vec Str)
     defn push_rest [i acc]
         match (raw.get i)
-            Nil
+            None
                 acc
-            tok
+            (Some tok)
                 push_rest (i.+ 1) (acc.push tok)
 
     anno push_cluster [Str Int (Vec Str)] (Vec Str)
     defn push_cluster [s j acc]
         match (s.slice j (j.+ 1))
-            Nil
+            None
                 acc
-            ch
+            (Some ch)
                 push_cluster s (j.+ 1) (acc.push ch)
 
     anno step [Int (Vec Str) (Vec Str) (Vec [Str Str])] ParsedArgs
     defn step [i pos fl kw]
         match (raw.get i)
-            Nil
+            None
                 ParsedArgs {
                     :args pos
                     :flags (Flags fl)
                     :kwargs (Kwargs kw)
                 }
-            tok
+            (Some tok)
                 if (= tok "--")
                     ParsedArgs {
                         :args (push_rest (i.+ 1) pos)
@@ -172,15 +172,15 @@ defn parse_args [raw]
                     if (tok.starts_with? "--")
                         local [long_rest (tok.trim_prefix "--")]
                             match (long_rest.split_once "=")
-                                Nil
+                                None
                                     match (raw.get (i.+ 1))
-                                        Nil
+                                        None
                                             step (i.+ 1) pos (fl.push long_rest) kw
-                                        next
+                                        (Some next)
                                             if (is_flag_token? next)
                                                 step (i.+ 1) pos (fl.push long_rest) kw
                                                 step (i.+ 2) pos fl (kw.push [long_rest next])
-                                [k v]
+                                (Some [k v])
                                     if (k.empty?)
                                         step (i.+ 1) (pos.push tok) fl kw
                                         step (i.+ 1) pos fl (kw.push [k v])
@@ -189,17 +189,17 @@ defn parse_args [raw]
                                 if (starts_with_digit? short_rest)
                                     step (i.+ 1) (pos.push tok) fl kw
                                     match (short_rest.split_once "=")
-                                        Nil
+                                        None
                                             if (= (short_rest.len) 1)
                                                 match (raw.get (i.+ 1))
-                                                    Nil
+                                                    None
                                                         step (i.+ 1) pos (fl.push short_rest) kw
-                                                    next
+                                                    (Some next)
                                                         if (is_flag_token? next)
                                                             step (i.+ 1) pos (fl.push short_rest) kw
                                                             step (i.+ 2) pos fl (kw.push [short_rest next])
                                                 step (i.+ 1) pos (push_cluster short_rest 0 fl) kw
-                                        [k v]
+                                        (Some [k v])
                                             if (k.empty?)
                                                 step (i.+ 1) (pos.push tok) fl kw
                                                 step (i.+ 1) pos fl (kw.push [k v])

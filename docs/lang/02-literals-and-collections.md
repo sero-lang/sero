@@ -5,7 +5,7 @@
 | Integer | `0`, `42` | `Int` |
 | String | `"hello world"`, `"line1\nline2"` (supports `\n`, `\t`, `\r`, `\"`, `\\`, plus raw multi-line strings) | `Str` |
 | Boolean | `true`, `false` | `Bool` |
-| Nil | `nil` | `Nil` |
+| Unit | `unit` | `Unit` |
 | Symbol | `add`, `my_var`, `+` (`snake_case` by convention) | `Symbol` |
 | Keyword | `:id`, `:username` | `Keyword` |
 | Vector | `[1 2 3]` | `Vec` / tuple `[T1 T2]` |
@@ -21,9 +21,9 @@ let v [10 20 30]
 v.len           ; -> 3
 v.empty?        ; -> false
 [].empty?       ; -> true
-v.get 1         ; -> 20 (Maybe Int; nil if out of bounds)
+v.get 1         ; -> (Some 20) (Maybe Int; None if out of bounds)
 v.push 40       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
-v.set 1 99      ; -> [ 10 99 30 ] (Maybe (Vec Int); nil if out of bounds)
+v.set 1 99      ; -> (Some [ 10 99 30 ]) (Maybe (Vec Int); None if out of bounds)
 ```
 
 ## Core `Str`, `Int`, `Bool`, and `Struct` Messages
@@ -33,8 +33,8 @@ Built-in primitives and unnamed structs expose inherent messages via dot-selecto
 ```lisp
 "café".len                  ; -> 4 (Unicode rune count)
 "--dry-run".starts_with? "--" ; -> true
-"--env=A=B".split_once "="  ; -> [ "--env" "A=B" ] (Maybe [Str Str])
-"8080".parse_int            ; -> 8080 (Maybe Int; nil on invalid int)
+"--env=A=B".split_once "="  ; -> (Some [ "--env" "A=B" ]) (Maybe [Str Str])
+"8080".parse_int            ; -> (Some 8080) (Maybe Int; None on invalid int)
 10.- 3                      ; -> 7  (also +, <, <=, >, >=)
 true.not                    ; -> false
 {:a 1 :b "x"}.entries       ; -> ( [ :a 1 ] [ :b "x" ] ) (sorted by key)

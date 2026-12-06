@@ -43,7 +43,7 @@ func newTestTypeEnv() *TypeEnv {
 		Kind: BindValue,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AAnyType}},
-			ReturnType: ast.ANilType,
+			ReturnType: ast.AUnitType,
 		},
 	})
 	locLineKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":line"}, Value: ":line", Type: ast.AKeywordType}
@@ -68,46 +68,6 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.ASymbolType,
 		},
 	})
-	// Register Maybe, Err, and Result matching core/types.x
-	tvT := &ast.TypeVar{Token: &tokens.Token{Literal: "t"}, Name: "t"}
-	tvE := &ast.TypeVar{Token: &tokens.Token{Literal: "e"}, Name: "e"}
-	maybeAlias := &ast.TypeAlias{
-		Token:      &tokens.Token{Literal: "alias"},
-		Name:       &ast.Symbol{Value: "Maybe"},
-		TypeParams: []string{"t"},
-		Resolved:   &ast.Union{Token: &tokens.Token{Literal: "Union"}, Variants: []ast.TypeAsserter{ast.ANilType, tvT}},
-	}
-	errDef := &ast.NominalDef{
-		Token:      &tokens.Token{Literal: "type"},
-		Name:       &ast.Symbol{Value: "Err"},
-		TypeParams: []string{"e"},
-		Body:       tvE,
-	}
-	resultAlias := &ast.TypeAlias{
-		Token:      &tokens.Token{Literal: "alias"},
-		Name:       &ast.Symbol{Value: "Result"},
-		TypeParams: []string{"e", "t"},
-		Resolved: &ast.Union{
-			Token: &tokens.Token{Literal: "Union"},
-			Variants: []ast.TypeAsserter{
-				&ast.NominalType{Def: errDef, TypeArgs: []ast.TypeAsserter{tvE}},
-				tvT,
-			},
-		},
-	}
-	env.SetReplace("Maybe", Binding{Kind: BindAlias, Def: maybeAlias})
-	env.SetReplace("Err", Binding{Kind: BindNominalDef, Def: errDef})
-	env.SetReplace("Result", Binding{Kind: BindAlias, Def: resultAlias})
-
-	// Register Eq impl rule for Err matching core/types.x
-	eqPF := eqProto.Fns["="]
-	errType := &ast.NominalType{Def: errDef, TypeArgs: []ast.TypeAsserter{tvE}}
-	errConstraint := &ast.TypeConstraint{ProtocolName: "Eq", Protocol: eqProto, Args: []ast.TypeAsserter{tvE}}
-	errSig := &ast.FnType{TypeParams: []string{"e"}, Constraints: []*ast.TypeConstraint{errConstraint}, Args: []ast.TypeAsserter{errType, errType}, ReturnType: ast.ABoolType}
-	_ = eqPF.AddImpl(eqPF.BuildProtocolImpl(nil, errSig))
-	eqProto.RegisterImplRule([]string{"e"}, []ast.TypeAsserter{errType}, []*ast.TypeConstraint{errConstraint})
-	errDef.RegisterProtocolFn("=", eqPF)
-
 	// Register Empty protocol + impl Empty (Vec a) matching core/vec.x
 	emptyTok := &tokens.Token{Type: "builtin", Literal: "Empty"}
 	emptyMethodTok := &tokens.Token{Type: "builtin", Literal: "empty?"}
@@ -197,22 +157,22 @@ if true 42 (+ 1 "boom")
 		good := `
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") "data" (Err "fail")
+    if (= k "ok") (Ok "data") (Err "fail")
 fetch "ok"
 `
 		typ, err := checkCode(t, good)
 		require.NoError(t, err)
-		assert.Equal(t, "(Union (Err Str) Str)", ast.TypeName(typ))
+		assert.Equal(t, "(Result Str Str)", ast.TypeName(typ))
 
 		bad := `
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") "data" (Err "fail")
+    if (= k "ok") (Ok "data") (Err "fail")
 concat "res: " (fetch "ok")
 `
 		_, err = checkCode(t, bad)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "expected Str, got (Union (Err Str) Str)")
+		assert.Contains(t, err.Error(), "expected Str, got (Result Str Str)")
 	})
 
 	t.Run("recursive defn checks cleanly", func(t *testing.T) {

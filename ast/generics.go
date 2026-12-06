@@ -47,7 +47,7 @@ func (v *TypeVar) ConstructType(node Node) error {
 }
 
 func (v *TypeVar) ZeroValue() Node {
-	return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
+	return UnitValue()
 }
 
 // TypeConstraint represents a single protocol constraint inside a `where` clause,
@@ -81,7 +81,9 @@ var builtinTypeTypos = map[string]string{
 	"int":     "Int",
 	"str":     "Str",
 	"bool":    "Bool",
-	"nil":     "Nil",
+	"unit":    "Unit",
+	"maybe":   "Maybe",
+	"result":  "Result",
 	"list":    "List",
 	"vec":     "Vec",
 	"map":     "Map",
@@ -137,6 +139,23 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, unionMemo 
 			return v
 		}
 		return &NominalType{Token: v.Token, Def: v.Def, TypeArgs: args}
+	case *EnumType:
+		if len(v.TypeArgs) == 0 {
+			return v
+		}
+		changed := false
+		args := make([]TypeAsserter, len(v.TypeArgs))
+		for i, arg := range v.TypeArgs {
+			sub := substituteTypeRec(arg, subst, unionMemo, usedCyclic)
+			args[i] = sub
+			if sub != arg {
+				changed = true
+			}
+		}
+		if !changed {
+			return v
+		}
+		return &EnumType{Token: v.Token, Def: v.Def, TypeArgs: args}
 	case *ListType:
 		if v.ElementType == nil {
 			return v
@@ -358,6 +377,10 @@ func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNam
 			*out = append(*out, v.Name)
 		}
 	case *NominalType:
+		for _, arg := range v.TypeArgs {
+			collectTypeVarsRec(arg, seenNodes, seenNames, out)
+		}
+	case *EnumType:
 		for _, arg := range v.TypeArgs {
 			collectTypeVarsRec(arg, seenNodes, seenNames, out)
 		}

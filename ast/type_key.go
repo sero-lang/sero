@@ -76,6 +76,19 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 			args[i] = typeNameRec(a, seen)
 		}
 		return fmt.Sprintf("(%s %s)", v.Def.Name.Value, strings.Join(args, " "))
+	case *EnumType:
+		if len(v.TypeArgs) == 0 {
+			return v.Def.Name.Value
+		}
+		args := make([]string, len(v.TypeArgs))
+		for i, a := range v.TypeArgs {
+			if a == nil {
+				args[i] = "_"
+			} else {
+				args[i] = typeNameRec(a, seen)
+			}
+		}
+		return fmt.Sprintf("(%s %s)", v.Def.Name.Value, strings.Join(args, " "))
 	case *FnType:
 		args := make([]string, len(v.Args))
 		for i, a := range v.Args {
@@ -119,8 +132,8 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Str"
 	case *BoolType:
 		return "Bool"
-	case *NilType:
-		return "Nil"
+	case *UnitType:
+		return "Unit"
 	case *SymbolType:
 		return "Symbol"
 	case *KeywordType:
@@ -134,6 +147,19 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 			parts[i] = typeKeyRec(arg, seen)
 		}
 		return "Nominal:" + v.Def.Name.Value + "[" + strings.Join(parts, " ") + "]"
+	case *EnumType:
+		if len(v.TypeArgs) == 0 {
+			return "Enum:" + v.Def.Name.Value
+		}
+		parts := make([]string, len(v.TypeArgs))
+		for i, arg := range v.TypeArgs {
+			if arg == nil {
+				parts[i] = "_"
+			} else {
+				parts[i] = typeKeyRec(arg, seen)
+			}
+		}
+		return "Enum:" + v.Def.Name.Value + "[" + strings.Join(parts, " ") + "]"
 	case *Protocol:
 		return "Protocol:" + v.Name.Value
 	case *ProtocolMethodType:
@@ -241,7 +267,7 @@ func CanonicalTupleTypeKey(types []TypeAsserter) string {
 // eligible for O(1) ExactImpls lookup under strict nominal dispatch.
 func RuntimeTypeTag(n Node) (tag string, exact bool) {
 	if n == nil {
-		return "Nil", true
+		return "Unit", true
 	}
 	switch v := n.(type) {
 	case *NominalValue:
@@ -249,14 +275,21 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 			return "Nominal:" + v.Def.Name.Value, true
 		}
 		return "Nominal:" + v.Def.Name.Value, false
+	case *EnumValue:
+		if len(v.Def.TypeParams) == 0 {
+			return "Enum:" + v.Def.Name.Value, true
+		}
+		return "Enum:" + v.Def.Name.Value, false
+	case *EnumConstructor:
+		return "Fn", false
 	case *Number:
 		return "Int", true
 	case *String:
 		return "Str", true
 	case *Boolean:
 		return "Bool", true
-	case *Nil:
-		return "Nil", true
+	case *Unit:
+		return "Unit", true
 	case *Symbol:
 		return "Symbol", true
 	case *Keyword:
@@ -284,8 +317,8 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 		return "Str", true
 	case *BoolType:
 		return "Bool", true
-	case *NilType:
-		return "Nil", true
+	case *UnitType:
+		return "Unit", true
 	case *SymbolType:
 		return "Symbol", true
 	case *KeywordType:
@@ -293,6 +326,11 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 	case *NominalType:
 		if len(v.Def.TypeParams) == 0 {
 			return "Nominal:" + v.Def.Name.Value, true
+		}
+		return "", false
+	case *EnumType:
+		if len(v.Def.TypeParams) == 0 {
+			return "Enum:" + v.Def.Name.Value, true
 		}
 		return "", false
 	default:
@@ -324,7 +362,15 @@ func TypeSpecificity(t TypeAsserter) int {
 			return 85
 		}
 		return 95
-	case *IntType, *StrType, *BoolType, *NilType, *SymbolType, *KeywordType:
+	case *EnumType:
+		if len(v.TypeArgs) == 0 {
+			return 100
+		}
+		if ContainsTypeVar(v) {
+			return 85
+		}
+		return 95
+	case *IntType, *StrType, *BoolType, *UnitType, *SymbolType, *KeywordType:
 		return 80
 	case *VecLiteralType:
 		return 75

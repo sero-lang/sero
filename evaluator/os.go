@@ -108,10 +108,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		Token:       &tokens.Token{Type: "builtin", Literal: "Vec"},
 		ElementType: ast.AStrType,
 	}
-	maybeStr := &ast.Union{
-		Token:    &tokens.Token{Type: "builtin", Literal: "Union"},
-		Variants: []ast.TypeAsserter{ast.ANilType, ast.AStrType},
-	}
+	maybeStr := ast.MaybeOf(ast.AStrType)
 	listAny := &ast.ListType{
 		Token:       &tokens.Token{Type: "builtin", Literal: "List"},
 		ElementType: ast.AAnyType,
@@ -138,7 +135,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osEprintBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{listAny},
-			ReturnType: ast.ANilType,
+			ReturnType: ast.AUnitType,
 		},
 	})
 	modEnv.Set("__os_eprintln", &ast.BuiltIn{
@@ -146,7 +143,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osEprintlnBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{listAny},
-			ReturnType: ast.ANilType,
+			ReturnType: ast.AUnitType,
 		},
 	})
 	modEnv.Set("__os_exit", &ast.BuiltIn{
@@ -154,7 +151,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osExitBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AIntType},
-			ReturnType: ast.ANilType,
+			ReturnType: ast.AUnitType,
 		},
 	})
 	return nil
@@ -181,9 +178,9 @@ func osEnvBuiltin(l *ast.List) (ast.Node, error) {
 	}
 	val, exists := lookupProcessEnv(key.Value)
 	if !exists {
-		return nilNode(), nil
+		return ast.NoneValue(), nil
 	}
-	return strNode(val), nil
+	return ast.SomeValue(strNode(val)), nil
 }
 
 func osEprintBuiltin(l *ast.List) (ast.Node, error) {
@@ -192,7 +189,7 @@ func osEprintBuiltin(l *ast.List) (ast.Node, error) {
 		return nil, &EvalError{Token: ast.Car(l).GetToken(), ErrorMsg: "__os_eprint expects a list"}
 	}
 	fmt.Fprint(currentStderr(), stringifyNodes(items.Value).Value)
-	return nilNode(), nil
+	return unitNode(), nil
 }
 
 func osEprintlnBuiltin(l *ast.List) (ast.Node, error) {
@@ -201,7 +198,7 @@ func osEprintlnBuiltin(l *ast.List) (ast.Node, error) {
 		return nil, &EvalError{Token: ast.Car(l).GetToken(), ErrorMsg: "__os_eprintln expects a list"}
 	}
 	fmt.Fprintln(currentStderr(), stringifyNodes(items.Value).Value)
-	return nilNode(), nil
+	return unitNode(), nil
 }
 
 func osExitBuiltin(l *ast.List) (ast.Node, error) {

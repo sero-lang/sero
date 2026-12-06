@@ -28,7 +28,7 @@ func New(loader ModuleLoader) *Checker {
 // evaluator.evalRuntime and evaluator.macroExpandRec); all other lists delegate to checkCall.
 func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	if node == nil {
-		return ast.ANilType, nil
+		return ast.AUnitType, nil
 	}
 
 	form, ok := node.(*ast.List)
@@ -45,7 +45,7 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 
 	if _, isQuote := first.(*ast.Quote); isQuote {
 		if len(rest.Value) == 0 {
-			return ast.ANilType, nil
+			return ast.AUnitType, nil
 		}
 		return quotedNodeType(ast.Car(rest)), nil
 	}
@@ -56,6 +56,8 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 			return c.checkStruct(first, rest, env)
 		case "type":
 			return c.checkType(first, rest, env)
+		case "enum":
+			return c.checkEnum(first, rest, env)
 		case "alias":
 			return c.checkAlias(first, rest, env)
 		case "unwrap":
@@ -88,7 +90,7 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 			return c.checkList(rest, env)
 		case "quote":
 			if len(rest.Value) == 0 {
-				return ast.ANilType, nil
+				return ast.AUnitType, nil
 			}
 			return quotedNodeType(ast.Car(rest)), nil
 		case "`":
@@ -123,8 +125,8 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 		return ast.AStrType, nil
 	case *ast.Boolean:
 		return ast.ABoolType, nil
-	case *ast.Nil:
-		return ast.ANilType, nil
+	case *ast.Unit:
+		return ast.AUnitType, nil
 	case *ast.Keyword:
 		return ast.AKeywordType, nil
 	case *ast.Symbol:
@@ -177,7 +179,7 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 }
 
 func (c *Checker) checkDo(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	var last ast.TypeAsserter = ast.ANilType
+	var last ast.TypeAsserter = ast.AUnitType
 	for _, exp := range rest.Value {
 		t, err := c.Check(exp, env)
 		if err != nil {
@@ -199,7 +201,7 @@ func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
 }
 
 func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -213,7 +215,7 @@ func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
 }
 
 func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -227,7 +229,7 @@ func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 	if len(al.TypeParams) == 0 {
 		return al.Resolved, nil
 	}
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
 }
 
 func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -237,6 +239,9 @@ func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	argType, err := c.Check(rest.Value[0], env)
 	if err != nil {
 		return nil, err
+	}
+	if et, isEnum := argType.(*ast.EnumType); isEnum {
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on enum %s; use match instead", ast.TypeName(et))
 	}
 	nt, ok := argType.(*ast.NominalType)
 	if !ok {
@@ -270,7 +275,7 @@ func (c *Checker) checkDefMacro(first ast.Node, rest *ast.List) (ast.TypeAsserte
 	if _, _, err := ast.ParseDefnParams(argsNode, nil); err != nil {
 		return nil, typeErr(nodeToken(argsNode, first.GetToken()), "defmacro %s: %v", nameSym.Value, err)
 	}
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
 }
 
 func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -353,7 +358,7 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	alias := ast.Cdr(rest)
 	if alias == nil || len(alias.Value) == 0 {
 		env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
-		return ast.ANilType, nil
+		return ast.AUnitType, nil
 	}
 
 	switch aliasNode := ast.Car(alias).(type) {
@@ -362,7 +367,7 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	case *ast.Vector:
 		if len(aliasNode.Value) == 0 {
 			env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
-			return ast.ANilType, nil
+			return ast.AUnitType, nil
 		}
 		var clonedProtos map[*ast.Protocol]*ast.Protocol
 		if st := env.rootState(); st != nil {
@@ -381,28 +386,11 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	default:
 		return nil, typeErr(aliasNode.GetToken(), "Expected a symbol or a vector of symbols, got %T", aliasNode)
 	}
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
 }
 
 func (c *Checker) checkIf(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 2 || len(rest.Value) > 3 {
-		return nil, typeErr(first.GetToken(), "if requires 2 or 3 arguments")
-	}
-	if _, err := c.Check(rest.Value[0], env); err != nil {
-		return nil, err
-	}
-	trueType, err := c.Check(rest.Value[1], env)
-	if err != nil {
-		return nil, err
-	}
-	var falseType ast.TypeAsserter = ast.ANilType
-	if len(rest.Value) == 3 && rest.Value[2] != nil {
-		falseType, err = c.Check(rest.Value[2], env)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return ast.CombineTypes(trueType, falseType), nil
+	return c.checkIfWithExpected(first, rest, nil, env)
 }
 
 func (c *Checker) checkList(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -488,8 +476,8 @@ func quotedNodeType(n ast.Node) ast.TypeAsserter {
 		return ast.AStrType
 	case *ast.Boolean:
 		return ast.ABoolType
-	case *ast.Nil:
-		return ast.ANilType
+	case *ast.Unit:
+		return ast.AUnitType
 	case *ast.Symbol:
 		return ast.ASymbolType
 	case *ast.Keyword:

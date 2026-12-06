@@ -129,7 +129,7 @@ match '(1 2)
     (List xs)
         car xs
 `,
-				expected: "1",
+				expected: "(Some 1)",
 			},
 			{
 				code: `

@@ -61,7 +61,7 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 
 	sharedState := &typeEnvState{
 		clonedProtos:  clonedProtos,
-		nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
+		nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 	}
 
 	var cur *TypeEnv
@@ -139,6 +139,13 @@ func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol
 			return Binding{Kind: BindType, Type: n.ZeroType, Def: n.ZeroType}, true
 		}
 		return Binding{Kind: BindNominalDef, Def: n}, true
+	case *ast.EnumDef:
+		if len(n.TypeParams) == 0 && n.ZeroType != nil {
+			return Binding{Kind: BindType, Type: n.ZeroType, Def: n.ZeroType}, true
+		}
+		return Binding{Kind: BindEnumDef, Def: n}, true
+	case *ast.EnumConstructor:
+		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	case *ast.TypeAlias:
 		var resolved ast.TypeAsserter
 		if len(n.TypeParams) == 0 {
@@ -163,7 +170,7 @@ func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol
 
 func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 	if n == nil {
-		return ast.ANilType
+		return ast.AUnitType
 	}
 	switch v := n.(type) {
 	case *ast.NominalValue:
@@ -175,14 +182,24 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		}
 		// Reconstruct concrete type arguments for an erased generic nominal value (e.g. across REPL lines).
 		return inferNominalValueTypeArgs(v)
+	case *ast.EnumValue:
+		if v.Type != nil && !ast.HasWildcardTypeArgs(v.Type) {
+			return v.Type
+		}
+		if v.Def.ZeroType != nil {
+			return v.Def.ZeroType
+		}
+		return inferEnumValueTypeArgs(v)
+	case *ast.EnumConstructor:
+		return v.Type
 	case *ast.Number:
 		return ast.AIntType
 	case *ast.String:
 		return ast.AStrType
 	case *ast.Boolean:
 		return ast.ABoolType
-	case *ast.Nil:
-		return ast.ANilType
+	case *ast.Unit:
+		return ast.AUnitType
 	case *ast.Symbol:
 		return ast.ASymbolType
 	case *ast.Keyword:
@@ -244,4 +261,33 @@ func inferNominalValueTypeArgs(v *ast.NominalValue) ast.TypeAsserter {
 		}
 	}
 	return &ast.NominalType{Token: v.Token, Def: def, TypeArgs: args}
+}
+
+func inferEnumValueTypeArgs(v *ast.EnumValue) ast.TypeAsserter {
+	def := v.Def
+	variant := def.Variant(v.Variant)
+	if variant == nil || len(v.Args) == 0 {
+		return def.WildcardType()
+	}
+	freshVars := make(map[string]bool, len(def.TypeParams))
+	for _, tp := range def.TypeParams {
+		freshVars[tp] = true
+	}
+	subst := make(map[string]ast.TypeAsserter, len(def.TypeParams))
+	tmp := &Checker{}
+	for i, arg := range v.Args {
+		if i < len(variant.Payloads) {
+			_ = tmp.unify(variant.Payloads[i], inferRuntimeValueType(arg), subst, freshVars, make(map[string]bool), nil)
+		}
+	}
+	resolveSubstTransitive(subst)
+	args := make([]ast.TypeAsserter, len(def.TypeParams))
+	for i, tp := range def.TypeParams {
+		if bound, ok := subst[tp]; ok && !containsAnyFreshVar(bound, freshVars) {
+			args[i] = bound
+		} else {
+			args[i] = nil // wildcard `_`
+		}
+	}
+	return &ast.EnumType{Token: v.Token, Def: def, TypeArgs: args}
 }

@@ -11,8 +11,8 @@ import (
 func TestParameterizedType(t *testing.T) {
 	t.Run("basic parameterized type definition", func(t *testing.T) {
 		code := `
-type Maybe [t]
-    Union Nil t
+type Opt [t]
+    Union Unit t
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -24,14 +24,14 @@ type Maybe [t]
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Contains(t, evaluated.String(), "type Maybe")
+		assert.Contains(t, evaluated.String(), "type Opt")
 	})
 
 	t.Run("parameterized type with type application", func(t *testing.T) {
 		code := `
-type Maybe [t]
-    Union Nil t
-type MaybeInt (Maybe Int)
+type Opt [t]
+    Union Unit t
+type OptInt (Opt Int)
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -43,15 +43,14 @@ type MaybeInt (Maybe Int)
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		// MaybeInt should be a CustomType wrapping Union of Nil and Int
-		assert.Contains(t, evaluated.String(), "MaybeInt")
+		assert.Contains(t, evaluated.String(), "OptInt")
 	})
 
-	t.Run("parameterized Result with two type params", func(t *testing.T) {
+	t.Run("parameterized Either with two type params", func(t *testing.T) {
 		code := `
-type Result [e t]
+type Either [e t]
     Union e t
-type StringResult (Result Str Int)
+type StringEither (Either Str Int)
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -63,7 +62,6 @@ type StringResult (Result Str Int)
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		// StringResult should be a CustomType wrapping Union of Str and Int
-		assert.Contains(t, evaluated.String(), "StringResult")
+		assert.Contains(t, evaluated.String(), "StringEither")
 	})
 }

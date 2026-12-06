@@ -1,5 +1,5 @@
 import core [cond -> ->> and or derive Maybe]
-import core/testing [describe test all eq neq ok is_false is_nil]
+import core/testing [describe test all eq neq ok is_false is_none]
 
 derive [Eq]
     struct Profile {:city Str}
@@ -12,6 +12,12 @@ derive [Eq]
 
 derive [Eq]
     type Tag [a] a
+
+derive [Eq]
+    enum Shape
+        Point
+        Circle Int
+        Rect Int Int
 
 impl User
     anno label [User] Str
@@ -37,35 +43,35 @@ anno wrap [Str Str Str] Str
 defn wrap [s left right]
     concat left s right
 
-anno classify [Int] (Maybe Str)
+anno classify [Int] Str
 defn classify [n]
     cond
         (= n 0) "zero"
         (= n 1) "one"
-        true "many"
+        else "many"
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
     match (car xs)
-        Nil
+        None
             acc
-        head
+        (Some head)
             reduce f (f acc head) (cdr xs)
 
 anno not_two [Int] Bool
@@ -80,24 +86,26 @@ describe "core/macros"
                     (= 1 2) "first"
                     (= 2 2) "second"
                     (= 3 3) "third"
+                    else "none"
             eq res "second"
-        test "falls through to nil when no clause matches"
+        test "falls through to unit when no clause matches and no else is provided"
             let res
                 cond
+                    (= 1 2) unit
+                    false unit
+            eq res unit
+        test "supports else and true catch-all branches with clean non-Union return type"
+            let r_else
+                cond
                     (= 1 2) "nope"
-                    false "also nope"
-                    nil "still nope"
-            is_nil res
-        test "treats only false and nil as falsy (0, empty string, empty vec/list are truthy)"
-            let r_zero (cond (0 "zero") (true "fallback"))
-            let r_str (cond ("" "empty-str") (true "fallback"))
-            let r_vec (cond ([] "empty-vec") (true "fallback"))
-            let r_list (cond ('() "empty-list") (true "fallback"))
+                    else "fallback"
+            let r_true
+                cond
+                    (= 1 2) "nope"
+                    true "fallback-true"
             all
-                eq r_zero "zero"
-                eq r_str "empty-str"
-                eq r_vec "empty-vec"
-                eq r_list "empty-list"
+                eq r_else "fallback"
+                eq r_true "fallback-true"
         test "works inside defn, anonymous fn, and nested cond"
             let tags
                 map
@@ -106,8 +114,8 @@ describe "core/macros"
                             (= n 10)
                                 cond
                                     (= 1 1) "ten"
-                                    true "never"
-                            true "other"
+                                    else "never"
+                            else "other"
                     list 10 3
             all
                 eq (classify 0) "zero"
@@ -229,7 +237,7 @@ describe "core/macros"
                 ok (or true (boom))
 
     describe "derive [Eq], local, and destructuring"
-        test "derive [Eq] works on concrete and parameterized structs and types"
+        test "derive [Eq] works on concrete and parameterized structs, types, and enums"
             local [u1 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
                    u2 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
                    u3 (User {:name "bob" :age 30 :profile (Profile {:city "Paris"})})]
@@ -240,6 +248,10 @@ describe "core/macros"
                     neq (Box {:val 42}) (Box {:val 99})
                     eq (Tag "ok") (Tag "ok")
                     neq (Tag "ok") (Tag "no")
+                    eq Shape.Point Shape.Point
+                    neq Shape.Point (Shape.Circle 1)
+                    eq (Shape.Rect 3 4) (Shape.Rect 3 4)
+                    neq (Shape.Rect 3 4) (Shape.Rect 3 5)
 
         test "local scopes sequential bindings, shadows outer bindings, and supports destructuring"
             let outer 100

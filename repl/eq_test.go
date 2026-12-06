@@ -23,7 +23,8 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	assert.Equal(t, "true : Bool", evalSession(session, `{:a 1 :b "x"}.= {:b "x" :a 1}`))
 	assert.Equal(t, "true : Bool", evalSession(session, `'().= '()`))
 	assert.Equal(t, "true : Bool", evalSession(session, `= (Err 42) (Err 42)`))
-	assert.Contains(t, evalSession(session, `Ok 42`), "Undeclared function Ok")
+	assert.Equal(t, "(Ok 42) : (Result _ Int)", evalSession(session, `Ok 42`))
+	assert.Contains(t, evalSession(session, `MissingCtor 42`), "Undeclared function MissingCtor")
 
 	// First-class =, Int.=, and bound messages persist exact static types across lines.
 	assert.Equal(t, "<builtin => : (Fn [a a ..a] Bool where (Eq a))", evalSession(session, `=`))
@@ -55,7 +56,7 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"})`))
 
 	// Live edit switching User equality from :id to :name takes effect immediately.
-	assert.Equal(t, "nil : Nil", evalSession(session, "impl Eq User\n    msg = [a b]\n        (a :name).= (b :name)"))
+	assert.Equal(t, "unit : Unit", evalSession(session, "impl Eq User\n    msg = [a b]\n        (a :name).= (b :name)"))
 	assert.Equal(t, "false : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 2 :name "a"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `(list (User {:id 1 :name "a"})).= (list (User {:id 2 :name "a"}))`))

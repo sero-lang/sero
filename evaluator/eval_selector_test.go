@@ -28,21 +28,21 @@ impl User
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno join [(List Str)] Str
 defn join [xs]
     match (car xs)
-        Nil
+        None
             ""
-        head
+        (Some head)
             match (car (cdr xs))
-                Nil
+                None
                     head
-                _
+                (Some _)
                     concat head "," (join (cdr xs))
 
 let a (User {:name "alice" :age 30})
@@ -123,9 +123,9 @@ concat (u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_upda
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 let eq1 1.=
@@ -235,9 +235,9 @@ import ` + modelModName + ` [User]
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 let u1 (User {:name "alice"})

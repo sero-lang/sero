@@ -87,7 +87,10 @@ func evalReduce(reducer Reducer, list *ast.List, start ast.Node) (ast.Node, erro
 
 func Car(l *ast.List) (ast.Node, error) {
 	first := ast.Car(l).(*ast.List)
-	return ast.Car(first), nil
+	if len(first.Value) == 0 {
+		return ast.NoneValue(), nil
+	}
+	return ast.SomeValue(first.Value[0]), nil
 }
 
 func Cdr(l *ast.List) (ast.Node, error) {
@@ -113,12 +116,12 @@ func Str(l *ast.List) (ast.Node, error) {
 
 func Print(l *ast.List) (ast.Node, error) {
 	fmt.Fprint(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
-	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+	return ast.UnitValue(), nil
 }
 
 func Println(l *ast.List) (ast.Node, error) {
 	fmt.Fprintln(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
-	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+	return ast.UnitValue(), nil
 }
 
 func Add(l *ast.List) (ast.Node, error) {
@@ -182,7 +185,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 
 	tvA := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
 	listOfA := &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: tvA}
-	maybeOfA := &ast.Union{Token: &tokens.Token{Literal: "Union"}, Variants: []ast.TypeAsserter{ast.ANilType, tvA}}
+	maybeOfA := ast.MaybeOf(tvA)
 
 	env.Set("append", &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "append"},
@@ -278,7 +281,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 					ElementType: ast.AAnyType,
 				},
 			},
-			ReturnType: ast.ANilType,
+			ReturnType: ast.AUnitType,
 		},
 	})
 	env.Set("println", &ast.BuiltIn{
@@ -290,7 +293,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 					ElementType: ast.AAnyType,
 				},
 			},
-			ReturnType: ast.ANilType,
+			ReturnType: ast.AUnitType,
 		},
 		EvalFn: Println,
 	})

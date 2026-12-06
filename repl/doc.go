@@ -6,8 +6,9 @@
 //     smart Tab / Shift+Tab / Backspace, bracketed paste and block-level history.
 //   - Non-TTY (piped stdin): reads whole blocks and tracks exact input lines.
 //
-// Session (NewSession) holds the env, pre-loaded with builtins and the core
-// exports cond, ->, ->>, Maybe, Result, Err. EvalInput/EvalInputAt parse with
+// Session (NewSession) holds the env, pre-loaded with builtins (including prelude
+// Maybe/Result enums) and the core exports cond, ->, ->>, and, or, derive, Empty.
+// EvalInput/EvalInputAt parse with
 // the cumulative start line and evaluate through evalStaged, which runs the
 // 3-phase pipeline in an isolated child frame and commits on success. This is
 // what allows top-level redefinition in the REPL only (the core evaluator and

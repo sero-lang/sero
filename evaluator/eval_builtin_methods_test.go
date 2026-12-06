@@ -38,7 +38,7 @@ list
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "( 4 fé nil true true true hi port app dry_run HELLO hello [ line1 line2 ] [ --env FOO=bar ] nil -99 nil )", val.String())
+		assert.Equal(t, "( 4 (Some fé) None true true true hi port app dry_run HELLO hello [ line1 line2 ] (Some [ --env FOO=bar ]) None (Some -99) None )", val.String())
 	})
 
 	t.Run("Int messages work direct, bound, unbound, and in -> pipelines", func(t *testing.T) {

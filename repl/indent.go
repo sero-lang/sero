@@ -214,7 +214,7 @@ func lineOpensBlock(lines [][]rune, row int) bool {
 	switch toks[0] {
 	case "defn", "defmacro", "msg":
 		return len(toks) == 3
-	case "protocol":
+	case "protocol", "enum":
 		return len(toks) <= 3
 	case "impl":
 		if len(toks) < 2 {

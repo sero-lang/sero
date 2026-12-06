@@ -32,6 +32,9 @@ func isEmptyContainerType(t TypeAsserter) bool {
 	if vl, ok := t.(*VecLiteralType); ok && len(vl.ElementType) == 0 {
 		return true
 	}
+	if et, ok := t.(*EnumType); ok && HasWildcardTypeArgs(et) {
+		return true
+	}
 	return false
 }
 
@@ -114,6 +117,35 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 		return true
 	}
 
+	// Target is an EnumType (`enum`).
+	if expET, ok := expected.(*EnumType); ok {
+		actET, ok := actual.(*EnumType)
+		if !ok || actET.Def != expET.Def || len(actET.TypeArgs) != len(expET.TypeArgs) {
+			return false
+		}
+		for i := range expET.TypeArgs {
+			if expET.TypeArgs[i] == nil {
+				if !wildcardPatternVars && actET.TypeArgs[i] != nil {
+					return false
+				}
+				continue
+			}
+			if actET.TypeArgs[i] == nil {
+				// Wildcard `_` (e.g. `None : (Maybe _)`) is assignable to any concrete type arg.
+				continue
+			}
+			if !isAssignableRec(actET.TypeArgs[i], expET.TypeArgs[i], wildcardPatternVars, seen) {
+				return false
+			}
+		}
+		return true
+	}
+
+	// Strict nominal isolation: an EnumType never silently coerces to a non-enum type.
+	if _, ok := actual.(*EnumType); ok {
+		return false
+	}
+
 	// Strict nominal isolation: a NominalType never silently coerces to a non-nominal type.
 	if _, ok := actual.(*NominalType); ok {
 		return false
@@ -129,8 +161,8 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *BoolType:
 		_, ok := actual.(*BoolType)
 		return ok
-	case *NilType:
-		_, ok := actual.(*NilType)
+	case *UnitType:
+		_, ok := actual.(*UnitType)
 		return ok
 	case *SymbolType:
 		_, ok := actual.(*SymbolType)
@@ -347,7 +379,7 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		return AAnyType
 	}
 	if len(flat) == 0 {
-		return ANilType
+		return AUnitType
 	}
 	if len(flat) == 1 {
 		return flat[0]
@@ -396,6 +428,35 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 	if len(flat) == 1 {
 		return flat[0]
 	}
+	// Merge compatible EnumTypes sharing the same Def (e.g. `(Maybe _)` + `(Maybe Int)` -> `(Maybe Int)`,
+	// `(Result Str _)` + `(Result _ Int)` -> `(Result Str Int)`).
+	if len(flat) > 1 {
+		merged := make([]TypeAsserter, 0, len(flat))
+		for _, t := range flat {
+			et, isET := t.(*EnumType)
+			if !isET {
+				merged = append(merged, t)
+				continue
+			}
+			didMerge := false
+			for i, prev := range merged {
+				if prevET, ok := prev.(*EnumType); ok && prevET.Def == et.Def {
+					if combined, ok := MergeEnumTypes(prevET, et); ok {
+						merged[i] = combined
+						didMerge = true
+						break
+					}
+				}
+			}
+			if !didMerge {
+				merged = append(merged, t)
+			}
+		}
+		flat = merged
+	}
+	if len(flat) == 1 {
+		return flat[0]
+	}
 	return &Union{
 		Token:    &tokens.Token{Literal: "Union"},
 		Variants: flat,
@@ -423,8 +484,8 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	case *BoolType:
 		_, ok := n.(*Boolean)
 		return ok
-	case *NilType:
-		_, ok := n.(*Nil)
+	case *UnitType:
+		_, ok := n.(*Unit)
 		return ok
 	case *SymbolType:
 		_, ok := n.(*Symbol)
@@ -439,6 +500,24 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 		}
 		if len(target.TypeArgs) > 0 {
 			return MatchesValue(target.InstantiatedBody(), nv.Value)
+		}
+		return true
+	case *EnumType:
+		ev, ok := n.(*EnumValue)
+		if !ok || ev.Def != target.Def {
+			return false
+		}
+		v := target.Def.Variant(ev.Variant)
+		if v == nil || len(v.Payloads) != len(ev.Args) {
+			return false
+		}
+		if len(target.TypeArgs) > 0 && len(ev.Args) > 0 {
+			payloads := target.InstantiatedPayloads(v)
+			for i, arg := range ev.Args {
+				if !MatchesValue(payloads[i], arg) {
+					return false
+				}
+			}
 		}
 		return true
 	case *Protocol:
@@ -541,6 +620,10 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 				if fnT, ok := fnNode.Type.(*FnType); ok {
 					return MatchesDispatchPattern(fnT, target)
 				}
+			case *EnumConstructor:
+				if fnNode.Type != nil {
+					return MatchesDispatchPattern(fnNode.Type, target)
+				}
 			case *ProtocolFn:
 				return true
 			}
@@ -577,7 +660,7 @@ func cloneStructWithDefaults(src *Struct, st *StructType, tag TypeAsserter) *Str
 // DescribeValueType returns a readable type name for a runtime Node (for diagnostics).
 func DescribeValueType(n Node) string {
 	if n == nil {
-		return "Nil"
+		return "Unit"
 	}
 	switch v := n.(type) {
 	case *NominalValue:
@@ -585,14 +668,21 @@ func DescribeValueType(n Node) string {
 			return TypeName(v.Type)
 		}
 		return v.Def.Name.Value
+	case *EnumValue:
+		if v.Type != nil {
+			return TypeName(v.Type)
+		}
+		return v.Def.Name.Value
+	case *EnumConstructor:
+		return fmt.Sprintf("Fn(%s)", TypeName(v.Type))
 	case *Number:
 		return "Int"
 	case *String:
 		return "Str"
 	case *Boolean:
 		return "Bool"
-	case *Nil:
-		return "Nil"
+	case *Unit:
+		return "Unit"
 	case *Symbol:
 		return "Symbol"
 	case *Keyword:

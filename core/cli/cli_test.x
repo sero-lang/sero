@@ -1,6 +1,6 @@
 import core [Empty]
 import core/cli [parse_args args flags kwargs Flags Kwargs ParsedArgs]
-import core/testing [describe test all eq neq ok is_false is_nil]
+import core/testing [describe test all eq neq ok is_false is_none]
 
 describe "core/cli"
     describe "empty and default inputs"
@@ -13,7 +13,7 @@ describe "core/cli"
                 is_false ((p :flags).has? "v")
                 eq ((p :flags).count "v") 0
                 ok ((p :kwargs).empty?)
-                is_nil ((p :kwargs).get "port")
+                is_none ((p :kwargs).get "port")
                 eq ((p :kwargs).get_all "port") []
                 eq ((p :kwargs).keys) []
                 eq ((p :kwargs).entries) []
@@ -53,50 +53,50 @@ describe "core/cli"
                 eq a []
                 ok (fl.empty?)
                 is_false (kw.empty?)
-                eq (kw.get "port") "8080"
-                eq (kw.get "env") "prod"
-                eq (kw.get "h") "localhost"
-                eq (kw.get "t") "30"
-                is_nil (kw.get "missing")
+                eq (kw.get "port") (Some "8080")
+                eq (kw.get "env") (Some "prod")
+                eq (kw.get "h") (Some "localhost")
+                eq (kw.get "t") (Some "30")
+                is_none (kw.get "missing")
                 eq (kw.keys) ["port" "env" "h" "t"]
 
         test "preserves hyphenated names verbatim and keeps extra = in value"
             let {:kwargs kw} (parse_args ["--max-retries" "3" "--set=FOO=bar=baz"])
             all
-                eq (kw.get "max-retries") "3"
-                is_nil (kw.get "max_retries")
-                eq (kw.get "set") "FOO=bar=baz"
+                eq (kw.get "max-retries") (Some "3")
+                is_none (kw.get "max_retries")
+                eq (kw.get "set") (Some "FOO=bar=baz")
 
-        test "explicit empty value --prefix=, -p=, and --port \"\" store empty string, not nil or flag"
+        test "explicit empty value --prefix=, -p=, and --port \"\" store empty string, not None or flag"
             let {:args a :flags fl :kwargs kw} (parse_args ["--prefix=" "-p=" "--port" "" ""])
             all
                 eq a [""]
                 ok (fl.empty?)
-                eq (kw.get "prefix") ""
-                eq (kw.get "p") ""
-                eq (kw.get "port") ""
+                eq (kw.get "prefix") (Some "")
+                eq (kw.get "p") (Some "")
+                eq (kw.get "port") (Some "")
 
         test "single-dash multi-char with = parses as kwarg"
             let {:flags fl :kwargs kw} (parse_args ["-port=9000"])
             all
                 ok (fl.empty?)
-                eq (kw.get "port") "9000"
+                eq (kw.get "port") (Some "9000")
 
         test "negative numbers and single dash work as kwarg values"
             let {:args a :flags fl :kwargs kw} (parse_args ["--offset" "-5" "--rate" "-3.14" "--file" "-" "-n" "-1"])
             all
                 eq a []
                 ok (fl.empty?)
-                eq (kw.get "offset") "-5"
-                eq (kw.get "rate") "-3.14"
-                eq (kw.get "file") "-"
-                eq (kw.get "n") "-1"
+                eq (kw.get "offset") (Some "-5")
+                eq (kw.get "rate") (Some "-3.14")
+                eq (kw.get "file") (Some "-")
+                eq (kw.get "n") (Some "-1")
 
         test "repeated kwargs use last-wins for get, preserve order in get_all/entries, and deduplicate keys"
             let {:kwargs kw} (parse_args ["--tag" "a" "--env" "dev" "--tag=b" "--env=prod" "--tag" "c"])
             all
-                eq (kw.get "tag") "c"
-                eq (kw.get "env") "prod"
+                eq (kw.get "tag") (Some "c")
+                eq (kw.get "env") (Some "prod")
                 eq (kw.get_all "tag") ["a" "b" "c"]
                 eq (kw.get_all "env") ["dev" "prod"]
                 eq (kw.get_all "missing") []
@@ -115,8 +115,8 @@ describe "core/cli"
                 ok (fl.has? "verbose")
                 is_false (fl.has? "port")
                 eq (fl.all) ["dry-run" "v" "verbose"]
-                eq (kw.get "port") "8080"
-                is_nil (kw.get "verbose")
+                eq (kw.get "port") (Some "8080")
+                is_none (kw.get "verbose")
 
         test "short flag clusters expand into individual bare flags and do not consume following positional"
             let {:args a :flags fl :kwargs kw} (parse_args ["-la" "./src" "-vvv" "target"])

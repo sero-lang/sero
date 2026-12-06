@@ -37,6 +37,20 @@ func preloadCoreCmd(modEnv *ast.Environment) error {
 	return nil
 }
 
+func unwrapMaybeNode(n ast.Node) (val ast.Node, isSome bool, ok bool) {
+	ev, isEV := n.(*ast.EnumValue)
+	if !isEV || ev.Def != ast.MaybeDef {
+		return nil, false, false
+	}
+	if ev.Variant == "None" && len(ev.Args) == 0 {
+		return nil, false, true
+	}
+	if ev.Variant == "Some" && len(ev.Args) == 1 {
+		return ev.Args[0], true, true
+	}
+	return nil, false, false
+}
+
 func kwField(name string, t ast.TypeAsserter) *ast.FieldType {
 	return &ast.FieldType{
 		Field: &ast.Keyword{
@@ -49,14 +63,8 @@ func kwField(name string, t ast.TypeAsserter) *ast.FieldType {
 }
 
 func cmdExecRequestType() *ast.StructType {
-	maybeStr := &ast.Union{
-		Token:    &tokens.Token{Literal: "Union"},
-		Variants: []ast.TypeAsserter{ast.ANilType, ast.AStrType},
-	}
-	maybeInt := &ast.Union{
-		Token:    &tokens.Token{Literal: "Union"},
-		Variants: []ast.TypeAsserter{ast.ANilType, ast.AIntType},
-	}
+	maybeStr := ast.MaybeOf(ast.AStrType)
+	maybeInt := ast.MaybeOf(ast.AIntType)
 	vecStr := &ast.VecType{
 		Token:       &tokens.Token{Literal: "Vec"},
 		ElementType: ast.AStrType,
@@ -181,16 +189,22 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 
 	var hasTimeout bool
 	var timeoutMs int64
-	switch tNode := structField(req, ":timeout_ms").(type) {
-	case nil, *ast.Nil:
-	case *ast.Number:
-		if tNode.Value <= 0 {
-			return cmdExecErr(":invalid", "timeout_ms must be > 0"), nil
+	if rawTimeout := structField(req, ":timeout_ms"); rawTimeout != nil {
+		inner, isSome, ok := unwrapMaybeNode(rawTimeout)
+		if !ok {
+			return cmdExecErr(":invalid", "timeout_ms must be Maybe Int"), nil
 		}
-		hasTimeout = true
-		timeoutMs = tNode.Value
-	default:
-		return cmdExecErr(":invalid", "timeout_ms must be an Int or nil"), nil
+		if isSome {
+			tNode, isNum := inner.(*ast.Number)
+			if !isNum {
+				return cmdExecErr(":invalid", "timeout_ms must be Maybe Int"), nil
+			}
+			if tNode.Value <= 0 {
+				return cmdExecErr(":invalid", "timeout_ms must be > 0"), nil
+			}
+			hasTimeout = true
+			timeoutMs = tNode.Value
+		}
 	}
 
 	envNode, ok := structField(req, ":env").(*ast.Vector)
@@ -227,43 +241,55 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 
 	var hasStdin bool
 	var stdinStr string
-	switch sNode := structField(req, ":stdin").(type) {
-	case nil, *ast.Nil:
-	case *ast.String:
-		hasStdin = true
-		stdinStr = sNode.Value
-	default:
-		return cmdExecErr(":invalid", "stdin must be a Str or nil"), nil
+	if rawStdin := structField(req, ":stdin"); rawStdin != nil {
+		inner, isSome, ok := unwrapMaybeNode(rawStdin)
+		if !ok {
+			return cmdExecErr(":invalid", "stdin must be Maybe Str"), nil
+		}
+		if isSome {
+			sNode, isStr := inner.(*ast.String)
+			if !isStr {
+				return cmdExecErr(":invalid", "stdin must be Maybe Str"), nil
+			}
+			hasStdin = true
+			stdinStr = sNode.Value
+		}
 	}
 
 	var hasDir bool
 	var dirStr string
-	switch dNode := structField(req, ":dir").(type) {
-	case nil, *ast.Nil:
-	case *ast.String:
-		if dNode.Value == "" {
-			return cmdExecErr(":invalid", "dir cannot be empty"), nil
+	if rawDir := structField(req, ":dir"); rawDir != nil {
+		inner, isSome, ok := unwrapMaybeNode(rawDir)
+		if !ok {
+			return cmdExecErr(":invalid", "dir must be Maybe Str"), nil
 		}
-		if strings.ContainsRune(dNode.Value, 0) {
-			return cmdExecErr(":invalid", "dir cannot contain NUL byte"), nil
-		}
-		info, err := os.Stat(dNode.Value)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return cmdExecErr(":not_found", fmt.Sprintf("dir %q: %v", dNode.Value, err)), nil
+		if isSome {
+			dNode, isStr := inner.(*ast.String)
+			if !isStr {
+				return cmdExecErr(":invalid", "dir must be Maybe Str"), nil
 			}
-			if errors.Is(err, os.ErrPermission) {
-				return cmdExecErr(":permission_denied", fmt.Sprintf("dir %q: %v", dNode.Value, err)), nil
+			if dNode.Value == "" {
+				return cmdExecErr(":invalid", "dir cannot be empty"), nil
 			}
-			return cmdExecErr(":os_error", fmt.Sprintf("dir %q: %v", dNode.Value, err)), nil
+			if strings.ContainsRune(dNode.Value, 0) {
+				return cmdExecErr(":invalid", "dir cannot contain NUL byte"), nil
+			}
+			info, err := os.Stat(dNode.Value)
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					return cmdExecErr(":not_found", fmt.Sprintf("dir %q: %v", dNode.Value, err)), nil
+				}
+				if errors.Is(err, os.ErrPermission) {
+					return cmdExecErr(":permission_denied", fmt.Sprintf("dir %q: %v", dNode.Value, err)), nil
+				}
+				return cmdExecErr(":os_error", fmt.Sprintf("dir %q: %v", dNode.Value, err)), nil
+			}
+			if !info.IsDir() {
+				return cmdExecErr(":invalid", fmt.Sprintf("dir %q is not a directory", dNode.Value)), nil
+			}
+			hasDir = true
+			dirStr = dNode.Value
 		}
-		if !info.IsDir() {
-			return cmdExecErr(":invalid", fmt.Sprintf("dir %q is not a directory", dNode.Value)), nil
-		}
-		hasDir = true
-		dirStr = dNode.Value
-	default:
-		return cmdExecErr(":invalid", "dir must be a Str or nil"), nil
 	}
 
 	ctx := context.Background()

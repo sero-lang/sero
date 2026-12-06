@@ -224,16 +224,16 @@ func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 
 	tvA := &TypeVar{Name: "a"}
 	listA := &ListType{ElementType: tvA}
-	maybeA := &Union{Variants: []TypeAsserter{ANilType, tvA}}
+	unionA := &Union{Variants: []TypeAsserter{AUnitType, tvA}}
 
-	assert.Equal(t, []string{"a"}, CollectTypeVars(maybeA))
+	assert.Equal(t, []string{"a"}, CollectTypeVars(unionA))
 	assert.True(t, ContainsTypeVar(listA))
 	assert.False(t, ContainsTypeVar(AIntType))
 
 	// Substitution replaces TypeVars cleanly and simplifies Unions
-	subInt := SubstituteType(maybeA, map[string]TypeAsserter{"a": AIntType})
-	assert.Equal(t, "(Union Nil Int)", TypeName(subInt))
-	subExpr := SubstituteType(maybeA, map[string]TypeAsserter{"a": ExpType})
+	subInt := SubstituteType(unionA, map[string]TypeAsserter{"a": AIntType})
+	assert.Equal(t, "(Union Unit Int)", TypeName(subInt))
+	subExpr := SubstituteType(unionA, map[string]TypeAsserter{"a": ExpType})
 	assert.Equal(t, ExpType, subExpr)
 
 	// Cyclic parameterized union substitution (e.g. Tree [a] = Union a (List (Tree a)))

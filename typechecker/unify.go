@@ -124,6 +124,29 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		}
 		return nil
 
+	case *ast.EnumType:
+		actET, ok := actual.(*ast.EnumType)
+		if !ok || actET.Def != pat.Def || len(actET.TypeArgs) != len(pat.TypeArgs) {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		for i := range pat.TypeArgs {
+			if pat.TypeArgs[i] == nil {
+				if actET.TypeArgs[i] == nil {
+					continue
+				}
+				return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+			}
+			if actET.TypeArgs[i] == nil {
+				// Wildcard enum type arg (e.g. `None : (Maybe _)`) leaves type var unconstrained.
+				markEmptyContainerVars(pat.TypeArgs[i], freshVars, emptyContainerVars)
+				continue
+			}
+			if err := c.unify(pat.TypeArgs[i], actET.TypeArgs[i], subst, freshVars, emptyContainerVars, env); err != nil {
+				return err
+			}
+		}
+		return nil
+
 	case *ast.ListType:
 		actList, ok := actual.(*ast.ListType)
 		if !ok {
@@ -278,6 +301,17 @@ func unifyBoundVar(varName string, bound, actual ast.TypeAsserter, subst map[str
 	if widened, ok := widenCompatibleVecLiterals(bound, actual); ok {
 		subst[varName] = widened
 		return nil
+	}
+
+	// Merge compatible wildcard EnumTypes (e.g. `(Maybe _)` + `(Maybe Int)` -> `(Maybe Int)`,
+	// `(Result Str _)` + `(Result _ Int)` -> `(Result Str Int)`).
+	if bET, bOK := bound.(*ast.EnumType); bOK {
+		if aET, aOK := actual.(*ast.EnumType); aOK && bET.Def == aET.Def {
+			if merged, ok := ast.MergeEnumTypes(bET, aET); ok {
+				subst[varName] = merged
+				return nil
+			}
+		}
 	}
 
 	// Strict nominal consistency: preserve nominal distinctions like MyInt vs Int.

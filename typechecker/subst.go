@@ -51,18 +51,39 @@ func resolveUnboundEmptyReturn(ret ast.TypeAsserter, freshVars map[string]bool, 
 			return &ast.VecLiteralType{Token: vt.Token}
 		}
 	}
-	// If return is `(Union Nil $a)` (e.g. `car '()`, `[].get 0`) and `$a` came from empty container, result is Nil.
+	// If return is a Union containing a fresh var from an empty container, resolve it to Unit.
 	if u, ok := ret.(*ast.Union); ok {
 		fallback := make(map[string]ast.TypeAsserter)
 		for _, v := range u.Variants {
 			for _, tvName := range ast.CollectTypeVars(v) {
 				if freshVars[tvName] && (emptyVars[tvName] || zeroVariadic) {
-					fallback[tvName] = ast.ANilType
+					fallback[tvName] = ast.AUnitType
 				}
 			}
 		}
 		if len(fallback) > 0 {
 			return ast.SubstituteType(ret, fallback)
+		}
+	}
+	// If return is an EnumType with unconstrained fresh vars (e.g. `(Ok 42)` -> `(Result $e#1 Int)`
+	// or `(car '())` -> `(Maybe $a#1)`), replace remaining fresh vars inside EnumType args with
+	// wildcards (`nil`), yielding `(Result _ Int)` / `(Maybe _)`.
+	if et, ok := ret.(*ast.EnumType); ok && len(et.TypeArgs) > 0 {
+		changed := false
+		args := make([]ast.TypeAsserter, len(et.TypeArgs))
+		for i, a := range et.TypeArgs {
+			if tv, isTV := a.(*ast.TypeVar); isTV && freshVars[tv.Name] {
+				args[i] = nil
+				changed = true
+			} else {
+				args[i] = resolveUnboundEmptyReturn(a, freshVars, emptyVars, zeroVariadic)
+				if args[i] != a {
+					changed = true
+				}
+			}
+		}
+		if changed {
+			return &ast.EnumType{Token: et.Token, Def: et.Def, TypeArgs: args}
 		}
 	}
 	return ret

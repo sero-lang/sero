@@ -61,8 +61,8 @@ struct Node [a] {
     :next (Maybe (Node a))
 }
 
-let n1 (Node {:val 1})
-let n2 (Node {:val 2 :next n1})
+let n1 (Node {:val 1 :next None})
+let n2 (Node {:val 2 :next (Some n1)})
 n2 :val
 `
 		typ, err := checkGenericsCode(t, good)
@@ -273,8 +273,8 @@ defn map_ok [f res]
     match res
         (Err err)
             Err err
-        val
-            f val
+        (Ok val)
+            Ok (f val)
 
 anno get_name [User] Str
 defn get_name [u]
@@ -282,14 +282,14 @@ defn get_name [u]
 
 anno make_user [Bool] (Result Str User)
 defn make_user [ok]
-    if ok (User {:name "alice"}) (Err "missing")
+    if ok (Ok (User {:name "alice"})) (Err "missing")
 
 let r (map_ok get_name (make_user true))
 let r_lambda (map_ok (fn [s] (concat s "!")) r)
 match r_lambda
     (Err msg)
         msg
-    name
+    (Ok name)
         name
 `
 		typ, err := checkGenericsCode(t, code)
@@ -307,7 +307,7 @@ defn unwrap_or [r fallback]
     match r
         (Err _)
             fallback
-        val
+        (Ok val)
             val
 
 anno and_then [(Fn [a] (Result e2 b)) (Result e1 a)] (Result (Union e1 e2) b)
@@ -315,30 +315,30 @@ defn and_then [f r]
     match r
         (Err e)
             Err e
-        val
+        (Ok val)
             f val
 
 anno read_text [Bool] (Result IoErr Str)
 defn read_text [ok]
-    if ok "42" (Err (IoErr {:path "a.txt"}))
+    if ok (Ok "42") (Err (IoErr {:path "a.txt"}))
 
 anno parse_num [Str] (Result ParseErr Int)
 defn parse_num [s]
-    if (= s "42") 42 (Err (ParseErr {:line 1}))
+    if (= s "42") (Ok 42) (Err (ParseErr {:line 1}))
 
 anno same_type_res [Bool] (Result Str Str)
 defn same_type_res [ok]
-    if ok "good" (Err "bad")
+    if ok (Ok "good") (Err "bad")
 
-; Match Str before Err on Result Str Str narrows residual to (Err Str)
+; Match Ok before Err on Result Str Str
 let m1
     match (same_type_res true)
-        (Str s)
+        (Ok s)
             concat "OK:" s
         (Err e)
             concat "ERR:" e
 
-let from_bare (unwrap_or 10 0)
+let from_ok (unwrap_or (Ok 10) 0)
 let from_err (unwrap_or (Err "boom") 5)
 let chained (and_then parse_num (read_text true))
 let num
@@ -349,9 +349,9 @@ let num
                     0
                 (ParseErr pe)
                     pe :line
-        n
+        (Ok n)
             n
-+ from_bare from_err num
++ from_ok from_err num
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -364,21 +364,21 @@ defn and_then_same [f r]
     match r
         (Err e)
             Err e
-        val
+        (Ok val)
             f val
 
 anno parse_int [Str] (Result Str Int)
 defn parse_int [s]
-    if (= s "1") 1 (Err "bad")
+    if (= s "1") (Ok 1) (Err "bad")
 
 anno get_str [Bool] (Result Int Str)
 defn get_str [ok]
-    if ok "1" (Err 404)
+    if ok (Ok "1") (Err 404)
 
 and_then_same parse_int (get_str true)
 `
 		_, err = checkGenericsCode(t, badErrMismatch)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "expected (Union (Err Str) Str), got (Union (Err Int) Str)")
+		assert.Contains(t, err.Error(), "expected Str, got Int")
 	})
 }

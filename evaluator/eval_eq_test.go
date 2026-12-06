@@ -17,13 +17,13 @@ func TestBuiltinEqPrimitivesAndContainers(t *testing.T) {
 let r_int (concat (str (1.= 1)) (str (1.= 2)) (str (= 42 42)) (str (= 1 2)))
 let r_str (concat (str ("hi".= "hi")) (str ("hi".= "yo")) (str (= "a" "a")) (str (= "a" "b")))
 let r_bool (concat (str (true.= true)) (str (true.= false)) (str (= false false)) (str (= false true)))
-let r_nil (concat (str (nil.= nil)) (str (= nil nil)))
+let r_unit (concat (str (unit.= unit)) (str (= unit unit)))
 let r_sym (concat (str ('foo.= 'foo)) (str ('foo.= 'bar)) (str (= 'x 'x)) (str (= 'x 'y)))
 let r_kw (concat (str (:ok.= :ok)) (str (:ok.= :err)) (str (= :id :id)) (str (= :id :age)))
 let r_list (concat (str ((list 1 2).= (list 1 2))) (str ((list 1 2).= (list 1 3))) (str (= (list 1 2) (list 1))) (str ('().= '())) (str (= '() '())) (str ((list 1).= '())))
 let r_vec (concat (str ([1 2].= [1 2])) (str ([1 2].= [1 3])) (str (= [1 2] [1 2 3])) (str ([1 2].= [])) (str ([].= [])) (str (= [] [])) (str ([1 "a"].= [1 "a"])) (str (= [1 "a"] [1 "b"])))
 let r_struct (concat (str ({:a 1 :b "x"}.= {:b "x" :a 1})) (str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (str (= {:a 1} {:a 1})) (str ({}.= {})) (str (= {} {})))
-concat r_int "|" r_str "|" r_bool "|" r_nil "|" r_sym "|" r_kw "|" r_list "|" r_vec "|" r_struct
+concat r_int "|" r_str "|" r_bool "|" r_unit "|" r_sym "|" r_kw "|" r_list "|" r_vec "|" r_struct
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -64,7 +64,7 @@ concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_err
 		assert.Equal(t, "truetruefalsefalse|truefalse|truefalse|truefalse|truefalse|truefalse", val.String())
 	})
 
-	t.Run("untagged Unions (Maybe, Result, Union, Tree, Expr) compare same and cross variants safely", func(t *testing.T) {
+	t.Run("Maybe, Result, Union, Tree, and Expr compare same and cross variants safely", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 alias Tree [a]
@@ -72,7 +72,7 @@ alias Tree [a]
 
 anno as_res_ok [Int] (Result Str Int)
 defn as_res_ok [n]
-    n
+    Ok n
 
 anno as_res_err [Str] (Result Str Int)
 defn as_res_err [msg]
@@ -88,16 +88,16 @@ defn eq_tree [a b]
 
 let m1 (car (list 10 20))
 let m2 (car '())
-let maybe_res (concat (str (= m1 nil)) (str (m1.= nil)) (str (nil.= m1)) (str (= m1 10)) (str (10.= m1)) (str (= m2 nil)) (str (m2.= nil)))
+let maybe_res (concat (str (= m1 None)) (str (m1.= None)) (str (None.= m1)) (str (= m1 (Some 10))) (str ((Some 10).= m1)) (str (= m2 None)) (str (m2.= None)))
 
 let r1 (as_res_ok 1)
 let r2 (as_res_ok 1)
 let r3 (as_res_ok 2)
 let r4 (as_res_err "boom")
 let r5 (as_res_err "boom")
-let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 1)) (str (= r4 1)))
+let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 (Ok 1))) (str (= r4 (Ok 1))))
 
-let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} nil)))
+let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} unit)))
 
 let t1 (list 1 (list 2 3))
 let t2 (list 1 (list 2 3))
@@ -137,7 +137,7 @@ impl Eq User
 
 anno as_res_ok [Int] (Result Str Int)
 defn as_res_ok [n]
-    n
+    Ok n
 
 anno as_res_err [Str] (Result Str Int)
 defn as_res_err [msg]
@@ -151,11 +151,11 @@ let u1 (User {:id 7 :name "alice"})
 let u2 (User {:id 7 :name "ALICE"})
 let u3 (User {:id 8 :name "alice"})
 
-let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= nil nil nil)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
+let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= unit unit unit)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
 let colls (concat (str (= (list 1 2) (list 1 2) (list 1 2))) (str (= (list 1 2) (list 1 2) (list 1 3))) (str (= '() '() '())) (str (= [1 2] [1 2] [1 2])) (str (= [1 2] [1 2] [1 2 3])) (str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (str (= {:a 1} {:a 1} {:a 2})))
 let custom (concat (str (= u1 u2 u2)) (str (= u1 u2 u3)) (str (= (list u1) (list u2) (list u2))))
 let m (car (list 1 2))
-let unions (concat (str (= m 1 1)) (str (= m 1 nil)) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (str (eq_expr3 '(1 2) '(1 2) '(1 2))) (str (eq_expr3 '(1 2) '(1 2) 'foo)))
+let unions (concat (str (= m (Some 1) (Some 1))) (str (= m (Some 1) None)) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (str (eq_expr3 '(1 2) '(1 2) '(1 2))) (str (eq_expr3 '(1 2) '(1 2) 'foo)))
 
 struct Tracked {:v Int}
 impl Eq Tracked
@@ -197,21 +197,21 @@ func TestBuiltinEqHigherOrderAndPipelines(t *testing.T) {
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 anno zip_with [(Fn [a b] c) (List a) (List b)] (List c)
 defn zip_with [f xs ys]
     match (car xs)
-        Nil
+        None
             '()
-        x
+        (Some x)
             match (car ys)
-                Nil
+                None
                     '()
-                y
+                (Some y)
                     cons (f x y) (zip_with f (cdr xs) (cdr ys))
 
 struct User {:id Int :name Str}
@@ -221,7 +221,7 @@ impl Eq User
 
 anno as_ok [Int] (Result Str Int)
 defn as_ok [n]
-    n
+    Ok n
 
 anno as_err [Str] (Result Str Int)
 defn as_err [s]

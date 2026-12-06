@@ -123,13 +123,22 @@ func applyProtocolFn(pf *ast.ProtocolFn, evaledArgs []ast.Node, callTok *tokens.
 	if err != nil {
 		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && len(evaledArgs) == 2 {
 			// Cross-module fallback: if a generic helper defined in another module calls `=` on
-			// a caller-defined nominal value, check the nominal type's own attached Eq ProtocolFn.
-			if nv, ok := evaledArgs[0].(*ast.NominalValue); ok && nv.Def != nil {
-				for _, altPF := range nv.Def.ProtocolMethods[pf.Name] {
-					if altPF != nil && altPF != pf && altPF.Protocol != nil && altPF.Protocol.IsBuiltinEq {
-						if altImpl, altErr := altPF.Dispatch(evaledArgs); altErr == nil {
-							return invokeProtocolImpl(altPF, altImpl, evaledArgs, callTok, env)
-						}
+			// a caller-defined nominal or enum value, check its own attached Eq ProtocolFn.
+			var hostProtoMethods map[string][]*ast.ProtocolFn
+			switch v := evaledArgs[0].(type) {
+			case *ast.NominalValue:
+				if v.Def != nil {
+					hostProtoMethods = v.Def.ProtocolMethods
+				}
+			case *ast.EnumValue:
+				if v.Def != nil {
+					hostProtoMethods = v.Def.ProtocolMethods
+				}
+			}
+			for _, altPF := range hostProtoMethods[pf.Name] {
+				if altPF != nil && altPF != pf && altPF.Protocol != nil && altPF.Protocol.IsBuiltinEq {
+					if altImpl, altErr := altPF.Dispatch(evaledArgs); altErr == nil {
+						return invokeProtocolImpl(altPF, altImpl, evaledArgs, callTok, env)
 					}
 				}
 			}

@@ -67,7 +67,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 		}
 		if sym, isSym := first.(*ast.Symbol); isSym {
 			switch sym.TokenLiteral() {
-			case "quote", "type", "struct", "alias", "anno", "protocol":
+			case "quote", "type", "struct", "enum", "alias", "anno", "protocol":
 				return n, nil
 
 			case "`":

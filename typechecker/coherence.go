@@ -288,8 +288,8 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 	case *ast.BoolType:
 		_, ok := b.(*ast.BoolType)
 		return ok
-	case *ast.NilType:
-		_, ok := b.(*ast.NilType)
+	case *ast.UnitType:
+		_, ok := b.(*ast.UnitType)
 		return ok
 	case *ast.SymbolType:
 		_, ok := b.(*ast.SymbolType)
@@ -303,6 +303,20 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 			return false
 		}
 		for i := range va.TypeArgs {
+			if !unifyCoherence(va.TypeArgs[i], vb.TypeArgs[i], subst) {
+				return false
+			}
+		}
+		return true
+	case *ast.EnumType:
+		vb, ok := b.(*ast.EnumType)
+		if !ok || va.Def != vb.Def || len(va.TypeArgs) != len(vb.TypeArgs) {
+			return false
+		}
+		for i := range va.TypeArgs {
+			if va.TypeArgs[i] == nil || vb.TypeArgs[i] == nil {
+				continue
+			}
 			if !unifyCoherence(va.TypeArgs[i], vb.TypeArgs[i], subst) {
 				return false
 			}

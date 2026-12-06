@@ -55,10 +55,8 @@ func (u *Union) AssertType(node Node) (Node, error) {
 }
 
 func (u *Union) ZeroValue() Node {
-	// Zero value for union is the zero value of the first variant
-	// This is somewhat arbitrary but matches common patterns (e.g., Maybe returns Nil)
 	if len(u.Variants) > 0 {
 		return u.Variants[0].ZeroValue()
 	}
-	return &Nil{Token: &tokens.Token{Type: "nil", Literal: "nil"}, Type: ANilType}
+	return UnitValue()
 }

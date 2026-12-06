@@ -114,10 +114,16 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		return nil, err
 	}
 
-	// 3a. Inherent method on a nominal type.
+	// 3a. Inherent method on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
-			instSig := InstantiateInherentMethodSig(m, nt)
+			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
+			return ast.StripReceiverFnType(instSig), nil
+		}
+	}
+	if et, ok := recvType.(*ast.EnumType); ok {
+		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
+			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
 			return ast.StripReceiverFnType(instSig), nil
 		}
 	}
@@ -165,12 +171,25 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		}
 		return &ast.ProtocolMethodType{Fn: pf}, nil
 
-	case BindNominalDef:
-		def := b.Def.(*ast.NominalDef)
-		if m, exists := env.GetNominalMethod(def, memberSym.Value); exists {
+	case BindNominalDef, BindEnumDef:
+		host := b.Def.(ast.MethodHost)
+		if enumDef, isEnum := host.(*ast.EnumDef); isEnum && ast.IsUppercaseIdent(memberSym.Value) {
+			return resolveEnumVariantSelection(enumDef, memberSym)
+		}
+		if m, exists := env.GetNominalMethod(host, memberSym.Value); exists {
 			return m.Sig, nil
 		}
-		rawPFs := env.GetNominalProtocolFns(def, memberSym.Value)
+		rawPFs := append([]*ast.ProtocolFn(nil), env.GetNominalProtocolFns(host, memberSym.Value)...)
+		for _, proto := range env.AllProtocols() {
+			if pf, ok := proto.Fns[memberSym.Value]; ok {
+				for _, impl := range pf.AllImpls {
+					if len(impl.DispatchTypes) > 0 && methodHostOfType(impl.DispatchTypes[0]) == host {
+						rawPFs = append(rawPFs, pf)
+						break
+					}
+				}
+			}
+		}
 		builtinEq := env.BuiltinEqProtocol()
 		seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
 		pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
@@ -189,21 +208,20 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 				pfs = append(pfs, pf)
 			}
 		}
+		hostName := host.DefName().Value
 		if len(pfs) == 0 {
-			return nil, typeErr(memberSym.GetToken(), "type %s has no message '%s'", def.Name.Value, memberSym.Value)
+			return nil, typeErr(memberSym.GetToken(), "type %s has no message '%s'", hostName, memberSym.Value)
 		}
 		if len(pfs) > 1 {
 			return nil, typeErr(memberSym.GetToken(), "ambiguous message '%s' on type %s (protocols %s); qualify with Protocol.%s",
-				memberSym.Value, def.Name.Value, formatProtoNames(pfs), memberSym.Value)
+				memberSym.Value, hostName, formatProtoNames(pfs), memberSym.Value)
 		}
 		pf := pfs[0]
 		if len(pf.Protocol.TypeParams) == 1 {
 			var matching []*ast.ProtocolImpl
 			for _, impl := range pf.AllImpls {
-				if len(impl.DispatchTypes) > 0 {
-					if nt, ok := impl.DispatchTypes[0].(*ast.NominalType); ok && nt.Def == def {
-						matching = append(matching, impl)
-					}
+				if len(impl.DispatchTypes) > 0 && methodHostOfType(impl.DispatchTypes[0]) == host {
+					matching = append(matching, impl)
 				}
 			}
 			if len(matching) == 1 && matching[0].Sig != nil {
@@ -214,9 +232,17 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 
 	case BindType:
 		targetType := b.Type
+		if et, ok := targetType.(*ast.EnumType); ok {
+			if ast.IsUppercaseIdent(memberSym.Value) {
+				return resolveEnumVariantSelection(et.Def, memberSym)
+			}
+			if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
+				return InstantiateInherentMethodSig(m, et.TypeArgs), nil
+			}
+		}
 		if nt, ok := targetType.(*ast.NominalType); ok {
 			if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
-				return InstantiateInherentMethodSig(m, nt), nil
+				return InstantiateInherentMethodSig(m, nt.TypeArgs), nil
 			}
 		}
 		if tag, ok := builtinMethodTypeTag(targetType); ok {
@@ -444,9 +470,15 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 		}
 		switch b.Kind {
 		case BindType:
+			if et, isEnum := b.Type.(*ast.EnumType); isEnum {
+				return nil, typeErr(dotTok, "enum %s cannot be called directly; construct a variant with %s.<Variant>", et.Def.Name.Value, et.Def.Name.Value)
+			}
 			return c.checkTypeConstruction(dotTok, memberSym.Value, b.Type, rest, env)
 		case BindNominalDef:
 			return c.checkGenericNominalConstruction(memberSym, b.Def.(*ast.NominalDef), rest, env)
+		case BindEnumDef:
+			def := b.Def.(*ast.EnumDef)
+			return nil, typeErr(dotTok, "enum %s cannot be called directly; construct a variant with %s.<Variant>", def.Name.Value, def.Name.Value)
 		case BindAlias:
 			al := b.Def.(*ast.TypeAlias)
 			if len(al.TypeParams) > 0 {
@@ -479,12 +511,19 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 		return nil, err
 	}
 
-	// 3a. Inherent method on a nominal type.
+	// 3a. Inherent method on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
-			instSig := InstantiateInherentMethodSig(m, nt)
+			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
 			return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value), boundSig, rest, env)
+		}
+	}
+	if et, ok := recvType.(*ast.EnumType); ok {
+		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
+			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
+			boundSig := ast.StripReceiverFnType(instSig)
+			return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", et.Def.Name.Value, memberSym.Value), boundSig, rest, env)
 		}
 	}
 

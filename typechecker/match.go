@@ -1,9 +1,21 @@
 package typechecker
 
 import (
+	"strings"
+
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
+
+// patternMatchInfo holds the static analysis result for one `match` pattern.
+type patternMatchInfo struct {
+	bindings    map[string]ast.TypeAsserter
+	matchedType ast.TypeAsserter // concrete type fully matched (for Union subtraction), nil for wildcard/catch-all or partial
+	enumDef     *ast.EnumDef     // non-nil when pattern matches a specific enum variant
+	enumVariant string           // variant name when enumDef != nil
+	boolLit     *bool            // non-nil when pattern is literal `true` or `false`
+	exhaustive  bool             // true when pattern irrefutably covers its matched variant/type/target
+}
 
 // checkMatch type-checks a `match` expression without an expected return type,
 // delegating to checkMatchWithExpected.
@@ -24,6 +36,10 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 	clauses := ast.Cdr(rest)
 	var branchTypes []ast.TypeAsserter
 	remaining := targetType
+	coveredAll := false
+	coveredTrue := false
+	coveredFalse := false
+	coveredEnumVariants := make(map[*ast.EnumDef]map[string]bool)
 
 	for _, clause := range clauses.Value {
 		clauseList, ok := clause.(*ast.List)
@@ -33,13 +49,13 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 		pattern := ast.Car(clauseList)
 		body := ast.Cdr(clauseList)
 
-		bindings, matchedType, err := checkPattern(pattern, remaining, env)
+		info, err := checkPatternRec(pattern, remaining, env, make(map[string]bool))
 		if err != nil {
 			return nil, err
 		}
 
 		clauseEnv := env.Extend()
-		for name, t := range bindings {
+		for name, t := range info.bindings {
 			clauseEnv.SetReplace(name, Binding{Kind: BindValue, Type: t})
 		}
 
@@ -56,108 +72,260 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 			return nil, err
 		}
 		branchTypes = append(branchTypes, bt)
-		if matchedType != nil {
-			remaining = subtractMatchedType(remaining, matchedType)
+
+		// Update exhaustiveness and residual union narrowing.
+		if !coveredAll {
+			if info.exhaustive && info.matchedType == nil && info.enumDef == nil && info.boolLit == nil {
+				// Wildcard `_`, catch-all binding `x`, or exhaustive structural match on entire remaining target.
+				coveredAll = true
+			} else if info.enumDef != nil && info.exhaustive {
+				vset := coveredEnumVariants[info.enumDef]
+				if vset == nil {
+					vset = make(map[string]bool, len(info.enumDef.Variants))
+					coveredEnumVariants[info.enumDef] = vset
+				}
+				vset[info.enumVariant] = true
+				if len(vset) == len(info.enumDef.Variants) {
+					fullEnum := resolveEnumDefMatchedType(info.enumDef, remaining)
+					if fullEnum != nil {
+						if remainingCovers(remaining, fullEnum) {
+							coveredAll = true
+						} else {
+							remaining = subtractMatchedType(remaining, fullEnum)
+						}
+					}
+				}
+			} else if info.boolLit != nil {
+				if *info.boolLit {
+					coveredTrue = true
+				} else {
+					coveredFalse = true
+				}
+				if coveredTrue && coveredFalse {
+					if remainingCovers(remaining, ast.ABoolType) {
+						coveredAll = true
+					} else {
+						remaining = subtractMatchedType(remaining, ast.ABoolType)
+					}
+				}
+			} else if info.matchedType != nil {
+				if remainingCovers(remaining, info.matchedType) {
+					coveredAll = true
+				} else {
+					remaining = subtractMatchedType(remaining, info.matchedType)
+				}
+			}
 		}
 	}
 
 	if len(branchTypes) == 0 {
 		return nil, typeErr(first.GetToken(), "match requires at least one valid clause")
 	}
+
+	if !coveredAll {
+		if err := checkMatchExhaustive(first.GetToken(), targetType, remaining, coveredTrue, coveredFalse, coveredEnumVariants); err != nil {
+			return nil, err
+		}
+	}
+
 	return ast.CombineTypes(branchTypes...), nil
 }
 
-// checkPattern validates one match clause pattern against the residual targetType.
-// Returns the variable bindings introduced in the clause body and the matched type
-// to subtract from subsequent clauses' residual union type (nil for catch-alls/wildcards
-// or partially matching refutable sub-patterns).
-func checkPattern(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv) (map[string]ast.TypeAsserter, ast.TypeAsserter, error) {
-	bindings, matchedType, _, err := checkPatternRec(pattern, targetType, env, make(map[string]bool))
-	return bindings, matchedType, err
+func remainingCovers(remaining, matched ast.TypeAsserter) bool {
+	if remaining == nil || matched == nil {
+		return false
+	}
+	if remaining == ast.AAnyType {
+		return matched == ast.AAnyType
+	}
+	return ast.IsAssignableTo(remaining, matched)
 }
 
-func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv, seen map[string]bool) (map[string]ast.TypeAsserter, ast.TypeAsserter, bool, error) {
+func checkMatchExhaustive(
+	tok *tokens.Token,
+	origTarget, remaining ast.TypeAsserter,
+	coveredTrue, coveredFalse bool,
+	coveredEnumVariants map[*ast.EnumDef]map[string]bool,
+) error {
+	collectMissing := func(t ast.TypeAsserter) []string {
+		switch v := t.(type) {
+		case *ast.EnumType:
+			vset := coveredEnumVariants[v.Def]
+			var out []string
+			for _, ev := range v.Def.Variants {
+				if !vset[ev.Name] {
+					out = append(out, v.Def.Name.Value+"."+ev.Name)
+				}
+			}
+			return out
+		case *ast.BoolType:
+			var out []string
+			if !coveredTrue {
+				out = append(out, "true")
+			}
+			if !coveredFalse {
+				out = append(out, "false")
+			}
+			return out
+		default:
+			return []string{ast.TypeName(v)}
+		}
+	}
+
+	switch origTarget.(type) {
+	case *ast.EnumType, *ast.BoolType:
+		if missing := collectMissing(remaining); len(missing) > 0 {
+			return typeErr(tok, "non-exhaustive match on %s: missing %s", ast.TypeName(origTarget), strings.Join(missing, ", "))
+		}
+	case *ast.Union:
+		var missing []string
+		if remU, ok := remaining.(*ast.Union); ok {
+			for _, v := range remU.Variants {
+				missing = append(missing, collectMissing(v)...)
+			}
+		} else if remaining != nil {
+			missing = append(missing, collectMissing(remaining)...)
+		}
+		if len(missing) > 0 {
+			return typeErr(tok, "non-exhaustive match on %s: missing %s", ast.TypeName(origTarget), strings.Join(missing, ", "))
+		}
+	}
+	return nil
+}
+
+func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv, seen map[string]bool) (patternMatchInfo, error) {
 	switch p := pattern.(type) {
-	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Err`, `Box`)
+	// Wildcard `_`, lowercase catch-all binding `val`, bare 0-payload enum variant alias (`None`),
+	// or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Err`, `Box`, `Color`).
 	case *ast.Symbol:
 		if p.Value == "_" {
-			return map[string]ast.TypeAsserter{}, nil, true, nil
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, exhaustive: true}, nil
 		}
 		if ast.IsLowercaseIdent(p.Value) {
 			if seen[p.Value] {
-				return nil, nil, false, typeErr(p.GetToken(), "duplicate binding '%s' in pattern", p.Value)
+				return patternMatchInfo{}, typeErr(p.GetToken(), "duplicate binding '%s' in pattern", p.Value)
 			}
 			seen[p.Value] = true
-			return map[string]ast.TypeAsserter{p.Value: targetType}, nil, true, nil
+			return patternMatchInfo{
+				bindings:   map[string]ast.TypeAsserter{p.Value: targetType},
+				exhaustive: true,
+			}, nil
+		}
+		if enumDef, variant, isVar, err := resolveEnumVariantRef(p, env); isVar {
+			if err != nil {
+				return patternMatchInfo{}, err
+			}
+			return checkEnumVariantPattern(p.GetToken(), enumDef, variant, nil, targetType, env, seen)
 		}
 		if b, found := env.Get(p.Value); found && b.Kind == BindNominalDef {
 			def := b.Def.(*ast.NominalDef)
 			matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-			return map[string]ast.TypeAsserter{}, matchedType, true, nil
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+		}
+		if b, found := env.Get(p.Value); found && b.Kind == BindEnumDef {
+			def := b.Def.(*ast.EnumDef)
+			matchedType := resolveEnumDefPatternType(def, targetType)
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
 		}
 		patType, err := EvalTypeExpr(nil, p, env)
 		if err != nil {
-			return nil, nil, false, err
+			return patternMatchInfo{}, err
 		}
 		if tv, ok := patType.(*ast.TypeVar); ok {
-			return nil, nil, false, typeErr(p.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
+			return patternMatchInfo{}, typeErr(p.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
 		}
-		return map[string]ast.TypeAsserter{}, patType, true, nil
+		return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
 
-	// Type + sub-pattern: (Int n), (MyInt n), (Err e), (TestCase {:name n :run f}), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
+	// Qualified 0-payload enum variant (`Color.Red`, `m.Color.Red`),
+	// N-payload enum variant (`(Shape.Circle r)`, `(Shape.Rect w h)`, `(Some x)`, `(Ok v)`, `(Err e)`),
+	// or Type + sub-pattern (`(Int n)`, `(MyInt n)`, `(TestCase {:name n})`, `(Box b)`, `((Box Int) b)`, `(Printable p)`, `(m.User u)`).
 	case *ast.List:
+		// 1. Bare qualified 0-payload enum variant: `Color.Red`, `m.Color.Red`, `Maybe.None`.
+		if enumDef, variant, isVar, err := resolveEnumVariantRef(p, env); isVar {
+			if err != nil {
+				return patternMatchInfo{}, err
+			}
+			return checkEnumVariantPattern(nodeToken(p, nil), enumDef, variant, nil, targetType, env, seen)
+		}
+		// 2. Module-qualified bare type: `m.User`, `m.Color`, `m.Box`.
 		if b, isMod, err := ResolveModuleMemberBinding(p, env); isMod {
 			if err != nil {
-				return nil, nil, false, err
+				return patternMatchInfo{}, err
 			}
 			if b.Kind == BindNominalDef {
 				def := b.Def.(*ast.NominalDef)
 				matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-				return map[string]ast.TypeAsserter{}, matchedType, true, nil
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+			}
+			if b.Kind == BindEnumDef {
+				def := b.Def.(*ast.EnumDef)
+				matchedType := resolveEnumDefPatternType(def, targetType)
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
 			}
 			patType, err := EvalTypeExpr(nil, p, env)
 			if err != nil {
-				return nil, nil, false, err
+				return patternMatchInfo{}, err
 			}
-			return map[string]ast.TypeAsserter{}, patType, true, nil
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
 		}
-		if len(p.Value) < 1 || len(p.Value) > 2 {
-			return nil, nil, false, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
+		if len(p.Value) < 1 {
+			return patternMatchInfo{}, typeErr(nodeToken(p, nil), "invalid match pattern: empty list")
+		}
+		// 3. Payload-bearing enum variant pattern: `(Shape.Circle r)`, `(Shape.Rect w h)`, `(Some x)`, `(Ok v)`.
+		if enumDef, variant, isVar, err := resolveEnumVariantRef(p.Value[0], env); isVar {
+			if err != nil {
+				return patternMatchInfo{}, err
+			}
+			return checkEnumVariantPattern(nodeToken(p, nil), enumDef, variant, p.Value[1:], targetType, env, seen)
+		}
+		if len(p.Value) > 2 {
+			return patternMatchInfo{}, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
 		}
 		if sym, ok := p.Value[0].(*ast.Symbol); ok {
 			if ast.IsLowercaseIdent(sym.Value) {
-				return nil, nil, false, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
+				return patternMatchInfo{}, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
 			}
 		}
 		// Bare generic nominal constructor pattern: `(Err e)`, `(Box b)`, `(m.Box b)`, `(Err {:kind k})`
 		if b, found, err := resolveNamedBinding(p.Value[0], env); err != nil {
-			return nil, nil, false, err
+			return patternMatchInfo{}, err
 		} else if found && b.Kind == BindNominalDef {
 			def := b.Def.(*ast.NominalDef)
 			matchedType, bindType := resolveNominalDefPatternTypes(def, targetType)
 			if len(p.Value) == 1 {
-				return map[string]ast.TypeAsserter{}, matchedType, true, nil
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
 			}
-			subBindings, _, subExh, err := checkPatternRec(p.Value[1], bindType, env, seen)
+			sub, err := checkPatternRec(p.Value[1], bindType, env, seen)
 			if err != nil {
-				return nil, nil, false, err
+				return patternMatchInfo{}, err
 			}
-			if subExh {
-				return subBindings, matchedType, true, nil
+			if sub.exhaustive {
+				return patternMatchInfo{bindings: sub.bindings, matchedType: matchedType, exhaustive: true}, nil
 			}
-			return subBindings, nil, false, nil
+			return patternMatchInfo{bindings: sub.bindings, exhaustive: false}, nil
+		} else if found && b.Kind == BindEnumDef {
+			def := b.Def.(*ast.EnumDef)
+			matchedType := resolveEnumDefPatternType(def, targetType)
+			if len(p.Value) == 1 {
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+			}
+			sub, err := checkPatternRec(p.Value[1], matchedType, env, seen)
+			if err != nil {
+				return patternMatchInfo{}, err
+			}
+			if sub.exhaustive {
+				return patternMatchInfo{bindings: sub.bindings, matchedType: matchedType, exhaustive: true}, nil
+			}
+			return patternMatchInfo{bindings: sub.bindings, exhaustive: false}, nil
 		}
 		patType, err := EvalTypeExpr(nil, p.Value[0], env)
 		if err != nil {
-			return nil, nil, false, err
+			return patternMatchInfo{}, err
 		}
 		if tv, ok := patType.(*ast.TypeVar); ok {
-			return nil, nil, false, typeErr(p.Value[0].GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
+			return patternMatchInfo{}, typeErr(p.Value[0].GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", tv.Name)
 		}
 		bindType := patType
-		// Nominal wrapper `type` destructures one wrapper layer: `(MyInt n)` -> `n : Int`, `((Err Str) e)` -> `e : Str`.
-		// Nominal `struct` binds the struct value directly: `(User u)` -> `u : User`, `((Box Int) b)` -> `b : (Box Int)`.
-		// Bare container patterns `(List xs)` / `(Vec xs)` narrow to the matching container variant(s) in targetType.
 		if nt, ok := patType.(*ast.NominalType); ok && !nt.Def.IsStruct {
 			bindType = nt.InstantiatedBody()
 		} else if patType == ast.AListType {
@@ -172,34 +340,34 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 			}
 		}
 		if len(p.Value) == 1 {
-			return map[string]ast.TypeAsserter{}, patType, true, nil
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
 		}
-		subBindings, _, subExh, err := checkPatternRec(p.Value[1], bindType, env, seen)
+		sub, err := checkPatternRec(p.Value[1], bindType, env, seen)
 		if err != nil {
-			return nil, nil, false, err
+			return patternMatchInfo{}, err
 		}
-		if subExh {
-			return subBindings, patType, true, nil
+		if sub.exhaustive {
+			return patternMatchInfo{bindings: sub.bindings, matchedType: patType, exhaustive: true}, nil
 		}
-		return subBindings, nil, false, nil
+		return patternMatchInfo{bindings: sub.bindings, exhaustive: false}, nil
 
 	// Vector destructure: [a b], [[a b] {:x x}], [0 y]
 	case *ast.Vector:
 		elemTypes, fixedExact, err := resolveVectorPatternTypes(p, targetType)
 		if err != nil {
-			return nil, nil, false, err
+			return patternMatchInfo{}, err
 		}
 		bindings := make(map[string]ast.TypeAsserter)
 		allSubExh := true
 		for i, elem := range p.Value {
-			sub, _, subExh, err := checkPatternRec(elem, elemTypes[i], env, seen)
+			sub, err := checkPatternRec(elem, elemTypes[i], env, seen)
 			if err != nil {
-				return nil, nil, false, err
+				return patternMatchInfo{}, err
 			}
-			if !subExh {
+			if !sub.exhaustive {
 				allSubExh = false
 			}
-			for k, v := range sub {
+			for k, v := range sub.bindings {
 				bindings[k] = v
 			}
 		}
@@ -208,25 +376,25 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		if exhaustive {
 			matched = targetType
 		}
-		return bindings, matched, exhaustive, nil
+		return patternMatchInfo{bindings: bindings, matchedType: matched, exhaustive: exhaustive}, nil
 
 	// Struct destructure: {:name n :age a}, {:code 0 :stdout s}, {:profile {:city c}}
 	case *ast.Struct:
 		fieldTypes, matchedStruct, coversTarget, err := resolveStructPatternFields(p, targetType)
 		if err != nil {
-			return nil, nil, false, err
+			return patternMatchInfo{}, err
 		}
 		bindings := make(map[string]ast.TypeAsserter)
 		allSubExh := true
 		for _, k := range sortedStructKeys(p) {
-			sub, _, subExh, err := checkPatternRec(p.Entries[k].Value, fieldTypes[k], env, seen)
+			sub, err := checkPatternRec(p.Entries[k].Value, fieldTypes[k], env, seen)
 			if err != nil {
-				return nil, nil, false, err
+				return patternMatchInfo{}, err
 			}
-			if !subExh {
+			if !sub.exhaustive {
 				allSubExh = false
 			}
-			for name, typ := range sub {
+			for name, typ := range sub.bindings {
 				bindings[name] = typ
 			}
 		}
@@ -235,27 +403,150 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		if allSubExh && matchedStruct != nil {
 			matched = matchedStruct
 		}
-		return bindings, matched, exhaustive, nil
+		return patternMatchInfo{bindings: bindings, matchedType: matched, exhaustive: exhaustive}, nil
 
 	// Literal patterns
 	case *ast.Number:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AIntType, targetType)
-		return b, nil, false, err
+		return patternMatchInfo{bindings: b}, err
 	case *ast.String:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AStrType, targetType)
-		return b, nil, false, err
+		return patternMatchInfo{bindings: b}, err
 	case *ast.Boolean:
 		b, err := checkLiteralPattern(p.GetToken(), ast.ABoolType, targetType)
-		return b, nil, false, err
-	case *ast.Nil:
-		b, err := checkLiteralPattern(p.GetToken(), ast.ANilType, targetType)
-		return b, ast.ANilType, targetType == ast.ANilType, err
+		val := p.Value
+		return patternMatchInfo{bindings: b, boolLit: &val}, err
+	case *ast.Unit:
+		b, err := checkLiteralPattern(p.GetToken(), ast.AUnitType, targetType)
+		return patternMatchInfo{bindings: b, matchedType: ast.AUnitType, exhaustive: targetType == ast.AUnitType}, err
 	case *ast.Keyword:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AKeywordType, targetType)
-		return b, nil, false, err
+		return patternMatchInfo{bindings: b}, err
 	default:
-		return nil, nil, false, typeErr(pattern.GetToken(), "unsupported match pattern %T", pattern)
+		return patternMatchInfo{}, typeErr(pattern.GetToken(), "unsupported match pattern %T", pattern)
 	}
+}
+
+func checkEnumVariantPattern(
+	tok *tokens.Token,
+	def *ast.EnumDef,
+	variant *ast.EnumVariant,
+	argPats []ast.Node,
+	targetType ast.TypeAsserter,
+	env *TypeEnv,
+	seen map[string]bool,
+) (patternMatchInfo, error) {
+	if len(argPats) != len(variant.Payloads) {
+		return patternMatchInfo{}, typeErr(tok, "enum variant %s.%s expects %d payload pattern(s), got %d",
+			def.Name.Value, variant.Name, len(variant.Payloads), len(argPats))
+	}
+
+	payloadTypes, err := resolveEnumVariantPayloadTypes(tok, def, variant, targetType)
+	if err != nil {
+		return patternMatchInfo{}, err
+	}
+
+	bindings := make(map[string]ast.TypeAsserter)
+	allSubExh := true
+	for i, argPat := range argPats {
+		sub, err := checkPatternRec(argPat, payloadTypes[i], env, seen)
+		if err != nil {
+			return patternMatchInfo{}, err
+		}
+		if !sub.exhaustive {
+			allSubExh = false
+		}
+		for k, v := range sub.bindings {
+			bindings[k] = v
+		}
+	}
+
+	return patternMatchInfo{
+		bindings:    bindings,
+		enumDef:     def,
+		enumVariant: variant.Name,
+		exhaustive:  allSubExh,
+	}, nil
+}
+
+func resolveEnumVariantPayloadTypes(tok *tokens.Token, def *ast.EnumDef, variant *ast.EnumVariant, targetType ast.TypeAsserter) ([]ast.TypeAsserter, error) {
+	if targetType == ast.AAnyType || targetType == ast.ExpType {
+		return def.WildcardType().InstantiatedPayloads(variant), nil
+	}
+	var matched []*ast.EnumType
+	var collect func(t ast.TypeAsserter)
+	collect = func(t ast.TypeAsserter) {
+		switch v := t.(type) {
+		case *ast.EnumType:
+			if v.Def == def {
+				matched = append(matched, v)
+			}
+		case *ast.Union:
+			if v == ast.ExpType {
+				return
+			}
+			for _, uvar := range v.Variants {
+				collect(uvar)
+			}
+		}
+	}
+	collect(targetType)
+	if len(matched) == 0 {
+		return nil, typeErr(tok, "enum variant %s.%s cannot match target of type %s",
+			def.Name.Value, variant.Name, ast.TypeName(targetType))
+	}
+	if len(variant.Payloads) == 0 {
+		return nil, nil
+	}
+	n := len(variant.Payloads)
+	perPos := make([][]ast.TypeAsserter, n)
+	for _, et := range matched {
+		ps := et.InstantiatedPayloads(variant)
+		for i := 0; i < n; i++ {
+			perPos[i] = append(perPos[i], ps[i])
+		}
+	}
+	out := make([]ast.TypeAsserter, n)
+	for i := 0; i < n; i++ {
+		out[i] = ast.CombineTypes(perPos[i]...)
+	}
+	return out, nil
+}
+
+func resolveEnumDefMatchedType(def *ast.EnumDef, targetType ast.TypeAsserter) ast.TypeAsserter {
+	var matched []ast.TypeAsserter
+	var collect func(t ast.TypeAsserter)
+	collect = func(t ast.TypeAsserter) {
+		switch v := t.(type) {
+		case *ast.EnumType:
+			if v.Def == def {
+				matched = append(matched, v)
+			}
+		case *ast.Union:
+			if v == ast.ExpType {
+				return
+			}
+			for _, uvar := range v.Variants {
+				collect(uvar)
+			}
+		}
+	}
+	collect(targetType)
+	if len(matched) == 0 {
+		return nil
+	}
+	return ast.CombineTypes(matched...)
+}
+
+func resolveEnumDefPatternType(def *ast.EnumDef, targetType ast.TypeAsserter) ast.TypeAsserter {
+	if m := resolveEnumDefMatchedType(def, targetType); m != nil {
+		return m
+	}
+	anyArgs := make([]ast.TypeAsserter, len(def.TypeParams))
+	for i := range anyArgs {
+		anyArgs[i] = ast.AAnyType
+	}
+	return &ast.EnumType{Token: def.Token, Def: def, TypeArgs: anyArgs}
 }
 
 // narrowContainerPattern extracts concrete *ListType (when isList) or *VecType/*VecLiteralType
@@ -423,7 +714,6 @@ func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]
 		}
 		return res, false, nil
 	case *ast.Union:
-		// Find vector variants in the union that can match this pattern length.
 		var perPos [][]ast.TypeAsserter
 		exactMatches := 0
 		for _, v := range t.Variants {

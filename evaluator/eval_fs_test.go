@@ -37,13 +37,13 @@ let content
     match (read_file "` + samplePath + `")
         (Err e)
             e
-        s
+        (Ok s)
             s
 let missing_err
     match (read_file "` + missingPath + `")
         (Err _)
             true
-        _
+        (Ok _)
             false
 [ok_exists no_exists (content.trim) missing_err]
 `

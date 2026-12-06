@@ -13,11 +13,11 @@ import (
 // or changing the existing ast.Node.String() behavior relied on by tests.
 func FormatValue(node ast.Node) string {
 	if node == nil {
-		return "nil"
+		return "unit"
 	}
 	switch v := node.(type) {
-	case *ast.Nil:
-		return "nil"
+	case *ast.Unit:
+		return "unit"
 	case *ast.String:
 		return strconv.Quote(v.Value)
 	case *ast.Number:
@@ -77,6 +77,19 @@ func FormatValue(node ast.Node) string {
 			return fmt.Sprintf("<struct %s>", v.Name.Value)
 		}
 		return fmt.Sprintf("<type %s>", v.Name.Value)
+	case *ast.EnumValue:
+		if len(v.Args) == 0 {
+			return v.Variant
+		}
+		parts := make([]string, len(v.Args))
+		for i, a := range v.Args {
+			parts[i] = FormatValue(a)
+		}
+		return fmt.Sprintf("(%s %s)", v.Variant, strings.Join(parts, " "))
+	case *ast.EnumDef:
+		return fmt.Sprintf("<enum %s>", v.Name.Value)
+	case *ast.EnumConstructor:
+		return fmt.Sprintf("<variant %s.%s>", v.Def.Name.Value, v.Variant.Name)
 	case *ast.TypeAlias:
 		return fmt.Sprintf("<alias %s>", v.Name.Value)
 	case *ast.Module:
@@ -98,7 +111,7 @@ func FormatResult(val ast.Node, staticType ast.TypeAsserter) string {
 		return valStr
 	}
 	switch val.(type) {
-	case *ast.Protocol, *ast.NominalDef, *ast.TypeAlias, *ast.Macro, *ast.Module:
+	case *ast.Protocol, *ast.NominalDef, *ast.EnumDef, *ast.TypeAlias, *ast.Macro, *ast.Module:
 		return valStr
 	}
 	if _, isTypeAsserter := val.(ast.TypeAsserter); isTypeAsserter {

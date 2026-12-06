@@ -1,6 +1,6 @@
-import core [-> Err]
+import core [-> Err Ok]
 import core/cmd [$ $! Command Output ExecError command run exec]
-import core/testing [describe test all eq ok is_nil]
+import core/testing [describe test all eq ok is_none]
 
 describe "core/cmd"
     describe "Command builders & Eq"
@@ -9,34 +9,34 @@ describe "core/cmd"
             let dir "."
             let c1
                 -> base
-                    :dir dir
+                    :dir (Some dir)
                     .push_arg "--short"
                     .push_env "GIT_PAGER" "cat"
-                    :timeout_ms 5000
+                    :timeout_ms (Some 5000)
             let c2
                 -> base
                     .push_args ["-s" "-b"]
                     :clear_env true
-                    :stdin "input"
+                    :stdin (Some "input")
             let c3
                 -> c1
-                    :dir nil
-                    :timeout_ms nil
+                    :dir None
+                    :timeout_ms None
             all
                 eq (base :args) ["status"]
-                is_nil (base :dir)
+                is_none (base :dir)
                 eq (base :env) []
                 eq (c1 :args) ["status" "--short"]
-                eq (c1 :dir) "."
+                eq (c1 :dir) (Some ".")
                 eq (c1 :env) [["GIT_PAGER" "cat"]]
-                eq (c1 :timeout_ms) 5000
+                eq (c1 :timeout_ms) (Some 5000)
                 eq (c2 :args) ["status" "-s" "-b"]
                 eq (c2 :clear_env) true
-                eq (c2 :stdin) "input"
-                is_nil (c3 :dir)
-                is_nil (c3 :timeout_ms)
-                eq (c1 :dir) "."
-                eq (c1 :timeout_ms) 5000
+                eq (c2 :stdin) (Some "input")
+                is_none (c3 :dir)
+                is_none (c3 :timeout_ms)
+                eq (c1 :dir) (Some ".")
+                eq (c1 :timeout_ms) (Some 5000)
 
         test "supports Eq on Command, Output, and ExecError"
             let o1 (Output {:code 0 :stdout "ok" :stderr ""})
@@ -57,19 +57,19 @@ describe "core/cmd"
                 match (run "printf" ["%s" "hello"])
                     (Err e)
                         concat "ERR:" (e :message)
-                    out
+                    (Ok out)
                         if (out.ok?) (out :stdout) "NOT_OK"
             let empty_kind
                 match (run "" [])
                     (Err e)
                         e :kind
-                    out
+                    (Ok _)
                         :unexpected
             let missing_kind
                 match (run "lm_nonexistent_cmd_xyz_12345" [])
                     (Err e)
                         e :kind
-                    out
+                    (Ok _)
                         :unexpected
             all
                 eq out_str "hello"
@@ -85,7 +85,7 @@ describe "core/cmd"
                 match res
                     (Err e)
                         concat "ERR:" (e :message)
-                    out
+                    (Ok out)
                         out :stdout
             eq out_str "hello|world|3|main.go|.gitignore|a|b"
 
@@ -95,14 +95,14 @@ describe "core/cmd"
                 match res
                     (Err e)
                         0.- 1
-                    c
+                    (Ok c)
                         c
             let res_exec (exec "false" [])
             let false_code
                 match res_exec
                     (Err e)
                         0.- 1
-                    c
+                    (Ok c)
                         c
             all
                 eq code 0

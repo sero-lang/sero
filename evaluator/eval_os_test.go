@@ -40,7 +40,7 @@ list (args) (env "PORT") (env "EMPTY") (env "MISSING")
 `
 				val, err := evalTestCode(t, env, nil, code)
 				require.NoError(t, err)
-				assert.Equal(t, "( [ staging --port 9000 ] 8080  nil )", val.String())
+				assert.Equal(t, "( [ staging --port 9000 ] (Some 8080) (Some ) None )", val.String())
 			})
 		})
 

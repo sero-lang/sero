@@ -23,7 +23,7 @@ func (p *ProtocolMethodType) ConstructType(n Node) error {
 	return fmt.Errorf("cannot construct protocol method type")
 }
 func (p *ProtocolMethodType) ZeroValue() Node {
-	return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
+	return UnitValue()
 }
 func (p *ProtocolMethodType) AssertType(n Node) (Node, error) {
 	if pf, ok := n.(*ProtocolFn); ok && pf.Name == p.Fn.Name && pf.Protocol.Name.Value == p.Fn.Protocol.Name.Value {

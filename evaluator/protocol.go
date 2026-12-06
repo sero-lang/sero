@@ -346,8 +346,11 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			return nil, &EvalError{Token: s.tok, ErrorMsg: err.Error()}
 		}
 		if len(s.impl.DispatchTypes) > 0 {
-			if nt, ok := s.impl.DispatchTypes[0].(*ast.NominalType); ok {
-				nt.Def.RegisterProtocolFn(s.pf.Name, s.pf)
+			switch dt := s.impl.DispatchTypes[0].(type) {
+			case *ast.NominalType:
+				dt.Def.RegisterProtocolFn(s.pf.Name, s.pf)
+			case *ast.EnumType:
+				dt.Def.RegisterProtocolFn(s.pf.Name, s.pf)
 			}
 		}
 	}
@@ -356,5 +359,5 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 	if module != nil {
 		module.RegisterProtocol(proto)
 	}
-	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+	return ast.UnitValue(), nil
 }

@@ -27,9 +27,9 @@ let pushed (orig.push 40)
 let pushed2 (orig.push 99)
 let updated
     match (orig.set 1 200)
-        Nil
+        None
             []
-        v
+        (Some v)
             v
 let oob_neg (orig.set neg_one 99)
 let oob_hi (orig.set 10 99)
@@ -70,7 +70,7 @@ concat immut " || " checks " || " (str (push_orig 50)) ":" (str bare_len) ":" (s
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
 		assert.Equal(t,
-			"[ 10 20 30 ]|[ 10 20 30 40 ]|[ 10 20 30 99 ]|[ 10 200 30 ]|nil|nil || 3:0:false:true:10:30:nil:nil:nil || [ 10 20 30 50 ]:3:3:true:false:4:false",
+			"[ 10 20 30 ]|[ 10 20 30 40 ]|[ 10 20 30 99 ]|[ 10 200 30 ]|None|None || 3:0:false:true:(Some 10):(Some 30):None:None:None || [ 10 20 30 50 ]:3:3:true:false:4:false",
 			val.String())
 	})
 
@@ -80,9 +80,9 @@ concat immut " || " checks " || " (str (push_orig 50)) ":" (str bare_len) ":" (s
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno is_empty_any [a] Bool
@@ -123,21 +123,21 @@ let fs (FnVec [])
 let fs2 (fs.push (fn [x] (+ x 1)))
 let fs3
     match (fs2.set 0 (fn [x] (+ x 10)))
-        Nil
+        None
             fs2
-        v
+        (Some v)
             v
 let f1
     match (fs2.get 0)
-        Nil
+        None
             id_int
-        f
+        (Some f)
             f
 let f2
     match (fs3.get 0)
-        Nil
+        None
             id_int
-        f
+        (Some f)
             f
 + (f1 5) (f2 5)
 `

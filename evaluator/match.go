@@ -24,8 +24,22 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 			return map[string]ast.Node{p.Value: value}, true
 		}
 		if raw, ok := env.Get(p.Value); ok {
-			if def, isDef := raw.(*ast.NominalDef); isDef {
-				if nv, isNV := value.(*ast.NominalValue); isNV && nv.Def == def {
+			switch d := raw.(type) {
+			case *ast.EnumValue:
+				v := d.Def.Variant(d.Variant)
+				if v != nil && len(v.Payloads) == 0 && len(d.Args) == 0 {
+					if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == d.Def && ev.Variant == d.Variant && len(ev.Args) == 0 {
+						return map[string]ast.Node{}, true
+					}
+					return nil, false
+				}
+			case *ast.NominalDef:
+				if nv, isNV := value.(*ast.NominalValue); isNV && nv.Def == d {
+					return map[string]ast.Node{}, true
+				}
+				return nil, false
+			case *ast.EnumDef:
+				if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == d {
 					return map[string]ast.Node{}, true
 				}
 				return nil, false
@@ -40,14 +54,31 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	// Type + binding: (Int num), (MyInt n), (Err e), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
+	// Qualified 0-payload enum variant (`Color.Red`, `m.Color.Red`),
+	// N-payload enum variant (`(Shape.Circle r)`, `(Shape.Rect w h)`, `(Some x)`),
+	// or Type + binding: (Int num), (MyInt n), (Err e), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
 	case *ast.List:
 		if len(p.Value) < 1 {
+			return nil, false
+		}
+		if def, variant, ok := resolveRuntimeEnumVariantPattern(p, env); ok {
+			if len(variant.Payloads) != 0 {
+				return nil, false
+			}
+			if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == def && ev.Variant == variant.Name && len(ev.Args) == 0 {
+				return map[string]ast.Node{}, true
+			}
 			return nil, false
 		}
 		if raw, isMod, err := resolveRuntimeNamed(p, env); err == nil && isMod {
 			if def, isDef := raw.(*ast.NominalDef); isDef {
 				if nv, isNV := value.(*ast.NominalValue); isNV && nv.Def == def {
+					return map[string]ast.Node{}, true
+				}
+				return nil, false
+			}
+			if def, isDef := raw.(*ast.EnumDef); isDef {
+				if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == def {
 					return map[string]ast.Node{}, true
 				}
 				return nil, false
@@ -60,6 +91,23 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 				return map[string]ast.Node{}, true
 			}
 			return nil, false
+		}
+		if def, variant, ok := resolveRuntimeEnumVariantPattern(p.Value[0], env); ok {
+			ev, isEV := value.(*ast.EnumValue)
+			if !isEV || ev.Def != def || ev.Variant != variant.Name || len(ev.Args) != len(p.Value)-1 {
+				return nil, false
+			}
+			bindings := map[string]ast.Node{}
+			for i, argPat := range p.Value[1:] {
+				sub, matched := matchPattern(ev.Args[i], argPat, env)
+				if !matched {
+					return nil, false
+				}
+				for k, v := range sub {
+					bindings[k] = v
+				}
+			}
+			return bindings, true
 		}
 		if raw, exists, err := resolveRuntimeNamed(p.Value[0], env); err == nil && exists {
 			if def, isDef := raw.(*ast.NominalDef); isDef {
@@ -75,6 +123,16 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 					inner = nv.Value
 				}
 				return matchPattern(inner, p.Value[1], env)
+			}
+			if def, isDef := raw.(*ast.EnumDef); isDef {
+				ev, isEV := value.(*ast.EnumValue)
+				if !isEV || ev.Def != def {
+					return nil, false
+				}
+				if len(p.Value) < 2 {
+					return map[string]ast.Node{}, true
+				}
+				return matchPattern(ev, p.Value[1], env)
 			}
 		}
 		typeAsserter, err := typechecker.EvalTypeExpr(nil, p.Value[0], typechecker.FromEnvDirect(env))
@@ -160,8 +218,8 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	case *ast.Nil:
-		if _, ok := value.(*ast.Nil); ok {
+	case *ast.Unit:
+		if _, ok := value.(*ast.Unit); ok {
 			return map[string]ast.Node{}, true
 		}
 		return nil, false
@@ -219,4 +277,35 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	}
 
 	panic(fmt.Sprintf("No match found for %s", toMatch.String()))
+}
+
+func resolveRuntimeEnumVariantPattern(node ast.Node, env *ast.Environment) (*ast.EnumDef, *ast.EnumVariant, bool) {
+	if target, memberSym, _, isDot := typechecker.IsDotList(node); isDot && ast.IsUppercaseIdent(memberSym.Value) {
+		if raw, found, err := resolveRuntimeNamed(target, env); err == nil && found {
+			var def *ast.EnumDef
+			switch d := raw.(type) {
+			case *ast.EnumDef:
+				def = d
+			case *ast.EnumType:
+				def = d.Def
+			}
+			if def != nil {
+				if v := def.Variant(memberSym.Value); v != nil {
+					return def, v, true
+				}
+			}
+		}
+	}
+	if raw, found, err := resolveRuntimeNamed(node, env); err == nil && found {
+		switch d := raw.(type) {
+		case *ast.EnumValue:
+			v := d.Def.Variant(d.Variant)
+			if v != nil && len(v.Payloads) == 0 && len(d.Args) == 0 {
+				return d.Def, v, true
+			}
+		case *ast.EnumConstructor:
+			return d.Def, d.Variant, true
+		}
+	}
+	return nil, nil, false
 }

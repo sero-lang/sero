@@ -33,6 +33,7 @@
 //	env_from_runtime.go  FromEnv / FromEnvDirect snapshot, BindingFromNode, runtime value type inference
 //	type_expr.go         type expression evaluation, Fn types, where clauses, type-var grounding
 //	type_defs.go         struct / type / alias definition headers and binding
+//	enum.go              enum definition building, binding, and variant resolution
 //	fn.go                fn and expected-type (bidirectional) checking
 //	unify.go             InstantiateFnType, structural unification
 //	generic_call.go      checkGenericCall (two-pass generic call unification & instantiation)
@@ -46,5 +47,5 @@
 //	builtin_methods.go   built-in inherent method tag resolution & receiver instantiation
 //	inherent_impl.go     inherent impl Type checking and method instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type
-//	match.go             match patterns and union narrowing
+//	match.go             match patterns, union narrowing, and compile-time exhaustiveness checking
 package typechecker

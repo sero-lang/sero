@@ -162,6 +162,12 @@ func preserveConcreteBindingType(sym *ast.Symbol, value ast.Node, env *ast.Envir
 			cp.Type = nt
 			return &cp
 		}
+	case *ast.EnumValue:
+		if et, isET := resolved.(*ast.EnumType); isET && et.Def == v.Def && (v.Type == nil || ast.HasWildcardTypeArgs(v.Type)) {
+			cp := *v
+			cp.Type = et
+			return &cp
+		}
 	case *ast.Vector:
 		if vt, isVecT := resolved.(*ast.VecType); isVecT && (v.Type == nil || v.Type == ast.AVecType || ast.ContainsTypeVar(v.Type)) {
 			cp := *v
@@ -228,6 +234,42 @@ func rebindRuntimeNominalTypesRec(t ast.TypeAsserter, env *ast.Environment, seen
 			return v
 		}
 		return &ast.NominalType{Token: v.Token, Def: def, TypeArgs: args}
+
+	case *ast.EnumType:
+		def := v.Def
+		if def != nil && def.Name != nil {
+			if raw, ok := env.Get(def.Name.Value); ok {
+				switch live := raw.(type) {
+				case *ast.EnumType:
+					if live.Def != nil && live.Def.Name == def.Name {
+						def = live.Def
+					}
+				case *ast.EnumDef:
+					if live.Name == def.Name {
+						def = live
+					}
+				}
+			}
+		}
+		if len(v.TypeArgs) == 0 {
+			if def != v.Def && def.ZeroType != nil {
+				return def.ZeroType
+			}
+			return v
+		}
+		changed := def != v.Def
+		args := make([]ast.TypeAsserter, len(v.TypeArgs))
+		for i, a := range v.TypeArgs {
+			na := rebindRuntimeNominalTypesRec(a, env, seen)
+			if na != a {
+				changed = true
+			}
+			args[i] = na
+		}
+		if !changed {
+			return v
+		}
+		return &ast.EnumType{Token: v.Token, Def: def, TypeArgs: args}
 
 	case *ast.FnType:
 		changed := false

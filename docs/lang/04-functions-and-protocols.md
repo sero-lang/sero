@@ -63,7 +63,7 @@ Messages attach directly to types and are sent using dot-selector syntax `x.msg`
 
 ### Inherent Messages (`impl Type`)
 
-Define messages directly on any nominal `struct` or `type` (concrete or generic) without needing a protocol. Each message inside `impl` is declared with `anno` + `msg` (receiver at argument 0):
+Define messages directly on any nominal `struct`, `type`, or `enum` (concrete or generic) without needing a protocol. Each message inside `impl` is declared with `anno` + `msg` (receiver at argument 0):
 
 ```lisp
 struct User {:name Str :age Int}
@@ -135,9 +135,9 @@ impl Printable (List a)
     where (Printable a)
     msg show [xs]
         match (car xs)
-            Nil
+            None
                 ""
-            head
+            (Some head)
                 concat (head.show) " " ((cdr xs).show)
 
 (Box {:value (list 1 2 3)}).show
@@ -156,7 +156,7 @@ defn render_labeled [x label]
 
 `lm` supports **Elm-style rank-1 erased generics** (checked statically in Phase 2 with zero runtime overhead):
 
-- **Capitalization rule**: `type`, `struct`, `alias`, and `protocol` names must start with an uppercase letter (`A-Z`); lowercase symbols (`a-z`) in `anno` automatically introduce generic type variables.
+- **Capitalization rule**: `type`, `struct`, `enum`, `alias`, and `protocol` names must start with an uppercase letter (`A-Z`); lowercase symbols (`a-z`) in `anno` automatically introduce generic type variables.
 - **Protocol constraints (`where`)**: constrain type variables with one or more `(Protocol ...)` clauses (indented or inline):
 
 ```lisp
@@ -167,9 +167,9 @@ defn id [x]
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno double [a] a
@@ -202,9 +202,9 @@ Spread syntax `..` represents a trailing variadic parameter in type signatures (
 anno join_tagged [Str ..Str] Str
 defn join_tagged [tag ..parts]
     match (car parts)
-        (Str first)
+        (Some first)
             concat tag ":" first
-        Nil
+        None
             tag
 
 + 1 2 3 4

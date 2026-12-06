@@ -42,5 +42,5 @@ func (a *AnyType) AssertType(node Node) (Node, error) {
 }
 
 func (a *AnyType) ZeroValue() Node {
-	return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
+	return UnitValue()
 }

@@ -99,7 +99,7 @@ let ok_summary
     match ok_res
         (Err e)
             concat "ERR:" (str (e :kind))
-        out
+        (Ok out)
             concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
 
 let fail_res
@@ -112,7 +112,7 @@ let fail_summary
     match fail_res
         (Err e)
             concat "ERR:" (str (e :kind))
-        out
+        (Ok out)
             concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
 
 concat ok_summary " || " fail_summary
@@ -132,13 +132,13 @@ import core/cmd [command]
 
 let res
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "stdin"])
-        :stdin "hello from lm"
+        :stdin (Some "hello from lm")
         .run
 
 match res
     (Err e)
         concat "ERR:" (e :message)
-    out
+    (Ok out)
         out :stdout
 `, helperBin)
 
@@ -166,24 +166,24 @@ import core/cmd [command]
 let dir %q
 let push_arg "pwd"
 let ok_wd
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir dir) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) .run)
         (Err e)
             concat "ERR:" (str (e :kind))
-        out
+        (Ok out)
             out :stdout
 
 let missing_kind
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir %q) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "UNEXPECTED_OK"
 
 let file_kind
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir %q) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "UNEXPECTED_OK"
 
 concat ok_wd "|" missing_kind "|" file_kind
@@ -220,14 +220,14 @@ let s1
     match layered
         (Err e)
             concat "ERR:" (str (e :kind))
-        out
+        (Ok out)
             out :stdout
 
 let s2
     match cleared
         (Err e)
             concat "ERR:" (str (e :kind))
-        out
+        (Ok out)
             out :stdout
 
 concat s1 " || " s2
@@ -247,13 +247,13 @@ import core/cmd [command]
 
 let res
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "part-out" "part-err"])
-        :timeout_ms 150
+        :timeout_ms (Some 150)
         .run
 
 match res
     (Err e)
         concat (str (e :kind)) "|" (str (e :code)) "|" (e :stdout) "|" (e :stderr)
-    out
+    (Ok out)
         "UNEXPECTED_OK"
 `, helperBin)
 
@@ -272,42 +272,42 @@ let k_empty
     match (run "" [])
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "OK"
 
 let k_zero_timeout
-    match (-> (command %q []) (:timeout_ms 0) .run)
+    match (-> (command %q []) (:timeout_ms (Some 0)) .run)
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "OK"
 
 let k_empty_env_key
     match (-> (command %q []) (.push_env "" "v") .run)
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "OK"
 
 let k_eq_env_key
     match (-> (command %q []) (.push_env "A=B" "v") .run)
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "OK"
 
 let k_empty_dir
-    match (-> (command %q []) (:dir "") .run)
+    match (-> (command %q []) (:dir (Some "")) .run)
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "OK"
 
 let k_not_found
     match (run "lm_definitely_nonexistent_binary_9f8e7d6c" [])
         (Err e)
             str (e :kind)
-        out
+        (Ok out)
             "OK"
 
 concat k_empty "|" k_zero_timeout "|" k_empty_env_key "|" k_eq_env_key "|" k_empty_dir "|" k_not_found
@@ -328,14 +328,14 @@ let base (command "git" ["status"])
 let a
     -> base
         .push_arg "--short"
-        :dir "."
+        :dir (Some ".")
         .push_env "K" "1"
 let b
     -> base
         .push_args ["--porcelain" "-b"]
         :clear_env true
-        :stdin "x"
-        :timeout_ms 100
+        :stdin (Some "x")
+        :timeout_ms (Some 100)
 
 let o1 (Output {:code 0 :stdout "hi" :stderr ""})
 let o2 (Output {:code 0 :stdout "hi" :stderr ""})
@@ -348,7 +348,7 @@ let e3 (ExecError {:kind :timeout :message "missing" :code 1 :stdout "" :stderr 
 concat
     str (= (base :args) ["status"])
     "|"
-    str (= (base :dir) nil)
+    str (= (base :dir) None)
     "|"
     str (= (base :env) [])
     "|"
@@ -417,7 +417,7 @@ import core/cmd [run]
 match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
     (Err e)
         concat "ERR:" (e :message)
-    out
+    (Ok out)
         out :stdout
 `, helperBin))
 			require.NoError(t, isoErr)
@@ -439,13 +439,13 @@ match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
 					},
 				}
 			}
-			var dirNode ast.Node = &ast.Nil{Type: ast.ANilType}
+			var dirNode ast.Node = ast.NoneValue()
 			if dir != nil {
-				dirNode = &ast.String{Value: *dir, Type: ast.AStrType}
+				dirNode = ast.SomeValue(&ast.String{Value: *dir, Type: ast.AStrType})
 			}
-			var timeoutNode ast.Node = &ast.Nil{Type: ast.ANilType}
+			var timeoutNode ast.Node = ast.NoneValue()
 			if timeout != nil {
-				timeoutNode = &ast.Number{Value: *timeout, Type: ast.AIntType}
+				timeoutNode = ast.SomeValue(&ast.Number{Value: *timeout, Type: ast.AIntType})
 			}
 			entry := func(k string, v ast.Node) *ast.StructField {
 				return &ast.StructField{Key: &ast.Keyword{Value: k, Type: ast.AKeywordType}, Value: v}
@@ -458,7 +458,7 @@ match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
 					":dir":        entry(":dir", dirNode),
 					":env":        entry(":env", &ast.Vector{Value: envNodes}),
 					":clear_env":  entry(":clear_env", &ast.Boolean{Value: false, Type: ast.ABoolType}),
-					":stdin":      entry(":stdin", &ast.Nil{Type: ast.ANilType}),
+					":stdin":      entry(":stdin", ast.NoneValue()),
 					":timeout_ms": entry(":timeout_ms", timeoutNode),
 				},
 			}
@@ -505,7 +505,7 @@ let res ($! %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" ma
 match res
     (Err e)
         concat "ERR:" (e :message)
-    out
+    (Ok out)
         out :stdout
 `, helperBin)
 
@@ -533,7 +533,7 @@ let res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :nam
 match res
     (Err e)
         concat "ERR:" (e :message)
-    out
+    (Ok out)
         out :stdout
 `, helperBin)
 
@@ -557,13 +557,13 @@ let c1
     match r1
         (Err _)
             0.- 1
-        c
+        (Ok c)
             c
 let c2
     match r2
         (Err _)
             0.- 1
-        c
+        (Ok c)
             c
 [c1 c2]
 `, helperBin, helperBin)
@@ -585,13 +585,13 @@ let k1
     match ($)
         (Err e)
             str (e :kind)
-        _
+        (Ok _)
             "UNEXPECTED_OK"
 let k2
     match ($!)
         (Err e)
             str (e :kind)
-        _
+        (Ok _)
             "UNEXPECTED_OK"
 [k1 k2]
 `
@@ -613,7 +613,7 @@ defmacro run_helper [bin arg]
 match (run_helper %q hello-from-macro)
     (Err e)
         concat "ERR:" (e :message)
-    out
+    (Ok out)
         out :stdout
 `, helperBin)
 
@@ -653,7 +653,7 @@ import core/cmd [command]
 -> (command "echo" [])
     :timeout_ms "fast"
 `,
-				wantSub: "field :timeout_ms: expected (Union Nil Int), got Str",
+				wantSub: "field :timeout_ms: expected (Maybe Int), got Str",
 			},
 			{
 				name: "wrong argument type to :dir",
@@ -663,7 +663,7 @@ import core/cmd [command]
 -> (command "echo" [])
     :dir 123
 `,
-				wantSub: "field :dir: expected (Union Nil Str), got Int",
+				wantSub: "field :dir: expected (Maybe Str), got Int",
 			},
 			{
 				name: "wrong argument type to .push_arg",

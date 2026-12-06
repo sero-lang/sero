@@ -11,7 +11,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Indentation = lists:** Every increase in indent level (4 spaces) opens a nested list.
 - **AST is the runtime value:** The AST is lists, symbols, and values — there is no separate object layer, keeping the evaluator simple and making macros operate directly on plain AST lists.
 - **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/message/constructor calls.
-- **Static typing inspired by Elm:** Follow Elm for type design (`Union`, `alias`, parameterized `type`, rank-1 erased generics).
+- **Static typing inspired by Elm:** Follow Elm for type design (`enum`, `Union`, `alias`, parameterized `type`, rank-1 erased generics).
 - **Immutable by default:** Bindings and values do not mutate in place; updates return new values. Intentional shared mutable state belongs in an explicit container (e.g. `Atom`/`Ref`).
 - **Eval enables macros:** `eval` exists so macros can execute Lisp code at expansion time.
 - **Core & stdlib implementation principles:**
@@ -40,7 +40,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn`, `msg`, or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`let`, `local`, `match`, `defn`, `msg`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
   - **Why:** Keeps `Environment.store`, `anno` signatures, higher-order functions, and future deep destructuring simple and unambiguous.
   - Trailing variadic `[..xs]` is supported.
-  - For optional values, use `Maybe` (`Union Nil t`) or an options `struct`.
+  - For optional values, use the prelude `Maybe` enum (`None` / `(Some a)`) or an options `struct`.
 
 ---
 
@@ -59,29 +59,25 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Blanket / generic `impl` with coherence:** Parameterized impls (e.g. `impl Printable (List a)` with `where (Printable a)`) are checked under strict non-overlap coherence.
 - **Built-in `Eq` protocol & `=`:**
   - `protocol Eq [a]` with `anno = [a a] Bool`, plus constrained variadic top-level `= : (Fn [a a ..a] Bool where (Eq a))`.
-  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, and unnamed `Struct` (checking field-level `Eq`), plus `Err` impl in `core/types.x`.
-  - Untagged unions (`Maybe`, `Result`, `(Union ...)`, recursive unions) and `Expr` satisfy `Eq` when every variant satisfies `Eq` (returning `false` at runtime when active variants differ).
-  - Nominal `struct`/`type` opt in explicitly via `impl Eq MyType`; containers (`List`, `Vec`, unnamed `Struct`, `Err`) dispatch element/field-wise through `Eq.=`.
+  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, and prelude `(Maybe a) where (Eq a)` and `(Result e t) where (Eq e) (Eq t)`.
+  - Untagged unions (`(Union ...)`, recursive unions) and `Expr` satisfy `Eq` when every variant satisfies `Eq` (returning `false` at runtime when active variants differ).
+  - Nominal `struct`/`type`/`enum` opt in explicitly via `impl Eq MyType` (or `derive [Eq]`); containers (`List`, `Vec`, unnamed `Struct`, `Maybe`, `Result`) dispatch element/field-wise through `Eq.=`.
 
 ---
 
 ## Type System & Data Modeling
 
-- **Unified `type`:** Handles both concrete (`type UserId Int`) and parameterized (`type Err [e] e`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Maybe [t] (Union Nil t)`, `alias Result [e t] (Union (Err e) t)`).
-- **Why no OCaml-style enums or `enum [:int Int] [:str Str]`:**
-  - Vector-tagged syntax (`enum [:int Int] [:str Str]`) collides with plain vectors: the compiler could not differentiate a normal vector `[:int 1]` from enum initialization `[:int 1]`.
-  - Tagged OCaml-like enums would require changing the AST and runtime objects into enum wrappers as well, complicating macros (e.g., how would macros return lists wrapped in enums, and how would `car`/`cdr` work on them? How do we return early when types don't match?).
-- **Untagged `Union` types (lean `Maybe` & `Result`):** Store minimal runtime type info on nodes and work cleanly with plain lists and macros. Both `Maybe` and `Result` keep the happy path unwrapped (`t` directly), using `Nil` and covariant nominal `Err` respectively as the failure markers:
-  ```lisp
-  alias Result [e t]
-      Union (Err e) t
-
-  alias Maybe [t]
-      Union Nil t
-
-  ; Built-in Expr union:
-  ; Union Nil Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct
-  ```
+- **Three complementary sum/open-type tools (`enum` vs. `Union` vs. `Any`):**
+  - **`enum` (tagged algebraic data types):** First-class nominal sum types (`enum Color ...`, `enum Maybe [a] ...`, `enum Result [e t] ...`) with qualified variant constructors (`Color.Red`, `(Shape.Circle 5)`), exhaustive compile-time `match` checking, inherent/protocol `impl`s, and `derive [Eq]`. `enum` types have no implicit zero value (struct fields of enum type must be explicitly initialized) and do not support `unwrap` (use `match`).
+  - **Untagged `Union`:** Open/ad-hoc structural unions (e.g. `(Union Int Str)`, recursive `alias Tree [a] (Union a (List (Tree a)))`, and closed `Expr`), also checked for `match` exhaustiveness in Phase 2.
+  - **`Any`:** Universal top type (Go's `any`), separate from `Expr`.
+- **No `nil`/`Nil` — `Unit`/`unit`, prelude `Maybe`/`Result`, and strict `Bool` `if`:**
+  - **`Unit` (`unit`)** is the sole empty/side-effect return type (for `print`, `println`, `impl`, `exit`, and 1-armed `if`), never representing absence of data.
+  - **Prelude `Maybe` and `Result` enums:** Built into the root environment (`Maybe` with unqualified prelude constructors `None` and `Some`; `Result` with `Err` and `Ok`, and also re-exported from `core` for import compatibility). All fallible/optional builtins (`car`, `Vec.get`, `Vec.set`, `Str.slice`, `Str.split_once`, `Str.parse_int`, `os.env`, `cli.Kwargs.get`) return `(Maybe ...)`, eliminating the `Maybe (Maybe a)` collapse hazard and removing nullability from the language.
+  - **Strict `Bool` `if` and 1-armed `Unit` `if`:** `if` requires a strict `Bool` condition (no truthiness coercion). A 2-armed `if cond then else` returns the combined branch type; a 1-armed `if cond body` requires `body : Unit` and returns `Unit` (`unit` when `cond` is `false`).
+  - **Closed `Expr` union:** `Union Unit Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct`.
+- **Unified `type` and `alias`:** `type` handles concrete (`type UserId Int`) and parameterized (`type Tag [a] a`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Tree [a] (Union a (List (Tree a)))`).
+- **Compile-time `match` exhaustiveness:** Phase 2 verifies exhaustiveness statically for `enum` (all variants covered), `Union` (all union variants covered), and `Bool` (`true` and `false` covered), unless a catch-all (`_` / lowercase binding) is present. Open types (`Int`, `Str`, `Any`, etc.) still panic at runtime if no clause matches.
 - **Keyword-keyed structs vs. dot-selector messages:**
   Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector messages (`x.msg`):
   ```lisp
@@ -168,14 +164,13 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Planned / Open TODOs
 
 - **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
-- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (`derive [Eq]` is implemented for concrete & parameterized `struct`/`type` via `(= (unwrap a) (unwrap b))`).
+- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (`derive [Eq]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
-- **`match` exhaustiveness checking** on `Union` types (builds on residual union narrowing in `typechecker/match.go`).
-- **`nil` / empty list / falsy semantics:** explore `nil == ()`, `(car nil) -> nil`, `(cdr nil) -> ()`.
+- **List destructuring in `match`** (ergonomic list head/tail and literal list patterns to simplify macro writing without manual `car`/`cdr` nesting).
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
-- **`format` / `printf`** string formatting.
+- **Typed `format!` / `println!` string formatting (remove `Any` from `println`):** Replace `[..Any]`-based `println` with a Rust-style `Show` protocol (with built-in impls + `derive [Show]`) and pure `lm` `format!` / `println!` macros that parse format-string literals at Phase 1 (checking placeholder arity at expansion time) and expand to statically checked `Show.show` calls over a typed `Str`-only writer primitive (avoiding `Any` boxing while optionally keeping a separate debug helper like `dbg`/`str`).
 - **Runtime `Map` literals and operations** (`Map` is currently type-only).
 
 ---

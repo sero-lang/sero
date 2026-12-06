@@ -29,15 +29,15 @@ defn pick_op [inc_one]
 anno from_maybe [(Maybe Int)] (Fn [Int] Int)
 defn from_maybe [m]
     match m
-        Nil
+        None
             fn [x] x
-        n
+        (Some n)
             fn [x] (+ x n)
 
 let f1 (make_adder 5)
 let f2 ((make_adder3 1) 2)
 let f3 (pick_op true)
-let f4 (from_maybe 10)
+let f4 (from_maybe (Some 10))
 + (f1 1) (f2 3) (f3 4) (f4 5)
 `
 		typ, err := checkGenericsCode(t, code)
@@ -50,17 +50,17 @@ let f4 (from_maybe 10)
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
     match (car xs)
-        Nil
+        None
             acc
-        head
+        (Some head)
             reduce f (f acc head) (cdr xs)
 
 type IntList (List Int)
@@ -71,9 +71,9 @@ impl Foldable IntList Int
     msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
-            Nil
+            None
                 acc
-            head
+            (Some head)
                 (IntList (cdr items)).fold (f acc head) f
 
 let doubled (map (fn [x] (+ x x)) (list 1 2 3))
@@ -104,9 +104,9 @@ let iife ((fn [a b] (+ a b)) 1 2)
 let r1 (add 10 20)
 let r2 (answer)
 match (first_int 1 2 3)
-    Nil
+    None
         + r1 r2 iife
-    n
+    (Some n)
         + r1 r2 iife n
 `
 		typ, err := checkGenericsCode(t, code)
@@ -143,9 +143,9 @@ apply_int (fn [(Str s)] 1) 1
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 map (fn [x] (concat x "!")) (list 1 2 3)

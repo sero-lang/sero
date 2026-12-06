@@ -83,6 +83,8 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 			return evalStructDef(first, rest, env, module)
 		case "type":
 			return evalType(first, rest, env, module)
+		case "enum":
+			return evalEnum(first, rest, env, module)
 		case "alias":
 			return evalAlias(first, rest, env, module)
 		case "unwrap":
@@ -153,18 +155,6 @@ func evalSymbol(sym *ast.Symbol, env *ast.Environment) (ast.Node, error) {
 	return val, nil
 }
 
-func isTruthy(val ast.Node) bool {
-	switch val.(type) {
-	case *ast.Boolean:
-		boolValue := val.(*ast.Boolean)
-		return boolValue.Value
-	case *ast.Nil:
-		return false
-	default:
-		return true
-	}
-}
-
 func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	predicate := ast.Car(l)
 	trueClause := ast.Car(ast.Cdr(l))
@@ -176,13 +166,17 @@ func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	if isTruthy(val) {
+	b, ok := val.(*ast.Boolean)
+	if !ok {
+		return nil, &EvalError{Token: predicate.GetToken(), ErrorMsg: fmt.Sprintf("if condition must be Bool, got %s", ast.DescribeValueType(val))}
+	}
+	if b.Value {
 		return evalRuntime(trueClause, env, nil)
 	}
 	if falseClause != nil {
 		return evalRuntime(falseClause, env, nil)
 	}
-	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+	return ast.UnitValue(), nil
 }
 
 func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {

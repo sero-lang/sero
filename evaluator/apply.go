@@ -145,6 +145,23 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 			return nil, err
 		}
 		return applyBoundMethod(el, evaledParams.Value, callTok, env)
+	case *ast.EnumConstructor:
+		evaledParams, err := evalParams(params, env)
+		if err != nil {
+			return nil, err
+		}
+		if len(evaledParams.Value) != len(el.Variant.Payloads) {
+			return nil, &EvalError{
+				Token:    callTok,
+				ErrorMsg: fmt.Sprintf("%s.%s: expected %d argument(s), got %d", el.Def.Name.Value, el.Variant.Name, len(el.Variant.Payloads), len(evaledParams.Value)),
+			}
+		}
+		return &ast.EnumValue{
+			Token:   callTok,
+			Def:     el.Def,
+			Variant: el.Variant.Name,
+			Args:    evaledParams.Value,
+		}, nil
 	// values evaluates to themselves
 	case *ast.Vector:
 		return evalRuntime(el, env, nil)
@@ -272,7 +289,7 @@ func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *as
 		if n, ok := ta.(ast.Node); ok {
 			return n, nil
 		}
-		return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+		return ast.UnitValue(), nil
 	}
 	val, err := evalRuntime(ast.Car(params), env, module)
 	if err != nil {

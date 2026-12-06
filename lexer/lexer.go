@@ -271,8 +271,8 @@ func (l *lexer) NextToken() *tokens.Token {
 			return !isSymbol(ch)
 		}
 
-		if l.ch == 'n' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "nil" && isKeywordEnd(l.position+3) {
-			token.Type = tokens.NIL
+		if l.ch == 'u' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "unit" && isKeywordEnd(l.position+4) {
+			token.Type = tokens.UNIT
 			token.Literal = l.read(isSymbol)
 		} else if l.ch == 't' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "true" && isKeywordEnd(l.position+4) {
 			token.Type = tokens.TRUE

@@ -1,4 +1,4 @@
-import core [Err]
+import core [Err Ok]
 import core/fs [read_file exists?]
 import core/testing [describe test eq ok]
 
@@ -11,12 +11,12 @@ describe "core/fs"
         match (read_file "core/fs/fs.x")
             (Err msg)
                 ok false
-            content
+            (Ok content)
                 ok (content.contains? "defn read_file")
 
     test "read_file returns Err for missing file"
         match (read_file "__definitely_missing_file_99999.x")
             (Err msg)
                 ok ((msg.len).> 0)
-            _
+            (Ok _)
                 ok false

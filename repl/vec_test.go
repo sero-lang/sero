@@ -18,15 +18,15 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 	assert.Equal(t, "3 : Int", evalSession(session, `v.len`))
 	assert.Equal(t, "false : Bool", evalSession(session, `v.empty?`))
 	assert.Equal(t, "true : Bool", evalSession(session, `[].empty?`))
-	assert.Equal(t, "20 : (Union Nil Int)", evalSession(session, `v.get 1`))
-	assert.Equal(t, "nil : (Union Nil Int)", evalSession(session, `v.get 99`))
-	assert.Equal(t, "nil : Nil", evalSession(session, `[].get 0`))
+	assert.Equal(t, "(Some 20) : (Maybe Int)", evalSession(session, `v.get 1`))
+	assert.Equal(t, "None : (Maybe Int)", evalSession(session, `v.get 99`))
+	assert.Equal(t, "None : (Maybe _)", evalSession(session, `[].get 0`))
 
 	assert.Equal(t, "[10 20 30 40] : (Vec Int)", evalSession(session, `let v2 (v.push 40)`))
 	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `v`))
 	assert.Contains(t, evalSession(session, `v2.push "bad"`), "expected Int, got Str")
 	assert.Equal(t, "[10 20 30 40 50] : (Vec Int)", evalSession(session, `v2.push 50`))
-	assert.Equal(t, "[99 20 30 40] : (Union Nil (Vec Int))", evalSession(session, `v2.set 0 99`))
+	assert.Equal(t, "(Some [99 20 30 40]) : (Maybe (Vec Int))", evalSession(session, `v2.set 0 99`))
 
 	// Bound and unbound first-class messages persist static types across REPL lines
 	assert.Equal(t, "<builtin Vec.push> : (Fn [(Vec a) a] (Vec a))", evalSession(session, `Vec.push`))
@@ -44,7 +44,7 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 	// Extending core's Empty protocol in REPL works with rollback and never mutates core module
 	assert.Equal(t, "Bag", evalSession(session, `struct Bag {:count Int}`))
 	assert.Contains(t, evalSession(session, "impl Empty Bag\n    msg empty? [b]\n        \"not-bool\""), "return type mismatch")
-	assert.Equal(t, "nil : Nil", evalSession(session, "impl Empty Bag\n    msg empty? [b]\n        = (b :count) 0"))
+	assert.Equal(t, "unit : Unit", evalSession(session, "impl Empty Bag\n    msg empty? [b]\n        = (b :count) 0"))
 	assert.Equal(t, "true : Bool", evalSession(session, `(Bag {:count 0}).empty?`))
 	assert.Equal(t, "false : Bool", evalSession(session, `Empty.empty? (Bag {:count 2})`))
 

@@ -39,7 +39,7 @@ func (l *List) GetType() TypeAsserter {
 // first
 func Car(list *List) Node {
 	if len(list.Value) == 0 {
-		return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
+		return UnitValue()
 	}
 	return list.Value[0]
 }

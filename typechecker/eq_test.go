@@ -25,20 +25,21 @@ func TestBuiltinEqStaticTypesAndSelectors(t *testing.T) {
 			{name: "Int.=", code: `Int.=`, want: "(Fn [Int Int] Bool)"},
 			{name: "Str.=", code: `Str.=`, want: "(Fn [Str Str] Bool)"},
 			{name: "Bool.=", code: `Bool.=`, want: "(Fn [Bool Bool] Bool)"},
-			{name: "Nil.=", code: `Nil.=`, want: "(Fn [Nil Nil] Bool)"},
+			{name: "Unit.=", code: `Unit.=`, want: "(Fn [Unit Unit] Bool)"},
 			{name: "Symbol.=", code: `Symbol.=`, want: "(Fn [Symbol Symbol] Bool)"},
 			{name: "Keyword.=", code: `Keyword.=`, want: "(Fn [Keyword Keyword] Bool)"},
 			{name: "List.=", code: `List.=`, want: "(Fn [(List a) (List a)] Bool where (Eq a))"},
 			{name: "Vec.=", code: `Vec.=`, want: "(Fn [(Vec a) (Vec a)] Bool where (Eq a))"},
 			{name: "Struct.=", code: `Struct.=`, want: "(Fn [Struct Struct] Bool)"},
 			{name: "Expr.=", code: `Expr.=`, want: "(Fn [Expr Expr] Bool)"},
-			{name: "Err.=", code: `Err.=`, want: "(Fn [(Err e) (Err e)] Bool where (Eq e))"},
+			{name: "Maybe.=", code: `Maybe.=`, want: "(Fn [(Maybe a) (Maybe a)] Bool where (Eq a))"},
+			{name: "Result.=", code: `Result.=`, want: "(Fn [(Result e t) (Result e t)] Bool where (Eq e) (Eq t))"},
 			{name: "bound 1.=", code: `1.=`, want: "(Fn [Int] Bool)"},
 			{name: "bound str.=", code: `"hi".=`, want: "(Fn [Str] Bool)"},
 			{name: "bound list.=", code: `(list 1 2).=`, want: "(Fn [(List Int)] Bool)"},
 			{name: "bound vec.=", code: `[1 2].=`, want: "(Fn [(Vec Int)] Bool)"},
 			{name: "bound struct.=", code: `{:x 1 :y "a"}.=`, want: "(Fn [{:x Int :y Str}] Bool)"},
-			{name: "bound Maybe.=", code: `let m (car (list 1 2))` + "\nm.=", want: "(Fn [(Union Nil Int)] Bool)"},
+			{name: "bound Maybe.=", code: `let m (car (list 1 2))` + "\nm.=", want: "(Fn [(Maybe Int)] Bool)"},
 		}
 
 		for _, tc := range cases {
@@ -73,7 +74,7 @@ defn check_tree [t1 t2]
 
 anno check_result [(Result Str Int) (Result Str Int)] Bool
 defn check_result [r1 r2]
-    if (r1.= r2) (if (= r1 1) (if (1.= r2) (= (Err "e") r1) false) false) false
+    if (r1.= r2) (if (= r1 (Ok 1)) (if ((Ok 1).= r2) (= (Err "e") r1) false) false) false
 
 let m (car (list 1 2))
 let u (if true 1 "a")
@@ -81,7 +82,7 @@ let u (if true 1 "a")
 let b1 (if (1.= 2) (= 1 2) false)
 let b2 (if ("a".= "b") (= "a" "b") false)
 let b3 (if (true.= false) (= true false) false)
-let b4 (if (nil.= nil) (= nil nil) false)
+let b4 (if (unit.= unit) (= unit unit) false)
 let b5 (if ('a.= 'b) (= 'a 'b) false)
 let b6 (if (:a.= :b) (= :a :b) false)
 let b7 (if ((list 1 2).= (list 1 2)) (= (list 1 2) (list 1 2)) false)
@@ -89,9 +90,9 @@ let b8 (if ('().= '()) (if (= '() '()) (if ((list 1).= '()) (= '() (list 1)) fal
 let b9 (if ([1 2].= [1 2]) (if (= [1 2] [1 2 3]) (if ([1 2].= [1 2 3]) (if (= [1 2] []) (if ([].= []) (= [] []) false) false) false) false) false)
 let b10 (if ([1 "a"].= [1 "a"]) (= [1 "a"] [1 "a"]) false)
 let b11 (if ({:a 1 :b "x"}.= {:a 2 :b "y"}) (if (= {:a 1 :b "x"} {:a 2 :b "y"}) (if ({}.= {}) (= {} {}) false) false) false)
-let b12 (if (m.= nil) (if (nil.= m) (if (m.= 1) (if (1.= m) (if (= m nil) (= nil m) false) false) false) false) false)
+let b12 (if (m.= None) (if (None.= m) (if (m.= (Some 1)) (if ((Some 1).= m) (if (= m None) (= None m) false) false) false) false) false)
 let b13 (if (u.= 1) (if (u.= "a") (= u u) false) false)
-let b14 (Err.= (Err "a") (Err "b"))
+let b14 (Maybe.= (Some 1) (Some 2))
 let b15 (if (List.= (list 1) (list 2)) (Vec.= [1] [2]) false)
 check_expr 'a '(1 2)
 `
@@ -105,21 +106,21 @@ check_expr 'a '(1 2)
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 anno zip_with [(Fn [a b] c) (List a) (List b)] (List c)
 defn zip_with [f xs ys]
     match (car xs)
-        Nil
+        None
             '()
-        x
+        (Some x)
             match (car ys)
-                Nil
+                None
                     '()
-                y
+                (Some y)
                     cons (f x y) (zip_with f (cdr xs) (cdr ys))
 
 anno apply_same [(Fn [a a] Bool) a a] Bool
@@ -151,12 +152,12 @@ defn same_ord [x y]
 let f1 (filter 1.= (list 1 2 1))
 let f2 (filter (list 1).= (list (list 1) (list 2)))
 let f3 (filter {:x 1}.= (list {:x 1} {:x 2}))
-let f4 (filter (car (list 1)).= (list nil 1 2))
+let f4 (filter (car (list 1)).= (list None (Some 1) (Some 2)))
 let z1 (zip_with = (list 1 2) (list 1 3))
 let z2 (zip_with Eq.= (list "a" "b") (list "a" "c"))
 let z3 (zip_with Int.= (list 1 2) (list 1 2))
 let z4 (zip_with List.= (list (list 1)) (list (list 1)))
-let z5 (zip_with Eq.= (list (car (list 1))) (list nil))
+let z5 (zip_with Eq.= (list (car (list 1))) (list None))
 let z6 (zip_with Eq.= (list {:x 1}) (list {:x 2}))
 let c1 (apply_int_eq = 1 1)
 let c2 (check_constrained (list 1 2) (list 1 2))
@@ -183,7 +184,7 @@ defn check_expr3 [e1 e2 e3]
 
 anno check_res3 [(Result Str Int) (Result Str Int) (Result Str Int)] Bool
 defn check_res3 [r1 r2 r3]
-    if (= r1 r2 r3) (= r1 1 (Err "e")) false
+    if (= r1 r2 r3) (= r1 (Ok 1) (Err "e")) false
 
 let m (car (list 1 2))
 let v1 (= 1 1 1)
@@ -195,13 +196,13 @@ let v5b (= '() '() (list 1))
 let v6 (= [1 2] [1 2 3] [])
 let v6b (= [] [1] [1 2 3])
 let v7 (= {:a 1} {:a 1} {:a 2})
-let v8 (= (Err 1) (Err 1) (Err 2))
-let v9 (= m nil 1)
-let v10 (= nil m 1)
+let v8 (= (Some 1) (Some 1) None)
+let v9 (= m None (Some 1))
+let v10 (= None m (Some 1))
 let v11 (apply3 = 1 1 1)
 let v12 (apply3 = "a" "a" "b")
 let v13 (apply_var = 1 1 1 1)
-check_expr3 'a '(1 2) nil
+check_expr3 'a '(1 2) unit
 `
 		got, err := checkEqCode(t, code)
 		require.NoError(t, err)
@@ -236,9 +237,14 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 			wantErr: "expected Int, got Str",
 		},
 		{
-			name:    "Err.= rejects non-Err arguments",
-			code:    `Err.= 1 1`,
-			wantErr: "expected (Err",
+			name:    "Maybe.= rejects non-Maybe arguments",
+			code:    `Maybe.= 1 1`,
+			wantErr: "expected (Maybe",
+		},
+		{
+			name:    "Result.= rejects non-Result arguments",
+			code:    `Result.= 1 1`,
+			wantErr: "expected (Result",
 		},
 		{
 			name:    "List.= rejects non-List arguments",
@@ -353,7 +359,7 @@ impl Eq YourInt
 		{
 			name:    "distinct un-unified Int and Err rejected",
 			code:    `= 1 (Err "e")`,
-			wantErr: "expected Int, got (Err Str)",
+			wantErr: "expected Int, got (Result Str _)",
 		},
 		{
 			name:    "List of non-Eq nominal rejected",
@@ -366,19 +372,19 @@ impl Eq YourInt
 			wantErr: "field :s of {:s Secret}",
 		},
 		{
-			name:    "Err wrapping non-Eq nominal rejected",
-			code:    "type Secret Int\n= (Err (Secret 1)) (Err (Secret 1))",
+			name:    "Some wrapping non-Eq nominal rejected",
+			code:    "type Secret Int\n= (Some (Secret 1)) (Some (Secret 1))",
 			wantErr: "does not satisfy constraint (Eq Secret)",
 		},
 		{
 			name:    "Result of non-Eq nominal rejected",
-			code:    "type Secret Int\nanno r_sec [Bool] (Result Str Secret)\ndefn r_sec [b]\n    if b (Secret 1) (Err \"e\")\n= (r_sec true) (r_sec false)",
-			wantErr: "does not satisfy constraint (Eq (Union (Err Str) Secret))",
+			code:    "type Secret Int\nanno r_sec [Bool] (Result Str Secret)\ndefn r_sec [b]\n    if b (Ok (Secret 1)) (Err \"e\")\n= (r_sec true) (r_sec false)",
+			wantErr: "does not satisfy constraint (Eq Secret)",
 		},
 		{
 			name:    "Maybe of non-Eq nominal rejected",
-			code:    "type Secret Int\nlet m (car (list (Secret 1)))\n= m nil",
-			wantErr: "does not satisfy constraint (Eq (Union Nil Secret))",
+			code:    "type Secret Int\nlet m (car (list (Secret 1)))\n= m None",
+			wantErr: "does not satisfy constraint (Eq Secret)",
 		},
 		{
 			name: "recursive union with non-Eq leaf rejected",

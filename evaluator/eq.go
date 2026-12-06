@@ -37,10 +37,32 @@ func boolEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.N
 	return boolNode(a.Value == b.Value), nil
 }
 
-func nilEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	_, okA := args[0].(*ast.Nil)
-	_, okB := args[1].(*ast.Nil)
+func unitEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	_, okA := args[0].(*ast.Unit)
+	_, okB := args[1].(*ast.Unit)
 	return boolNode(okA && okB), nil
+}
+
+func enumEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	a, okA := args[0].(*ast.EnumValue)
+	b, okB := args[1].(*ast.EnumValue)
+	if !okA || !okB || a.Def != b.Def || a.Variant != b.Variant || len(a.Args) != len(b.Args) {
+		return boolNode(false), nil
+	}
+	for i := range a.Args {
+		res, err := applyProtocolFn(pf, []ast.Node{a.Args[i], b.Args[i]}, nil, env)
+		if err != nil {
+			return nil, err
+		}
+		eqBool, ok := res.(*ast.Boolean)
+		if !ok {
+			return nil, fmt.Errorf("=: expected Bool from enum payload equality, got %s", ast.DescribeValueType(res))
+		}
+		if !eqBool.Value {
+			return boolNode(false), nil
+		}
+	}
+	return boolNode(true), nil
 }
 
 func symbolEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -136,12 +158,14 @@ func builtinEqHandlers() *ast.BuiltinEqHandlers {
 		Int:     intEqNative,
 		Str:     strEqNative,
 		Bool:    boolEqNative,
-		Nil:     nilEqNative,
+		Unit:    unitEqNative,
 		Symbol:  symbolEqNative,
 		Keyword: keywordEqNative,
 		List:    listEqNative,
 		Vec:     vecEqNative,
 		Struct:  structEqNative,
+		Maybe:   enumEqNative,
+		Result:  enumEqNative,
 	}
 }
 
@@ -255,6 +279,11 @@ func runtimeSameDispatchKind(a, b ast.Node) bool {
 	nb, bNom := b.(*ast.NominalValue)
 	if aNom || bNom {
 		return aNom && bNom && na.Def == nb.Def
+	}
+	ea, aEnum := a.(*ast.EnumValue)
+	eb, bEnum := b.(*ast.EnumValue)
+	if aEnum || bEnum {
+		return aEnum && bEnum && ea.Def == eb.Def
 	}
 	ta, _ := ast.RuntimeTypeTag(a)
 	tb, _ := ast.RuntimeTypeTag(b)

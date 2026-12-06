@@ -46,22 +46,22 @@ do
 
 ## `if`
 
-Evaluates the predicate and branches. Only `false` and `nil` are falsy; all other values (including `0` and `""`) are truthy. The else branch is optional (returns `nil` when omitted):
+Evaluates a strict `Bool` condition and branches (non-`Bool` conditions are rejected statically). The else branch is optional only when the then-branch has type `Unit` (returning `unit` when the condition is `false`):
 
 ```lisp
 if (= 1 2) "yes" "no"
-if nil "only-when-truthy"
+if debug (println "debug mode")
 ```
 
 ## `cond`, `and`, `or`, `->`, and `->>`
 
-Multi-branch `cond`, short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
+Multi-branch `cond` (with `else` catch-all support, or returning `unit` for side-effecting branches), short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
 
 ```lisp
 cond
-    (= 1 2) "first"
-    (= 1 3) "second"
-    (= 1 1) "matched"
+    (= x 1) "first"
+    (= x 2) "second"
+    else "other"
 
 -> u
     :id 2

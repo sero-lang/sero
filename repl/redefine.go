@@ -16,7 +16,7 @@ type stagePrep struct {
 	copiedAnnos      map[string]bool
 	stagedProtos     map[string]*stagedProtocol
 	replacedProtos   map[*ast.Protocol]bool
-	stagedNominals   map[*ast.NominalDef]ast.NominalMethodSnapshot
+	stagedNominals   map[ast.MethodHost]ast.NominalMethodSnapshot
 	cloneProtoToOrig map[*ast.Protocol]*ast.Protocol
 	cloneFnToOrig    map[*ast.ProtocolFn]*ast.ProtocolFn
 }
@@ -74,7 +74,7 @@ func (s *Session) prepareStage(expanded ast.Node, stage *ast.Environment) *stage
 		copiedAnnos:      make(map[string]bool),
 		stagedProtos:     make(map[string]*stagedProtocol),
 		replacedProtos:   make(map[*ast.Protocol]bool),
-		stagedNominals:   make(map[*ast.NominalDef]ast.NominalMethodSnapshot),
+		stagedNominals:   make(map[ast.MethodHost]ast.NominalMethodSnapshot),
 		cloneProtoToOrig: make(map[*ast.Protocol]*ast.Protocol),
 		cloneFnToOrig:    make(map[*ast.ProtocolFn]*ast.ProtocolFn),
 	}
@@ -174,8 +174,8 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 		}
 		head := ast.Car(clauseList).TokenLiteral()
 		if head == "anno" || head == "msg" {
-			if nameSym, ok := clauseList.Value[1].(*ast.Symbol); ok && def.Methods != nil {
-				delete(def.Methods, nameSym.Value)
+			if nameSym, ok := clauseList.Value[1].(*ast.Symbol); ok && def.GetMethods() != nil {
+				delete(def.GetMethods(), nameSym.Value)
 			}
 		}
 	}
@@ -235,6 +235,10 @@ func (s *Session) stageProtocolImpl(rest *ast.List, origProto *ast.Protocol, pro
 		if nt, ok := ct.(*ast.NominalType); ok {
 			if _, already := prep.stagedNominals[nt.Def]; !already {
 				prep.stagedNominals[nt.Def] = nt.Def.SnapshotMethods()
+			}
+		} else if et, ok := ct.(*ast.EnumType); ok {
+			if _, already := prep.stagedNominals[et.Def]; !already {
+				prep.stagedNominals[et.Def] = et.Def.SnapshotMethods()
 			}
 		}
 		ctNode, _ := ct.(ast.Node)
@@ -361,14 +365,15 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		}
 	}
 
-	// Remap staged clone ProtocolFn references and reparent inherent closures on NominalDefs.
+	// Remap staged clone ProtocolFn references and reparent inherent closures on NominalDefs / EnumDefs.
 	for def := range prep.stagedNominals {
-		for _, m := range def.Methods {
+		for _, m := range def.GetMethods() {
 			if m != nil {
 				reparentClosures(m.Fn, stage, s.Env, seen)
 			}
 		}
-		for name, list := range def.ProtocolMethods {
+		pm := def.GetProtocolMethods()
+		for name, list := range pm {
 			remapped := make([]*ast.ProtocolFn, 0, len(list))
 			seenPF := make(map[*ast.ProtocolFn]bool, len(list))
 			for _, pf := range list {
@@ -380,7 +385,7 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 					remapped = append(remapped, pf)
 				}
 			}
-			def.ProtocolMethods[name] = remapped
+			pm[name] = remapped
 		}
 	}
 
@@ -451,6 +456,26 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 			}
 		}
 	case *ast.NominalType:
+		if n != nil && n.Def != nil {
+			reparentClosures(n.Def, stage, live, seen)
+		}
+	case *ast.EnumValue:
+		if n == nil {
+			return
+		}
+		for _, a := range n.Args {
+			reparentClosures(a, stage, live, seen)
+		}
+	case *ast.EnumDef:
+		if n == nil {
+			return
+		}
+		for _, m := range n.Methods {
+			if m != nil && m.Fn != nil {
+				reparentClosures(m.Fn, stage, live, seen)
+			}
+		}
+	case *ast.EnumType:
 		if n != nil && n.Def != nil {
 			reparentClosures(n.Def, stage, live, seen)
 		}
@@ -551,7 +576,7 @@ func (p *stagePrep) remapToLive(node ast.Node) ast.Node {
 
 func (s *Session) rewriteNominalProtoRefs(origProto, cloneProto *ast.Protocol, prep *stagePrep) {
 	for _, node := range s.Env.LocalStore() {
-		var def *ast.NominalDef
+		var def ast.MethodHost
 		switch n := node.(type) {
 		case *ast.NominalDef:
 			def = n
@@ -559,12 +584,18 @@ func (s *Session) rewriteNominalProtoRefs(origProto, cloneProto *ast.Protocol, p
 			if n != nil {
 				def = n.Def
 			}
+		case *ast.EnumDef:
+			def = n
+		case *ast.EnumType:
+			if n != nil {
+				def = n.Def
+			}
 		}
-		if def == nil || len(def.ProtocolMethods) == 0 {
+		if def == nil || len(def.GetProtocolMethods()) == 0 {
 			continue
 		}
 		hasRef := false
-		for _, list := range def.ProtocolMethods {
+		for _, list := range def.GetProtocolMethods() {
 			for _, pf := range list {
 				if pf != nil && pf.Protocol == origProto {
 					hasRef = true
@@ -581,7 +612,8 @@ func (s *Session) rewriteNominalProtoRefs(origProto, cloneProto *ast.Protocol, p
 		if _, already := prep.stagedNominals[def]; !already {
 			prep.stagedNominals[def] = def.SnapshotMethods()
 		}
-		for mName, list := range def.ProtocolMethods {
+		pm := def.GetProtocolMethods()
+		for mName, list := range pm {
 			updated := make([]*ast.ProtocolFn, 0, len(list))
 			for _, pf := range list {
 				if pf != nil && pf.Protocol == origProto {
@@ -595,9 +627,9 @@ func (s *Session) rewriteNominalProtoRefs(origProto, cloneProto *ast.Protocol, p
 				updated = append(updated, pf)
 			}
 			if len(updated) == 0 {
-				delete(def.ProtocolMethods, mName)
+				delete(pm, mName)
 			} else {
-				def.ProtocolMethods[mName] = updated
+				pm[mName] = updated
 			}
 		}
 	}

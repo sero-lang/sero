@@ -36,18 +36,9 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 		Token:       &tokens.Token{Type: "builtin", Literal: "[]"},
 		ElementType: []TypeAsserter{AStrType, AStrType},
 	}
-	maybeStrPair := &Union{
-		Token:    &tokens.Token{Type: "builtin", Literal: "Union"},
-		Variants: []TypeAsserter{ANilType, strPair},
-	}
-	maybeStr := &Union{
-		Token:    &tokens.Token{Type: "builtin", Literal: "Union"},
-		Variants: []TypeAsserter{ANilType, AStrType},
-	}
-	maybeInt := &Union{
-		Token:    &tokens.Token{Type: "builtin", Literal: "Union"},
-		Variants: []TypeAsserter{ANilType, AIntType},
-	}
+	maybeStrPair := MaybeOf(strPair)
+	maybeStr := MaybeOf(AStrType)
+	maybeInt := MaybeOf(AIntType)
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
 		tok := &tokens.Token{Type: "builtin", Literal: "Str." + name}

@@ -64,9 +64,15 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		}
 		switch b.Kind {
 		case BindType:
+			if et, isEnum := b.Type.(*ast.EnumType); isEnum {
+				return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct a variant with %s.<Variant>", et.Def.Name.Value, et.Def.Name.Value)
+			}
 			return c.checkTypeConstruction(sym.GetToken(), sym.Value, b.Type, rest, env)
 		case BindNominalDef:
 			return c.checkGenericNominalConstruction(sym, b.Def.(*ast.NominalDef), rest, env)
+		case BindEnumDef:
+			def := b.Def.(*ast.EnumDef)
+			return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct a variant with %s.<Variant>", def.Name.Value, def.Name.Value)
 		case BindAlias:
 			al := b.Def.(*ast.TypeAlias)
 			if len(al.TypeParams) > 0 {
@@ -247,6 +253,14 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 						name, fieldName, ast.TypeName(expField.Type), ast.TypeName(actField.Type))
 				}
 			}
+			for fieldName, expField := range st.Entries {
+				if _, provided := actStruct.Entries[fieldName]; !provided {
+					if ast.NeedsExplicitInit(expField.Type) {
+						return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: missing required field %s (type %s has no default value)",
+							name, fieldName, ast.TypeName(expField.Type))
+					}
+				}
+			}
 			return targetType, nil
 		}
 		if !isAssignableInEnv(argType, body, env) {
@@ -306,6 +320,11 @@ func (c *Checker) checkGenericNominalConstruction(sym *ast.Symbol, def *ast.Nomi
 		}
 		for fieldName, rawField := range rawStruct.Entries {
 			if _, provided := actStruct.Entries[fieldName]; !provided {
+				if ast.NeedsExplicitInit(rawField.Type) {
+					return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()),
+						"%s: missing required field %s (type %s has no default value)",
+						sym.Value, fieldName, ast.TypeName(rawField.Type))
+				}
 				if ast.HasErasedTypeVarZeroDependency(rawField.Type) {
 					return nil, typeErr(nodeToken(rest.Value[0], sym.GetToken()),
 						"%s: omitted field %s depends on a generic type parameter; provide %s or specify explicit type arguments, e.g. ((%s ...) {...})",

@@ -23,8 +23,14 @@ func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 	if err != nil {
 		return nil, err
 	}
+	var defNode ast.Node
+	if len(vars) == 1 {
+		if enumDef, variant, isVar, rErr := resolveEnumVariantRef(rest.Value[1], env); rErr == nil && isVar {
+			defNode = enumDef.VariantValue(variant, rest.Value[1].GetToken())
+		}
+	}
 	for _, bv := range vars {
-		if err := env.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ}); err != nil {
+		if err := env.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ, Def: defNode}); err != nil {
 			return nil, typeErr(bv.sym.GetToken(), "%v", err)
 		}
 	}
@@ -67,7 +73,7 @@ func (c *Checker) checkLocalWithExpected(first ast.Node, rest *ast.List, expecte
 	}
 
 	body := rest.Value[1:]
-	var last ast.TypeAsserter = ast.ANilType
+	var last ast.TypeAsserter = ast.AUnitType
 	for i, exp := range body {
 		var t ast.TypeAsserter
 		var err error
@@ -102,7 +108,7 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 		// concrete FnType / NominalType / VecType / StructType on values across REPL lines.
 		if valType != nil && !ast.ContainsTypeVar(valType) {
 			switch vt := valType.(type) {
-			case *ast.FnType, *ast.NominalType, *ast.VecType:
+			case *ast.FnType, *ast.NominalType, *ast.EnumType, *ast.VecType:
 				p.SetType(valType)
 			case *ast.StructType:
 				if vt.Entries != nil {

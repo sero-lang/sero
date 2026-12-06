@@ -27,12 +27,12 @@ let b2 ((Box Int) {})
 anno inspect_box [(Maybe (Box Int))] Int
 defn inspect_box [m]
     match m
-        Nil
+        None
             0
-        (Box b)
+        (Some (Box b))
             b :value
 
-+ (unbox b1) (unbox b1_updated) (unbox b2) (inspect_box b1_updated) (inspect_box nil)
++ (unbox b1) (unbox b1_updated) (unbox b2) (inspect_box (Some b1_updated)) (inspect_box None)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -50,15 +50,15 @@ struct Node [a] {
 anno sum_nodes [(Maybe (Node Int))] Int
 defn sum_nodes [n]
     match n
-        Nil
+        None
             0
-        (Node node)
+        (Some (Node node))
             + (node :val) (sum_nodes (node :next))
 
-let n3 (Node {:val 30})
-let n2 (Node {:val 10 :next n3})
-let n1 (Node {:val 2 :next n2})
-sum_nodes n1
+let n3 (Node {:val 30 :next None})
+let n2 (Node {:val 10 :next (Some n3)})
+let n1 (Node {:val 2 :next (Some n2)})
+sum_nodes (Some n1)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -78,7 +78,7 @@ impl Eq MyInt
 
 anno as_result_ok [Int] (Result Int Int)
 defn as_result_ok [n]
-    n
+    Ok n
 
 anno as_result_err [Int] (Result Int Int)
 defn as_result_err [n]
@@ -98,10 +98,14 @@ let name
     match err_user
         (Err usr)
             usr :name
+        (Ok _)
+            ""
 let num
     match err_myint
         (Err m)
             unwrap m
+        (Ok _)
+            0
 
 concat name ":" (str (u :age)) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (str eq3) ":" (str eq4)
 `
@@ -127,7 +131,7 @@ concat name ":" (str (u :age)) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (st
 		assert.Contains(t, err.Error(), "does not satisfy constraint (Eq Secret)")
 	})
 
-	t.Run("Result Str Str disambiguates success Str and Err Str in both match orders and accumulates errors in and_then", func(t *testing.T) {
+	t.Run("Result Str Str disambiguates Ok Str and Err Str in both match orders and accumulates errors in and_then", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 anno map_ok [(Fn [a] b) (Result e a)] (Result e b)
@@ -135,15 +139,15 @@ defn map_ok [f r]
     match r
         (Err e)
             Err e
-        v
-            f v
+        (Ok v)
+            Ok (f v)
 
 anno and_then [(Fn [a] (Result e2 b)) (Result e1 a)] (Result (Union e1 e2) b)
 defn and_then [f r]
     match r
         (Err e)
             Err e
-        v
+        (Ok v)
             f v
 
 anno shout [Str] Str
@@ -152,20 +156,20 @@ defn shout [s]
 
 anno check [Bool] (Result Str Str)
 defn check [flag]
-    if flag "yay" (Err "nay")
+    if flag (Ok "yay") (Err "nay")
 
 anno render [(Result Str Str)] Str
 defn render [r]
     match r
         (Err e)
             concat "ERR:" e
-        s
+        (Ok s)
             concat "OK:" s
 
-anno render_str_first [(Result Str Str)] Str
-defn render_str_first [r]
+anno render_ok_first [(Result Str Str)] Str
+defn render_ok_first [r]
     match r
-        (Str s)
+        (Ok s)
             concat "OK:" s
         (Err e)
             concat "ERR:" e
@@ -175,11 +179,11 @@ struct ParseErr {:line Int}
 
 anno step1 [Bool] (Result IoErr Str)
 defn step1 [ok]
-    if ok "42" (Err (IoErr {:path "a.txt"}))
+    if ok (Ok "42") (Err (IoErr {:path "a.txt"}))
 
 anno step2 [Str] (Result ParseErr Int)
 defn step2 [s]
-    if (= s "42") 42 (Err (ParseErr {:line 9}))
+    if (= s "42") (Ok 42) (Err (ParseErr {:line 9}))
 
 anno show_chain [(Result (Union IoErr ParseErr) Int)] Str
 defn show_chain [r]
@@ -190,10 +194,10 @@ defn show_chain [r]
                     concat "IO:" (ie :path)
                 (ParseErr pe)
                     concat "PARSE:" (str (pe :line))
-        n
+        (Ok n)
             concat "NUM:" (str n)
 
-concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check false))) " | " (render_str_first (check true)) " | " (render_str_first (check false)) " | " (show_chain (and_then step2 (step1 true))) " | " (show_chain (and_then step2 (step1 false)))
+concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check false))) " | " (render_ok_first (check true)) " | " (render_ok_first (check false)) " | " (show_chain (and_then step2 (step1 true))) " | " (show_chain (and_then step2 (step1 false)))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -205,12 +209,12 @@ concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check f
 		code := `
 anno get_cfg [Bool] (Result Str {:host Str :port Int})
 defn get_cfg [ok]
-    if ok {:host "localhost" :port 8080} (Err "offline")
+    if ok (Ok {:host "localhost" :port 8080}) (Err "offline")
 
 match (get_cfg true)
     (Err msg)
         msg
-    cfg
+    (Ok cfg)
         concat (cfg :host) ":" (str (cfg :port))
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -220,30 +224,6 @@ match (get_cfg true)
 
 	t.Run("recursive parameterized alias Tree [a] at runtime", func(t *testing.T) {
 		env := setupTestEnv(t)
-		code := `
-alias Tree [a]
-    Union a (List (Tree a))
-
-anno sum_list [(List (Tree Int))] Int
-defn sum_list [xs]
-    match (car xs)
-        Nil
-            0
-        head
-            + (sum_tree head) (sum_list (cdr xs))
-
-anno sum_tree [(Tree Int)] Int
-defn sum_tree [t]
-    match t
-        (Int n)
-            n
-        (List xs)
-            sum_list xs
-
-sum_tree (list 1 (list 2 3) (list 4 (list 5)))
-`
-		// Wait: sum_list references sum_tree before sum_tree is declared; define mutually/single-fn below:
-		_ = code
 		singleFn := `
 alias Tree [a]
     Union a (List (Tree a))
@@ -255,9 +235,9 @@ defn sum_tree [t]
             n
         (List xs)
             match (car xs)
-                Nil
+                None
                     0
-                head
+                (Some head)
                     + (sum_tree head) (sum_tree (cdr xs))
 
 sum_tree (list 1 (list 2 3) (list 4 (list 5)))
@@ -271,12 +251,13 @@ sum_tree (list 1 (list 2 3) (list 4 (list 5)))
 		env := setupTestEnv(t)
 		_, err := evalTestCode(t, env, nil, `
 struct Box [t] {:value t}
+type Tag [t] t
 let b (Box {:value 41})
-let err_val (Err "hi")
+let tag_val (Tag "hi")
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `concat (unwrap err_val) ":" (str (+ (b :value) 1))`)
+		val, err := evalTestCode(t, env, nil, `concat (unwrap tag_val) ":" (str (+ (b :value) 1))`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

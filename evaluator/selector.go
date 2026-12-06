@@ -40,19 +40,28 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 	if err != nil {
 		return nil, err
 	}
+	defName := def.DefName().Value
 	clauses := rest.Value[1:]
 	if len(clauses) == 0 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s requires at least one message definition", def.Name.Value),
+			ErrorMsg: fmt.Sprintf("impl %s requires at least one message definition", defName),
 		}
+	}
+
+	var targetTypeArgs []ast.TypeAsserter
+	switch tt := targetType.(type) {
+	case *ast.NominalType:
+		targetTypeArgs = tt.TypeArgs
+	case *ast.EnumType:
+		targetTypeArgs = tt.TypeArgs
 	}
 
 	implScopeEnv := directTypeEnv
 	if len(typeParams) > 0 {
 		implScopeEnv = directTypeEnv.Extend()
 		for i, tp := range typeParams {
-			tv := targetType.TypeArgs[i]
+			tv := targetTypeArgs[i]
 			tvNode, _ := tv.(ast.Node)
 			implScopeEnv.SetReplace(tp, typechecker.Binding{Kind: typechecker.BindType, Type: tv, Def: tvNode})
 		}
@@ -66,7 +75,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 		if !ok || len(clauseList.Value) == 0 {
 			return nil, &EvalError{
 				Token:    clause.GetToken(),
-				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (msg name [args...] body...)", def.Name.Value),
+				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName),
 			}
 		}
 		switch ast.Car(clauseList).TokenLiteral() {
@@ -81,7 +90,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			if len(clauseList.Value) < 4 {
 				return nil, &EvalError{
 					Token:    clauseList.GetToken(),
-					ErrorMsg: fmt.Sprintf("impl %s msg requires (msg name [args...] body...)", def.Name.Value),
+					ErrorMsg: fmt.Sprintf("impl %s msg requires (msg name [args...] body...)", defName),
 				}
 			}
 			msgRest := ast.Cdr(clauseList)
@@ -96,7 +105,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			if !hasAnno {
 				return nil, &EvalError{
 					Token:    nameSym.GetToken(),
-					ErrorMsg: fmt.Sprintf("Undeclared message %s.%s, define its type first using 'anno'", def.Name.Value, nameSym.Value),
+					ErrorMsg: fmt.Sprintf("Undeclared message %s.%s, define its type first using 'anno'", defName, nameSym.Value),
 				}
 			}
 			delete(annos, nameSym.Value)
@@ -106,7 +115,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			if err != nil {
 				return nil, &EvalError{
 					Token:    argsNode.GetToken(),
-					ErrorMsg: fmt.Sprintf("impl %s.%s: %v", def.Name.Value, nameSym.Value, err),
+					ErrorMsg: fmt.Sprintf("impl %s.%s: %v", defName, nameSym.Value, err),
 				}
 			}
 			fnNode := &ast.Fn{
@@ -131,7 +140,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 		default:
 			return nil, &EvalError{
 				Token:    clauseList.GetToken(),
-				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (msg name [args...] body...)", def.Name.Value),
+				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName),
 			}
 		}
 	}
@@ -139,7 +148,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 	for _, m := range staged {
 		def.RegisterMethod(m)
 	}
-	return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+	return ast.UnitValue(), nil
 }
 
 func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Environment) []*ast.ProtocolFn {
@@ -170,6 +179,11 @@ func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Enviro
 	}
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		for _, pf := range nv.Def.ProtocolMethods[methodName] {
+			add(pf)
+		}
+	}
+	if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
+		for _, pf := range ev.Def.ProtocolMethods[methodName] {
 			add(pf)
 		}
 	}
@@ -257,31 +271,33 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 			if m, exists := n.Methods[memberSym.Value]; exists {
 				return m.Fn, nil
 			}
-			rawPFs := n.ProtocolMethods[memberSym.Value]
-			envEq := resolveRuntimeEqProtocol(env)
-			seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
-			pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
-			for _, pf := range rawPFs {
-				if pf == nil {
-					continue
+			return resolveRuntimeMethodHostProtocolFn(memberSym, n, env)
+
+		case *ast.EnumDef:
+			if ast.IsUppercaseIdent(memberSym.Value) {
+				v := n.Variant(memberSym.Value)
+				if v == nil {
+					return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("enum %s has no variant '%s'", n.Name.Value, memberSym.Value)}
 				}
-				if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && envEq != nil {
-					if livePF, ok := envEq.Fns[pf.Name]; ok {
-						pf = livePF
-					}
+				return n.VariantValue(v, memberSym.GetToken()), nil
+			}
+			if m, exists := n.Methods[memberSym.Value]; exists {
+				return m.Fn, nil
+			}
+			return resolveRuntimeMethodHostProtocolFn(memberSym, n, env)
+
+		case *ast.EnumType:
+			if ast.IsUppercaseIdent(memberSym.Value) {
+				v := n.Def.Variant(memberSym.Value)
+				if v == nil {
+					return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("enum %s has no variant '%s'", n.Def.Name.Value, memberSym.Value)}
 				}
-				if !seenPF[pf] {
-					seenPF[pf] = true
-					pfs = append(pfs, pf)
-				}
+				return n.Def.VariantValue(v, memberSym.GetToken()), nil
 			}
-			if len(pfs) == 1 {
-				return pfs[0], nil
+			if m, exists := n.Def.Methods[memberSym.Value]; exists {
+				return m.Fn, nil
 			}
-			if len(pfs) > 1 {
-				return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("ambiguous message '%s' on type %s; qualify with Protocol.%s", memberSym.Value, n.Name.Value, memberSym.Value)}
-			}
-			return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no message '%s'", n.Name.Value, memberSym.Value)}
+			return resolveRuntimeTypeProtocolFn(dotTok, n, n.Def, memberSym.Value, env)
 
 		case *ast.NominalType:
 			if m, exists := n.Def.Methods[memberSym.Value]; exists {
@@ -296,6 +312,19 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 						return m.Fn, nil
 					}
 					return resolveRuntimeTypeProtocolFn(dotTok, nt, nt.Def, memberSym.Value, env)
+				}
+				if et, ok := n.Resolved.(*ast.EnumType); ok {
+					if ast.IsUppercaseIdent(memberSym.Value) {
+						v := et.Def.Variant(memberSym.Value)
+						if v == nil {
+							return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("enum %s has no variant '%s'", et.Def.Name.Value, memberSym.Value)}
+						}
+						return et.Def.VariantValue(v, memberSym.GetToken()), nil
+					}
+					if m, exists := et.Def.Methods[memberSym.Value]; exists {
+						return m.Fn, nil
+					}
+					return resolveRuntimeTypeProtocolFn(dotTok, et, et.Def, memberSym.Value, env)
 				}
 				if tag := runtimeBuiltinTypeTag(n.Resolved); tag != "" {
 					if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
@@ -328,12 +357,27 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
 			sig := m.Sig
 			if nv.Type != nil {
-				sig = typechecker.InstantiateInherentMethodSig(m, nv.Type)
+				sig = typechecker.InstantiateInherentMethodSig(m, nv.Type.TypeArgs)
 			}
 			return &ast.BoundMethod{
 				Token:    dotTok,
 				Name:     memberSym.Value,
 				Receiver: nv,
+				Fn:       m.Fn,
+				Type:     ast.StripReceiverFnType(sig),
+			}, nil
+		}
+	}
+	if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
+		if m, exists := ev.Def.Methods[memberSym.Value]; exists {
+			sig := m.Sig
+			if ev.Type != nil {
+				sig = typechecker.InstantiateInherentMethodSig(m, ev.Type.TypeArgs)
+			}
+			return &ast.BoundMethod{
+				Token:    dotTok,
+				Name:     memberSym.Value,
+				Receiver: ev,
 				Fn:       m.Fn,
 				Type:     ast.StripReceiverFnType(sig),
 			}, nil
@@ -395,7 +439,56 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	}, nil
 }
 
-func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter, def *ast.NominalDef, methodName string, env *ast.Environment) (ast.Node, error) {
+func runtimeMethodHostOfType(t ast.TypeAsserter) ast.MethodHost {
+	switch v := t.(type) {
+	case *ast.NominalType:
+		return v.Def
+	case *ast.EnumType:
+		return v.Def
+	default:
+		return nil
+	}
+}
+
+func resolveRuntimeMethodHostProtocolFn(memberSym *ast.Symbol, host ast.MethodHost, env *ast.Environment) (ast.Node, error) {
+	rawPFs := append([]*ast.ProtocolFn(nil), host.GetProtocolMethods()[memberSym.Value]...)
+	for _, proto := range env.AllProtocols() {
+		if pf, ok := proto.Fns[memberSym.Value]; ok {
+			for _, impl := range pf.AllImpls {
+				if len(impl.DispatchTypes) > 0 && runtimeMethodHostOfType(impl.DispatchTypes[0]) == host {
+					rawPFs = append(rawPFs, pf)
+					break
+				}
+			}
+		}
+	}
+	envEq := resolveRuntimeEqProtocol(env)
+	seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
+	pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
+	for _, pf := range rawPFs {
+		if pf == nil {
+			continue
+		}
+		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && envEq != nil {
+			if livePF, ok := envEq.Fns[pf.Name]; ok {
+				pf = livePF
+			}
+		}
+		if !seenPF[pf] {
+			seenPF[pf] = true
+			pfs = append(pfs, pf)
+		}
+	}
+	if len(pfs) == 1 {
+		return pfs[0], nil
+	}
+	if len(pfs) > 1 {
+		return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("ambiguous message '%s' on type %s; qualify with Protocol.%s", memberSym.Value, host.DefName().Value, memberSym.Value)}
+	}
+	return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no message '%s'", host.DefName().Value, memberSym.Value)}
+}
+
+func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter, def ast.MethodHost, methodName string, env *ast.Environment) (ast.Node, error) {
 	seen := make(map[*ast.ProtocolFn]bool)
 	var matched []*ast.ProtocolFn
 	var builtinEqMatched *ast.ProtocolFn
@@ -420,7 +513,7 @@ func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter
 		}
 	}
 	if def != nil {
-		for _, pf := range def.ProtocolMethods[methodName] {
+		for _, pf := range def.GetProtocolMethods()[methodName] {
 			check(pf)
 		}
 	}
@@ -453,7 +546,7 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 		return nil, err
 	} else if found {
 		switch named.(type) {
-		case *ast.Protocol, *ast.NominalDef, *ast.NominalType, *ast.TypeAlias, ast.TypeAsserter:
+		case *ast.Protocol, *ast.NominalDef, *ast.NominalType, *ast.EnumDef, *ast.EnumType, *ast.TypeAlias, ast.TypeAsserter:
 			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module)
 			if err != nil {
 				return nil, err
@@ -479,6 +572,11 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	// 3a. Inherent method fast path.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
+			return applyFn(m.Fn, allArgs, dotTok, env)
+		}
+	}
+	if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
+		if m, exists := ev.Def.Methods[memberSym.Value]; exists {
 			return applyFn(m.Fn, allArgs, dotTok, env)
 		}
 	}

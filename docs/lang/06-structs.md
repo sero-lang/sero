@@ -26,7 +26,7 @@ b :value
 - **Get a field**: `user :name` (supports threading like `(-> user :profile :city)`)
 - **Set a field**: `user :name "alicia"` (returns an updated shallow copy without mutating `user`, enabling immutable chaining like `((user :name "alicia") :age 31)` and `->` pipelines)
 - **Static keyword literals only**: field keys must be compile-time `:keyword` literals on concrete structs; dynamic keyword variables and field access on untyped `Struct` are rejected statically.
-- **Zero-value defaults**: any field omitted during construction is automatically populated with its type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `[]` for `Vec`, `()` for `List`):
+- **Zero-value defaults & required `enum` fields**: primitive/collection fields omitted during construction are populated with their type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `unit` for `Unit`, `[]` for `Vec`, `()` for `List`). `enum` types (including `Maybe` and `Result`) have **no implicit zero value** and must be explicitly provided when constructing a struct:
 
 ```lisp
 struct Config {
@@ -49,7 +49,7 @@ let raw (unwrap u)        ; {:age 30 :name "alice"} : {:age Int :name Str}
 let rebuilt (User raw)    ; User
 ```
 
-- **Opt-in structural equality (`derive [Eq]`)**: nominal `struct`s and `type`s do not inherit `Eq` automatically. Wrap a definition in `derive [Eq]` (from `core/macros.x`, auto-imported in the REPL) to generate a structural `impl Eq` (expanding to `(= (unwrap a) (unwrap b))` with `where (Eq a)` constraints for parameterized types):
+- **Opt-in structural equality (`derive [Eq]`)**: nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` automatically. Wrap a definition in `derive [Eq]` (from `core/macros.x`, auto-imported in the REPL) to generate a structural `impl Eq` (with `where (Eq a)` constraints for parameterized types):
 
 ```lisp
 import core [derive]

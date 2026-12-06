@@ -74,8 +74,8 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	seen := make(map[string]bool, len(proto.MethodList))
 	pending := make([]*pendingImplMethod, 0, len(hdr.MethodClauses))
 
-	// Track any NominalDefs at receiver position 0 so we check collisions and link ProtocolFns.
-	nominalReceivers := make(map[*ast.NominalDef]bool)
+	// Track any NominalDefs/EnumDefs at receiver position 0 so we check collisions and link ProtocolFns.
+	nominalReceivers := make(map[ast.MethodHost]bool)
 	for _, clause := range hdr.MethodClauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
@@ -123,11 +123,11 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 		impl := pf.BuildProtocolImpl(fnNode, callSig)
 		if len(impl.DispatchTypes) > 0 {
-			if nt, ok := impl.DispatchTypes[0].(*ast.NominalType); ok {
-				if err := checkNominalMemberCollision(methodSym.GetToken(), nt.Def, methodSym.Value, env, false); err != nil {
+			if host := methodHostOfType(impl.DispatchTypes[0]); host != nil {
+				if err := checkNominalMemberCollision(methodSym.GetToken(), host, methodSym.Value, env, false); err != nil {
 					return nil, err
 				}
-				nominalReceivers[nt.Def] = true
+				nominalReceivers[host] = true
 			} else if tag, ok := builtinMethodTypeTag(impl.DispatchTypes[0]); ok {
 				if _, hasBuiltin := env.GetBuiltinMethod(tag, methodSym.Value); hasBuiltin {
 					return nil, typeErr(methodSym.GetToken(), "protocol message '%s' collides with built-in message '%s' on %s",
@@ -173,7 +173,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 	// Snapshot current protocol & nominal state so we can roll back cleanly if any msg body fails type checking.
 	rollback := proto.Clone()
-	nominalSnaps := make(map[*ast.NominalDef]*nominalMethodTable, len(nominalReceivers))
+	nominalSnaps := make(map[ast.MethodHost]*nominalMethodTable, len(nominalReceivers))
 	for def := range nominalReceivers {
 		nominalSnaps[def] = env.SnapshotNominalTable(def)
 	}
@@ -191,8 +191,8 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			return nil, typeErr(pm.tok, "%v", err)
 		}
 		if len(pm.impl.DispatchTypes) > 0 {
-			if nt, ok := pm.impl.DispatchTypes[0].(*ast.NominalType); ok {
-				env.AddNominalProtocolFn(nt.Def, pm.spec.Name, pm.pf)
+			if host := methodHostOfType(pm.impl.DispatchTypes[0]); host != nil {
+				env.AddNominalProtocolFn(host, pm.spec.Name, pm.pf)
 			}
 		}
 	}
@@ -224,7 +224,18 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 	}
 
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
+}
+
+func methodHostOfType(t ast.TypeAsserter) ast.MethodHost {
+	switch v := t.(type) {
+	case *ast.NominalType:
+		return v.Def
+	case *ast.EnumType:
+		return v.Def
+	default:
+		return nil
+	}
 }
 
 func restoreProtocol(dst, snap *ast.Protocol) {

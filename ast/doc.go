@@ -21,7 +21,7 @@
 // File map (one file per node type where possible):
 //
 //	ast.go                   Node and TypeAsserter interfaces
-//	type_primitive.go        IntType, StrType, BoolType, NilType
+//	type_primitive.go        IntType, StrType, BoolType, UnitType
 //	type_struct.go           FieldType, StructType
 //	type_collection.go       ListType, VecType, VecLiteralType, MapType
 //	type_union.go            Union
@@ -30,6 +30,8 @@
 //	any.go                   AnyType (the universal top type `Any`)
 //	alias.go                 TypeAlias (`alias`, transparent, erased at runtime)
 //	nominal.go               NominalDef / NominalType / NominalValue (`struct` and `type`)
+//	enum.go                  EnumDef / EnumType / EnumValue / EnumConstructor / MethodHost (`enum`)
+//	prelude_enums.go         built-in prelude Maybe (None/Some) and Result (Err/Ok) enums
 //	generics.go              TypeVar, TypeConstraint (`where`), substitution, type-var collection
 //	type_assign.go           IsAssignableTo, MatchesDispatchPattern, CombineTypes, MatchesValue
 //	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams
@@ -49,7 +51,7 @@
 //	helpers.go               type singletons, ConnectCircularReferences
 //	special_forms.go         canonical SpecialForms and MacroExpandPassThroughForms lists
 //	list.go vector.go struct.go symbol.go keyword.go string.go number.go
-//	boolean.go nil.go quote.go unquote.go spread.go
+//	boolean.go unit.go quote.go unquote.go spread.go
 //	                value / syntax nodes
 //	do.go if.go let.go import.go
 //	                unused legacy form nodes (forms are plain Lists dispatched by head symbol)

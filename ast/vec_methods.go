@@ -27,8 +27,8 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 
 	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
 	vecOfA := &VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: tvA}
-	maybeOfA := &Union{Token: &tokens.Token{Type: "builtin", Literal: "Union"}, Variants: []TypeAsserter{ANilType, tvA}}
-	maybeVecOfA := &Union{Token: &tokens.Token{Type: "builtin", Literal: "Union"}, Variants: []TypeAsserter{ANilType, vecOfA}}
+	maybeOfA := MaybeOf(tvA)
+	maybeVecOfA := MaybeOf(vecOfA)
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
 		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}

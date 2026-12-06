@@ -122,7 +122,7 @@ impl Int
     msg double [n]
         + n n
 `,
-				wantErr: "inherent impl requires a nominal struct or type",
+				wantErr: "inherent impl requires a nominal struct, type, or enum",
 			},
 			{
 				name: "inherent impl on alias rejected",

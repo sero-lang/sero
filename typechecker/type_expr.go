@@ -386,6 +386,9 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 					kind = "struct"
 				}
 				return nil, typeErr(n.GetToken(), "generic %s %s expects %d type argument(s)", kind, def.Name.Value, len(def.TypeParams))
+			case BindEnumDef:
+				def := b.Def.(*ast.EnumDef)
+				return nil, typeErr(n.GetToken(), "generic enum %s expects %d type argument(s)", def.Name.Value, len(def.TypeParams))
 			case BindProtocol:
 				proto := env.CloneProtocol(b.Def.(*ast.Protocol))
 				if len(proto.TypeParams) != 1 {
@@ -472,6 +475,9 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				kind = "struct"
 			}
 			return nil, typeErr(first.GetToken(), "generic %s %s expects %d type argument(s)", kind, def.Name.Value, len(def.TypeParams))
+		case BindEnumDef:
+			def := b.Def.(*ast.EnumDef)
+			return nil, typeErr(first.GetToken(), "generic enum %s expects %d type argument(s)", def.Name.Value, len(def.TypeParams))
 		case BindProtocol:
 			proto := env.CloneProtocol(b.Def.(*ast.Protocol))
 			if len(proto.TypeParams) != 1 {
@@ -625,6 +631,27 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 						TypeArgs: argTypes,
 					}, nil
 
+				case BindEnumDef:
+					def := b.Def.(*ast.EnumDef)
+					if len(rest.Value) != len(def.TypeParams) {
+						return nil, typeErr(first.GetToken(), "enum %s expects %d type argument(s), got %d",
+							def.Name.Value, len(def.TypeParams), len(rest.Value))
+					}
+					guardedRec := rec.withGuarded()
+					argTypes := make([]ast.TypeAsserter, len(rest.Value))
+					for i, argNode := range rest.Value {
+						at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
+						if err != nil {
+							return nil, err
+						}
+						argTypes[i] = at
+					}
+					return &ast.EnumType{
+						Token:    first.GetToken(),
+						Def:      def,
+						TypeArgs: argTypes,
+					}, nil
+
 				case BindType:
 					return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 				}
@@ -676,6 +703,26 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 					argTypes[i] = at
 				}
 				return &ast.NominalType{
+					Token:    first.GetToken(),
+					Def:      def,
+					TypeArgs: argTypes,
+				}, nil
+			case BindEnumDef:
+				def := b.Def.(*ast.EnumDef)
+				if len(rest.Value) != len(def.TypeParams) {
+					return nil, typeErr(first.GetToken(), "enum %s expects %d type argument(s), got %d",
+						def.Name.Value, len(def.TypeParams), len(rest.Value))
+				}
+				guardedRec := rec.withGuarded()
+				argTypes := make([]ast.TypeAsserter, len(rest.Value))
+				for i, argNode := range rest.Value {
+					at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
+					if err != nil {
+						return nil, err
+					}
+					argTypes[i] = at
+				}
+				return &ast.EnumType{
 					Token:    first.GetToken(),
 					Def:      def,
 					TypeArgs: argTypes,

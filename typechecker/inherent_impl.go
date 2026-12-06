@@ -8,21 +8,24 @@ import (
 )
 
 // ParseInherentImplTarget parses the target of an inherent `impl` block:
-//   - concrete nominal type: `impl User` / `impl MyInt`
-//   - generic nominal type:  `impl (Box t)` / `impl (Pair a b)`
-func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def *ast.NominalDef, targetType *ast.NominalType, typeParams []string, err error) {
+//   - concrete nominal type or enum: `impl User` / `impl MyInt` / `impl Color`
+//   - generic nominal type or enum:  `impl (Box t)` / `impl (Maybe a)` / `impl (Result e t)`
+func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodHost, targetType ast.TypeAsserter, typeParams []string, err error) {
 	if b, found, rErr := resolveNamedBinding(targetNode, env); rErr != nil {
 		return nil, nil, nil, rErr
 	} else if found {
 		switch b.Kind {
 		case BindType:
-			nt, ok := b.Type.(*ast.NominalType)
-			if !ok {
+			switch bt := b.Type.(type) {
+			case *ast.NominalType:
+				return bt.Def, bt, nil, nil
+			case *ast.EnumType:
+				return bt.Def, bt, nil, nil
+			default:
 				return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-					"inherent impl requires a nominal struct or type, got %s (use a protocol to add messages to built-in types)",
+					"inherent impl requires a nominal struct, type, or enum, got %s (use a protocol to add messages to built-in types)",
 					ast.TypeName(b.Type))
 			}
-			return nt.Def, nt, nil, nil
 		case BindNominalDef:
 			d := b.Def.(*ast.NominalDef)
 			kind := "type"
@@ -32,9 +35,14 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def *ast.Nomina
 			return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
 				"generic %s %s in inherent impl requires type parameters, e.g. (%s %s)",
 				kind, d.Name.Value, d.Name.Value, strings.Join(d.TypeParams, " "))
+		case BindEnumDef:
+			d := b.Def.(*ast.EnumDef)
+			return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
+				"generic enum %s in inherent impl requires type parameters, e.g. (%s %s)",
+				d.Name.Value, d.Name.Value, strings.Join(d.TypeParams, " "))
 		case BindAlias:
 			return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-				"cannot define inherent impl on alias '%s'; define a nominal 'struct' or 'type' instead",
+				"cannot define inherent impl on alias '%s'; define a nominal 'struct', 'type', or 'enum' instead",
 				targetNode.String())
 		default:
 			return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
@@ -47,12 +55,14 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def *ast.Nomina
 		if rErr != nil {
 			return nil, nil, nil, rErr
 		}
-		if found && b.Kind == BindNominalDef {
-			d := b.Def.(*ast.NominalDef)
+		if found && (b.Kind == BindNominalDef || b.Kind == BindEnumDef) {
+			host := b.Def.(ast.MethodHost)
+			defParams := host.DefTypeParams()
+			defName := host.DefName().Value
 			paramNodes := l.Value[1:]
-			if len(paramNodes) != len(d.TypeParams) {
+			if len(paramNodes) != len(defParams) {
 				return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-					"impl (%s ...) expects %d type parameter(s), got %d", d.Name.Value, len(d.TypeParams), len(paramNodes))
+					"impl (%s ...) expects %d type parameter(s), got %d", defName, len(defParams), len(paramNodes))
 			}
 			seen := make(map[string]bool, len(paramNodes))
 			typeParams = make([]string, len(paramNodes))
@@ -61,7 +71,7 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def *ast.Nomina
 				sym, ok := pn.(*ast.Symbol)
 				if !ok || !ast.IsLowercaseIdent(sym.Value) {
 					return nil, nil, nil, typeErr(nodeToken(pn, nil),
-						"inherent impl (%s ...) type parameter must be a lowercase type variable", d.Name.Value)
+						"inherent impl (%s ...) type parameter must be a lowercase type variable", defName)
 				}
 				if correct, isTypo := ast.IsBuiltinTypeTypo(sym.Value); isTypo {
 					return nil, nil, nil, typeErr(sym.GetToken(),
@@ -69,18 +79,14 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def *ast.Nomina
 				}
 				if seen[sym.Value] {
 					return nil, nil, nil, typeErr(sym.GetToken(),
-						"duplicate type parameter '%s' in impl (%s ...)", sym.Value, d.Name.Value)
+						"duplicate type parameter '%s' in impl (%s ...)", sym.Value, defName)
 				}
 				seen[sym.Value] = true
 				typeParams[i] = sym.Value
 				typeArgs[i] = &ast.TypeVar{Token: sym.GetToken(), Name: sym.Value}
 			}
-			nt := &ast.NominalType{
-				Token:    nodeToken(targetNode, nil),
-				Def:      d,
-				TypeArgs: typeArgs,
-			}
-			return d, nt, typeParams, nil
+			instType := host.InstantiateWithArgs(nodeToken(targetNode, nil), typeArgs)
+			return host, instType, typeParams, nil
 		}
 	}
 
@@ -93,7 +99,7 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def *ast.Nomina
 func EvalInherentMethodAnno(
 	clause *ast.List,
 	implTypeParams []string,
-	targetType *ast.NominalType,
+	targetType ast.TypeAsserter,
 	implScopeEnv *TypeEnv,
 ) (nameSym *ast.Symbol, bodySig *ast.FnType, callSig *ast.FnType, err error) {
 	sigParts := ast.Cdr(clause).Value
@@ -192,16 +198,25 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 	if err != nil {
 		return nil, err
 	}
+	defName := def.DefName().Value
 	clauses := rest.Value[1:]
 	if len(clauses) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires at least one message definition", def.Name.Value)
+		return nil, typeErr(first.GetToken(), "impl %s requires at least one message definition", defName)
+	}
+
+	var targetTypeArgs []ast.TypeAsserter
+	switch tt := targetType.(type) {
+	case *ast.NominalType:
+		targetTypeArgs = tt.TypeArgs
+	case *ast.EnumType:
+		targetTypeArgs = tt.TypeArgs
 	}
 
 	implScopeEnv := env
 	if len(typeParams) > 0 {
 		implScopeEnv = env.Extend()
 		for i, tp := range typeParams {
-			tv := targetType.TypeArgs[i]
+			tv := targetTypeArgs[i]
 			tvNode, _ := tv.(ast.Node)
 			implScopeEnv.SetReplace(tp, Binding{Kind: BindType, Type: tv, Def: tvNode})
 		}
@@ -220,7 +235,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 {
 			return nil, typeErr(nodeToken(clause, first.GetToken()),
-				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", def.Name.Value)
+				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName)
 		}
 		head := ast.Car(clauseList).TokenLiteral()
 		switch head {
@@ -230,10 +245,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				return nil, err
 			}
 			if _, dup := annos[nameSym.Value]; dup {
-				return nil, typeErr(nameSym.GetToken(), "duplicate unconsumed annotation for '%s' in impl %s", nameSym.Value, def.Name.Value)
+				return nil, typeErr(nameSym.GetToken(), "duplicate unconsumed annotation for '%s' in impl %s", nameSym.Value, defName)
 			}
 			if seen[nameSym.Value] {
-				return nil, typeErr(nameSym.GetToken(), "duplicate message '%s' in impl %s", nameSym.Value, def.Name.Value)
+				return nil, typeErr(nameSym.GetToken(), "duplicate message '%s' in impl %s", nameSym.Value, defName)
 			}
 			if err := checkNominalMemberCollision(nameSym.GetToken(), def, nameSym.Value, env, true); err != nil {
 				return nil, err
@@ -242,7 +257,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 
 		case "msg":
 			if len(clauseList.Value) < 4 {
-				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "impl %s msg requires (msg name [args...] body...)", def.Name.Value)
+				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "impl %s msg requires (msg name [args...] body...)", defName)
 			}
 			msgRest := ast.Cdr(clauseList)
 			nameSym, ok := msgRest.Value[0].(*ast.Symbol)
@@ -251,7 +266,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			}
 			pa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
-				return nil, typeErr(nameSym.GetToken(), "Undeclared message %s.%s, define its type first using 'anno'", def.Name.Value, nameSym.Value)
+				return nil, typeErr(nameSym.GetToken(), "Undeclared message %s.%s, define its type first using 'anno'", defName, nameSym.Value)
 			}
 			delete(annos, nameSym.Value)
 			seen[nameSym.Value] = true
@@ -259,7 +274,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			argsNode := msgRest.Value[1]
 			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, pa.bodySig)
 			if err != nil {
-				return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", def.Name.Value, nameSym.Value, err)
+				return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", defName, nameSym.Value, err)
 			}
 			bodyExprs := ast.Cdr(ast.Cdr(msgRest))
 			body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
@@ -296,17 +311,17 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 
 		default:
 			return nil, typeErr(nodeToken(clauseList, first.GetToken()),
-				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", def.Name.Value)
+				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName)
 		}
 	}
 
 	if len(annos) > 0 {
 		for name, pa := range annos {
-			return nil, typeErr(pa.tok, "unimplemented message annotation '%s' in impl %s", name, def.Name.Value)
+			return nil, typeErr(pa.tok, "unimplemented message annotation '%s' in impl %s", name, defName)
 		}
 	}
 	if len(pending) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires at least one message definition", def.Name.Value)
+		return nil, typeErr(first.GetToken(), "impl %s requires at least one message definition", defName)
 	}
 
 	snap := env.SnapshotNominalTable(def)
@@ -331,37 +346,44 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		if !isAssignableInEnv(bodyType, pm.bodySig.ReturnType, bodyEnv) {
 			env.RestoreNominalTable(def, snap)
 			return nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
-				def.Name.Value, pm.method.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
+				defName, pm.method.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
 		}
 	}
 
-	return ast.ANilType, nil
+	return ast.AUnitType, nil
 }
 
-func checkNominalMemberCollision(tok *tokens.Token, def *ast.NominalDef, name string, env *TypeEnv, isInherent bool) error {
+func checkNominalMemberCollision(tok *tokens.Token, def ast.MethodHost, name string, env *TypeEnv, isInherent bool) error {
+	defName := def.DefName().Value
 	if _, hasInherent := env.GetNominalMethod(def, name); hasInherent {
 		if isInherent {
-			return typeErr(tok, "redefinition of message '%s' on %s", name, def.Name.Value)
+			return typeErr(tok, "redefinition of message '%s' on %s", name, defName)
 		}
-		return typeErr(tok, "protocol message '%s' collides with inherent message '%s' on %s", name, name, def.Name.Value)
+		return typeErr(tok, "protocol message '%s' collides with inherent message '%s' on %s", name, name, defName)
 	}
 	if isInherent && len(env.GetNominalProtocolFns(def, name)) > 0 {
-		return typeErr(tok, "inherent message '%s' collides with protocol message '%s' on %s", name, name, def.Name.Value)
+		return typeErr(tok, "inherent message '%s' collides with protocol message '%s' on %s", name, name, defName)
 	}
 	return nil
 }
 
-// InstantiateInherentMethodSig substitutes NominalType.TypeArgs into an inherent method's
-// impl-level TypeParams, keeping any method-local generic TypeParams quantified.
-func InstantiateInherentMethodSig(m *ast.InherentMethod, nt *ast.NominalType) *ast.FnType {
-	if m == nil || m.Sig == nil || len(m.TypeParams) == 0 || nt == nil || len(nt.TypeArgs) != len(m.TypeParams) {
+// InstantiateInherentMethodSig substitutes receiver type arguments into an inherent method's
+// impl-level TypeParams, keeping wildcard (`nil`) and method-local generic TypeParams quantified.
+func InstantiateInherentMethodSig(m *ast.InherentMethod, typeArgs []ast.TypeAsserter) *ast.FnType {
+	if m == nil || m.Sig == nil || len(m.TypeParams) == 0 || len(typeArgs) != len(m.TypeParams) {
 		return m.Sig
 	}
 	subst := make(map[string]ast.TypeAsserter, len(m.TypeParams))
 	boundSet := make(map[string]bool, len(m.TypeParams))
 	for i, tp := range m.TypeParams {
-		subst[tp] = nt.TypeArgs[i]
+		if typeArgs[i] == nil {
+			continue
+		}
+		subst[tp] = typeArgs[i]
 		boundSet[tp] = true
+	}
+	if len(subst) == 0 {
+		return m.Sig
 	}
 	remainingParams := make([]string, 0, len(m.Sig.TypeParams))
 	for _, tp := range m.Sig.TypeParams {

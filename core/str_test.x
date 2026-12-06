@@ -1,5 +1,5 @@
 import core [-> Empty]
-import core/testing [describe test all eq ok is_false is_nil]
+import core/testing [describe test all eq ok is_false is_none]
 
 describe "core/str & built-in messages"
     describe "Str messages & Empty"
@@ -34,18 +34,18 @@ describe "core/str & built-in messages"
             let missing ("--verbose".split_once "=")
             all
                 eq ("a,b,c".split ",") ["a" "b" "c"]
-                eq pair ["--env" "FOO=bar"]
-                is_nil missing
-                eq ("hello".slice 1 4) "ell"
-                eq ("café".slice 2 4) "fé"
-                is_nil ("hi".slice 0 5)
-                is_nil ("hi".slice 2 1)
+                eq pair (Some ["--env" "FOO=bar"])
+                is_none missing
+                eq ("hello".slice 1 4) (Some "ell")
+                eq ("café".slice 2 4) (Some "fé")
+                is_none ("hi".slice 0 5)
+                is_none ("hi".slice 2 1)
                 eq ("Deploy".lower) "deploy"
                 eq ("deploy".upper) "DEPLOY"
-                eq ("8080".parse_int) 8080
-                eq ("-42".parse_int) (0.- 42)
-                is_nil ("not-an-int".parse_int)
-                is_nil (" 42 ".parse_int)
+                eq ("8080".parse_int) (Some 8080)
+                eq ("-42".parse_int) (Some (0.- 42))
+                is_none ("not-an-int".parse_int)
+                is_none (" 42 ".parse_int)
 
     describe "Int & Bool messages"
         test "Int arithmetic and comparisons"

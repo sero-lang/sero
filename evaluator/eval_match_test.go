@@ -114,14 +114,12 @@ match v
 		assert.Equal(t, "3", evaluated.String())
 	})
 
-	t.Run("match nil", func(t *testing.T) {
+	t.Run("match unit", func(t *testing.T) {
 		code := `
-let x nil
+let x unit
 match x
-    Nil
-        "is nil"
-    (Int n)
-        "is int"
+    Unit
+        "is unit"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -133,30 +131,30 @@ match x
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, "is nil", evaluated.String())
+		assert.Equal(t, "is unit", evaluated.String())
 	})
 
-	t.Run("match with union type", func(t *testing.T) {
+	t.Run("match with Result enum", func(t *testing.T) {
 		code1 := `
 anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") "success" (Err "something went wrong")
+    if (= switch "ok") (Ok "success") (Err "something went wrong")
 
 match (do-something "ok")
     (Err e)
         concat "error: " e
-    val val
+    (Ok val) val
 `
 
 		code2 := `
 anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") "success" (Err "something went wrong")
+    if (= switch "ok") (Ok "success") (Err "something went wrong")
 
 match (do-something "not ok")
     (Err e)
         concat "error: " e
-    val val
+    (Ok val) val
 `
 		tests := []struct {
 			code     string

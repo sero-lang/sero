@@ -26,11 +26,8 @@ func intNode(val int64) *ast.Number {
 	}
 }
 
-func nilNode() *ast.Nil {
-	return &ast.Nil{
-		Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL},
-		Type:  ast.ANilType,
-	}
+func unitNode() *ast.Unit {
+	return ast.UnitValue()
 }
 
 func requireStrArg(method string, idx int, node ast.Node) (string, error) {
@@ -173,16 +170,16 @@ func strSplitOnceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) 
 	}
 	before, after, found := strings.Cut(s, sep)
 	if !found {
-		return nilNode(), nil
+		return ast.NoneValue(), nil
 	}
-	return &ast.Vector{
+	return ast.SomeValue(&ast.Vector{
 		Token: &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET},
 		Value: []ast.Node{strNode(before), strNode(after)},
 		Type: &ast.VecLiteralType{
 			Token:       &tokens.Token{Type: "builtin", Literal: "[]"},
 			ElementType: []ast.TypeAsserter{ast.AStrType, ast.AStrType},
 		},
-	}, nil
+	}), nil
 }
 
 func strSliceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -200,9 +197,9 @@ func strSliceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	}
 	runes := []rune(s)
 	if start < 0 || end < start || end > int64(len(runes)) {
-		return nilNode(), nil
+		return ast.NoneValue(), nil
 	}
-	return strNode(string(runes[start:end])), nil
+	return ast.SomeValue(strNode(string(runes[start:end]))), nil
 }
 
 func strUpperBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -228,9 +225,9 @@ func strParseIntBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		return nilNode(), nil
+		return ast.NoneValue(), nil
 	}
-	return intNode(n), nil
+	return ast.SomeValue(intNode(n)), nil
 }
 
 func builtinStrHandlers() *ast.BuiltinStrHandlers {

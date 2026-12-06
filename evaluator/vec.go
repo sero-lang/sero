@@ -29,9 +29,9 @@ func vecGetBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 		return nil, fmt.Errorf("Vec.get: expected Int index, got %s", ast.DescribeValueType(args[1]))
 	}
 	if idx.Value < 0 || idx.Value >= int64(len(vec.Value)) {
-		return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+		return ast.NoneValue(), nil
 	}
-	return vec.Value[int(idx.Value)], nil
+	return ast.SomeValue(vec.Value[int(idx.Value)]), nil
 }
 
 func vecSetBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -44,16 +44,16 @@ func vecSetBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 		return nil, fmt.Errorf("Vec.set: expected Int index, got %s", ast.DescribeValueType(args[1]))
 	}
 	if idx.Value < 0 || idx.Value >= int64(len(vec.Value)) {
-		return &ast.Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ast.ANilType}, nil
+		return ast.NoneValue(), nil
 	}
 	next := make([]ast.Node, len(vec.Value))
 	copy(next, vec.Value)
 	next[int(idx.Value)] = args[2]
-	return &ast.Vector{
+	return ast.SomeValue(&ast.Vector{
 		Token: vec.Token,
 		Value: next,
 		Type:  ast.AVecType,
-	}, nil
+	}), nil
 }
 
 func vecPushBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {

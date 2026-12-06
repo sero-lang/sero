@@ -130,6 +130,24 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	return registerNominalDef(def, env, module)
 }
 
+func evalEnum(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	def, err := typechecker.BuildEnumDef(node, rest, typechecker.FromEnvDirect(env))
+	if err != nil {
+		return nil, err
+	}
+	var bound ast.Node = def
+	if def.ZeroType != nil {
+		bound = def.ZeroType
+	}
+	if _, err := env.Set(def.Name.Value, bound); err != nil {
+		return nil, &EvalError{Token: def.Name.GetToken(), ErrorMsg: err.Error()}
+	}
+	if module != nil {
+		module.Exports[def.Name.Value] = bound
+	}
+	return bound, nil
+}
+
 func registerNominalDef(def *ast.NominalDef, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	var bound ast.Node = def
 	if def.ZeroType != nil {

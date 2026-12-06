@@ -90,7 +90,7 @@ func (p *Protocol) AssertType(node Node) (Node, error) {
 }
 
 func (p *Protocol) ZeroValue() Node {
-	return &Nil{Token: &tokens.Token{Type: tokens.NIL, Literal: tokens.NIL}, Type: ANilType}
+	return UnitValue()
 }
 
 // RegisterImplType records a concrete impl type tuple on the protocol.

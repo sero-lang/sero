@@ -59,6 +59,7 @@ const (
 	BindValue BindingKind = iota
 	BindType
 	BindNominalDef
+	BindEnumDef
 	BindAlias
 	BindProtocol
 	BindModule
@@ -78,7 +79,7 @@ type nominalMethodTable struct {
 
 type typeEnvState struct {
 	clonedProtos  map[*ast.Protocol]*ast.Protocol // nil in read-only FromEnvDirect views
-	nominalTables map[*ast.NominalDef]*nominalMethodTable
+	nominalTables map[ast.MethodHost]*nominalMethodTable
 }
 
 // TypeEnv maps variable names to their static types / type definitions across lexical scopes.
@@ -102,7 +103,7 @@ func NewTypeEnv() *TypeEnv {
 			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
 			"Str":     {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
 			"Bool":    {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
-			"Nil":     {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
+			"Unit":    {Kind: BindType, Type: ast.AUnitType, Def: ast.AUnitType},
 			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
 			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
 			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
@@ -110,11 +111,17 @@ func NewTypeEnv() *TypeEnv {
 			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
 			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
 			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
+			"Maybe":   {Kind: BindEnumDef, Def: ast.MaybeDef},
+			"None":    {Kind: BindValue, Type: ast.MaybeDef.WildcardType(), Def: ast.NoneValue()},
+			"Some":    {Kind: BindValue, Type: ast.SomeConstructor().Type, Def: ast.SomeConstructor()},
+			"Result":  {Kind: BindEnumDef, Def: ast.ResultDef},
+			"Err":     {Kind: BindValue, Type: ast.ErrConstructor().Type, Def: ast.ErrConstructor()},
+			"Ok":      {Kind: BindValue, Type: ast.OkConstructor().Type, Def: ast.OkConstructor()},
 			"Eq":      {Kind: BindProtocol, Type: eqProto, Def: eqProto},
 		},
 		state: &typeEnvState{
 			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto},
-			nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
+			nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 		},
 	}
 	env.RegisterProtocol(eqProto)
@@ -180,7 +187,7 @@ func (e *TypeEnv) rootState() *typeEnvState {
 	}
 	st := &typeEnvState{
 		clonedProtos:  make(map[*ast.Protocol]*ast.Protocol),
-		nominalTables: make(map[*ast.NominalDef]*nominalMethodTable),
+		nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 	}
 	e.state = st
 	return st
@@ -235,7 +242,7 @@ func (e *TypeEnv) CloneProtocolFn(pf *ast.ProtocolFn) *ast.ProtocolFn {
 	return pf
 }
 
-func (e *TypeEnv) nominalTable(def *ast.NominalDef) *nominalMethodTable {
+func (e *TypeEnv) nominalTable(def ast.MethodHost) *nominalMethodTable {
 	if def == nil {
 		return nil
 	}
@@ -243,14 +250,16 @@ func (e *TypeEnv) nominalTable(def *ast.NominalDef) *nominalMethodTable {
 	if tbl, ok := st.nominalTables[def]; ok {
 		return tbl
 	}
+	defMethods := def.GetMethods()
+	defProtoMethods := def.GetProtocolMethods()
 	tbl := &nominalMethodTable{
-		methods:      make(map[string]*ast.InherentMethod, len(def.Methods)),
-		protoMethods: make(map[string][]*ast.ProtocolFn, len(def.ProtocolMethods)),
+		methods:      make(map[string]*ast.InherentMethod, len(defMethods)),
+		protoMethods: make(map[string][]*ast.ProtocolFn, len(defProtoMethods)),
 	}
-	for k, m := range def.Methods {
+	for k, m := range defMethods {
 		tbl.methods[k] = m
 	}
-	for k, list := range def.ProtocolMethods {
+	for k, list := range defProtoMethods {
 		cp := make([]*ast.ProtocolFn, len(list))
 		for i, pf := range list {
 			cp[i] = e.CloneProtocolFn(pf)
@@ -261,7 +270,7 @@ func (e *TypeEnv) nominalTable(def *ast.NominalDef) *nominalMethodTable {
 	return tbl
 }
 
-func (e *TypeEnv) GetNominalMethod(def *ast.NominalDef, name string) (*ast.InherentMethod, bool) {
+func (e *TypeEnv) GetNominalMethod(def ast.MethodHost, name string) (*ast.InherentMethod, bool) {
 	tbl := e.nominalTable(def)
 	if tbl == nil {
 		return nil, false
@@ -270,7 +279,7 @@ func (e *TypeEnv) GetNominalMethod(def *ast.NominalDef, name string) (*ast.Inher
 	return m, ok
 }
 
-func (e *TypeEnv) SetNominalMethod(def *ast.NominalDef, m *ast.InherentMethod) {
+func (e *TypeEnv) SetNominalMethod(def ast.MethodHost, m *ast.InherentMethod) {
 	tbl := e.nominalTable(def)
 	if tbl == nil {
 		return
@@ -278,7 +287,7 @@ func (e *TypeEnv) SetNominalMethod(def *ast.NominalDef, m *ast.InherentMethod) {
 	tbl.methods[m.Name] = m
 }
 
-func (e *TypeEnv) GetNominalProtocolFns(def *ast.NominalDef, name string) []*ast.ProtocolFn {
+func (e *TypeEnv) GetNominalProtocolFns(def ast.MethodHost, name string) []*ast.ProtocolFn {
 	tbl := e.nominalTable(def)
 	if tbl == nil {
 		return nil
@@ -286,7 +295,7 @@ func (e *TypeEnv) GetNominalProtocolFns(def *ast.NominalDef, name string) []*ast
 	return tbl.protoMethods[name]
 }
 
-func (e *TypeEnv) AddNominalProtocolFn(def *ast.NominalDef, name string, pf *ast.ProtocolFn) {
+func (e *TypeEnv) AddNominalProtocolFn(def ast.MethodHost, name string, pf *ast.ProtocolFn) {
 	tbl := e.nominalTable(def)
 	if tbl == nil || pf == nil {
 		return
@@ -300,7 +309,7 @@ func (e *TypeEnv) AddNominalProtocolFn(def *ast.NominalDef, name string, pf *ast
 	tbl.protoMethods[name] = append(tbl.protoMethods[name], pf)
 }
 
-func (e *TypeEnv) SnapshotNominalTable(def *ast.NominalDef) *nominalMethodTable {
+func (e *TypeEnv) SnapshotNominalTable(def ast.MethodHost) *nominalMethodTable {
 	tbl := e.nominalTable(def)
 	if tbl == nil {
 		return nil
@@ -320,7 +329,7 @@ func (e *TypeEnv) SnapshotNominalTable(def *ast.NominalDef) *nominalMethodTable 
 	return snap
 }
 
-func (e *TypeEnv) RestoreNominalTable(def *ast.NominalDef, snap *nominalMethodTable) {
+func (e *TypeEnv) RestoreNominalTable(def ast.MethodHost, snap *nominalMethodTable) {
 	if def == nil || snap == nil {
 		return
 	}

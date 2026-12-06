@@ -13,7 +13,7 @@ func newGenericsTestEnv() *TypeEnv {
 	env := newTestTypeEnv()
 	tvA := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
 	listOfA := &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: tvA}
-	maybeOfA := &ast.Union{Token: &tokens.Token{Literal: "Union"}, Variants: []ast.TypeAsserter{ast.ANilType, tvA}}
+	maybeOfA := ast.MaybeOf(tvA)
 
 	env.SetReplace("car", Binding{
 		Kind: BindValue,
@@ -194,30 +194,30 @@ same (MyInt 1) 2
 		assert.Contains(t, err.Error(), "expected MyInt, got Int")
 	})
 
-	t.Run("match catch-all narrowing enables unwrap_or and recursive map/reduce", func(t *testing.T) {
+	t.Run("match variant destructuring enables unwrap_or and recursive map/reduce", func(t *testing.T) {
 		code := `
 anno unwrap_or [(Maybe a) a] a
 defn unwrap_or [m fallback]
     match m
-        Nil
+        None
             fallback
-        val
+        (Some val)
             val
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
     match (car xs)
-        Nil
+        None
             acc
-        head
+        (Some head)
             reduce f (f acc head) (cdr xs)
 
 anno inc [Int] Int
@@ -226,9 +226,9 @@ defn inc [n]
 
 let mapped (map inc (list 1 2 3))
 let first (unwrap_or (car mapped) 0)
-let from_nil (unwrap_or nil 10)
+let from_none (unwrap_or None 10)
 let total (reduce + 0 mapped)
-+ first from_nil total
++ first from_none total
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -237,10 +237,10 @@ let total (reduce + 0 mapped)
 
 	t.Run("matching on erased type variable (a val) is rejected", func(t *testing.T) {
 		code := `
-anno bad_unwrap [(Maybe a) a] a
+anno bad_unwrap [(Union Int a) a] a
 defn bad_unwrap [m fallback]
     match m
-        Nil
+        Int
             fallback
         (a val)
             val
@@ -332,9 +332,9 @@ impl Printable Int
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 map Printable.show (list 1 2 3)
@@ -400,9 +400,9 @@ impl Foldable IntList Int
     msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
-            Nil
+            None
                 acc
-            head
+            (Some head)
                 (IntList (cdr items)).fold (f acc head) f
 
 (IntList (list 1 2 3)).fold 0 +
@@ -421,9 +421,9 @@ impl Foldable IntList Int
     msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
-            Nil
+            None
                 acc
-            head
+            (Some head)
                 (IntList (cdr items)).fold (f acc head) f
 
 anno str_acc [Str Int] Str

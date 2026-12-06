@@ -24,6 +24,18 @@ type NominalDef struct {
 }
 
 // RegisterMethod attaches an inherent message to this NominalDef.
+func (d *NominalDef) DefName() *Symbol                             { return d.Name }
+func (d *NominalDef) DefTypeParams() []string                      { return d.TypeParams }
+func (d *NominalDef) GetMethods() map[string]*InherentMethod       { return d.Methods }
+func (d *NominalDef) GetProtocolMethods() map[string][]*ProtocolFn { return d.ProtocolMethods }
+
+func (d *NominalDef) InstantiateWithArgs(tok *tokens.Token, args []TypeAsserter) TypeAsserter {
+	if len(args) == 0 && d.ZeroType != nil {
+		return d.ZeroType
+	}
+	return &NominalType{Token: tok, Def: d, TypeArgs: args}
+}
+
 func (d *NominalDef) RegisterMethod(m *InherentMethod) {
 	if d.Methods == nil {
 		d.Methods = make(map[string]*InherentMethod)

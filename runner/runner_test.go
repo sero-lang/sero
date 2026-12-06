@@ -128,30 +128,37 @@ import core [-> cond and or Maybe Result Err]
 import core/os [args eprintln exit]
 
 defmacro defcmd [cmd_name ..clauses]
+    let unwrap_some
+        fn [m]
+            match m
+                None
+                    unit
+                (Some v)
+                    v
     let lookup_entry
-        fn [self target entries fallback]
+        fn [self target entries]
             match (car entries)
-                Nil
-                    fallback
-                pair
+                None
+                    None
+                (Some pair)
                     match pair
                         [k v]
                             if (= k target)
-                                v
-                                self self target (cdr entries) fallback
+                                Some v
+                                self self target (cdr entries)
     let flag_field_kw
         fn [raw]
             Keyword ((raw.trim_prefix "--").replace "-" "_")
     let capitalize_str
         fn [s]
             match (s.slice 0 1)
-                Nil
+                None
                     ""
-                first
+                (Some first)
                     match (s.slice 1 (s.len))
-                        Nil
+                        None
                             first.upper
-                        rest
+                        (Some rest)
                             concat (first.upper) rest
     let pad_right
         fn [self s width]
@@ -169,100 +176,105 @@ defmacro defcmd [cmd_name ..clauses]
     let find_doc
         fn [self cs]
             match (car cs)
-                Nil
+                None
                     ""
-                c
-                    if (= (car c) 'doc)
-                        car (cdr c)
+                (Some c)
+                    if (= (car c) (Some 'doc))
+                        unwrap_some (car (cdr c))
                         self self (cdr cs)
 
     let find_run
         fn [self cs]
             match (car cs)
-                Nil
+                None
                     '()
-                c
-                    if (= (car c) 'run)
+                (Some c)
+                    if (= (car c) (Some 'run))
                         cdr c
                         self self (cdr cs)
 
     let collect_flags
         fn [self cs]
             match (car cs)
-                Nil
+                None
                     '()
-                c
-                    if (= (car c) 'flag)
+                (Some c)
+                    if (= (car c) (Some 'flag))
                         cons (cdr c) (self self (cdr cs))
                         self self (cdr cs)
 
     let doc_text (find_doc find_doc clauses)
     let run_clause (find_run find_run clauses)
-    let run_params (car run_clause)
-    let run_param (run_params.get 0)
+    let run_params (unwrap_some (car run_clause))
+    let run_param (unwrap_some (run_params.get 0))
     let run_body (cdr run_clause)
     let flags (collect_flags collect_flags clauses)
 
     let build_struct_fields
         fn [self fs]
             match (car fs)
-                Nil
+                None
                     '()
-                f
-                    let flag_name (str (car f))
-                    let flag_type (car (cdr f))
+                (Some f)
+                    let flag_name (str (unwrap_some (car f)))
+                    let flag_type (unwrap_some (car (cdr f)))
                     let kw (flag_field_kw flag_name)
                     cons [kw flag_type] (self self (cdr fs))
 
     let build_defaults
         fn [self fs]
             match (car fs)
-                Nil
+                None
                     '()
-                f
-                    let flag_name (str (car f))
-                    let opts_ast (car (cdr (cdr f)))
+                (Some f)
+                    let flag_name (str (unwrap_some (car f)))
+                    let opts_ast (unwrap_some (car (cdr (cdr f))))
                     let kw (flag_field_kw flag_name)
                     let entries (opts_ast.entries)
-                    let def_val (lookup_entry lookup_entry :default entries nil)
+                    let def_val (unwrap_some (lookup_entry lookup_entry :default entries))
                     cons [kw def_val] (self self (cdr fs))
 
     let build_help_lines
         fn [self fs]
             match (car fs)
-                Nil
+                None
                     ""
-                f
-                    let flag_name (str (car f))
-                    let opts_ast (car (cdr (cdr f)))
+                (Some f)
+                    let flag_name (str (unwrap_some (car f)))
+                    let opts_ast (unwrap_some (car (cdr (cdr f))))
                     let entries (opts_ast.entries)
-                    let short_sym (lookup_entry lookup_entry :short entries nil)
-                    let fdoc (str (lookup_entry lookup_entry :doc entries ""))
+                    let short_sym (lookup_entry lookup_entry :short entries)
+                    let fdoc
+                        match (lookup_entry lookup_entry :doc entries)
+                            None
+                                ""
+                            (Some d)
+                                str d
                     let label
                         match short_sym
-                            Nil
+                            None
                                 concat "    " flag_name
-                            s
+                            (Some s)
                                 concat "  " (str s) ", " flag_name
                     concat (pad_right pad_right label 16) fdoc "\n" (self self (cdr fs))
 
     let build_step_if
         fn [self fs tok_sym next_sym acc_sym idx_sym loop_sym]
             match (car fs)
-                Nil
+                None
                     ` + "`" + `(Err (concat "unknown flag: " ~tok_sym))
-                f
-                    let flag_name (str (car f))
-                    let flag_type (car (cdr f))
-                    let opts_ast (car (cdr (cdr f)))
+                (Some f)
+                    let flag_name (str (unwrap_some (car f)))
+                    let flag_type (unwrap_some (car (cdr f)))
+                    let opts_ast (unwrap_some (car (cdr (cdr f))))
                     let kw (flag_field_kw flag_name)
                     let entries (opts_ast.entries)
-                    let short_sym (lookup_entry lookup_entry :short entries nil)
+                    let short_sym (lookup_entry lookup_entry :short entries)
                     let short_str
                         match short_sym
-                            Nil
+                            None
                                 ""
-                            s
+                            (Some s)
                                 str s
                     let eq_prefix (concat flag_name "=")
                     let match_flag
@@ -278,19 +290,19 @@ defmacro defcmd [cmd_name ..clauses]
                             let eq_branch
                                 ` + "`" + `(if ((. ~tok_sym starts_with?) ~eq_prefix)
                                     (match ((. ~tok_sym split_once) "=")
-                                        (Nil (Err "bad flag"))
-                                        ([k v]
+                                        (None (Err "bad flag"))
+                                        ((Some [k v])
                                             (match ((. v parse_int))
-                                                (Nil (Err (concat "invalid int for " ~flag_name ": " v)))
-                                                (parsed (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
+                                                (None (Err (concat "invalid int for " ~flag_name ": " v)))
+                                                ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
                                     ~rest_expr)
                             ` + "`" + `(if ~match_flag
                                 (match ~next_sym
-                                    (Nil (Err (concat "missing value for " ~flag_name)))
-                                    (raw
+                                    (None (Err (concat "missing value for " ~flag_name)))
+                                    ((Some raw)
                                         (match ((. raw parse_int))
-                                            (Nil (Err (concat "invalid int for " ~flag_name ": " raw)))
-                                            (parsed (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
+                                            (None (Err (concat "invalid int for " ~flag_name ": " raw)))
+                                            ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
                                 ~eq_branch)
 
     let struct_body (Struct (build_struct_fields build_struct_fields flags))
@@ -308,16 +320,16 @@ defmacro defcmd [cmd_name ..clauses]
             (anno step [~struct_sym Int] (Result Str ~struct_sym))
             (defn step [acc i]
                 (match (argv.get i)
-                    (Nil acc)
-                    (tok
+                    (None (Ok acc))
+                    ((Some tok)
                         (let next (argv.get (i.+ 1)))
                         ~step_body)))
             (step (~struct_sym ~default_body) 0))
-        (anno ~run_sym [(Vec Str)] Nil)
+        (anno ~run_sym [(Vec Str)] Unit)
         (defn ~run_sym [argv]
             (let wants_help
                 (and ((argv.len).> 0)
-                    (or (= (argv.get 0) "--help") (= (argv.get 0) "-h"))))
+                    (or (= (argv.get 0) (Some "--help")) (= (argv.get 0) (Some "-h")))))
             (if wants_help
                 (do
                     (print (~help_sym))
@@ -326,7 +338,7 @@ defmacro defcmd [cmd_name ..clauses]
                     ((Err msg)
                         (eprintln "error: " msg)
                         (exit 2))
-                    (~opts_tmp
+                    ((Ok ~opts_tmp)
                         ((fn [(~struct_sym ~run_param)] ~..run_body) ~opts_tmp))))))
 
 defcmd deploy
@@ -408,15 +420,15 @@ let fl (flags)
 let kw (kwargs)
 let env
     match (kw.get "env")
-        Nil
+        None
             "none"
-        v
+        (Some v)
             v
 let missing
     match (kw.get "missing")
-        Nil
-            "nil"
-        v
+        None
+            "none"
+        (Some v)
             v
 println "raw=" raw
 println "args=" pos
@@ -444,7 +456,7 @@ println "env=" env " tags=" (kw.get_all "tag") " keys=" (kw.keys) " missing=" mi
 		"raw=[ deploy --env prod --dry-run -vv --tag=web --tag api -- --extra ]\n"+
 			"args=[ deploy --extra ]\n"+
 			"dry=true v=2\n"+
-			"env=prod tags=[ web api ] keys=[ env tag ] missing=nil\n",
+			"env=prod tags=[ web api ] keys=[ env tag ] missing=none\n",
 		stdout.String(),
 	)
 }

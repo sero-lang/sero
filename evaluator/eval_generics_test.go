@@ -24,15 +24,15 @@ defn first_of [x y]
 anno unwrap_or [(Maybe a) a] a
 defn unwrap_or [m fallback]
     match m
-        Nil
+        None
             fallback
-        val
+        (Some val)
             val
 
 let a (+ (id 40) 2)
 let b (first_of "ok" 999)
 let c (unwrap_or (car (list 10 20)) 0)
-let d (unwrap_or nil 7)
+let d (unwrap_or None 7)
 concat (str a) ":" b ":" (str c) ":" (str d)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -47,25 +47,25 @@ concat (str a) ":" b ":" (str c) ":" (str d)
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
     match (car xs)
-        Nil
+        None
             acc
-        head
+        (Some head)
             reduce f (f acc head) (cdr xs)
 
 anno id [a] a
@@ -107,17 +107,17 @@ impl Printable Int
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map f (cdr xs))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
     match (car xs)
-        Nil
+        None
             acc
-        head
+        (Some head)
             reduce f (f acc head) (cdr xs)
 
 concat (reduce concat "" (map Printable.show (list 1 2 3))) "|" (reduce concat "" (map Int.show (list 4 5)))
@@ -214,9 +214,9 @@ impl Foldable IntList Int
     msg fold [xs acc f]
         let items (unwrap xs)
         match (car items)
-            Nil
+            None
                 acc
-            head
+            (Some head)
                 (IntList (cdr items)).fold (f acc head) f
 
 anno append_num [Str Int] Str

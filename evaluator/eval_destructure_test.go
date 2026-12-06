@@ -125,7 +125,7 @@ func TestEvalDeepMatch(t *testing.T) {
 	code := `
 struct MyErr {:kind Keyword :msg Str}
 struct Output {:code Int :stdout Str}
-alias Res (Union (Err MyErr) Output)
+alias Res (Result MyErr Output)
 
 anno describe_res [Res] Str
 defn describe_res [r]
@@ -134,9 +134,9 @@ defn describe_res [r]
             concat "404:" m
         (Err {:msg m})
             concat "ERR:" m
-        {:code 0 :stdout s}
+        (Ok {:code 0 :stdout s})
             concat "OK:" s
-        (Output {:code c :stdout s})
+        (Ok (Output {:code c :stdout s}))
             concat "FAIL:" (str c) ":" s
 
 concat
@@ -144,9 +144,9 @@ concat
     , "|"
     , (describe_res (Err (MyErr {:kind :timeout :msg "slow"})))
     , "|"
-    , (describe_res (Output {:code 0 :stdout "hi"}))
+    , (describe_res (Ok (Output {:code 0 :stdout "hi"})))
     , "|"
-    , (describe_res (Output {:code 2 :stdout "oops"}))
+    , (describe_res (Ok (Output {:code 2 :stdout "oops"})))
 `
 	got := mustEvalDestructure(t, code, env)
 	assert.Equal(t, "404:cmd|ERR:slow|OK:hi|FAIL:2:oops", got.String())
@@ -167,7 +167,7 @@ derive [Eq]
     }
 
 derive [Eq]
-    struct Unit {}
+    struct EmptyStruct {}
 
 derive [Eq]
     type Flags (Vec Str)
@@ -181,7 +181,7 @@ derive [Eq]
 [
     (= (Output {:code 0 :stdout "ok"}) (Output {:code 0 :stdout "ok"}))
     (= (Output {:code 0 :stdout "ok"}) (Output {:code 1 :stdout "ok"}))
-    (= (Unit {}) (Unit {}))
+    (= (EmptyStruct {}) (EmptyStruct {}))
     (= (Flags ["a" "b"]) (Flags ["a" "b"]))
     (= (Flags ["a"]) (Flags ["b"]))
     (= (Box {:val 42}) (Box {:val 42}))
@@ -229,7 +229,7 @@ let rebuilt (User raw)
 concat (raw :name) ":" (str (raw :age)) ":" (str (raw_box :val)) ":" (str (= raw (unwrap rebuilt))) ":" (str (car (raw.entries)))
 `
 		got := mustEvalDestructure(t, code, env)
-		assert.Equal(t, `alice:30:42:true:[ :age 30 ]`, got.String())
+		assert.Equal(t, `alice:30:42:true:(Some [ :age 30 ])`, got.String())
 	})
 
 	t.Run("parameter destructuring runs in defn, inherent msg, protocol msg, and anonymous fn (including IIFE, HOF, struct/vec literals)", func(t *testing.T) {
@@ -261,9 +261,9 @@ defn summarize [(User {:name n}) [k v] (Tag t) _ ..rest]
 anno map_list [(Fn [a] b) (List a)] (List b)
 defn map_list [f xs]
     match (car xs)
-        Nil
+        None
             '()
-        head
+        (Some head)
             cons (f head) (map_list f (cdr xs))
 
 struct Handler {:on_user (Fn [User] Str)}
