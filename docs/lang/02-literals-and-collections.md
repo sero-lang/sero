@@ -5,7 +5,7 @@
 | Integer | `0`, `42` | `Int` |
 | String | `"hello world"`, `"line1\nline2"` (supports `\n`, `\t`, `\r`, `\"`, `\\`, plus raw multi-line strings) | `Str` |
 | Boolean | `true`, `false` | `Bool` |
-| Unit | `unit` | `Unit` |
+| Nil | `Nil` | `Nil` |
 | Symbol | `add`, `my_var`, `+` (`snake_case` by convention) | `Symbol` |
 | Keyword | `:id`, `:username` | `Keyword` |
 | Vector | `[1 2 3]` | `Vec` / tuple `[T1 T2]` |

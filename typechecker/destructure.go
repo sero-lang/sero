@@ -73,7 +73,7 @@ func (c *Checker) checkLocalWithExpected(first ast.Node, rest *ast.List, expecte
 	}
 
 	body := rest.Value[1:]
-	var last ast.TypeAsserter = ast.AUnitType
+	var last ast.TypeAsserter = ast.ANilType
 	for i, exp := range body {
 		var t ast.TypeAsserter
 		var err error

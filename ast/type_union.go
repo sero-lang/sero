@@ -58,5 +58,5 @@ func (u *Union) ZeroValue() Node {
 	if len(u.Variants) > 0 {
 		return u.Variants[0].ZeroValue()
 	}
-	return UnitValue()
+	return NilValue()
 }

@@ -231,7 +231,7 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 	switch p := pattern.(type) {
 	// Wildcard `_`, module-qualified variant/type (`m/Red`, `m/User`, `m/Box`),
 	// lowercase catch-all binding `val`, bare 0-payload enum variant (`Red`, `None`),
-	// or bare Capitalized type symbol (`Unit`, `Symbol`, `Printable`, `MyType`, `Box`, `Color`).
+	// or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Box`, `Color`).
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, exhaustive: true}, nil
@@ -461,9 +461,9 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		b, err := checkLiteralPattern(p.GetToken(), ast.ABoolType, targetType)
 		val := p.Value
 		return patternMatchInfo{bindings: b, boolLit: &val}, err
-	case *ast.Unit:
-		b, err := checkLiteralPattern(p.GetToken(), ast.AUnitType, targetType)
-		return patternMatchInfo{bindings: b, matchedType: ast.AUnitType, exhaustive: targetType == ast.AUnitType}, err
+	case *ast.Nil:
+		b, err := checkLiteralPattern(p.GetToken(), ast.ANilType, targetType)
+		return patternMatchInfo{bindings: b, matchedType: ast.ANilType, exhaustive: targetType == ast.ANilType}, err
 	case *ast.Keyword:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AKeywordType, targetType)
 		return patternMatchInfo{bindings: b}, err

@@ -288,8 +288,8 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 	case *ast.BoolType:
 		_, ok := b.(*ast.BoolType)
 		return ok
-	case *ast.UnitType:
-		_, ok := b.(*ast.UnitType)
+	case *ast.NilType:
+		_, ok := b.(*ast.NilType)
 		return ok
 	case *ast.SymbolType:
 		_, ok := b.(*ast.SymbolType)

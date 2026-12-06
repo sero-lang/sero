@@ -39,7 +39,7 @@ func (l *List) GetType() TypeAsserter {
 // first
 func Car(list *List) Node {
 	if len(list.Value) == 0 {
-		return UnitValue()
+		return NilValue()
 	}
 	return list.Value[0]
 }

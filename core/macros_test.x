@@ -88,12 +88,12 @@ describe "core/macros"
                     (= 3 3) "third"
                     else "none"
             eq res "second"
-        test "falls through to unit when no clause matches and no else is provided"
+        test "falls through to Nil when no clause matches and no else is provided"
             let res
                 cond
-                    (= 1 2) unit
-                    false unit
-            eq res unit
+                    (= 1 2) Nil
+                    false Nil
+            eq res Nil
         test "supports else and true catch-all branches with clean non-Union return type"
             let r_else
                 cond

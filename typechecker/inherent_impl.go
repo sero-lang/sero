@@ -11,6 +11,10 @@ import (
 //   - concrete nominal type or enum: `impl User` / `impl MyInt` / `impl Color`
 //   - generic nominal type or enum:  `impl (Box t)` / `impl (Maybe a)` / `impl (Result e t)`
 func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodHost, targetType ast.TypeAsserter, typeParams []string, err error) {
+	if _, isNil := targetNode.(*ast.Nil); isNil {
+		return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
+			"inherent impl requires a nominal struct, type, or enum, got Nil (use a protocol to add messages to built-in types)")
+	}
 	if b, found, rErr := resolveNamedBinding(targetNode, env); rErr != nil {
 		return nil, nil, nil, rErr
 	} else if found {
@@ -350,7 +354,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		}
 	}
 
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func checkNominalMemberCollision(tok *tokens.Token, def ast.MethodHost, name string, env *TypeEnv, isInherent bool) error {

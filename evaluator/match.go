@@ -17,7 +17,7 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 
 	// Wildcard `_`, module-qualified variant/type (`m/Red`, `m/User`, `m/Box`),
 	// lowercase catch-all binding `val`, bare 0-payload enum variant (`Red`, `None`),
-	// or bare Capitalized type symbol (`Int`, `Str`, `Unit`, `MyType`, `Box`, `Printable`).
+	// or bare Capitalized type symbol (`Int`, `Str`, `Nil`, `MyType`, `Box`, `Printable`).
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return map[string]ast.Node{}, true
@@ -228,8 +228,8 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	case *ast.Unit:
-		if _, ok := value.(*ast.Unit); ok {
+	case *ast.Nil:
+		if _, ok := value.(*ast.Nil); ok {
 			return map[string]ast.Node{}, true
 		}
 		return nil, false

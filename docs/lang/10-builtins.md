@@ -5,7 +5,7 @@
 | Name | Signature / Purpose |
 |---|---|
 | `+` | `(Fn [..Int] Int)` — integer addition |
-| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)` and `(Result t e) where (Eq t) (Eq e)`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
+| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)` and `(Result t e) where (Eq t) (Eq e)`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `str` | `(Fn [..Any] Str)` — stringify and concatenate values |
@@ -30,8 +30,8 @@
 | `Bool.not` | `(Fn [Bool] Bool)` — boolean negation message (`flag.not`, `(v.empty?).not`) |
 | `Struct.entries` | `(Fn [Struct] (List [Keyword Any]))` — sorted `[key value]` pairs of an unnamed `Struct` (separate from `:entries` field access; not inherited by nominal `struct`s) |
 | `Symbol` / `Keyword` / `Struct` | Type constructors also accept `Str` (`(Symbol "Foo")`, `(Keyword "dry_run")`) and `(List [Keyword Any])` (`(Struct pairs)`) for dynamic AST construction in macros |
-| `print` | `(Fn [..Any] Unit)` — print values to stdout without a trailing newline |
-| `println` | `(Fn [..Any] Unit)` — print values to stdout with a trailing newline |
+| `print` | `(Fn [..Any] Nil)` — print values to stdout without a trailing newline |
+| `println` | `(Fn [..Any] Nil)` — print values to stdout with a trailing newline |
 | `source_loc` | `(Fn [Any] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
 | `gensym` | `(Fn [Str] Symbol)` — generate a unique lowercase-initial symbol for macro hygiene (`(gensym "opts")`) |
 | `Option` / `None` / `Some` | Built-in prelude `enum Option [a]` with variants `None` and `Some a` |
@@ -39,7 +39,7 @@
 | `Result` / `Ok` / `Error` | Built-in prelude `enum Result [t e]` with variants `Ok t` and `Error e` |
 | `Result.ok?` / `error?` / `unwrap_or` | `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e) t] t)` — built-in inherent messages on `Result` |
 | `Any` | Universal top type accepting all runtime values |
-| `Expr` | Union of `Unit`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
+| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ## Auto-Imported from `core/` in the REPL
 
@@ -90,8 +90,8 @@ Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)
 |---|---|
 | `args` | `(Fn [] (Vec Str))` — CLI arguments passed to the running script (empty in REPL/`lm test`) |
 | `env` | `(Fn [Str] (Option Str))` — lookup an environment variable (`None` when unset) |
-| `eprint` / `eprintln` | `(Fn [..Any] Unit)` — print values to stderr without / with a trailing newline |
-| `exit` | `(Fn [Int] Unit)` — terminate the script cleanly with the given exit status code |
+| `eprint` / `eprintln` | `(Fn [..Any] Nil)` — print values to stderr without / with a trailing newline |
+| `exit` | `(Fn [Int] Nil)` — terminate the script cleanly with the given exit status code |
 
 ## CLI Argument Parsing Module (`core/cli`)
 

@@ -87,7 +87,7 @@ func (d *FnType) AssertType(node Node) (Node, error) {
 }
 
 func (d *FnType) ZeroValue() Node {
-	return UnitValue()
+	return NilValue()
 }
 
 // verdict type

@@ -114,12 +114,12 @@ match v
 		assert.Equal(t, "3", evaluated.String())
 	})
 
-	t.Run("match unit", func(t *testing.T) {
+	t.Run("match Nil", func(t *testing.T) {
 		code := `
-let x unit
+let x Nil
 match x
-    Unit
-        "is unit"
+    Nil
+        "is Nil"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -131,7 +131,7 @@ match x
 		if err != nil {
 			t.Fatalf("Eval error: %s", err)
 		}
-		assert.Equal(t, "is unit", evaluated.String())
+		assert.Equal(t, "is Nil", evaluated.String())
 	})
 
 	t.Run("match with Result enum", func(t *testing.T) {

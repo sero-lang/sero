@@ -224,7 +224,7 @@ func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 
 	tvA := &TypeVar{Name: "a"}
 	listA := &ListType{ElementType: tvA}
-	unionA := &Union{Variants: []TypeAsserter{AUnitType, tvA}}
+	unionA := &Union{Variants: []TypeAsserter{ANilType, tvA}}
 
 	assert.Equal(t, []string{"a"}, CollectTypeVars(unionA))
 	assert.True(t, ContainsTypeVar(listA))
@@ -232,7 +232,7 @@ func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 
 	// Substitution replaces TypeVars cleanly and simplifies Unions
 	subInt := SubstituteType(unionA, map[string]TypeAsserter{"a": AIntType})
-	assert.Equal(t, "(Union Unit Int)", TypeName(subInt))
+	assert.Equal(t, "(Union Nil Int)", TypeName(subInt))
 	subExpr := SubstituteType(unionA, map[string]TypeAsserter{"a": ExpType})
 	assert.Equal(t, ExpType, subExpr)
 

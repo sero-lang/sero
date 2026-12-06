@@ -10,7 +10,7 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
   - `enum` for tagged algebraic data types (`enum Color ...`, prelude `Option` (`None`/`Some`) and `Result` (`Ok`/`Error`)) with compile-time `match` exhaustiveness checking and `derive [Eq]`
   - `type` for nominal single-value wrappers (`type UserId Int`, `type Tag [a] a`) with explicit `unwrap` and destructuring in `match`
   - `alias` for transparent type aliases and open unions (`alias Tree [a] (Union a (List (Tree a)))`)
-  - No `nil`/`Nil`: `Unit`/`unit` represents side-effect return values, optionality uses `Option`, and `if` requires a strict `Bool` condition (with 1-armed `Unit` `if`)
+  - `Nil` represents side-effect return values (never nullability or falsiness), optionality uses `Option`, and `if` requires a strict `Bool` condition (with 1-armed `Nil` `if`)
   - Separate universal `Any` (Go's `any`) and Lisp S-expression `Expr` (for macros), rank-1 erased generics with `where` constraints, lexical closures (`fn`), and coherent blanket `protocol`/`impl` polymorphism.
 - **Clean separation of struct fields, messages, and modules**: struct fields use `:keyword` keys (`u :name`, `u :name "bob"`), `x.y` dot-selectors (desugared to `(. x y)`) are strictly for messages — inherent messages (`impl User` with `msg`), explicit protocol messages (`impl Printable User` with `msg`), and first-class bound/unbound message values (`u.greet`, `User.show`, `Printable.show`) — and `<module>/<member>` (`os/args`, `m/User`, `m/Point`, `m/User.greet`, `c/->`) handles module qualification, eliminating field/message/module collisions with zero OOP inheritance or flat-namespace pollution.
 - **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked. Includes `cond`, `->`, and `->>` in [core/macros.x](core/macros.x).
@@ -114,7 +114,7 @@ println "hello from standalone lm"
 | Chapter | Topics |
 |---|---|
 | [1. Syntax Fundamentals](docs/lang/01-syntax.md) | Top-level expressions, 4-space indentation, inline lists, `,` continuation/grouping, `;` comments |
-| [2. Literals & Collections](docs/lang/02-literals-and-collections.md) | `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `Vec`, `List`, `Struct` |
+| [2. Literals & Collections](docs/lang/02-literals-and-collections.md) | `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Vec`, `List`, `Struct` |
 | [3. Variables & Control Flow](docs/lang/03-variables-and-control-flow.md) | `let`, `local`, `do`, strict `Bool` `if`, `cond`, `->`, `->>` |
 | [4. Functions, Protocols & Polymorphism](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl`/`msg`/`protocol`, blanket impls, generics & `where`, variadic args |
 | [5. Type System](docs/lang/05-types.md) | `Any` vs `Expr`, `enum` & prelude `Option`/`Result`, nominal `type` & `unwrap`, `alias` & recursive unions, collections & tuples |

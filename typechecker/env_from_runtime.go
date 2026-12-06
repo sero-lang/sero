@@ -170,7 +170,7 @@ func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol
 
 func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 	if n == nil {
-		return ast.AUnitType
+		return ast.ANilType
 	}
 	switch v := n.(type) {
 	case *ast.NominalValue:
@@ -198,8 +198,8 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		return ast.AStrType
 	case *ast.Boolean:
 		return ast.ABoolType
-	case *ast.Unit:
-		return ast.AUnitType
+	case *ast.Nil:
+		return ast.ANilType
 	case *ast.Symbol:
 		return ast.ASymbolType
 	case *ast.Keyword:

@@ -12,7 +12,7 @@ func TestParameterizedType(t *testing.T) {
 	t.Run("basic parameterized type definition", func(t *testing.T) {
 		code := `
 type Opt [t]
-    Union Unit t
+    Union Nil t
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -30,7 +30,7 @@ type Opt [t]
 	t.Run("parameterized type with type application", func(t *testing.T) {
 		code := `
 type Opt [t]
-    Union Unit t
+    Union Nil t
 type OptInt (Opt Int)
 `
 		env := ast.NewEnvironment()

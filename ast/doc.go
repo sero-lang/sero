@@ -21,7 +21,7 @@
 // File map (one file per node type where possible):
 //
 //	ast.go                   Node and TypeAsserter interfaces
-//	type_primitive.go        IntType, StrType, BoolType, UnitType
+//	type_primitive.go        IntType, StrType, BoolType, NilType
 //	type_struct.go           FieldType, StructType
 //	type_collection.go       ListType, VecType, VecLiteralType, MapType
 //	type_union.go            Union
@@ -52,7 +52,7 @@
 //	helpers.go               type singletons, ConnectCircularReferences
 //	special_forms.go         canonical SpecialForms and MacroExpandPassThroughForms lists
 //	list.go vector.go struct.go symbol.go keyword.go string.go number.go
-//	boolean.go unit.go quote.go unquote.go spread.go
+//	boolean.go nil.go quote.go unquote.go spread.go
 //	                value / syntax nodes
 //	do.go if.go let.go import.go
 //	                unused legacy form nodes (forms are plain Lists dispatched by head symbol)

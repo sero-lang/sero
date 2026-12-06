@@ -43,7 +43,7 @@ func newTestTypeEnv() *TypeEnv {
 		Kind: BindValue,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AAnyType}},
-			ReturnType: ast.AUnitType,
+			ReturnType: ast.ANilType,
 		},
 	})
 	locLineKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":line"}, Value: ":line", Type: ast.AKeywordType}

@@ -179,7 +179,7 @@ func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	if falseClause != nil {
 		return evalRuntime(falseClause, env, nil)
 	}
-	return ast.UnitValue(), nil
+	return ast.NilValue(), nil
 }
 
 func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {

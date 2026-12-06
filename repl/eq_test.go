@@ -56,7 +56,7 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"})`))
 
 	// Live edit switching User equality from :id to :name takes effect immediately.
-	assert.Equal(t, "unit : Unit", evalSession(session, "impl Eq User\n    msg = [a b]\n        (a :name).= (b :name)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Eq User\n    msg = [a b]\n        (a :name).= (b :name)"))
 	assert.Equal(t, "false : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 2 :name "a"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `(list (User {:id 1 :name "a"})).= (list (User {:id 2 :name "a"}))`))

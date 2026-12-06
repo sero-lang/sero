@@ -25,7 +25,7 @@ func TestBuiltinEqStaticTypesAndSelectors(t *testing.T) {
 			{name: "Int.=", code: `Int.=`, want: "(Fn [Int Int] Bool)"},
 			{name: "Str.=", code: `Str.=`, want: "(Fn [Str Str] Bool)"},
 			{name: "Bool.=", code: `Bool.=`, want: "(Fn [Bool Bool] Bool)"},
-			{name: "Unit.=", code: `Unit.=`, want: "(Fn [Unit Unit] Bool)"},
+			{name: "Nil.=", code: `Nil.=`, want: "(Fn [Nil] Bool)"},
 			{name: "Symbol.=", code: `Symbol.=`, want: "(Fn [Symbol Symbol] Bool)"},
 			{name: "Keyword.=", code: `Keyword.=`, want: "(Fn [Keyword Keyword] Bool)"},
 			{name: "List.=", code: `List.=`, want: "(Fn [(List a) (List a)] Bool where (Eq a))"},
@@ -82,7 +82,7 @@ let u (if true 1 "a")
 let b1 (if (1.= 2) (= 1 2) false)
 let b2 (if ("a".= "b") (= "a" "b") false)
 let b3 (if (true.= false) (= true false) false)
-let b4 (if (unit.= unit) (= unit unit) false)
+let b4 (if (Nil.= Nil) (= Nil Nil) false)
 let b5 (if ('a.= 'b) (= 'a 'b) false)
 let b6 (if (:a.= :b) (= :a :b) false)
 let b7 (if ((list 1 2).= (list 1 2)) (= (list 1 2) (list 1 2)) false)
@@ -202,7 +202,7 @@ let v10 (= None m (Some 1))
 let v11 (apply3 = 1 1 1)
 let v12 (apply3 = "a" "a" "b")
 let v13 (apply_var = 1 1 1 1)
-check_expr3 'a '(1 2) unit
+check_expr3 'a '(1 2) Nil
 `
 		got, err := checkEqCode(t, code)
 		require.NoError(t, err)

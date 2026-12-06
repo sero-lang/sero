@@ -5,15 +5,15 @@ import task [deftask $]
 
 let default_app "lisp-pic"
 
-anno run_vet [] (Result Unit Str)
+anno run_vet [] (Result Nil Str)
 defn run_vet []
     $ go vet "./..."
 
-anno run_go_tests [] (Result Unit Str)
+anno run_go_tests [] (Result Nil Str)
 defn run_go_tests []
     $ go test "./..."
 
-anno run_lm_tests [(Vec Str)] (Result Unit Str)
+anno run_lm_tests [(Vec Str)] (Result Nil Str)
 defn run_lm_tests [paths]
     $ go run main.go test ~..paths
 

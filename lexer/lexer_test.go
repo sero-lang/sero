@@ -222,21 +222,22 @@ func TestDotSelectorTokens(t *testing.T) {
 }
 
 func TestUnifiedTypeSymbols(t *testing.T) {
-	input := "Int Str Bool Unit Symbol Keyword List Vec Map Expr true false unit"
+	input := "Int Str Bool Nil Symbol Keyword List Vec Map Expr true false unit nil"
 	expected := []*tokens.Token{
 		{Type: tokens.SYMBOL, Line: 1, Col: 1, Literal: "Int"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 5, Literal: "Str"},
 		{Type: tokens.SYMBOL, Line: 1, Col: 9, Literal: "Bool"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 14, Literal: "Unit"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 19, Literal: "Symbol"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 26, Literal: "Keyword"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 34, Literal: "List"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 39, Literal: "Vec"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 43, Literal: "Map"},
-		{Type: tokens.SYMBOL, Line: 1, Col: 47, Literal: "Expr"},
-		{Type: tokens.TRUE, Line: 1, Col: 52, Literal: "true"},
-		{Type: tokens.FALSE, Line: 1, Col: 57, Literal: "false"},
-		{Type: tokens.UNIT, Line: 1, Col: 63, Literal: "unit"},
+		{Type: tokens.NIL, Line: 1, Col: 14, Literal: "Nil"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 18, Literal: "Symbol"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 25, Literal: "Keyword"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 33, Literal: "List"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 38, Literal: "Vec"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 42, Literal: "Map"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 46, Literal: "Expr"},
+		{Type: tokens.TRUE, Line: 1, Col: 51, Literal: "true"},
+		{Type: tokens.FALSE, Line: 1, Col: 56, Literal: "false"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 62, Literal: "unit"},
+		{Type: tokens.SYMBOL, Line: 1, Col: 67, Literal: "nil"},
 	}
 	l := NewLexer(input)
 	for _, toTest := range expected {

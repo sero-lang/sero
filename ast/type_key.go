@@ -132,8 +132,8 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Str"
 	case *BoolType:
 		return "Bool"
-	case *UnitType:
-		return "Unit"
+	case *NilType:
+		return "Nil"
 	case *SymbolType:
 		return "Symbol"
 	case *KeywordType:
@@ -267,7 +267,7 @@ func CanonicalTupleTypeKey(types []TypeAsserter) string {
 // eligible for O(1) ExactImpls lookup under strict nominal dispatch.
 func RuntimeTypeTag(n Node) (tag string, exact bool) {
 	if n == nil {
-		return "Unit", true
+		return "Nil", true
 	}
 	switch v := n.(type) {
 	case *NominalValue:
@@ -288,8 +288,8 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Str", true
 	case *Boolean:
 		return "Bool", true
-	case *Unit:
-		return "Unit", true
+	case *Nil:
+		return "Nil", true
 	case *Symbol:
 		return "Symbol", true
 	case *Keyword:
@@ -317,8 +317,8 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 		return "Str", true
 	case *BoolType:
 		return "Bool", true
-	case *UnitType:
-		return "Unit", true
+	case *NilType:
+		return "Nil", true
 	case *SymbolType:
 		return "Symbol", true
 	case *KeywordType:
@@ -370,7 +370,7 @@ func TypeSpecificity(t TypeAsserter) int {
 			return 85
 		}
 		return 95
-	case *IntType, *StrType, *BoolType, *UnitType, *SymbolType, *KeywordType:
+	case *IntType, *StrType, *BoolType, *NilType, *SymbolType, *KeywordType:
 		return 80
 	case *VecLiteralType:
 		return 75

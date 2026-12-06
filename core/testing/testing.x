@@ -229,20 +229,20 @@ defn format_failure [{:msg msg :line line :col col}]
         msg
         concat (str line) ":" (str col) ": " msg
 
-anno print_failures [(List Failure)] Unit
+anno print_failures [(List Failure)] Nil
 defn print_failures [fs]
     match (car fs)
         None
-            unit
+            Nil
         (Some head)
             println "        " (format_failure head)
             print_failures (cdr fs)
 
-anno print_results [(List CaseResult)] Unit
+anno print_results [(List CaseResult)] Nil
 defn print_results [results]
     match (car results)
         None
-            unit
+            Nil
         (Some head)
             if (head.passed?)
                 println "    PASS: " (head :name)

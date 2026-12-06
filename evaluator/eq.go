@@ -37,9 +37,9 @@ func boolEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.N
 	return boolNode(a.Value == b.Value), nil
 }
 
-func unitEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	_, okA := args[0].(*ast.Unit)
-	_, okB := args[1].(*ast.Unit)
+func nilEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	_, okA := args[0].(*ast.Nil)
+	_, okB := args[1].(*ast.Nil)
 	return boolNode(okA && okB), nil
 }
 
@@ -158,7 +158,7 @@ func builtinEqHandlers() *ast.BuiltinEqHandlers {
 		Int:     intEqNative,
 		Str:     strEqNative,
 		Bool:    boolEqNative,
-		Unit:    unitEqNative,
+		Nil:     nilEqNative,
 		Symbol:  symbolEqNative,
 		Keyword: keywordEqNative,
 		List:    listEqNative,

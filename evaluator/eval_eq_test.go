@@ -17,13 +17,13 @@ func TestBuiltinEqPrimitivesAndContainers(t *testing.T) {
 let r_int (concat (str (1.= 1)) (str (1.= 2)) (str (= 42 42)) (str (= 1 2)))
 let r_str (concat (str ("hi".= "hi")) (str ("hi".= "yo")) (str (= "a" "a")) (str (= "a" "b")))
 let r_bool (concat (str (true.= true)) (str (true.= false)) (str (= false false)) (str (= false true)))
-let r_unit (concat (str (unit.= unit)) (str (= unit unit)))
+let r_nil (concat (str (Nil.= Nil)) (str (= Nil Nil)))
 let r_sym (concat (str ('foo.= 'foo)) (str ('foo.= 'bar)) (str (= 'x 'x)) (str (= 'x 'y)))
 let r_kw (concat (str (:ok.= :ok)) (str (:ok.= :err)) (str (= :id :id)) (str (= :id :age)))
 let r_list (concat (str ((list 1 2).= (list 1 2))) (str ((list 1 2).= (list 1 3))) (str (= (list 1 2) (list 1))) (str ('().= '())) (str (= '() '())) (str ((list 1).= '())))
 let r_vec (concat (str ([1 2].= [1 2])) (str ([1 2].= [1 3])) (str (= [1 2] [1 2 3])) (str ([1 2].= [])) (str ([].= [])) (str (= [] [])) (str ([1 "a"].= [1 "a"])) (str (= [1 "a"] [1 "b"])))
 let r_struct (concat (str ({:a 1 :b "x"}.= {:b "x" :a 1})) (str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (str (= {:a 1} {:a 1})) (str ({}.= {})) (str (= {} {})))
-concat r_int "|" r_str "|" r_bool "|" r_unit "|" r_sym "|" r_kw "|" r_list "|" r_vec "|" r_struct
+concat r_int "|" r_str "|" r_bool "|" r_nil "|" r_sym "|" r_kw "|" r_list "|" r_vec "|" r_struct
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -97,7 +97,7 @@ let r4 (as_res_err "boom")
 let r5 (as_res_err "boom")
 let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 (Ok 1))) (str (= r4 (Ok 1))))
 
-let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} unit)))
+let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} Nil)))
 
 let t1 (list 1 (list 2 3))
 let t2 (list 1 (list 2 3))
@@ -151,7 +151,7 @@ let u1 (User {:id 7 :name "alice"})
 let u2 (User {:id 7 :name "ALICE"})
 let u3 (User {:id 8 :name "alice"})
 
-let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= unit unit unit)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
+let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= Nil Nil Nil)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
 let colls (concat (str (= (list 1 2) (list 1 2) (list 1 2))) (str (= (list 1 2) (list 1 2) (list 1 3))) (str (= '() '() '())) (str (= [1 2] [1 2] [1 2])) (str (= [1 2] [1 2] [1 2 3])) (str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (str (= {:a 1} {:a 1} {:a 2})))
 let custom (concat (str (= u1 u2 u2)) (str (= u1 u2 u3)) (str (= (list u1) (list u2) (list u2))))
 let m (car (list 1 2))

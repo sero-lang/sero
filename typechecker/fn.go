@@ -64,7 +64,7 @@ func extractExpectedFnType(expected ast.TypeAsserter) *ast.FnType {
 // `if`, `match`, `list`, struct literals, and vector literals).
 func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	if node == nil {
-		return ast.AUnitType, nil
+		return ast.ANilType, nil
 	}
 	if expected == nil {
 		return c.Check(node, env)
@@ -185,7 +185,7 @@ func (c *Checker) checkListWithExpected(rest *ast.List, expected ast.TypeAsserte
 }
 
 func (c *Checker) checkDoWithExpected(rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
-	var last ast.TypeAsserter = ast.AUnitType
+	var last ast.TypeAsserter = ast.ANilType
 	for i, exp := range rest.Value {
 		var t ast.TypeAsserter
 		var err error
@@ -214,14 +214,14 @@ func (c *Checker) checkIfWithExpected(first ast.Node, rest *ast.List, expected a
 		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "if condition must be Bool, got %s", ast.TypeName(condType))
 	}
 	if len(rest.Value) == 2 || rest.Value[2] == nil {
-		trueType, err := c.checkExprWithExpected(rest.Value[1], ast.AUnitType, env)
+		trueType, err := c.checkExprWithExpected(rest.Value[1], ast.ANilType, env)
 		if err != nil {
 			return nil, err
 		}
-		if !isAssignableInEnv(trueType, ast.AUnitType, env) {
-			return nil, typeErr(nodeToken(rest.Value[1], first.GetToken()), "1-armed if body must have type Unit, got %s (provide an else branch)", ast.TypeName(trueType))
+		if !isAssignableInEnv(trueType, ast.ANilType, env) {
+			return nil, typeErr(nodeToken(rest.Value[1], first.GetToken()), "1-armed if body must have type Nil, got %s (provide an else branch)", ast.TypeName(trueType))
 		}
-		return ast.AUnitType, nil
+		return ast.ANilType, nil
 	}
 	trueType, err := c.checkExprWithExpected(rest.Value[1], expected, env)
 	if err != nil {

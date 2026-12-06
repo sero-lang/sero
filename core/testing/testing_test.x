@@ -45,7 +45,7 @@ describe "core/testing"
                 eq 42 42
                 eq "hello" "hello"
                 eq true true
-                eq unit unit
+                eq Nil Nil
                 eq (list 1 2 3) (list 1 2 3)
                 eq [1 2 3] [1 2 3]
                 eq {:x 1 :y "a"} {:x 1 :y "a"}

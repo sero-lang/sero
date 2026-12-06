@@ -292,7 +292,7 @@ func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *as
 		if n, ok := ta.(ast.Node); ok {
 			return n, nil
 		}
-		return ast.UnitValue(), nil
+		return ast.NilValue(), nil
 	}
 	val, err := evalRuntime(ast.Car(params), env, module)
 	if err != nil {

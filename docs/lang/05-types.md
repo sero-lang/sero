@@ -1,10 +1,10 @@
 # 5. Type System
 
-Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Option` and `Result`.
+Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Option` and `Result`.
 
 - **`Any`**: the universal top type (maps to Go's `any`), accepting primitives, collections, structs, functions, and nominal `struct`/`type`/`enum` values.
-- **`Expr`**: the closed Lisp S-expression union (`Unit | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `eval`. Nominal `struct`/`type`/`enum` values do **not** silently decay into `Expr`.
-- **`Unit` (`unit`)**: the single-value return type for side-effecting operations (`print`, `println`, `exit`, `impl`, 1-armed `if`). `lm` has no `nil`/`Nil` — use `Option` for optional values.
+- **`Expr`**: the closed Lisp S-expression union (`Nil | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `eval`. Nominal `struct`/`type`/`enum` values do **not** silently decay into `Expr`.
+- **`Nil`**: the single-value type and literal value for side-effecting operations (`print`, `println`, `exit`, `impl`, 1-armed `if`). `Nil` is not a nullable sentinel or falsy value — use `Option` (`Some` / `None`) for optional values.
 
 ## Tagged Enums (`enum`) & Prelude `Option` / `Result`
 

@@ -224,7 +224,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 	}
 
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func methodHostOfType(t ast.TypeAsserter) ast.MethodHost {

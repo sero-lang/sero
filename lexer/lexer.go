@@ -271,8 +271,8 @@ func (l *lexer) NextToken() *tokens.Token {
 			return !isSymbol(ch)
 		}
 
-		if l.ch == 'u' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "unit" && isKeywordEnd(l.position+4) {
-			token.Type = tokens.UNIT
+		if l.ch == 'N' && len(l.input) >= l.position+3 && l.input[l.position:l.position+3] == "Nil" && isKeywordEnd(l.position+3) {
+			token.Type = tokens.NIL
 			token.Literal = l.read(isSymbol)
 		} else if l.ch == 't' && len(l.input) >= l.position+4 && l.input[l.position:l.position+4] == "true" && isKeywordEnd(l.position+4) {
 			token.Type = tokens.TRUE
@@ -402,10 +402,10 @@ func (l *lexer) readString(startLine, startCol int) (string, bool) {
 }
 
 // IsValidSymbol reports whether s is a valid lm symbol name (matching the lexer's
-// symbol rules: non-empty, not starting with a digit, not nil/true/false, and all
+// symbol rules: non-empty, not starting with a digit, not Nil/true/false, and all
 // bytes allowed in symbols).
 func IsValidSymbol(s string) bool {
-	if len(s) == 0 || s == "nil" || s == "true" || s == "false" || isDigit(s[0]) {
+	if len(s) == 0 || s == "Nil" || s == "true" || s == "false" || isDigit(s[0]) {
 		return false
 	}
 	for i := 0; i < len(s); i++ {

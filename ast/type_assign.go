@@ -161,8 +161,8 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *BoolType:
 		_, ok := actual.(*BoolType)
 		return ok
-	case *UnitType:
-		_, ok := actual.(*UnitType)
+	case *NilType:
+		_, ok := actual.(*NilType)
 		return ok
 	case *SymbolType:
 		_, ok := actual.(*SymbolType)
@@ -379,7 +379,7 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		return AAnyType
 	}
 	if len(flat) == 0 {
-		return AUnitType
+		return ANilType
 	}
 	if len(flat) == 1 {
 		return flat[0]
@@ -484,8 +484,8 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	case *BoolType:
 		_, ok := n.(*Boolean)
 		return ok
-	case *UnitType:
-		_, ok := n.(*Unit)
+	case *NilType:
+		_, ok := n.(*Nil)
 		return ok
 	case *SymbolType:
 		_, ok := n.(*Symbol)
@@ -660,7 +660,7 @@ func cloneStructWithDefaults(src *Struct, st *StructType, tag TypeAsserter) *Str
 // DescribeValueType returns a readable type name for a runtime Node (for diagnostics).
 func DescribeValueType(n Node) string {
 	if n == nil {
-		return "Unit"
+		return "Nil"
 	}
 	switch v := n.(type) {
 	case *NominalValue:
@@ -681,8 +681,8 @@ func DescribeValueType(n Node) string {
 		return "Str"
 	case *Boolean:
 		return "Bool"
-	case *Unit:
-		return "Unit"
+	case *Nil:
+		return "Nil"
 	case *Symbol:
 		return "Symbol"
 	case *Keyword:

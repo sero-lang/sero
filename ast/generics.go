@@ -47,7 +47,7 @@ func (v *TypeVar) ConstructType(node Node) error {
 }
 
 func (v *TypeVar) ZeroValue() Node {
-	return UnitValue()
+	return NilValue()
 }
 
 // TypeConstraint represents a single protocol constraint inside a `where` clause,
@@ -81,7 +81,7 @@ var builtinTypeTypos = map[string]string{
 	"int":     "Int",
 	"str":     "Str",
 	"bool":    "Bool",
-	"unit":    "Unit",
+	"nil":     "Nil",
 	"option":  "Option",
 	"result":  "Result",
 	"list":    "List",

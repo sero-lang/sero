@@ -26,8 +26,8 @@ func intNode(val int64) *ast.Number {
 	}
 }
 
-func unitNode() *ast.Unit {
-	return ast.UnitValue()
+func nilNode() *ast.Nil {
+	return ast.NilValue()
 }
 
 func requireStrArg(method string, idx int, node ast.Node) (string, error) {

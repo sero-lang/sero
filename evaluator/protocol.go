@@ -359,5 +359,5 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 	if module != nil {
 		module.RegisterProtocol(proto)
 	}
-	return ast.UnitValue(), nil
+	return ast.NilValue(), nil
 }

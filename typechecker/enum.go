@@ -184,7 +184,7 @@ func (c *Checker) checkEnum(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 // resolveEnumVariantRef resolves a bare or module-qualified variant symbol

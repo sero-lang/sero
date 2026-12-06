@@ -116,12 +116,12 @@ func Str(l *ast.List) (ast.Node, error) {
 
 func Print(l *ast.List) (ast.Node, error) {
 	fmt.Fprint(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
-	return ast.UnitValue(), nil
+	return ast.NilValue(), nil
 }
 
 func Println(l *ast.List) (ast.Node, error) {
 	fmt.Fprintln(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
-	return ast.UnitValue(), nil
+	return ast.NilValue(), nil
 }
 
 func Add(l *ast.List) (ast.Node, error) {
@@ -283,7 +283,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 					ElementType: ast.AAnyType,
 				},
 			},
-			ReturnType: ast.AUnitType,
+			ReturnType: ast.ANilType,
 		},
 	})
 	env.Set("println", &ast.BuiltIn{
@@ -295,7 +295,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 					ElementType: ast.AAnyType,
 				},
 			},
-			ReturnType: ast.AUnitType,
+			ReturnType: ast.ANilType,
 		},
 		EvalFn: Println,
 	})

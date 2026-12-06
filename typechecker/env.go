@@ -103,7 +103,7 @@ func NewTypeEnv() *TypeEnv {
 			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
 			"Str":     {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
 			"Bool":    {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
-			"Unit":    {Kind: BindType, Type: ast.AUnitType, Def: ast.AUnitType},
+			"Nil":     {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
 			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
 			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
 			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},

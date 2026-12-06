@@ -28,7 +28,7 @@ func New(loader ModuleLoader) *Checker {
 // evaluator.evalRuntime and evaluator.macroExpandRec); all other lists delegate to checkCall.
 func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	if node == nil {
-		return ast.AUnitType, nil
+		return ast.ANilType, nil
 	}
 
 	form, ok := node.(*ast.List)
@@ -45,7 +45,7 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 
 	if _, isQuote := first.(*ast.Quote); isQuote {
 		if len(rest.Value) == 0 {
-			return ast.AUnitType, nil
+			return ast.ANilType, nil
 		}
 		return quotedNodeType(ast.Car(rest)), nil
 	}
@@ -90,7 +90,7 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 			return c.checkList(rest, env)
 		case "quote":
 			if len(rest.Value) == 0 {
-				return ast.AUnitType, nil
+				return ast.ANilType, nil
 			}
 			return quotedNodeType(ast.Car(rest)), nil
 		case "`":
@@ -125,8 +125,8 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 		return ast.AStrType, nil
 	case *ast.Boolean:
 		return ast.ABoolType, nil
-	case *ast.Unit:
-		return ast.AUnitType, nil
+	case *ast.Nil:
+		return ast.ANilType, nil
 	case *ast.Keyword:
 		return ast.AKeywordType, nil
 	case *ast.Symbol:
@@ -182,7 +182,7 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 }
 
 func (c *Checker) checkDo(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	var last ast.TypeAsserter = ast.AUnitType
+	var last ast.TypeAsserter = ast.ANilType
 	for _, exp := range rest.Value {
 		t, err := c.Check(exp, env)
 		if err != nil {
@@ -204,7 +204,7 @@ func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -218,7 +218,7 @@ func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -232,7 +232,7 @@ func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 	if len(al.TypeParams) == 0 {
 		return al.Resolved, nil
 	}
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -278,7 +278,7 @@ func (c *Checker) checkDefMacro(first ast.Node, rest *ast.List) (ast.TypeAsserte
 	if _, _, err := ast.ParseDefnParams(argsNode, nil); err != nil {
 		return nil, typeErr(nodeToken(argsNode, first.GetToken()), "defmacro %s: %v", nameSym.Value, err)
 	}
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -361,7 +361,7 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	alias := ast.Cdr(rest)
 	if alias == nil || len(alias.Value) == 0 {
 		env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
-		return ast.AUnitType, nil
+		return ast.ANilType, nil
 	}
 
 	switch aliasNode := ast.Car(alias).(type) {
@@ -370,7 +370,7 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	case *ast.Vector:
 		if len(aliasNode.Value) == 0 {
 			env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
-			return ast.AUnitType, nil
+			return ast.ANilType, nil
 		}
 		var clonedProtos map[*ast.Protocol]*ast.Protocol
 		if st := env.rootState(); st != nil {
@@ -389,7 +389,7 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	default:
 		return nil, typeErr(aliasNode.GetToken(), "Expected a symbol or a vector of symbols, got %T", aliasNode)
 	}
-	return ast.AUnitType, nil
+	return ast.ANilType, nil
 }
 
 func (c *Checker) checkIf(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -479,8 +479,8 @@ func quotedNodeType(n ast.Node) ast.TypeAsserter {
 		return ast.AStrType
 	case *ast.Boolean:
 		return ast.ABoolType
-	case *ast.Unit:
-		return ast.AUnitType
+	case *ast.Nil:
+		return ast.ANilType
 	case *ast.Symbol:
 		return ast.ASymbolType
 	case *ast.Keyword:

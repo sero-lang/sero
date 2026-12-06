@@ -1,15 +1,15 @@
 defmacro cond [..body]
     match body
         (list)
-            unit
+            Nil
         (list (list) .._)
-            unit
+            Nil
         (list (list 'else ..exprs) .._)
             `(do ~..exprs)
         (list (list true ..exprs) .._)
             `(do ~..exprs)
         (list (list test ..exprs))
-            `(if ~test (do ~..exprs) unit)
+            `(if ~test (do ~..exprs) Nil)
         (list (list test ..exprs) ..rest)
             `(if ~test (do ~..exprs) (cond ~..rest))
 
@@ -151,7 +151,7 @@ defmacro derive [protos def_form]
                         `(impl Eq ~target ~where_form ~msg_form)
             match (concat "derive: unsupported protocol " (str proto))
                 0
-                    unit
+                    Nil
 
     anno build_all [Int] (List Any)
     defn build_all [i]

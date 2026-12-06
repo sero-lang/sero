@@ -135,7 +135,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osEprintBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{listAny},
-			ReturnType: ast.AUnitType,
+			ReturnType: ast.ANilType,
 		},
 	})
 	modEnv.Set("__os_eprintln", &ast.BuiltIn{
@@ -143,7 +143,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osEprintlnBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{listAny},
-			ReturnType: ast.AUnitType,
+			ReturnType: ast.ANilType,
 		},
 	})
 	modEnv.Set("__os_exit", &ast.BuiltIn{
@@ -151,7 +151,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osExitBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AIntType},
-			ReturnType: ast.AUnitType,
+			ReturnType: ast.ANilType,
 		},
 	})
 	return nil
@@ -189,7 +189,7 @@ func osEprintBuiltin(l *ast.List) (ast.Node, error) {
 		return nil, &EvalError{Token: ast.Car(l).GetToken(), ErrorMsg: "__os_eprint expects a list"}
 	}
 	fmt.Fprint(currentStderr(), stringifyNodes(items.Value).Value)
-	return unitNode(), nil
+	return nilNode(), nil
 }
 
 func osEprintlnBuiltin(l *ast.List) (ast.Node, error) {
@@ -198,7 +198,7 @@ func osEprintlnBuiltin(l *ast.List) (ast.Node, error) {
 		return nil, &EvalError{Token: ast.Car(l).GetToken(), ErrorMsg: "__os_eprintln expects a list"}
 	}
 	fmt.Fprintln(currentStderr(), stringifyNodes(items.Value).Value)
-	return unitNode(), nil
+	return nilNode(), nil
 }
 
 func osExitBuiltin(l *ast.List) (ast.Node, error) {

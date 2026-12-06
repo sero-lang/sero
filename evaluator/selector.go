@@ -167,7 +167,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 	for _, m := range staged {
 		def.RegisterMethod(m)
 	}
-	return ast.UnitValue(), nil
+	return ast.NilValue(), nil
 }
 
 func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Environment) []*ast.ProtocolFn {

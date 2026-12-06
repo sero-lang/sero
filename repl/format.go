@@ -13,11 +13,11 @@ import (
 // or changing the existing ast.Node.String() behavior relied on by tests.
 func FormatValue(node ast.Node) string {
 	if node == nil {
-		return "unit"
+		return "Nil"
 	}
 	switch v := node.(type) {
-	case *ast.Unit:
-		return "unit"
+	case *ast.Nil:
+		return "Nil"
 	case *ast.String:
 		return strconv.Quote(v.Value)
 	case *ast.Number:

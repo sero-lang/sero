@@ -25,7 +25,7 @@ Macros expand in **Phase 1** (before static type checking and runtime evaluation
 
 ```lisp
 defmacro unless [condition ..body]
-    `(if ~condition unit (do ~..body))
+    `(if ~condition Nil (do ~..body))
 
 unless false (println "ran")
 ```

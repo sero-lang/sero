@@ -144,45 +144,45 @@ func (b *BoolType) ZeroValue() Node {
 	return &Boolean{Value: false, Token: &tokens.Token{Type: "boolean", Literal: "false"}, Type: ABoolType}
 }
 
-// Unit
-type UnitType struct {
+// Nil
+type NilType struct {
 	Token *tokens.Token
 }
 
-func (u *UnitType) String() string {
-	if u.Token != nil && u.Token.Literal != "" {
-		return u.Token.Literal
+func (n *NilType) String() string {
+	if n.Token != nil && n.Token.Literal != "" {
+		return n.Token.Literal
 	}
-	return "Unit"
+	return "Nil"
 }
-func (u *UnitType) TokenLiteral() string {
-	return u.String()
+func (n *NilType) TokenLiteral() string {
+	return n.String()
 }
-func (u *UnitType) GetToken() *tokens.Token {
-	return u.Token
+func (n *NilType) GetToken() *tokens.Token {
+	return n.Token
 }
-func (u *UnitType) SetType(t TypeAsserter) {
+func (n *NilType) SetType(t TypeAsserter) {
 	// no-op
 }
-func (u *UnitType) GetType() TypeAsserter {
-	return u
+func (n *NilType) GetType() TypeAsserter {
+	return n
 }
-func (u *UnitType) ConstructType(node Node) error {
-	val, err := u.AssertType(node)
+func (n *NilType) ConstructType(node Node) error {
+	val, err := n.AssertType(node)
 	if err != nil {
 		return err
 	}
-	val.SetType(u)
+	val.SetType(n)
 	return nil
 }
-func (u *UnitType) AssertType(node Node) (Node, error) {
-	_, ok := node.(*Unit)
+func (n *NilType) AssertType(node Node) (Node, error) {
+	_, ok := node.(*Nil)
 	if !ok {
-		return nil, fmt.Errorf("expected unit")
+		return nil, fmt.Errorf("expected Nil")
 	}
 	return node, nil
 }
 
-func (u *UnitType) ZeroValue() Node {
-	return UnitValue()
+func (n *NilType) ZeroValue() Node {
+	return NilValue()
 }

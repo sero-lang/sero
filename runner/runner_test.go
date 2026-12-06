@@ -132,7 +132,7 @@ defmacro defcmd [cmd_name ..clauses]
         fn [m]
             match m
                 None
-                    unit
+                    Nil
                 (Some v)
                     v
     let lookup_entry
@@ -325,7 +325,7 @@ defmacro defcmd [cmd_name ..clauses]
                         (let next (argv.get (i.+ 1)))
                         ~step_body)))
             (step (~struct_sym ~default_body) 0))
-        (anno ~run_sym [(Vec Str)] Unit)
+        (anno ~run_sym [(Vec Str)] Nil)
         (defn ~run_sym [argv]
             (let wants_help
                 (and ((argv.len).> 0)

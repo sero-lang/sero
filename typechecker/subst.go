@@ -51,13 +51,13 @@ func resolveUnboundEmptyReturn(ret ast.TypeAsserter, freshVars map[string]bool, 
 			return &ast.VecLiteralType{Token: vt.Token}
 		}
 	}
-	// If return is a Union containing a fresh var from an empty container, resolve it to Unit.
+	// If return is a Union containing a fresh var from an empty container, resolve it to Nil.
 	if u, ok := ret.(*ast.Union); ok {
 		fallback := make(map[string]ast.TypeAsserter)
 		for _, v := range u.Variants {
 			for _, tvName := range ast.CollectTypeVars(v) {
 				if freshVars[tvName] && (emptyVars[tvName] || zeroVariadic) {
-					fallback[tvName] = ast.AUnitType
+					fallback[tvName] = ast.ANilType
 				}
 			}
 		}

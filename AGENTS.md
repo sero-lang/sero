@@ -93,7 +93,7 @@ Current forms: `struct type alias unwrap anno protocol impl import do quote ` le
 
 ## Testing conventions
 - `testify/assert` / `require`. Programs are Go raw strings parsed with `parser.NewParser(code)` + `p.Parse()`; assert `p.Errors` is empty, then `evaluator.Eval(p.Program, env, nil)` and compare `evaluated.String()`.
-- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)` (includes prelude `Option`/`Result` and `Unit`), or `setupTestEnv(t)` when `core` exports (`cond`, `Empty`) are needed (`evaluator/test_helpers_test.go`).
+- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)` (includes prelude `Option`/`Result` and `Nil`), or `setupTestEnv(t)` when `core` exports (`cond`, `Empty`) are needed (`evaluator/test_helpers_test.go`).
 - Typechecker tests: `checkCode(t, code)` / `newTestTypeEnv()` (`typechecker/checker_test.go`).
 - One test file per feature (`eval_<feature>_test.go`, `<feature>_test.go`). Lists print as `( a b c )`.
 - Inside raw-string fixtures use 4 spaces per indent level (tabs are rejected by the lexer).

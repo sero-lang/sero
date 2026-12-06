@@ -440,6 +440,8 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				Token:       n.GetToken(),
 				ElementType: elementTypes,
 			}, nil
+		case *ast.Nil:
+			return ast.ANilType, nil
 		case *ast.TypeAlias:
 			if len(n.TypeParams) > 0 {
 				return nil, typeErr(n.GetToken(), "parameterized alias %s expects %d type argument(s)", n.Name.Value, len(n.TypeParams))

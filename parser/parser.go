@@ -294,8 +294,8 @@ func (p *Parser) parseNode() ast.Node {
 			Value: p.token.Literal,
 			Type:  ast.ASymbolType,
 		}
-	} else if p.token.Type == tokens.UNIT {
-		return &ast.Unit{Token: p.token, Type: ast.AUnitType}
+	} else if p.token.Type == tokens.NIL {
+		return &ast.Nil{Token: p.token, Type: ast.ANilType}
 	} else if p.token.Type == tokens.LBRACKET {
 		return p.parseVector()
 	} else if p.token.Type == tokens.LBRACE {

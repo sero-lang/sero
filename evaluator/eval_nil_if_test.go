@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestUnitStrictBoolIfAndPreludeEnumsRuntime(t *testing.T) {
-	t.Run("unit value, Unit.=, and 1-armed Unit if", func(t *testing.T) {
+func TestNilStrictBoolIfAndPreludeEnumsRuntime(t *testing.T) {
+	t.Run("Nil value, Eq.=, Nil.=, and 1-armed Nil if", func(t *testing.T) {
 		var out bytes.Buffer
 		WithProcessContext(ProcessContext{Stdout: &out}, func() {
 			env := ast.NewEnvironment()
@@ -19,23 +19,37 @@ func TestUnitStrictBoolIfAndPreludeEnumsRuntime(t *testing.T) {
 			code := `
 let r1 (if true (print "ran;"))
 let r2 (if false (print "skipped;"))
-let eq_u (and_u (= r1 unit) (= r2 unit) (Unit.= r1 r2))
-eq_u
+list r1 r2 (= r1 Nil) (= r2 Nil) (Eq.= r1 r2) (Nil.= r2)
 `
-			_ = code
-			code2 := `
-let r1 (if true (print "ran;"))
-let r2 (if false (print "skipped;"))
-list r1 r2 (= r1 unit) (= r2 unit) (Unit.= r1 r2)
-`
-			val, err := evalTestCode(t, env, nil, code2)
+			val, err := evalTestCode(t, env, nil, code)
 			require.NoError(t, err)
-			assert.Equal(t, "( unit unit true true true )", val.String())
+			assert.Equal(t, "( Nil Nil true true true true )", val.String())
 		})
 		assert.Equal(t, "ran;", out.String())
 	})
 
-	t.Run("strict Bool if rejects non-Bool condition and 1-armed non-Unit body", func(t *testing.T) {
+	t.Run("unit and nil are free variable names and protocol impl on Nil works", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+
+		code := `
+protocol Printable [a]
+    anno show [a] Str
+
+impl Printable Nil
+    msg show [x]
+        "nothing"
+
+let unit "km"
+let nil 5
+list unit nil (Nil.show) (Printable.show Nil)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "( km 5 nothing nothing )", val.String())
+	})
+
+	t.Run("strict Bool if rejects non-Bool condition and 1-armed non-Nil body", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
@@ -43,9 +57,13 @@ list r1 r2 (= r1 unit) (= r2 unit) (Unit.= r1 r2)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "if condition must be Bool, got Int")
 
+		_, err = evalTestCode(t, env, nil, `if Nil "a" "b"`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "if condition must be Bool, got Nil")
+
 		_, err = evalTestCode(t, env, nil, `if true 42`)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "1-armed if body must have type Unit, got Int")
+		assert.Contains(t, err.Error(), "1-armed if body must have type Nil, got Int")
 	})
 
 	t.Run("prelude Option and Result work without importing core, including Option.=, Result.=, and inherent methods", func(t *testing.T) {

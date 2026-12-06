@@ -9,7 +9,7 @@ type BuiltinEqHandlers struct {
 	Int     ProtocolNativeFn
 	Str     ProtocolNativeFn
 	Bool    ProtocolNativeFn
-	Unit    ProtocolNativeFn
+	Nil     ProtocolNativeFn
 	Symbol  ProtocolNativeFn
 	Keyword ProtocolNativeFn
 	List    ProtocolNativeFn
@@ -24,7 +24,7 @@ type BuiltinEqHandlers struct {
 //	protocol Eq [a]
 //	    anno = [a a] Bool
 //
-// pre-populated with built-in implementations for Int, Str, Bool, Unit, Symbol,
+// pre-populated with built-in implementations for Int, Str, Bool, Nil, Symbol,
 // Keyword, (List a) where (Eq a), (Vec a) where (Eq a), Struct, (Option a), and (Result t e).
 func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	ConnectCircularReferences()
@@ -86,7 +86,7 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	registerConcrete(AIntType, h.Int)
 	registerConcrete(AStrType, h.Str)
 	registerConcrete(ABoolType, h.Bool)
-	registerConcrete(AUnitType, h.Unit)
+	registerConcrete(ANilType, h.Nil)
 	registerConcrete(ASymbolType, h.Symbol)
 	registerConcrete(AKeywordType, h.Keyword)
 	registerConcrete(AAnyStructType, h.Struct)

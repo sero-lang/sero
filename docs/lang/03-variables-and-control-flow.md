@@ -46,7 +46,7 @@ do
 
 ## `if`
 
-Evaluates a strict `Bool` condition and branches (non-`Bool` conditions are rejected statically). The else branch is optional only when the then-branch has type `Unit` (returning `unit` when the condition is `false`):
+Evaluates a strict `Bool` condition and branches (non-`Bool` conditions are rejected statically). The else branch is optional only when the then-branch has type `Nil` (returning `Nil` when the condition is `false`):
 
 ```lisp
 if (= 1 2) "yes" "no"
@@ -55,7 +55,7 @@ if debug (println "debug mode")
 
 ## `cond`, `and`, `or`, `->`, and `->>`
 
-Multi-branch `cond` (with `else` catch-all support, or returning `unit` for side-effecting branches), short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
+Multi-branch `cond` (with `else` catch-all support, or returning `Nil` for side-effecting branches), short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
 
 ```lisp
 cond

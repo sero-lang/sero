@@ -22,7 +22,7 @@ const (
 	QUOTE      = "'"
 	BACKQUOTE  = "`"
 	TILD       = "~"
-	UNIT       = "unit"
+	NIL        = "Nil"
 	SPREAD     = ".."
 	EOF        = "EOF"
 	STRUCT     = "STRUCT"
