@@ -1,117 +1,71 @@
 defmacro cond [..body]
-    match (car body)
-        None
+    match body
+        (list)
             unit
-        (Some first)
-            let rest (cdr body)
-            let fallback
-                match (car rest)
-                    None
-                        unit
-                    (Some _)
-                        cons 'cond rest
-            match (car first)
-                None
-                    unit
-                (Some test)
-                    if (= test 'else)
-                        `(do ~..(cdr first))
-                        if (= test true)
-                            `(do ~..(cdr first))
-                            `(if ~test (do ~..(cdr first)) ~fallback)
+        (list (list) .._)
+            unit
+        (list (list 'else ..exprs) .._)
+            `(do ~..exprs)
+        (list (list true ..exprs) .._)
+            `(do ~..exprs)
+        (list (list test ..exprs))
+            `(if ~test (do ~..exprs) unit)
+        (list (list test ..exprs) ..rest)
+            `(if ~test (do ~..exprs) (cond ~..rest))
 
 defmacro -> [x ..forms]
-    match (car forms)
-        None
+    match forms
+        (list)
             x
-        (Some (Keyword kw))
-            let threaded (list x kw)
-            `(-> ~threaded ~..(cdr forms))
-        (Some ((List Any) step))
-            let threaded
-                match (car step)
-                    None
-                        step
-                    (Some (Keyword _))
-                        cons x step
-                    (Some ((List Any) head))
-                        match (car head)
-                            (Some head_sym)
-                                if (= head_sym '.)
-                                    match (car (cdr (cdr head)))
-                                        None
-                                            match (car (cdr head))
-                                                (Some msg_name)
-                                                    cons (list '. x msg_name) (cdr step)
-                                                None
-                                                    cons head (cons x (cdr step))
-                                        (Some _)
-                                            cons head (cons x (cdr step))
-                                    cons head (cons x (cdr step))
-                            None
-                                cons head (cons x (cdr step))
-                    (Some first_sym)
-                        if (= first_sym '.)
-                            match (car (cdr (cdr step)))
-                                None
-                                    match (car (cdr step))
-                                        (Some msg_name)
-                                            list (list '. x msg_name)
-                                        None
-                                            list step x
-                                (Some _)
-                                    list step x
-                            if (= first_sym 'fn)
-                                list step x
-                                cons first_sym (cons x (cdr step))
-            `(-> ~threaded ~..(cdr forms))
-        (Some step)
-            let threaded (list step x)
-            `(-> ~threaded ~..(cdr forms))
+        (list (Keyword kw) ..rest)
+            `(-> ~(list x kw) ~..rest)
+        (list (list) ..rest)
+            `(-> ~'() ~..rest)
+        (list (list (Keyword kw) ..args) ..rest)
+            `(-> ~(cons x (cons kw args)) ~..rest)
+        (list (list (list '. msg_name) ..args) ..rest)
+            `(-> ~(cons (list '. x msg_name) args) ~..rest)
+        (list (list '. msg_name) ..rest)
+            `(-> ~(list (list '. x msg_name)) ~..rest)
+        (list (list '. ..dot_args) ..rest)
+            `(-> ~(list (cons '. dot_args) x) ~..rest)
+        (list (list 'fn ..fn_body) ..rest)
+            `(-> ~(list (cons 'fn fn_body) x) ~..rest)
+        (list (list head ..args) ..rest)
+            `(-> ~(cons head (cons x args)) ~..rest)
+        (list step ..rest)
+            `(-> ~(list step x) ~..rest)
 
 defmacro ->> [x ..forms]
-    match (car forms)
-        None
+    match forms
+        (list)
             x
-        (Some ((List Any) step))
-            let threaded
-                match (car step)
-                    (Some first_sym)
-                        if (= first_sym '.)
-                            list step x
-                            if (= first_sym 'fn)
-                                list step x
-                                append step (list x)
-                    None
-                        append step (list x)
-            `(->> ~threaded ~..(cdr forms))
-        (Some step)
-            let threaded (list step x)
-            `(->> ~threaded ~..(cdr forms))
+        (list (list '. ..dot_args) ..rest)
+            `(->> ~(list (cons '. dot_args) x) ~..rest)
+        (list (list 'fn ..fn_body) ..rest)
+            `(->> ~(list (cons 'fn fn_body) x) ~..rest)
+        (list (list ..step) ..rest)
+            `(->> ~(append step (list x)) ~..rest)
+        (list step ..rest)
+            `(->> ~(list step x) ~..rest)
 
 defmacro and [..forms]
-    match (car forms)
-        None
+    match forms
+        (list)
             true
-        (Some first)
-            let rest (cdr forms)
-            match (car rest)
-                None
-                    first
-                (Some _)
-                    `(if ~first (and ~..rest) false)
+        (list first)
+            first
+        (list first ..rest)
+            `(if ~first (and ~..rest) false)
 
 defmacro or [..forms]
-    match (car forms)
-        None
+    match forms
+        (list)
             false
-        (Some first)
-            let rest (cdr forms)
-            match (car rest)
-                None
-                    first
-                (Some _)
-                    `(if ~first true (or ~..rest))
+        (list first)
+            first
+        (list first ..rest)
+            `(if ~first true (or ~..rest))
 
 defmacro derive [protos def_form]
     anno vec_to_list [(Vec Any) Int] (List Any)
@@ -124,104 +78,62 @@ defmacro derive [protos def_form]
 
     anno map_constraints [Any (List Any)] (List Any)
     defn map_constraints [proto params]
-        match (car params)
-            None
+        match params
+            (list)
                 '()
-            (Some p)
-                cons `(~proto ~p) (map_constraints proto (cdr params))
+            (list p ..rest)
+                cons `(~proto ~p) (map_constraints proto rest)
 
-    let kind
-        match (car def_form)
-            (Some k)
-                k
-            None
-                'invalid
-    let after_kind (cdr def_form)
-    let name
-        match (car after_kind)
-            (Some n)
-                n
-            None
-                'Invalid
-    let rest1 (cdr after_kind)
-    let type_params
-        match (car rest1)
-            (Some (Vec params))
-                params
+    let [kind name type_params variant_forms]
+        match def_form
+            (list k n (Vec params) ..rest)
+                [k n params rest]
+            (list k n ..rest)
+                [k n [] rest]
+            (list k)
+                [k 'Invalid [] '()]
             _
-                []
+                ['invalid 'Invalid [] '()]
     let param_list (vec_to_list type_params 0)
     let target
         if (= (type_params.len) 0)
             name
             cons name param_list
-    let variant_forms
-        if (= (type_params.len) 0)
-            rest1
-            cdr rest1
 
     anno build_eq_chain [(List Any) (List Any)] Any
     defn build_eq_chain [xs ys]
-        match (car xs)
-            None
+        match [xs ys]
+            [(list x) (list y)]
+                `(= ~x ~y)
+            [(list x ..rx) (list y ..ry)]
+                `(if (= ~x ~y) ~(build_eq_chain rx ry) false)
+            _
                 true
-            (Some x)
-                let y
-                    match (car ys)
-                        (Some yv)
-                            yv
-                        None
-                            x
-                let rx (cdr xs)
-                let ry (cdr ys)
-                match (car rx)
-                    None
-                        `(= ~x ~y)
-                    (Some _)
-                        `(if (= ~x ~y) ~(build_eq_chain rx ry) false)
 
     anno gen_syms [(List Any) Str] (List Any)
     defn gen_syms [types prefix]
-        match (car types)
-            None
+        match types
+            (list)
                 '()
-            (Some _)
-                cons (gensym prefix) (gen_syms (cdr types) prefix)
+            (list _ ..rest)
+                cons (gensym prefix) (gen_syms rest prefix)
 
     anno build_enum_clauses [(List Any)] (List Any)
     defn build_enum_clauses [vs]
-        match (car vs)
-            None
+        match vs
+            (list)
                 list `(_ false)
-            (Some v)
-                let v_name
-                    match v
-                        ((List Any) vl)
-                            match (car vl)
-                                (Some vn)
-                                    vn
-                                None
-                                    v
-                        _
-                            v
-                let v_payloads
-                    match v
-                        ((List Any) vl)
-                            cdr vl
-                        _
-                            '()
-                let clause
-                    match (car v_payloads)
-                        None
-                            `([~v_name ~v_name] true)
-                        (Some _)
-                            local [xs (gen_syms v_payloads "x")
-                                   ys (gen_syms v_payloads "y")
-                                   pat_a (cons v_name xs)
-                                   pat_b (cons v_name ys)
-                                   eq_body (build_eq_chain xs ys)]
-                                `([~pat_a ~pat_b] ~eq_body)
-                cons clause (build_enum_clauses (cdr vs))
+            (list (list v_name) ..rest)
+                cons `([~v_name ~v_name] true) (build_enum_clauses rest)
+            (list (list v_name ..v_payloads) ..rest)
+                local [xs (gen_syms v_payloads "x")
+                       ys (gen_syms v_payloads "y")
+                       pat_a (cons v_name xs)
+                       pat_b (cons v_name ys)
+                       eq_body (build_eq_chain xs ys)]
+                    cons `([~pat_a ~pat_b] ~eq_body) (build_enum_clauses rest)
+            (list v_name ..rest)
+                cons `([~v_name ~v_name] true) (build_enum_clauses rest)
 
     anno build_impl [Any] Any
     defn build_impl [proto]

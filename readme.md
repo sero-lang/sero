@@ -119,7 +119,7 @@ println "hello from standalone lm"
 | [4. Functions, Protocols & Polymorphism](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl`/`msg`/`protocol`, blanket impls, generics & `where`, variadic args |
 | [5. Type System](docs/lang/05-types.md) | `Any` vs `Expr`, `enum` & prelude `Option`/`Result`, nominal `type` & `unwrap`, `alias` & recursive unions, collections & tuples |
 | [6. Structs](docs/lang/06-structs.md) | Nominal `struct` & unnamed `{...}`, `:keyword` get/set, zero-value defaults, `derive [Eq]` |
-| [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, `enum` variants, exhaustiveness checking, typed/union bindings, vector/struct destructuring |
+| [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, quoted `'sym`/`'..`/`'()`, `enum` variants, exhaustiveness checking, typed/union bindings, list/vector/struct destructuring |
 | [8. Quoting & Macros](docs/lang/08-quoting-and-macros.md) | `quote`, `'`, quasiquote `` ` `` / `~` / `~..`, `eval`, `defmacro` |
 | [9. Modules](docs/lang/09-modules.md) | Directory-based `import`, aliases, selective exports |
 | [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `Vec` messages, list/string/IO, REPL auto-imports (`core/`) |
@@ -129,4 +129,4 @@ println "hello from standalone lm"
 ## Design & Roadmap
 
 - Design decisions, rationale, and open TODOs live in [docs/design/decisions.md](docs/design/decisions.md).
-- Planned / not yet implemented: list destructuring patterns in `match`, typed `Show`/`println!` formatting, runtime `Map` literals & operations (`Map` is currently type-only), and a Go transpilation backend.
+- Planned / not yet implemented: typed `Show`/`println!` formatting, runtime `Map` literals & operations (`Map` is currently type-only), and a Go transpilation backend.

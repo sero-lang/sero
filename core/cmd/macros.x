@@ -11,71 +11,38 @@ defn build_cmd_ast [tokens]
         match node
             (Str s)
                 s
-            ((List Expr) lst)
-                match (car lst)
-                    (Some head)
-                        if (= head '.)
-                            local [parts (cdr lst)]
-                                match (car parts)
-                                    None
-                                        str lst
-                                    (Some first_part)
-                                        match (car (cdr parts))
-                                            None
-                                                concat "." (lit_str first_part)
-                                            (Some second_part)
-                                                concat (lit_str first_part) "." (lit_str second_part)
-                            str lst
-                    None
-                        str lst
+            (list '. first_part)
+                concat "." (lit_str first_part)
+            (list '. first_part second_part .._)
+                concat (lit_str first_part) "." (lit_str second_part)
             other
                 str other
 
-    anno is_spread [Expr] Bool
-    defn is_spread [node]
-        match node
-            (Str _)
-                false
-            other
-                = (str other) ".."
-
     anno build [Any (List Expr)] Any
     defn build [acc rest]
-        match (car rest)
-            None
+        match rest
+            (list)
                 acc
-            (Some tok)
-                let after (cdr rest)
-                if (= tok '~)
-                    match (car after)
-                        None
-                            `((. ~acc push_arg) "~")
-                        (Some next)
-                            if (is_spread next)
-                                match (car (cdr after))
-                                    None
-                                        `((. ~acc push_arg) "~..")
-                                    (Some expr)
-                                        build `((. ~acc push_args) ~expr) (cdr (cdr after))
-                                build `((. ~acc push_arg) (~str ~next)) (cdr after)
-                    local [val (lit_str tok)]
-                        build `((. ~acc push_arg) ~val) after
+            (list '~)
+                `((. ~acc push_arg) "~")
+            (list '~ '..)
+                `((. ~acc push_arg) "~..")
+            (list '~ '.. expr ..more)
+                build `((. ~acc push_args) ~expr) more
+            (list '~ next ..more)
+                build `((. ~acc push_arg) (~str ~next)) more
+            (list tok ..more)
+                build `((. ~acc push_arg) ~(lit_str tok)) more
 
-    match (car tokens)
-        None
+    match tokens
+        (list)
             `(~command "" [])
-        (Some first)
-            let after (cdr tokens)
-            if (= first '~)
-                match (car after)
-                    None
-                        `(~command "~" [])
-                    (Some next)
-                        local [base `(~command (~str ~next) [])]
-                            build base (cdr after)
-                local [prog (lit_str first)
-                       base `(~command ~prog [])]
-                    build base after
+        (list '~)
+            `(~command "~" [])
+        (list '~ next ..more)
+            build `(~command (~str ~next) []) more
+        (list first ..more)
+            build `(~command ~(lit_str first) []) more
 
 defmacro $ [..tokens]
     let full (build_cmd_ast tokens)

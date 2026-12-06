@@ -48,4 +48,5 @@
 //	inherent_impl.go     inherent impl Type checking and method instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type
 //	match.go             match patterns, union narrowing, and compile-time exhaustiveness checking
+//	match_list.go        (list ...) destructuring, quoted atom/'() match patterns, and list length exhaustiveness
 package typechecker

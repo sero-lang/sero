@@ -177,6 +177,14 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 		}
 
 	case *ast.List:
+		if len(p.Value) >= 1 {
+			if isQuotePatternHead(p.Value[0]) {
+				return nil, typeErr(nodeToken(p, nil), "cannot use refutable pattern %s in let/local; use match instead", p.String())
+			}
+			if sym, ok := p.Value[0].(*ast.Symbol); ok && sym.Value == "list" {
+				return nil, typeErr(nodeToken(p, nil), "cannot destructure dynamic List in let/local; use match to handle length safely")
+			}
+		}
 		if len(p.Value) != 2 {
 			return nil, typeErr(nodeToken(p, nil), "invalid destructuring pattern: expected (Type pattern)")
 		}

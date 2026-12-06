@@ -89,11 +89,18 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
+	// Quoted literal (`'sym`, `'..`, `'()`, `(quote ...)`), list destructure (`(list p1 p2 ..rest)`),
 	// N-payload enum variant (`(Circle r)`, `(Rect w h)`, `(m/Circle r)`, `(Some x)`),
 	// or Type + binding: (Int num), (MyInt n), (User u), (Box b), ((Box Int) b), (Printable p), (m/User u).
 	case *ast.List:
 		if len(p.Value) < 1 {
 			return nil, false
+		}
+		if isRuntimeQuotePatternHead(p.Value[0]) {
+			return matchQuotePattern(value, p)
+		}
+		if sym, ok := p.Value[0].(*ast.Symbol); ok && sym.Value == "list" {
+			return matchListPattern(value, p, env)
 		}
 		if def, variant, ok := resolveRuntimeEnumVariantPattern(p.Value[0], env); ok {
 			ev, isEV := value.(*ast.EnumValue)
@@ -295,4 +302,89 @@ func resolveRuntimeEnumVariantPattern(node ast.Node, env *ast.Environment) (*ast
 		}
 	}
 	return nil, nil, false
+}
+
+func isRuntimeQuotePatternHead(node ast.Node) bool {
+	if _, ok := node.(*ast.Quote); ok {
+		return true
+	}
+	sym, ok := node.(*ast.Symbol)
+	return ok && sym.Value == "quote"
+}
+
+func matchQuotePattern(value ast.Node, p *ast.List) (map[string]ast.Node, bool) {
+	if len(p.Value) != 2 {
+		return nil, false
+	}
+	switch q := p.Value[1].(type) {
+	case *ast.Symbol:
+		if sym, ok := value.(*ast.Symbol); ok && sym.Value == q.Value {
+			return map[string]ast.Node{}, true
+		}
+	case *ast.Spread:
+		if _, ok := value.(*ast.Spread); ok {
+			return map[string]ast.Node{}, true
+		}
+	case *ast.List:
+		if len(q.Value) == 0 {
+			if l, ok := value.(*ast.List); ok && len(l.Value) == 0 {
+				return map[string]ast.Node{}, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func matchListPattern(value ast.Node, p *ast.List, env *ast.Environment) (map[string]ast.Node, bool) {
+	list, ok := value.(*ast.List)
+	if !ok {
+		return nil, false
+	}
+	prefixPats := make([]ast.Node, 0, len(p.Value)-1)
+	var restSym *ast.Symbol
+	hasSpread := false
+	for i := 1; i < len(p.Value); i++ {
+		if _, isSpread := p.Value[i].(*ast.Spread); isSpread {
+			if i+2 != len(p.Value) {
+				return nil, false
+			}
+			sym, isSym := p.Value[i+1].(*ast.Symbol)
+			if !isSym {
+				return nil, false
+			}
+			restSym = sym
+			hasSpread = true
+			break
+		}
+		prefixPats = append(prefixPats, p.Value[i])
+	}
+	if hasSpread {
+		if len(list.Value) < len(prefixPats) {
+			return nil, false
+		}
+	} else if len(list.Value) != len(prefixPats) {
+		return nil, false
+	}
+
+	bindings := map[string]ast.Node{}
+	for i, elemPat := range prefixPats {
+		sub, matched := matchPattern(list.Value[i], elemPat, env)
+		if !matched {
+			return nil, false
+		}
+		for k, v := range sub {
+			bindings[k] = v
+		}
+	}
+	if hasSpread && restSym.Value != "_" {
+		tailType := list.Type
+		if tailType == nil {
+			tailType = ast.AListType
+		}
+		tailLen := len(list.Value) - len(prefixPats)
+		tailElems := make([]ast.Node, tailLen)
+		copy(tailElems, list.Value[len(prefixPats):])
+		bindings[restSym.Value] = &ast.List{Value: tailElems, Type: tailType}
+	}
+	return bindings, true
 }

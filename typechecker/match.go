@@ -10,11 +10,12 @@ import (
 // patternMatchInfo holds the static analysis result for one `match` pattern.
 type patternMatchInfo struct {
 	bindings    map[string]ast.TypeAsserter
-	matchedType ast.TypeAsserter // concrete type fully matched (for Union subtraction), nil for wildcard/catch-all or partial
-	enumDef     *ast.EnumDef     // non-nil when pattern matches a specific enum variant
-	enumVariant string           // variant name when enumDef != nil
-	boolLit     *bool            // non-nil when pattern is literal `true` or `false`
-	exhaustive  bool             // true when pattern irrefutably covers its matched variant/type/target
+	matchedType ast.TypeAsserter     // concrete type fully matched (for Union subtraction), nil for wildcard/catch-all or partial
+	enumDef     *ast.EnumDef         // non-nil when pattern matches a specific enum variant
+	enumVariant string               // variant name when enumDef != nil
+	boolLit     *bool                // non-nil when pattern is literal `true` or `false`
+	listCov     *listPatternCoverage // non-nil when `(list ...)` or `'()` contributes exhaustive prefix length coverage
+	exhaustive  bool                 // true when pattern irrefutably covers its matched variant/type/target
 }
 
 // checkMatch type-checks a `match` expression without an expected return type,
@@ -40,6 +41,7 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 	coveredTrue := false
 	coveredFalse := false
 	coveredEnumVariants := make(map[*ast.EnumDef]map[string]bool)
+	coveredLists := newListCoverageTracker()
 
 	for _, clause := range clauses.Value {
 		clauseList, ok := clause.(*ast.List)
@@ -75,9 +77,20 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 
 		// Update exhaustiveness and residual union narrowing.
 		if !coveredAll {
-			if info.exhaustive && info.matchedType == nil && info.enumDef == nil && info.boolLit == nil {
+			if info.exhaustive && info.matchedType == nil && info.enumDef == nil && info.boolLit == nil && info.listCov == nil {
 				// Wildcard `_`, catch-all binding `x`, or exhaustive structural match on entire remaining target.
 				coveredAll = true
+			} else if info.listCov != nil {
+				coveredLists.record(info.listCov)
+				if coveredLists.isExhaustive() {
+					if fullList := resolveListMatchedType(remaining); fullList != nil {
+						if remainingCovers(remaining, fullList) {
+							coveredAll = true
+						} else {
+							remaining = subtractMatchedType(remaining, fullList)
+						}
+					}
+				}
 			} else if info.enumDef != nil && info.exhaustive {
 				vset := coveredEnumVariants[info.enumDef]
 				if vset == nil {
@@ -123,7 +136,7 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 	}
 
 	if !coveredAll {
-		if err := checkMatchExhaustive(first.GetToken(), targetType, remaining, coveredTrue, coveredFalse, coveredEnumVariants); err != nil {
+		if err := checkMatchExhaustive(first.GetToken(), targetType, remaining, coveredTrue, coveredFalse, coveredEnumVariants, &coveredLists); err != nil {
 			return nil, err
 		}
 	}
@@ -146,6 +159,7 @@ func checkMatchExhaustive(
 	origTarget, remaining ast.TypeAsserter,
 	coveredTrue, coveredFalse bool,
 	coveredEnumVariants map[*ast.EnumDef]map[string]bool,
+	coveredLists *listCoverageTracker,
 ) error {
 	collectMissing := func(t ast.TypeAsserter) []string {
 		switch v := t.(type) {
@@ -167,6 +181,11 @@ func checkMatchExhaustive(
 				out = append(out, "false")
 			}
 			return out
+		case *ast.ListType:
+			if coveredLists != nil && !coveredLists.isEmpty() {
+				return coveredLists.missingPatterns()
+			}
+			return []string{ast.TypeName(v)}
 		default:
 			return []string{ast.TypeName(v)}
 		}
@@ -177,14 +196,29 @@ func checkMatchExhaustive(
 		if missing := collectMissing(remaining); len(missing) > 0 {
 			return typeErr(tok, "non-exhaustive match on %s: missing %s", ast.TypeName(origTarget), strings.Join(missing, ", "))
 		}
+	case *ast.ListType:
+		if coveredLists != nil {
+			if missing := coveredLists.missingPatterns(); len(missing) > 0 {
+				return typeErr(tok, "non-exhaustive match on %s: missing %s", ast.TypeName(origTarget), strings.Join(missing, ", "))
+			}
+		}
 	case *ast.Union:
 		var missing []string
+		seenMissing := make(map[string]bool)
+		addMissing := func(items []string) {
+			for _, item := range items {
+				if !seenMissing[item] {
+					seenMissing[item] = true
+					missing = append(missing, item)
+				}
+			}
+		}
 		if remU, ok := remaining.(*ast.Union); ok {
 			for _, v := range remU.Variants {
-				missing = append(missing, collectMissing(v)...)
+				addMissing(collectMissing(v))
 			}
 		} else if remaining != nil {
-			missing = append(missing, collectMissing(remaining)...)
+			addMissing(collectMissing(remaining))
 		}
 		if len(missing) > 0 {
 			return typeErr(tok, "non-exhaustive match on %s: missing %s", ast.TypeName(origTarget), strings.Join(missing, ", "))
@@ -269,11 +303,18 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		}
 		return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
 
+	// Quoted literal (`'sym`, `'..`, `'()`, `(quote ...)`), list destructure (`(list p1 p2 ..rest)`),
 	// N-payload enum variant (`(Circle r)`, `(Rect w h)`, `(m/Circle r)`, `(Some x)`, `(Ok v)`, `(Err e)`),
 	// or Type + sub-pattern (`(Int n)`, `(MyInt n)`, `(TestCase {:name n})`, `(Box b)`, `((Box Int) b)`, `(Printable p)`, `(m/User u)`).
 	case *ast.List:
 		if len(p.Value) < 1 {
 			return patternMatchInfo{}, typeErr(nodeToken(p, nil), "invalid match pattern: empty list")
+		}
+		if isQuotePatternHead(p.Value[0]) {
+			return checkQuotePattern(p, targetType)
+		}
+		if sym, ok := p.Value[0].(*ast.Symbol); ok && sym.Value == "list" {
+			return checkListPattern(p, targetType, env, seen)
 		}
 		// 1. Payload-bearing enum variant pattern: `(Circle r)`, `(Rect w h)`, `(m/Circle r)`, `(Some x)`, `(Ok v)`.
 		if enumDef, variant, isVar, err := resolveEnumVariantRef(p.Value[0], env); isVar {
