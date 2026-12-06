@@ -41,7 +41,7 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`), `types.x` (`Maybe`, `Result`, `Err`, `Eq` impl for `Err`), `vec.x` (`Empty`, `empty?`) |
+| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`, `and`, `or`, `derive`), `types.x` (re-export doc for prelude `Option`/`Result`), `vec.x` (`Empty`, `empty?`) |
 
 `ast/syntax.x` is a scratch example and is never loaded.
 
@@ -60,7 +60,7 @@ source → lexer → parser → (do ...) AST
 - **Core / stdlib minimalism & self-hosting:**
   - Define messages/functions in `lm` itself (`core/*.x`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.x` is `= (v.len) 0`).
   - Always ask *"do we need it right now?"* before adding a message, function, or feature — removing it later is much harder than adding it later.
-- Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond Maybe]`. Top-level `let`, `defn`, `struct`, `type`, `alias`, `protocol`, `defmacro` export automatically.
+- Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond ->]`. Top-level `let`, `defn`, `struct`, `type`, `alias`, `enum` (plus its variants), `protocol`, `defmacro` export automatically.
 
 ## Special forms
 Dispatched by head symbol in **three places that must stay in sync** (enforced by `evaluator/special_forms_test.go` against `ast.SpecialForms`):
@@ -93,7 +93,7 @@ Current forms: `struct type alias unwrap anno protocol impl import do quote ` le
 
 ## Testing conventions
 - `testify/assert` / `require`. Programs are Go raw strings parsed with `parser.NewParser(code)` + `p.Parse()`; assert `p.Errors` is empty, then `evaluator.Eval(p.Program, env, nil)` and compare `evaluated.String()`.
-- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)`, or `setupTestEnv(t)` when `core` exports (`cond`, `Maybe`, `Result`, `Err`, `Empty`) are needed (`evaluator/test_helpers_test.go`).
+- Evaluator env: `ast.NewEnvironment()` + `mustLoadBuiltins(t, env)` (includes prelude `Option`/`Result` and `Unit`), or `setupTestEnv(t)` when `core` exports (`cond`, `Empty`) are needed (`evaluator/test_helpers_test.go`).
 - Typechecker tests: `checkCode(t, code)` / `newTestTypeEnv()` (`typechecker/checker_test.go`).
 - One test file per feature (`eval_<feature>_test.go`, `<feature>_test.go`). Lists print as `( a b c )`.
 - Inside raw-string fixtures use 4 spaces per indent level (tabs are rejected by the lexer).

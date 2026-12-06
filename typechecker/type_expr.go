@@ -1,6 +1,8 @@
 package typechecker
 
 import (
+	"strings"
+
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 )
@@ -151,6 +153,10 @@ func collectLowercaseTypeVars(node ast.Node, seen map[string]bool, out *[]string
 	}
 	switch n := node.(type) {
 	case *ast.Symbol:
+		// Module-qualified types (`m/User`, `core/os/Foo`) do not introduce lowercase type variables.
+		if strings.ContainsRune(n.Value, '/') {
+			return nil
+		}
 		if ast.IsLowercaseIdent(n.Value) {
 			if correct, isTypo := ast.IsBuiltinTypeTypo(n.Value); isTypo {
 				return typeErr(n.GetToken(), "unknown lowercase type variable '%s'; did you mean built-in type '%s'?", n.Value, correct)
@@ -366,7 +372,10 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				}
 				return rec.recUnion, nil
 			}
-			b, found := env.Get(n.Value)
+			b, found, rErr := resolveNamedBinding(n, env)
+			if rErr != nil {
+				return nil, rErr
+			}
 			if !found {
 				return nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
 			}
@@ -451,42 +460,6 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 	first := ast.Car(form)
 	rest := ast.Cdr(form)
 	switch first.TokenLiteral() {
-	case ".":
-		b, isMod, err := ResolveModuleMemberBinding(form, env)
-		if err != nil {
-			return nil, err
-		}
-		if !isMod {
-			return nil, typeErr(first.GetToken(), "invalid dot type expression %s", form.String())
-		}
-		switch b.Kind {
-		case BindType:
-			return b.Type, nil
-		case BindAlias:
-			al := b.Def.(*ast.TypeAlias)
-			if len(al.TypeParams) > 0 {
-				return nil, typeErr(first.GetToken(), "parameterized alias %s expects %d type argument(s)", al.Name.Value, len(al.TypeParams))
-			}
-			return al.Resolved, nil
-		case BindNominalDef:
-			def := b.Def.(*ast.NominalDef)
-			kind := "type"
-			if def.IsStruct {
-				kind = "struct"
-			}
-			return nil, typeErr(first.GetToken(), "generic %s %s expects %d type argument(s)", kind, def.Name.Value, len(def.TypeParams))
-		case BindEnumDef:
-			def := b.Def.(*ast.EnumDef)
-			return nil, typeErr(first.GetToken(), "generic enum %s expects %d type argument(s)", def.Name.Value, len(def.TypeParams))
-		case BindProtocol:
-			proto := env.CloneProtocol(b.Def.(*ast.Protocol))
-			if len(proto.TypeParams) != 1 {
-				return nil, typeErr(first.GetToken(), "multi-parameter protocol %s cannot be used as a single-value type", proto.Name.Value)
-			}
-			return proto, nil
-		default:
-			return nil, typeErr(first.GetToken(), "Expected a type, got %s", form.String())
-		}
 	case "List":
 		if len(rest.Value) != 1 {
 			return nil, typeErr(first.GetToken(), "List type requires 1 element type argument")
@@ -655,80 +628,6 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				case BindType:
 					return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 				}
-			}
-		} else if b, isMod, rErr := ResolveModuleMemberBinding(first, env); isMod {
-			if rErr != nil {
-				return nil, rErr
-			}
-			switch b.Kind {
-			case BindAlias:
-				al := b.Def.(*ast.TypeAlias)
-				if len(al.TypeParams) == 0 {
-					return nil, typeErr(first.GetToken(), "alias %s does not take type arguments", al.Name.Value)
-				}
-				if len(rest.Value) != len(al.TypeParams) {
-					return nil, typeErr(first.GetToken(), "alias %s expects %d type argument(s), got %d",
-						al.Name.Value, len(al.TypeParams), len(rest.Value))
-				}
-				argTypes := make([]ast.TypeAsserter, len(rest.Value))
-				for i, argNode := range rest.Value {
-					at, err := evalTypeExprRec(typeName, argNode, env, rec)
-					if err != nil {
-						return nil, err
-					}
-					argTypes[i] = at
-				}
-				inst, err := al.Instantiate(argTypes)
-				if err != nil {
-					return nil, typeErr(first.GetToken(), "%v", err)
-				}
-				return inst, nil
-			case BindNominalDef:
-				def := b.Def.(*ast.NominalDef)
-				if len(rest.Value) != len(def.TypeParams) {
-					kind := "type"
-					if def.IsStruct {
-						kind = "struct"
-					}
-					return nil, typeErr(first.GetToken(), "%s %s expects %d type argument(s), got %d",
-						kind, def.Name.Value, len(def.TypeParams), len(rest.Value))
-				}
-				guardedRec := rec.withGuarded()
-				argTypes := make([]ast.TypeAsserter, len(rest.Value))
-				for i, argNode := range rest.Value {
-					at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
-					if err != nil {
-						return nil, err
-					}
-					argTypes[i] = at
-				}
-				return &ast.NominalType{
-					Token:    first.GetToken(),
-					Def:      def,
-					TypeArgs: argTypes,
-				}, nil
-			case BindEnumDef:
-				def := b.Def.(*ast.EnumDef)
-				if len(rest.Value) != len(def.TypeParams) {
-					return nil, typeErr(first.GetToken(), "enum %s expects %d type argument(s), got %d",
-						def.Name.Value, len(def.TypeParams), len(rest.Value))
-				}
-				guardedRec := rec.withGuarded()
-				argTypes := make([]ast.TypeAsserter, len(rest.Value))
-				for i, argNode := range rest.Value {
-					at, err := evalTypeExprRec(typeName, argNode, env, guardedRec)
-					if err != nil {
-						return nil, err
-					}
-					argTypes[i] = at
-				}
-				return &ast.EnumType{
-					Token:    first.GetToken(),
-					Def:      def,
-					TypeArgs: argTypes,
-				}, nil
-			case BindType:
-				return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 			}
 		} else if al, ok := first.(*ast.TypeAlias); ok {
 			if len(al.TypeParams) == 0 {

@@ -1,19 +1,19 @@
-import core [Err Ok Empty Result]
+import core [Empty]
 import core/cmd [$!]
 import core/os [eprintln]
 import task [deftask $]
 
 let default_app "lisp-pic"
 
-anno run_vet [] (Result Str Unit)
+anno run_vet [] (Result Unit Str)
 defn run_vet []
     $ go vet "./..."
 
-anno run_go_tests [] (Result Str Unit)
+anno run_go_tests [] (Result Unit Str)
 defn run_go_tests []
     $ go test "./..."
 
-anno run_lm_tests [(Vec Str)] (Result Str Unit)
+anno run_lm_tests [(Vec Str)] (Result Unit Str)
 defn run_lm_tests [paths]
     $ go run main.go test ~..paths
 
@@ -47,23 +47,23 @@ deftask vet
 deftask check
     :doc "Run formatting, vet, Go tests, and lm tests"
     match ($! gofmt -l ".")
-        (Err e)
-            Err (e :message)
+        (Error e)
+            Error (e :message)
         (Ok out)
             let unformatted ((out :stdout).trim)
             if (unformatted.empty?)
                 match (run_vet)
-                    (Err e)
-                        Err e
+                    (Error e)
+                        Error e
                     (Ok _)
                         match (run_go_tests)
-                            (Err e)
-                                Err e
+                            (Error e)
+                                Error e
                             (Ok _)
                                 run_lm_tests []
                 do
                     eprintln "Unformatted files:\n" unformatted
-                    Err "gofmt check failed"
+                    Error "gofmt check failed"
 
 deftask clean
     :doc "Remove built binary"

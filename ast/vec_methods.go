@@ -14,8 +14,8 @@ type BuiltinVecHandlers struct {
 
 // NewBuiltinVecMethods builds the built-in inherent method table for `Vec`:
 //   - len  : (Fn [(Vec a)] Int)
-//   - get  : (Fn [(Vec a) Int] (Maybe a))
-//   - set  : (Fn [(Vec a) Int a] (Maybe (Vec a)))
+//   - get  : (Fn [(Vec a) Int] (Option a))
+//   - set  : (Fn [(Vec a) Int a] (Option (Vec a)))
 //   - push : (Fn [(Vec a) a] (Vec a))
 func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMethod {
 	ConnectCircularReferences()
@@ -27,8 +27,8 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 
 	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
 	vecOfA := &VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: tvA}
-	maybeOfA := MaybeOf(tvA)
-	maybeVecOfA := MaybeOf(vecOfA)
+	optOfA := OptionOf(tvA)
+	optVecOfA := OptionOf(vecOfA)
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
 		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}
@@ -58,12 +58,12 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 		"get": makeMethod("get", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{vecOfA, AIntType},
-			ReturnType: maybeOfA,
+			ReturnType: optOfA,
 		}, h.Get),
 		"set": makeMethod("set", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{vecOfA, AIntType, tvA},
-			ReturnType: maybeVecOfA,
+			ReturnType: optVecOfA,
 		}, h.Set),
 		"push": makeMethod("push", &FnType{
 			TypeParams: []string{"a"},

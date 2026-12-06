@@ -2,7 +2,7 @@
 ; Splits raw argv tokens into positional args, bare flags (Flags), and
 ; key-value options (Kwargs) using standard Unix/GNU flag conventions.
 
-import core [Maybe Empty and derive]
+import core [Empty and derive]
 import core/os os
 
 derive [Eq]
@@ -51,9 +51,9 @@ impl Empty Kwargs
         = (items.len) 0
 
 impl Kwargs
-    anno get [Kwargs Str] (Maybe Str)
+    anno get [Kwargs Str] (Option Str)
     msg get [(Kwargs items) name]
-        anno go [Int] (Maybe Str)
+        anno go [Int] (Option Str)
         defn go [i]
             if (i.< 0)
                 None
@@ -120,11 +120,7 @@ defn parse_args [raw]
             None
                 false
             (Some ch)
-                match (ch.parse_int)
-                    None
-                        false
-                    (Some _)
-                        true
+                (ch.parse_int).some?
 
     anno is_flag_token? [Str] Bool
     defn is_flag_token? [tok]
@@ -209,12 +205,12 @@ defn parse_args [raw]
 
 anno args [] (Vec Str)
 defn args []
-    (parse_args (os.args)) :args
+    (parse_args (os/args)) :args
 
 anno flags [] Flags
 defn flags []
-    (parse_args (os.args)) :flags
+    (parse_args (os/args)) :flags
 
 anno kwargs [] Kwargs
 defn kwargs []
-    (parse_args (os.args)) :kwargs
+    (parse_args (os/args)) :kwargs

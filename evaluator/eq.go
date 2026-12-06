@@ -164,7 +164,7 @@ func builtinEqHandlers() *ast.BuiltinEqHandlers {
 		List:    listEqNative,
 		Vec:     vecEqNative,
 		Struct:  structEqNative,
-		Maybe:   enumEqNative,
+		Option:  enumEqNative,
 		Result:  enumEqNative,
 	}
 }

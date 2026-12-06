@@ -40,14 +40,14 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn`, `msg`, or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`let`, `local`, `match`, `defn`, `msg`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
   - **Why:** Keeps `Environment.store`, `anno` signatures, higher-order functions, and future deep destructuring simple and unambiguous.
   - Trailing variadic `[..xs]` is supported.
-  - For optional values, use the prelude `Maybe` enum (`None` / `(Some a)`) or an options `struct`.
+  - For optional values, use the prelude `Option` enum (`None` / `(Some a)`) or an options `struct`.
 
 ---
 
 ## Polymorphism: `protocol`, `impl`, and Generics
 
 - **Strict nominal dispatch (Option P1):** `type UserId Int` creates a distinct concrete type (not an alias) and does **not** inherit `Int`'s protocol impls — it must opt in explicitly via `impl Proto UserId`.
-- **No automatic wrap/unwrap coercion for nominal `type` / `struct`:** Explicit construction (`MyInt ...`, `User {...}`) and extraction (`unwrap` / destructuring / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Err`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites). `(unwrap x)` works uniformly on both nominal `type` wrappers and nominal `struct` records (returning the underlying immutable unnamed struct in O(1)).
+- **No automatic wrap/unwrap coercion for nominal `type` / `struct`:** Explicit construction (`MyInt ...`, `User {...}`) and extraction (`unwrap` / destructuring / `match`) preserve nominal safety (preventing `Int`/`YourInt` leaks, keeping `Error`/`Result` and validated types sound, and keeping Phase 2 a pure checker without hidden AST rewrites). `(unwrap x)` works uniformly on both nominal `type` wrappers and nominal `struct` records (returning the underlying immutable unnamed struct in O(1)).
 - **Existential 1-parameter protocols:** A 1-parameter protocol can also be used directly as an existential type in `anno` and `match` (single-dispatch methods only; multi-position methods like `combine [a a] a` require a constrained generic with `where`).
 - **Elm-style capitalization (enforced):** Capitalized (`A-Z`) for types and protocols; lowercase (`a-z`) for type variables and `match` catch-all bindings.
 - **Rank-1 erased generics with `where`:** Generic functions use lowercase type variables in `anno` with optional `where` protocol constraints, erased after Phase 2 with zero runtime overhead:
@@ -59,21 +59,21 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Blanket / generic `impl` with coherence:** Parameterized impls (e.g. `impl Printable (List a)` with `where (Printable a)`) are checked under strict non-overlap coherence.
 - **Built-in `Eq` protocol & `=`:**
   - `protocol Eq [a]` with `anno = [a a] Bool`, plus constrained variadic top-level `= : (Fn [a a ..a] Bool where (Eq a))`.
-  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, and prelude `(Maybe a) where (Eq a)` and `(Result e t) where (Eq e) (Eq t)`.
+  - Go-backed built-in impls for `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, and prelude `(Option a) where (Eq a)` and `(Result t e) where (Eq t) (Eq e)`.
   - Untagged unions (`(Union ...)`, recursive unions) and `Expr` satisfy `Eq` when every variant satisfies `Eq` (returning `false` at runtime when active variants differ).
-  - Nominal `struct`/`type`/`enum` opt in explicitly via `impl Eq MyType` (or `derive [Eq]`); containers (`List`, `Vec`, unnamed `Struct`, `Maybe`, `Result`) dispatch element/field-wise through `Eq.=`.
+  - Nominal `struct`/`type`/`enum` opt in explicitly via `impl Eq MyType` (or `derive [Eq]`); containers (`List`, `Vec`, unnamed `Struct`, `Option`, `Result`) dispatch element/field-wise through `Eq.=`.
 
 ---
 
 ## Type System & Data Modeling
 
 - **Three complementary sum/open-type tools (`enum` vs. `Union` vs. `Any`):**
-  - **`enum` (tagged algebraic data types):** First-class nominal sum types (`enum Color ...`, `enum Maybe [a] ...`, `enum Result [e t] ...`) with qualified variant constructors (`Color.Red`, `(Shape.Circle 5)`), exhaustive compile-time `match` checking, inherent/protocol `impl`s, and `derive [Eq]`. `enum` types have no implicit zero value (struct fields of enum type must be explicitly initialized) and do not support `unwrap` (use `match`).
+  - **`enum` (tagged algebraic data types):** First-class nominal sum types (`enum Color ...`, `enum Option [a] ...`, `enum Result [t e] ...`) with **Elm-style module-scoped variant constructors** (`Red`, `(Circle 5)`, unique per module, exported automatically alongside the enum), exhaustive compile-time `match` checking, inherent/protocol `impl`s, and `derive [Eq]`. `enum` types have no implicit zero value (struct fields of enum type must be explicitly initialized) and do not support `unwrap` (use `match`).
   - **Untagged `Union`:** Open/ad-hoc structural unions (e.g. `(Union Int Str)`, recursive `alias Tree [a] (Union a (List (Tree a)))`, and closed `Expr`), also checked for `match` exhaustiveness in Phase 2.
   - **`Any`:** Universal top type (Go's `any`), separate from `Expr`.
-- **No `nil`/`Nil` — `Unit`/`unit`, prelude `Maybe`/`Result`, and strict `Bool` `if`:**
+- **No `nil`/`Nil` — `Unit`/`unit`, prelude `Option`/`Result`, and strict `Bool` `if`:**
   - **`Unit` (`unit`)** is the sole empty/side-effect return type (for `print`, `println`, `impl`, `exit`, and 1-armed `if`), never representing absence of data.
-  - **Prelude `Maybe` and `Result` enums:** Built into the root environment (`Maybe` with unqualified prelude constructors `None` and `Some`; `Result` with `Err` and `Ok`, and also re-exported from `core` for import compatibility). All fallible/optional builtins (`car`, `Vec.get`, `Vec.set`, `Str.slice`, `Str.split_once`, `Str.parse_int`, `os.env`, `cli.Kwargs.get`) return `(Maybe ...)`, eliminating the `Maybe (Maybe a)` collapse hazard and removing nullability from the language.
+  - **Prelude `Option` and `Result` enums (Rust/OCaml naming):** Built into the root environment (`Option [a]` with `None` and `Some a`; `Result [t e]` with `Ok t` and `Error e`, success type first, error type second; plus built-in inherent methods `Option.some?`, `Option.none?`, `Option.unwrap_or`, `Result.ok?`, `Result.error?`, `Result.unwrap_or`). All fallible/optional builtins (`car`, `Vec.get`, `Vec.set`, `Str.slice`, `Str.split_once`, `Str.parse_int`, `os/env`, `cli/Kwargs.get`) return `(Option ...)`, eliminating the `Option (Option a)` collapse hazard and removing nullability from the language.
   - **Strict `Bool` `if` and 1-armed `Unit` `if`:** `if` requires a strict `Bool` condition (no truthiness coercion). A 2-armed `if cond then else` returns the combined branch type; a 1-armed `if cond body` requires `body : Unit` and returns `Unit` (`unit` when `cond` is `false`).
   - **Closed `Expr` union:** `Union Unit Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct`.
 - **Unified `type` and `alias`:** `type` handles concrete (`type UserId Int`) and parameterized (`type Tag [a] a`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Tree [a] (Union a (List (Tree a)))`).
@@ -153,10 +153,11 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Modules & Naming
 
-- **Directory-based modules:** Resolved starting from the project root (directory containing `main.go`), e.g. `core` or `core/int`.
-  - `import module/path`
-  - `import module/path alias`
+- **Directory-based modules & `<module>/<member>` qualification:** Resolved starting from the project root (directory containing `main.go`), e.g. `core` or `core/os`.
+  - `import module/path` (`module/path/name`)
+  - `import module/path alias` (`alias/name`, `alias/Type.msg`, `alias/macro`)
   - `import module/path [add sub]`
+  - Using `/` for module members keeps `.` strictly for messages (`val.msg`, `Type.msg`, `Protocol.msg`) and `:keyword` strictly for struct fields (`user :name`).
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 
 ---
@@ -165,7 +166,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 - **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (`derive [Eq]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
-- **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/maybe`, `core/result` with `map`, `filter`, `reduce`, `unwrap_or` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
+- **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/option`, `core/result` with `map`, `filter`, `reduce`, `and_then` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
 - **List destructuring in `match`** (ergonomic list head/tail and literal list patterns to simplify macro writing without manual `car`/`cdr` nesting).

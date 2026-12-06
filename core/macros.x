@@ -210,16 +210,15 @@ defmacro derive [protos def_form]
                             cdr vl
                         _
                             '()
-                let qual `(. ~name ~v_name)
                 let clause
                     match (car v_payloads)
                         None
-                            `([~qual ~qual] true)
+                            `([~v_name ~v_name] true)
                         (Some _)
                             local [xs (gen_syms v_payloads "x")
                                    ys (gen_syms v_payloads "y")
-                                   pat_a (cons qual xs)
-                                   pat_b (cons qual ys)
+                                   pat_a (cons v_name xs)
+                                   pat_b (cons v_name ys)
                                    eq_body (build_eq_chain xs ys)]
                                 `([~pat_a ~pat_b] ~eq_body)
                 cons clause (build_enum_clauses (cdr vs))

@@ -27,6 +27,14 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "Bool", true
 	case *ast.StructType:
 		return "Struct", true
+	case *ast.EnumType:
+		if v.Def == ast.OptionDef {
+			return "Option", true
+		}
+		if v.Def == ast.ResultDef {
+			return "Result", true
+		}
+		return "", false
 	case *ast.Union:
 		if len(v.Variants) == 0 || seen[v] {
 			return "", false

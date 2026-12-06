@@ -467,23 +467,27 @@ func TestModuleQualifiedSelectorsTypeChecking(t *testing.T) {
 	code := `
 import m
 
-anno get_name [m.User] Str
+anno get_name [m/User] Str
 defn get_name [u]
     u :name
 
-anno get_box [(m.Box Int)] Int
+anno get_box [(m/Box Int)] Int
 defn get_box [b]
     b :val
 
-let u (m.User {:name "alice"})
-let b (m.Box {:val (m.add 20 22)})
+let u (m/User {:name "alice"})
+let b (m/Box {:val (m/add 20 22)})
 concat (get_name u) ":" (str (get_box b))
 `
 	got, err := checkSelectorCode(t, newTestTypeEnv(), loader, code)
 	require.NoError(t, err)
 	assert.Equal(t, ast.AStrType, got)
 
-	_, err = checkSelectorCode(t, newTestTypeEnv(), loader, "import m\nm.does_not_exist\n")
+	_, err = checkSelectorCode(t, newTestTypeEnv(), loader, "import m\nm/does_not_exist\n")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "does not export 'does_not_exist'")
+
+	_, err = checkSelectorCode(t, newTestTypeEnv(), loader, "import m\nm.User\n")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot use '.' on module 'm'; use 'm/User' instead")
 }

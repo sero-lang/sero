@@ -225,21 +225,21 @@ func TestREPLEnumDefinitionAndImplRedefinition(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "Color", evalSession(session, "enum Color\n    Red\n    Rgb Int Int Int"))
-	assert.Equal(t, "Red : Color", evalSession(session, `let c Color.Red`))
-	assert.Equal(t, "(Rgb 1 2 3) : Color", evalSession(session, `let rgb (Color.Rgb 1 2 3)`))
+	assert.Equal(t, "Red : Color", evalSession(session, `let c Red`))
+	assert.Equal(t, "(Rgb 1 2 3) : Color", evalSession(session, `let rgb (Rgb 1 2 3)`))
 
-	impl1 := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Color.Red\n                \"red\"\n            (Color.Rgb _ _ _)\n                \"rgb\""
+	impl1 := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Red\n                \"red\"\n            (Rgb _ _ _)\n                \"rgb\""
 	assert.Equal(t, "unit : Unit", evalSession(session, impl1))
 	assert.Equal(t, `"red" : Str`, evalSession(session, `c.label`))
 	assert.Equal(t, `"rgb" : Str`, evalSession(session, `rgb.label`))
 
 	// Failed edit rolls back cleanly.
-	badImpl := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Color.Red\n                \"only-red\""
+	badImpl := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Red\n                \"only-red\""
 	assert.Contains(t, evalSession(session, badImpl), "non-exhaustive match")
 	assert.Equal(t, `"red" : Str`, evalSession(session, `c.label`))
 
 	// Successful edit replaces inherent impl.
-	impl2 := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Color.Red\n                \"RED\"\n            (Color.Rgb r _ _)\n                concat \"R=\" (str r)"
+	impl2 := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Red\n                \"RED\"\n            (Rgb r _ _)\n                concat \"R=\" (str r)"
 	assert.Equal(t, "unit : Unit", evalSession(session, impl2))
 	assert.Equal(t, `"RED" : Str`, evalSession(session, `c.label`))
 	assert.Equal(t, `"R=1" : Str`, evalSession(session, `rgb.label`))

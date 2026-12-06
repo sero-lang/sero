@@ -25,28 +25,31 @@ func IsDotList(node ast.Node) (target ast.Node, member *ast.Symbol, dotTok *toke
 	return l.Value[1], mem, nodeToken(l.Value[0], l.GetToken()), true
 }
 
-// ResolveModuleMemberBinding resolves `(. mod member)` when `mod` is bound as a module in env.
-// Returns (binding, true, err) if node is a module selector, or (Binding{}, false, nil) otherwise.
+// ResolveModuleMemberBinding resolves `<module>/<member>` (e.g. `os/args`, `m/User`, `core/os/args`)
+// when `<module>` is bound as a module in env.
+// Returns (binding, true, err) if node is a module-qualified symbol, or (Binding{}, false, nil) otherwise.
 func ResolveModuleMemberBinding(node ast.Node, env *TypeEnv) (Binding, bool, error) {
-	target, member, _, ok := IsDotList(node)
-	if !ok {
-		return Binding{}, false, nil
-	}
-	modSym, isSym := target.(*ast.Symbol)
+	sym, isSym := node.(*ast.Symbol)
 	if !isSym {
 		return Binding{}, false, nil
 	}
-	b, found := env.Get(modSym.Value)
+	idx := strings.LastIndexByte(sym.Value, '/')
+	if idx <= 0 || idx >= len(sym.Value)-1 {
+		return Binding{}, false, nil
+	}
+	modName := sym.Value[:idx]
+	memberName := sym.Value[idx+1:]
+	b, found := env.Get(modName)
 	if !found || b.Kind != BindModule {
 		return Binding{}, false, nil
 	}
 	mod := b.Def.(*ast.Module)
-	exported, exists := mod.Exports[member.Value]
+	exported, exists := mod.Exports[memberName]
 	if !exists {
-		return Binding{}, true, typeErr(member.GetToken(), "module %s does not export '%s'", mod.String(), member.Value)
+		return Binding{}, true, typeErr(sym.GetToken(), "module %s does not export '%s'", mod.String(), memberName)
 	}
 	if _, isMacro := exported.(*ast.Macro); isMacro {
-		return Binding{}, true, typeErr(member.GetToken(), "macro '%s' cannot be referenced via module selector; import it with [%s]", member.Value, member.Value)
+		return Binding{}, true, typeErr(sym.GetToken(), "macro '%s' cannot be used as a value", memberName)
 	}
 	var clonedProtos map[*ast.Protocol]*ast.Protocol
 	if st := env.rootState(); st != nil {
@@ -54,12 +57,12 @@ func ResolveModuleMemberBinding(node ast.Node, env *TypeEnv) (Binding, bool, err
 	}
 	resolved, ok := BindingFromNode(exported, clonedProtos)
 	if !ok {
-		return Binding{}, true, typeErr(member.GetToken(), "module export '%s.%s' cannot be used here", mod.String(), member.Value)
+		return Binding{}, true, typeErr(sym.GetToken(), "module export '%s/%s' cannot be used here", mod.String(), memberName)
 	}
 	return resolved, true, nil
 }
 
-// resolveNamedBinding resolves either a plain symbol or a module-qualified selector `mod.Name`.
+// resolveNamedBinding resolves either a module-qualified symbol `mod/Name` or a plain symbol `Name`.
 func resolveNamedBinding(node ast.Node, env *TypeEnv) (Binding, bool, error) {
 	if b, isMod, err := ResolveModuleMemberBinding(node, env); isMod {
 		return b, err == nil, err
@@ -82,29 +85,13 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	}
 	dotTok := nodeToken(first, form.GetToken())
 
-	// Case 1: Module member access (`mod.fn`, `mod.val`, `mod.User`).
-	if b, isMod, err := ResolveModuleMemberBinding(form, env); isMod {
-		if err != nil {
-			return nil, err
-		}
-		switch b.Kind {
-		case BindValue, BindType, BindProtocol:
-			return b.Type, nil
-		case BindAlias:
-			if b.Type != nil {
-				return b.Type, nil
-			}
-			return nil, typeErr(memberSym.GetToken(), "'%s' cannot be used as a value", memberSym.Value)
-		default:
-			return nil, typeErr(memberSym.GetToken(), "'%s' cannot be used as a value", memberSym.Value)
-		}
-	}
-
-	// Case 2: Type or Protocol unbound message expression (`User.show`, `Box.get`, `Int.=`, `Printable.show`).
+	// Case 1: Type or Protocol unbound message expression (`User.show`, `Box.get`, `Int.=`, `Printable.show`, `m/User.show`).
 	target := rest.Value[0]
 	if b, found, err := resolveNamedBinding(target, env); err != nil {
 		return nil, err
-	} else if found && b.Kind != BindValue && b.Kind != BindModule {
+	} else if found && b.Kind == BindModule {
+		return nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
+	} else if found && b.Kind != BindValue {
 		return c.resolveTypeMessageExpr(dotTok, target, b, memberSym, env)
 	}
 
@@ -173,11 +160,13 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 
 	case BindNominalDef, BindEnumDef:
 		host := b.Def.(ast.MethodHost)
-		if enumDef, isEnum := host.(*ast.EnumDef); isEnum && ast.IsUppercaseIdent(memberSym.Value) {
-			return resolveEnumVariantSelection(enumDef, memberSym)
-		}
 		if m, exists := env.GetNominalMethod(host, memberSym.Value); exists {
 			return m.Sig, nil
+		}
+		if host == ast.OptionDef || host == ast.ResultDef {
+			if m, exists := env.GetBuiltinMethod(host.DefName().Value, memberSym.Value); exists {
+				return m.Sig, nil
+			}
 		}
 		rawPFs := append([]*ast.ProtocolFn(nil), env.GetNominalProtocolFns(host, memberSym.Value)...)
 		for _, proto := range env.AllProtocols() {
@@ -233,9 +222,6 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 	case BindType:
 		targetType := b.Type
 		if et, ok := targetType.(*ast.EnumType); ok {
-			if ast.IsUppercaseIdent(memberSym.Value) {
-				return resolveEnumVariantSelection(et.Def, memberSym)
-			}
 			if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
 				return InstantiateInherentMethodSig(m, et.TypeArgs), nil
 			}
@@ -463,41 +449,12 @@ func instantiateBlanketSigForReceiver(callTok *tokens.Token, sig *ast.FnType, re
 func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	target, memberSym, dotTok, _ := IsDotList(dotForm)
 
-	// 1. Module export call (`m.User {name "a"}`, `m.Box {value 1}`, `m.add 1 2`).
-	if b, isMod, err := ResolveModuleMemberBinding(dotForm, env); isMod {
-		if err != nil {
-			return nil, err
-		}
-		switch b.Kind {
-		case BindType:
-			if et, isEnum := b.Type.(*ast.EnumType); isEnum {
-				return nil, typeErr(dotTok, "enum %s cannot be called directly; construct a variant with %s.<Variant>", et.Def.Name.Value, et.Def.Name.Value)
-			}
-			return c.checkTypeConstruction(dotTok, memberSym.Value, b.Type, rest, env)
-		case BindNominalDef:
-			return c.checkGenericNominalConstruction(memberSym, b.Def.(*ast.NominalDef), rest, env)
-		case BindEnumDef:
-			def := b.Def.(*ast.EnumDef)
-			return nil, typeErr(dotTok, "enum %s cannot be called directly; construct a variant with %s.<Variant>", def.Name.Value, def.Name.Value)
-		case BindAlias:
-			al := b.Def.(*ast.TypeAlias)
-			if len(al.TypeParams) > 0 {
-				return nil, typeErr(memberSym.GetToken(), "parameterized alias %s cannot be called as a value constructor", al.Name.Value)
-			}
-			return c.checkTypeConstruction(dotTok, memberSym.Value, al.Resolved, rest, env)
-		case BindProtocol:
-			return nil, typeErr(memberSym.GetToken(), "cannot construct protocol %s directly", memberSym.Value)
-		case BindModule:
-			return nil, typeErr(memberSym.GetToken(), "module %s is not callable", memberSym.Value)
-		default:
-			return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", target.String(), memberSym.Value), b.Type, rest, env)
-		}
-	}
-
-	// 2. Type or Protocol message expression call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`).
+	// 1. Type or Protocol message expression call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
 	if b, found, err := resolveNamedBinding(target, env); err != nil {
 		return nil, err
-	} else if found && b.Kind != BindValue && b.Kind != BindModule {
+	} else if found && b.Kind == BindModule {
+		return nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
+	} else if found && b.Kind != BindValue {
 		calleeType, err := c.resolveTypeMessageExpr(dotTok, target, b, memberSym, env)
 		if err != nil {
 			return nil, err

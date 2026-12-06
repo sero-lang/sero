@@ -14,10 +14,13 @@ import (
 func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	isBareIndent := form.Token.Type == tokens.INDENT && len(rest.Value) == 0
 
-	// Bare single-element indented line (e.g. `u`, 0-arg `answer`, `u.name`, 0-arg `u.show`, or `42`):
+	// Bare single-element indented line (e.g. `u`, 0-arg `answer`, `os/args`, `u.name`, 0-arg `u.show`, or `42`):
 	if isBareIndent {
 		if sym, ok := first.(*ast.Symbol); ok {
-			b, found := env.Get(sym.Value)
+			b, found, err := resolveNamedBinding(sym, env)
+			if err != nil {
+				return nil, err
+			}
 			if !found {
 				return nil, typeErr(sym.GetToken(), "Undeclared symbol %s", sym.Value)
 			}
@@ -51,28 +54,31 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 	}
 	callTok := nodeToken(first, form.GetToken())
 
-	// Dot-selector call head: `u.greet "hi"`, `(u.show)`, `m.User {...}`, `Printable.show u`, `User.show u`.
+	// Dot-selector call head: `u.greet "hi"`, `(u.show)`, `Printable.show u`, `User.show u`, `m/User.greet u "hi"`.
 	if _, _, _, isDot := IsDotList(first); isDot {
 		return c.checkDirectDotCall(callTok, first.(*ast.List), rest, env)
 	}
 
-	// Check if callee is a type, generic nominal def, alias, or protocol symbol.
+	// Check if callee is a type, generic nominal def, alias, or protocol symbol (plain or `mod/Name`).
 	if sym, ok := first.(*ast.Symbol); ok {
-		b, found := env.Get(sym.Value)
+		b, found, err := resolveNamedBinding(sym, env)
+		if err != nil {
+			return nil, err
+		}
 		if !found {
 			return nil, typeErr(sym.GetToken(), "Undeclared function %s", sym.Value)
 		}
 		switch b.Kind {
 		case BindType:
 			if et, isEnum := b.Type.(*ast.EnumType); isEnum {
-				return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct a variant with %s.<Variant>", et.Def.Name.Value, et.Def.Name.Value)
+				return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct one of its variants instead", et.Def.Name.Value)
 			}
 			return c.checkTypeConstruction(sym.GetToken(), sym.Value, b.Type, rest, env)
 		case BindNominalDef:
 			return c.checkGenericNominalConstruction(sym, b.Def.(*ast.NominalDef), rest, env)
 		case BindEnumDef:
 			def := b.Def.(*ast.EnumDef)
-			return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct a variant with %s.<Variant>", def.Name.Value, def.Name.Value)
+			return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct one of its variants instead", def.Name.Value)
 		case BindAlias:
 			al := b.Def.(*ast.TypeAlias)
 			if len(al.TypeParams) > 0 {

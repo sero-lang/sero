@@ -5,26 +5,26 @@
 | Name | Signature / Purpose |
 |---|---|
 | `+` | `(Fn [..Int] Int)` — integer addition |
-| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Maybe a) where (Eq a)` and `(Result e t) where (Eq e) (Eq t)`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
+| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)` and `(Result t e) where (Eq t) (Eq e)`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `str` | `(Fn [..Any] Str)` — stringify and concatenate values |
-| `car` | `(Fn [(List a)] (Maybe a))` — first element of a list (`Some x`, or `None` if empty) |
+| `car` | `(Fn [(List a)] (Option a))` — first element of a list (`Some x`, or `None` if empty) |
 | `cdr` | `(Fn [(List a)] (List a))` — rest of a list |
 | `cons` | `(Fn [a (List a)] (List a))` — prepend element to a list |
 | `append` | `(Fn [..(List a)] (List a))` — concatenate lists |
 | `Vec.len` | `(Fn [(Vec a)] Int)` — number of elements in a vector (`v.len`) |
-| `Vec.get` | `(Fn [(Vec a) Int] (Maybe a))` — indexed lookup (`v.get i`; `None` if out of bounds) |
-| `Vec.set` | `(Fn [(Vec a) Int a] (Maybe (Vec a)))` — immutable copy with index `i` updated (`v.set i x`; `None` if out of bounds) |
+| `Vec.get` | `(Fn [(Vec a) Int] (Option a))` — indexed lookup (`v.get i`; `None` if out of bounds) |
+| `Vec.set` | `(Fn [(Vec a) Int a] (Option (Vec a)))` — immutable copy with index `i` updated (`v.set i x`; `None` if out of bounds) |
 | `Vec.push` | `(Fn [(Vec a) a] (Vec a))` — immutable copy with element appended (`v.push x`) |
 | `Str.len` | `(Fn [Str] Int)` — Unicode rune length (`s.len`) |
 | `Str.starts_with?` / `ends_with?` / `contains?` | `(Fn [Str Str] Bool)` — prefix, suffix, and substring predicates |
 | `Str.trim` / `trim_prefix` / `trim_suffix` | `(Fn [Str] Str)` / `(Fn [Str Str] Str)` — whitespace and affix trimming |
 | `Str.replace` | `(Fn [Str Str Str] Str)` — replace all occurrences (`s.replace old new`) |
-| `Str.split` / `split_once` | `(Fn [Str Str] (Vec Str))` / `(Fn [Str Str] (Maybe [Str Str]))` — full split or first split on delimiter |
-| `Str.slice` | `(Fn [Str Int Int] (Maybe Str))` — rune-indexed half-open slice `[start, end)` (`None` if out of bounds) |
+| `Str.split` / `split_once` | `(Fn [Str Str] (Vec Str))` / `(Fn [Str Str] (Option [Str Str]))` — full split or first split on delimiter |
+| `Str.slice` | `(Fn [Str Int Int] (Option Str))` — rune-indexed half-open slice `[start, end)` (`None` if out of bounds) |
 | `Str.upper` / `lower` | `(Fn [Str] Str)` — uppercase / lowercase conversion |
-| `Str.parse_int` | `(Fn [Str] (Maybe Int))` — strict base-10 integer parse (`None` on invalid input or overflow) |
+| `Str.parse_int` | `(Fn [Str] (Option Int))` — strict base-10 integer parse (`None` on invalid input or overflow) |
 | `Int.+` / `Int.-` | `(Fn [Int Int] Int)` — binary integer addition and subtraction messages (`a.+ b`, `a.- b`) |
 | `Int.<` / `<=` / `>` / `>=` | `(Fn [Int Int] Bool)` — integer ordering comparison messages (`a.< b`, etc.) |
 | `Bool.not` | `(Fn [Bool] Bool)` — boolean negation message (`flag.not`, `(v.empty?).not`) |
@@ -34,15 +34,17 @@
 | `println` | `(Fn [..Any] Unit)` — print values to stdout with a trailing newline |
 | `source_loc` | `(Fn [Any] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
 | `gensym` | `(Fn [Str] Symbol)` — generate a unique lowercase-initial symbol for macro hygiene (`(gensym "opts")`) |
-| `Maybe` / `None` / `Some` | Built-in prelude `enum Maybe [a]` with variants `None` and `Some a` (also re-exported from `core`) |
-| `Result` / `Err` / `Ok` | Built-in prelude `enum Result [e t]` with variants `Err e` and `Ok t` (also re-exported from `core`) |
+| `Option` / `None` / `Some` | Built-in prelude `enum Option [a]` with variants `None` and `Some a` |
+| `Option.some?` / `none?` / `unwrap_or` | `(Fn [(Option a)] Bool)` / `(Fn [(Option a)] Bool)` / `(Fn [(Option a) a] a)` — built-in inherent messages on `Option` |
+| `Result` / `Ok` / `Error` | Built-in prelude `enum Result [t e]` with variants `Ok t` and `Error e` |
+| `Result.ok?` / `error?` / `unwrap_or` | `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e) t] t)` — built-in inherent messages on `Result` |
 | `Any` | Universal top type accepting all runtime values |
 | `Expr` | Union of `Unit`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ## Auto-Imported from `core/` in the REPL
 
 - **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive`
-- **Prelude Enums** (built-in, also re-exported from `core`): `Maybe` (`None`, `Some`), `Result` (`Err`, `Ok`)
+- **Prelude Enums** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`)
 - **Protocols** ([core/empty.x](../../core/empty.x), [core/str.x](../../core/str.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)` and `Str`)
 
 ## Standard Testing Module (`core/testing`)
@@ -58,7 +60,7 @@ Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../.
 | `pass` / `fail` | `pass : (Fn [] Check)` and `defmacro fail [msg]` (recording call-site `:line`/`:col`; underlying `fail_at : (Fn [Str Int Int] Check)`) |
 | `eq` / `neq` | Assertion macros recording call-site `:line`/`:col` (`actual` then `expected`/`unexpected`; underlying `eq_at` / `neq_at : (Fn [a a Int Int] Check where (Eq a))`) |
 | `ok` / `is_false` | Boolean assertion macros recording call-site `:line`/`:col` (underlying `ok_at` / `is_false_at : (Fn [Bool Int Int] Check)`) |
-| `is_none` | `None` assertion macro recording call-site `:line`/`:col` (underlying `is_none_at : (Fn [(Maybe a) Int Int] Check)`) |
+| `is_none` | `None` assertion macro recording call-site `:line`/`:col` (underlying `is_none_at : (Fn [(Option a) Int Int] Check)`) |
 | `all` | `(Fn [..Check] Check)` — combines multiple checks, collecting every failure and its location in order |
 | `label` | `(Fn [Str Check] Check)` — prefixes `:msg` on each failure of a `Check` while preserving `:line` and `:col` |
 | `test` / `test_case` | `defmacro test [name first ..rest]` (hygienic lazy thunk sugar) and `test_case : (Fn [Str (Fn [] Check)] TestCase)` |
@@ -71,14 +73,14 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 
 | Name | Signature / Purpose |
 |---|---|
-| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Maybe Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Maybe Str) :timeout_ms (Maybe Int)}` (with `Eq` impl); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, capture silently with `run : [Command] (Result ExecError Output)`, or stream stdio live with `exec : [Command] (Result ExecError Int)` |
-| `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq` impl); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `(Ok Output)` (not `Err`) |
+| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Option Str) :timeout_ms (Option Int)}` (with `Eq` impl); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, capture silently with `run : [Command] (Result Output ExecError)`, or stream stdio live with `exec : [Command] (Result Int ExecError)` |
+| `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq` impl); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `(Ok Output)` (not `Error`) |
 | `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq` impl); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
 | `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `.push_arg`, `.push_args`, `.push_env`, `.run`, `.exec`) |
-| `run` | `(Fn [Str (Vec Str)] (Result ExecError Output))` — shorthand for `(command prog args).run` (silent capture) |
-| `exec` | `(Fn [Str (Vec Str)] (Result ExecError Int))` — shorthand for `(command prog args).exec` (live stdio streaming) |
-| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command macro built on `command` + `.exec`, returning `(Result ExecError Int)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
-| `$!` | `defmacro $! [..tokens]` — silent capture counterpart to `$`, built on `command` + `.run`, returning `(Result ExecError Output)` |
+| `run` | `(Fn [Str (Vec Str)] (Result Output ExecError))` — shorthand for `(command prog args).run` (silent capture) |
+| `exec` | `(Fn [Str (Vec Str)] (Result Int ExecError))` — shorthand for `(command prog args).exec` (live stdio streaming) |
+| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command macro built on `command` + `.exec`, returning `(Result Int ExecError)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+| `$!` | `defmacro $! [..tokens]` — silent capture counterpart to `$`, built on `command` + `.run`, returning `(Result Output ExecError)` |
 
 ## Process & OS Module (`core/os`)
 
@@ -87,23 +89,23 @@ Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)
 | Name | Signature / Purpose |
 |---|---|
 | `args` | `(Fn [] (Vec Str))` — CLI arguments passed to the running script (empty in REPL/`lm test`) |
-| `env` | `(Fn [Str] (Maybe Str))` — lookup an environment variable (`None` when unset) |
+| `env` | `(Fn [Str] (Option Str))` — lookup an environment variable (`None` when unset) |
 | `eprint` / `eprintln` | `(Fn [..Any] Unit)` — print values to stderr without / with a trailing newline |
 | `exit` | `(Fn [Int] Unit)` — terminate the script cleanly with the given exit status code |
 
 ## CLI Argument Parsing Module (`core/cli`)
 
-Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/cli.x)). Pure-`lm` Unix/GNU flag parser built on top of `core/os.args`, splitting raw argv into positional args, bare flags (`Flags`), and key-value options (`Kwargs`). Preserves flag names verbatim (e.g. `"dry-run"`), expands `-abc` clusters as bare flags only, treats `-` and negative numbers (`-5`, `-3.14`) as values/positionals, and stops flag parsing at `--`:
+Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/cli.x)). Pure-`lm` Unix/GNU flag parser built on top of `core/os/args`, splitting raw argv into positional args, bare flags (`Flags`), and key-value options (`Kwargs`). Preserves flag names verbatim (e.g. `"dry-run"`), expands `-abc` clusters as bare flags only, treats `-` and negative numbers (`-5`, `-3.14`) as values/positionals, and stops flag parsing at `--`:
 
 | Name | Signature / Purpose |
 |---|---|
 | `Flags` | Nominal `type Flags (Vec Str)` (with `Eq`, `Empty` impls) — bare flags only; inherent messages `has? : [Flags Str] Bool`, `count : [Flags Str] Int`, `all : [Flags] (Vec Str)` |
-| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `Empty` impls) — key-value options only; inherent messages `get : [Kwargs Str] (Maybe Str)` (last value wins, `None` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
+| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `Empty` impls) — key-value options only; inherent messages `get : [Kwargs Str] (Option Str)` (last value wins, `None` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
 | `ParsedArgs` | `struct ParsedArgs {:args (Vec Str) :flags Flags :kwargs Kwargs}` (with `Eq` impl) |
 | `parse_args` | `(Fn [(Vec Str)] ParsedArgs)` — pure parser for any raw argument vector |
-| `args` | `(Fn [] (Vec Str))` — parsed positional arguments from `(os.args)` |
-| `flags` | `(Fn [] Flags)` — parsed bare flags from `(os.args)` |
-| `kwargs` | `(Fn [] Kwargs)` — parsed key-value options from `(os.args)` |
+| `args` | `(Fn [] (Vec Str))` — parsed positional arguments from `(os/args)` |
+| `flags` | `(Fn [] Flags)` — parsed bare flags from `(os/args)` |
+| `kwargs` | `(Fn [] Kwargs)` — parsed key-value options from `(os/args)` |
 
 ## Filesystem Module (`core/fs`)
 
@@ -111,7 +113,7 @@ Import explicitly via `import core/fs [...]` ([core/fs/fs.x](../../core/fs/fs.x)
 
 | Name | Signature / Purpose |
 |---|---|
-| `read_file` | `(Fn [Str] (Result Str Str))` — read the entire file at `path` into a `Str`, or return `Err` with the OS error message |
+| `read_file` | `(Fn [Str] (Result Str Str))` — read the entire file at `path` into a `Str`, or return `Error` with the OS error message |
 | `exists?` | `(Fn [Str] Bool)` — return `true` if `path` exists on disk, `false` otherwise |
 
 ## Parser Module (`core/parser`)
@@ -120,4 +122,4 @@ Import explicitly via `import core/parser [...]` ([core/parser/parser.x](../../c
 
 | Name | Signature / Purpose |
 |---|---|
-| `parse` | `(Fn [Str] (Result Str (List Expr)))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection or `eval`), or return `Err` with formatted parser errors |
+| `parse` | `(Fn [Str] (Result (List Expr) Str))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection or `eval`), or return `Error` with formatted parser errors |

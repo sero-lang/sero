@@ -148,7 +148,10 @@ func evalDo(l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, er
 }
 
 func evalSymbol(sym *ast.Symbol, env *ast.Environment) (ast.Node, error) {
-	val, ok := env.Get(sym.Value)
+	val, ok, err := resolveRuntimeNamed(sym, env)
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		return nil, &EvalError{Token: sym.Token, ErrorMsg: fmt.Sprintf("Undeclared symbol %s", sym.Value)}
 	}

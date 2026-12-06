@@ -108,7 +108,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		Token:       &tokens.Token{Type: "builtin", Literal: "Vec"},
 		ElementType: ast.AStrType,
 	}
-	maybeStr := ast.MaybeOf(ast.AStrType)
+	optStr := ast.OptionOf(ast.AStrType)
 	listAny := &ast.ListType{
 		Token:       &tokens.Token{Type: "builtin", Literal: "List"},
 		ElementType: ast.AAnyType,
@@ -127,7 +127,7 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		EvalFn: osEnvBuiltin,
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AStrType},
-			ReturnType: maybeStr,
+			ReturnType: optStr,
 		},
 	})
 	modEnv.Set("__os_eprint", &ast.BuiltIn{

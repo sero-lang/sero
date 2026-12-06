@@ -104,7 +104,7 @@ func BuildStructDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.NominalD
 	for fieldName, ft := range st.Entries {
 		if hasUnguardedNominalCycle(ft.Type, def, make(map[ast.TypeAsserter]bool)) {
 			return nil, typeErr(nodeToken(ft.Field, first.GetToken()),
-				"invalid recursive struct '%s': field %s embeds '%s' directly; guard recursion with Maybe, List, or Vec",
+				"invalid recursive struct '%s': field %s embeds '%s' directly; guard recursion with Option, List, or Vec",
 				nameSym.Value, fieldName, nameSym.Value)
 		}
 	}

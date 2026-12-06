@@ -9,7 +9,7 @@ import (
 )
 
 func TestGenerics(t *testing.T) {
-	t.Run("generic id, const, and unwrap_or with Maybe catch-all narrowing", func(t *testing.T) {
+	t.Run("generic id, const, and unwrap_or with Option catch-all narrowing", func(t *testing.T) {
 		env := setupTestEnv(t)
 
 		code := `
@@ -21,7 +21,7 @@ anno first_of [a b] a
 defn first_of [x y]
     x
 
-anno unwrap_or [(Maybe a) a] a
+anno unwrap_or [(Option a) a] a
 defn unwrap_or [m fallback]
     match m
         None

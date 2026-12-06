@@ -20,17 +20,16 @@ func TestCoreParserExportsAndPrivacy(t *testing.T) {
 }
 
 func TestCoreParserParseAndEval(t *testing.T) {
-	code := `import core [Err]
-import core/parser [parse]
+	code := `import core/parser [parse]
 let good
     match (parse "let a 10\n+ a 5\n")
-        (Err e)
+        (Error e)
             0
         (Ok prog)
             eval prog
 let bad
     match (parse "(+ 1 2")
-        (Err e)
+        (Error e)
             e.contains? "Parser error"
         (Ok _)
             false
@@ -50,12 +49,11 @@ let bad
 }
 
 func TestCoreParserPreservesSyntaxNodesInExprStruct(t *testing.T) {
-	code := `import core [Err]
-import core/parser [parse]
+	code := `import core/parser [parse]
 struct Holder {:ast (List Expr)}
 let src "defn f [..xs]\n    let q 'foo\n    let m {:a ~xs}\n    xs\n"
 match (parse src)
-    (Err e)
+    (Error e)
         e
     (Ok prog)
         let h (Holder {:ast prog})

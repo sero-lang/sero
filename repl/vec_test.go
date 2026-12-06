@@ -18,15 +18,15 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 	assert.Equal(t, "3 : Int", evalSession(session, `v.len`))
 	assert.Equal(t, "false : Bool", evalSession(session, `v.empty?`))
 	assert.Equal(t, "true : Bool", evalSession(session, `[].empty?`))
-	assert.Equal(t, "(Some 20) : (Maybe Int)", evalSession(session, `v.get 1`))
-	assert.Equal(t, "None : (Maybe Int)", evalSession(session, `v.get 99`))
-	assert.Equal(t, "None : (Maybe _)", evalSession(session, `[].get 0`))
+	assert.Equal(t, "(Some 20) : (Option Int)", evalSession(session, `v.get 1`))
+	assert.Equal(t, "None : (Option Int)", evalSession(session, `v.get 99`))
+	assert.Equal(t, "None : (Option _)", evalSession(session, `[].get 0`))
 
 	assert.Equal(t, "[10 20 30 40] : (Vec Int)", evalSession(session, `let v2 (v.push 40)`))
 	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `v`))
 	assert.Contains(t, evalSession(session, `v2.push "bad"`), "expected Int, got Str")
 	assert.Equal(t, "[10 20 30 40 50] : (Vec Int)", evalSession(session, `v2.push 50`))
-	assert.Equal(t, "(Some [99 20 30 40]) : (Maybe (Vec Int))", evalSession(session, `v2.set 0 99`))
+	assert.Equal(t, "(Some [99 20 30 40]) : (Option (Vec Int))", evalSession(session, `v2.set 0 99`))
 
 	// Bound and unbound first-class messages persist static types across REPL lines
 	assert.Equal(t, "<builtin Vec.push> : (Fn [(Vec a) a] (Vec a))", evalSession(session, `Vec.push`))

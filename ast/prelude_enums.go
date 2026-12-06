@@ -4,99 +4,99 @@ import "github.com/sero-lang/lm/tokens"
 
 // Built-in prelude algebraic data types:
 //
-//	enum Maybe [a]
+//	enum Option [a]
 //	    None
 //	    Some a
 //
-//	enum Result [e t]
-//	    Err e
+//	enum Result [t e]
 //	    Ok t
+//	    Error e
 //
-// Registered in NewEnvironment() and typechecker.NewTypeEnv() along with bare
-// variant aliases (`None`, `Some`, `Err`, `Ok`) so builtins (`car`, `Vec.get`,
-// `Str.*`, `os.env`, ...) and user macros always have them in scope.
+// Registered in NewEnvironment() and typechecker.NewTypeEnv() along with their
+// variant constructors (`None`, `Some`, `Ok`, `Error`) so builtins (`car`,
+// `Vec.get`, `Str.*`, `os/env`, ...) and user macros always have them in scope.
 var (
-	MaybeDef  *EnumDef
+	OptionDef *EnumDef
 	ResultDef *EnumDef
 
-	maybeNoneVariant *EnumVariant
-	maybeSomeVariant *EnumVariant
-	resultErrVariant *EnumVariant
-	resultOkVariant  *EnumVariant
+	optionNoneVariant  *EnumVariant
+	optionSomeVariant  *EnumVariant
+	resultOkVariant    *EnumVariant
+	resultErrorVariant *EnumVariant
 )
 
 func init() {
-	maybeTok := &tokens.Token{Type: "builtin", Literal: "Maybe"}
+	optionTok := &tokens.Token{Type: "builtin", Literal: "Option"}
 	noneTok := &tokens.Token{Type: "builtin", Literal: "None"}
 	someTok := &tokens.Token{Type: "builtin", Literal: "Some"}
 	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
 
-	maybeNoneVariant = &EnumVariant{Token: noneTok, Name: "None"}
-	maybeSomeVariant = &EnumVariant{Token: someTok, Name: "Some", Payloads: []TypeAsserter{tvA}}
-	MaybeDef = &EnumDef{
-		Token:      maybeTok,
-		Name:       &Symbol{Token: maybeTok, Value: "Maybe", Type: ASymbolType},
+	optionNoneVariant = &EnumVariant{Token: noneTok, Name: "None"}
+	optionSomeVariant = &EnumVariant{Token: someTok, Name: "Some", Payloads: []TypeAsserter{tvA}}
+	OptionDef = &EnumDef{
+		Token:      optionTok,
+		Name:       &Symbol{Token: optionTok, Value: "Option", Type: ASymbolType},
 		TypeParams: []string{"a"},
-		Variants:   []*EnumVariant{maybeNoneVariant, maybeSomeVariant},
+		Variants:   []*EnumVariant{optionNoneVariant, optionSomeVariant},
 		VariantByName: map[string]*EnumVariant{
-			"None": maybeNoneVariant,
-			"Some": maybeSomeVariant,
+			"None": optionNoneVariant,
+			"Some": optionSomeVariant,
 		},
 	}
 
 	resultTok := &tokens.Token{Type: "builtin", Literal: "Result"}
-	errTok := &tokens.Token{Type: "builtin", Literal: "Err"}
 	okTok := &tokens.Token{Type: "builtin", Literal: "Ok"}
-	tvE := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "e"}, Name: "e"}
+	errTok := &tokens.Token{Type: "builtin", Literal: "Error"}
 	tvT := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "t"}, Name: "t"}
+	tvE := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "e"}, Name: "e"}
 
-	resultErrVariant = &EnumVariant{Token: errTok, Name: "Err", Payloads: []TypeAsserter{tvE}}
 	resultOkVariant = &EnumVariant{Token: okTok, Name: "Ok", Payloads: []TypeAsserter{tvT}}
+	resultErrorVariant = &EnumVariant{Token: errTok, Name: "Error", Payloads: []TypeAsserter{tvE}}
 	ResultDef = &EnumDef{
 		Token:      resultTok,
 		Name:       &Symbol{Token: resultTok, Value: "Result", Type: ASymbolType},
-		TypeParams: []string{"e", "t"},
-		Variants:   []*EnumVariant{resultErrVariant, resultOkVariant},
+		TypeParams: []string{"t", "e"},
+		Variants:   []*EnumVariant{resultOkVariant, resultErrorVariant},
 		VariantByName: map[string]*EnumVariant{
-			"Err": resultErrVariant,
-			"Ok":  resultOkVariant,
+			"Ok":    resultOkVariant,
+			"Error": resultErrorVariant,
 		},
 	}
 }
 
-// MaybeOf constructs the static type `(Maybe elem)` (pass nil for `(Maybe _)`).
-func MaybeOf(elem TypeAsserter) *EnumType {
+// OptionOf constructs the static type `(Option elem)` (pass nil for `(Option _)`).
+func OptionOf(elem TypeAsserter) *EnumType {
 	return &EnumType{
-		Token:    MaybeDef.Token,
-		Def:      MaybeDef,
+		Token:    OptionDef.Token,
+		Def:      OptionDef,
 		TypeArgs: []TypeAsserter{elem},
 	}
 }
 
-// ResultOf constructs the static type `(Result errType okType)`.
-func ResultOf(errType, okType TypeAsserter) *EnumType {
+// ResultOf constructs the static type `(Result okType errType)`.
+func ResultOf(okType, errType TypeAsserter) *EnumType {
 	return &EnumType{
 		Token:    ResultDef.Token,
 		Def:      ResultDef,
-		TypeArgs: []TypeAsserter{errType, okType},
+		TypeArgs: []TypeAsserter{okType, errType},
 	}
 }
 
 // NoneValue returns a runtime `None` *EnumValue.
 func NoneValue() *EnumValue {
 	return &EnumValue{
-		Token:   maybeNoneVariant.Token,
-		Def:     MaybeDef,
+		Token:   optionNoneVariant.Token,
+		Def:     OptionDef,
 		Variant: "None",
-		Type:    MaybeDef.WildcardType(),
+		Type:    OptionDef.WildcardType(),
 	}
 }
 
 // SomeValue wraps val in a runtime `(Some val)` *EnumValue.
 func SomeValue(val Node) *EnumValue {
 	return &EnumValue{
-		Token:   maybeSomeVariant.Token,
-		Def:     MaybeDef,
+		Token:   optionSomeVariant.Token,
+		Def:     OptionDef,
 		Variant: "Some",
 		Args:    []Node{val},
 	}
@@ -105,20 +105,10 @@ func SomeValue(val Node) *EnumValue {
 // SomeConstructor returns the first-class `Some` variant constructor.
 func SomeConstructor() *EnumConstructor {
 	return &EnumConstructor{
-		Token:   maybeSomeVariant.Token,
-		Def:     MaybeDef,
-		Variant: maybeSomeVariant,
-		Type:    MaybeDef.VariantConstructorFnType(maybeSomeVariant),
-	}
-}
-
-// ErrValue wraps errVal in a runtime `(Err errVal)` *EnumValue.
-func ErrValue(errVal Node) *EnumValue {
-	return &EnumValue{
-		Token:   resultErrVariant.Token,
-		Def:     ResultDef,
-		Variant: "Err",
-		Args:    []Node{errVal},
+		Token:   optionSomeVariant.Token,
+		Def:     OptionDef,
+		Variant: optionSomeVariant,
+		Type:    OptionDef.VariantConstructorFnType(optionSomeVariant),
 	}
 }
 
@@ -132,13 +122,13 @@ func OkValue(okVal Node) *EnumValue {
 	}
 }
 
-// ErrConstructor returns the first-class `Err` variant constructor.
-func ErrConstructor() *EnumConstructor {
-	return &EnumConstructor{
-		Token:   resultErrVariant.Token,
+// ErrorValue wraps errVal in a runtime `(Error errVal)` *EnumValue.
+func ErrorValue(errVal Node) *EnumValue {
+	return &EnumValue{
+		Token:   resultErrorVariant.Token,
 		Def:     ResultDef,
-		Variant: resultErrVariant,
-		Type:    ResultDef.VariantConstructorFnType(resultErrVariant),
+		Variant: "Error",
+		Args:    []Node{errVal},
 	}
 }
 
@@ -149,5 +139,15 @@ func OkConstructor() *EnumConstructor {
 		Def:     ResultDef,
 		Variant: resultOkVariant,
 		Type:    ResultDef.VariantConstructorFnType(resultOkVariant),
+	}
+}
+
+// ErrorConstructor returns the first-class `Error` variant constructor.
+func ErrorConstructor() *EnumConstructor {
+	return &EnumConstructor{
+		Token:   resultErrorVariant.Token,
+		Def:     ResultDef,
+		Variant: resultErrorVariant,
+		Type:    ResultDef.VariantConstructorFnType(resultErrorVariant),
 	}
 }

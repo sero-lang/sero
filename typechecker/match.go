@@ -154,7 +154,7 @@ func checkMatchExhaustive(
 			var out []string
 			for _, ev := range v.Def.Variants {
 				if !vset[ev.Name] {
-					out = append(out, v.Def.Name.Value+"."+ev.Name)
+					out = append(out, ev.Name)
 				}
 			}
 			return out
@@ -195,11 +195,44 @@ func checkMatchExhaustive(
 
 func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv, seen map[string]bool) (patternMatchInfo, error) {
 	switch p := pattern.(type) {
-	// Wildcard `_`, lowercase catch-all binding `val`, bare 0-payload enum variant alias (`None`),
-	// or bare Capitalized type symbol (`Nil`, `Symbol`, `Printable`, `MyType`, `Err`, `Box`, `Color`).
+	// Wildcard `_`, module-qualified variant/type (`m/Red`, `m/User`, `m/Box`),
+	// lowercase catch-all binding `val`, bare 0-payload enum variant (`Red`, `None`),
+	// or bare Capitalized type symbol (`Unit`, `Symbol`, `Printable`, `MyType`, `Box`, `Color`).
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, exhaustive: true}, nil
+		}
+		// Module-qualified symbol (`m/Red`, `m/User`, `m/Box`, `m/Color`) must be checked
+		// before lowercase catch-all binding because module aliases are lowercase.
+		if b, isMod, err := ResolveModuleMemberBinding(p, env); isMod {
+			if err != nil {
+				return patternMatchInfo{}, err
+			}
+			if b.Kind == BindValue {
+				switch d := b.Def.(type) {
+				case *ast.EnumValue:
+					if v := d.Def.Variant(d.Variant); v != nil && len(v.Payloads) == 0 && len(d.Args) == 0 {
+						return checkEnumVariantPattern(p.GetToken(), d.Def, v, nil, targetType, env, seen)
+					}
+				case *ast.EnumConstructor:
+					return checkEnumVariantPattern(p.GetToken(), d.Def, d.Variant, nil, targetType, env, seen)
+				}
+			}
+			if b.Kind == BindNominalDef {
+				def := b.Def.(*ast.NominalDef)
+				matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+			}
+			if b.Kind == BindEnumDef {
+				def := b.Def.(*ast.EnumDef)
+				matchedType := resolveEnumDefPatternType(def, targetType)
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+			}
+			patType, err := EvalTypeExpr(nil, p, env)
+			if err != nil {
+				return patternMatchInfo{}, err
+			}
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
 		}
 		if ast.IsLowercaseIdent(p.Value) {
 			if seen[p.Value] {
@@ -236,42 +269,13 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		}
 		return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
 
-	// Qualified 0-payload enum variant (`Color.Red`, `m.Color.Red`),
-	// N-payload enum variant (`(Shape.Circle r)`, `(Shape.Rect w h)`, `(Some x)`, `(Ok v)`, `(Err e)`),
-	// or Type + sub-pattern (`(Int n)`, `(MyInt n)`, `(TestCase {:name n})`, `(Box b)`, `((Box Int) b)`, `(Printable p)`, `(m.User u)`).
+	// N-payload enum variant (`(Circle r)`, `(Rect w h)`, `(m/Circle r)`, `(Some x)`, `(Ok v)`, `(Err e)`),
+	// or Type + sub-pattern (`(Int n)`, `(MyInt n)`, `(TestCase {:name n})`, `(Box b)`, `((Box Int) b)`, `(Printable p)`, `(m/User u)`).
 	case *ast.List:
-		// 1. Bare qualified 0-payload enum variant: `Color.Red`, `m.Color.Red`, `Maybe.None`.
-		if enumDef, variant, isVar, err := resolveEnumVariantRef(p, env); isVar {
-			if err != nil {
-				return patternMatchInfo{}, err
-			}
-			return checkEnumVariantPattern(nodeToken(p, nil), enumDef, variant, nil, targetType, env, seen)
-		}
-		// 2. Module-qualified bare type: `m.User`, `m.Color`, `m.Box`.
-		if b, isMod, err := ResolveModuleMemberBinding(p, env); isMod {
-			if err != nil {
-				return patternMatchInfo{}, err
-			}
-			if b.Kind == BindNominalDef {
-				def := b.Def.(*ast.NominalDef)
-				matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
-			}
-			if b.Kind == BindEnumDef {
-				def := b.Def.(*ast.EnumDef)
-				matchedType := resolveEnumDefPatternType(def, targetType)
-				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
-			}
-			patType, err := EvalTypeExpr(nil, p, env)
-			if err != nil {
-				return patternMatchInfo{}, err
-			}
-			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: patType, exhaustive: true}, nil
-		}
 		if len(p.Value) < 1 {
 			return patternMatchInfo{}, typeErr(nodeToken(p, nil), "invalid match pattern: empty list")
 		}
-		// 3. Payload-bearing enum variant pattern: `(Shape.Circle r)`, `(Shape.Rect w h)`, `(Some x)`, `(Ok v)`.
+		// 1. Payload-bearing enum variant pattern: `(Circle r)`, `(Rect w h)`, `(m/Circle r)`, `(Some x)`, `(Ok v)`.
 		if enumDef, variant, isVar, err := resolveEnumVariantRef(p.Value[0], env); isVar {
 			if err != nil {
 				return patternMatchInfo{}, err
@@ -282,7 +286,7 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 			return patternMatchInfo{}, typeErr(nodeToken(p, nil), "invalid match type pattern: expected (Type) or (Type binding)")
 		}
 		if sym, ok := p.Value[0].(*ast.Symbol); ok {
-			if ast.IsLowercaseIdent(sym.Value) {
+			if !strings.ContainsRune(sym.Value, '/') && ast.IsLowercaseIdent(sym.Value) {
 				return patternMatchInfo{}, typeErr(sym.GetToken(), "cannot match on erased type variable '%s'; match concrete variants first and use a lowercase catch-all binding", sym.Value)
 			}
 		}

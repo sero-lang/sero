@@ -1,13 +1,11 @@
 ; Process arguments, environment variables, stderr output, and process exit.
 ; Backed by module-private Go primitives injected by evaluator/os.go.
 
-import core [Maybe]
-
 anno args [] (Vec Str)
 defn args []
     (__os_args)
 
-anno env [Str] (Maybe Str)
+anno env [Str] (Option Str)
 defn env [name]
     __os_env name
 

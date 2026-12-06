@@ -15,7 +15,7 @@ func mustLoadBuiltins(t *testing.T, env *ast.Environment) {
 }
 
 // setupTestEnv creates an environment with core module loaded.
-// Use this for tests that need Maybe, Result, or other core exports.
+// Use this for tests that need cond, Empty, or other core exports.
 func setupTestEnv(t *testing.T) *ast.Environment {
 	t.Helper()
 
@@ -28,7 +28,7 @@ func setupTestEnv(t *testing.T) *ast.Environment {
 	mustLoadBuiltins(t, env)
 
 	// Load core exports (cloning non-builtin protocols so tests stay isolated)
-	ImportCoreModulePresets(env, module, []string{"cond", "Maybe", "Result", "Err", "Empty"})
+	ImportCoreModulePresets(env, module, []string{"cond", "Empty"})
 
 	return env
 }

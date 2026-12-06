@@ -24,7 +24,10 @@ func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Modu
 func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module, isBareIndent bool) (ast.Node, error) {
 	switch el := fn.(type) {
 	case *ast.Symbol:
-		resolved, ok := env.Get(el.Value)
+		resolved, ok, err := resolveRuntimeNamed(el, env)
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			return nil, &EvalError{
 				Token:    el.GetToken(),

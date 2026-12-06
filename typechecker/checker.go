@@ -130,7 +130,10 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 	case *ast.Keyword:
 		return ast.AKeywordType, nil
 	case *ast.Symbol:
-		b, ok := env.Get(n.Value)
+		b, ok, err := resolveNamedBinding(n, env)
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			return nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
 		}

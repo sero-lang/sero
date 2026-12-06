@@ -125,14 +125,14 @@ func TestEvalDeepMatch(t *testing.T) {
 	code := `
 struct MyErr {:kind Keyword :msg Str}
 struct Output {:code Int :stdout Str}
-alias Res (Result MyErr Output)
+alias Res (Result Output MyErr)
 
 anno describe_res [Res] Str
 defn describe_res [r]
     match r
-        (Err {:kind :not_found :msg m})
+        (Error {:kind :not_found :msg m})
             concat "404:" m
-        (Err {:msg m})
+        (Error {:msg m})
             concat "ERR:" m
         (Ok {:code 0 :stdout s})
             concat "OK:" s
@@ -140,9 +140,9 @@ defn describe_res [r]
             concat "FAIL:" (str c) ":" s
 
 concat
-    , (describe_res (Err (MyErr {:kind :not_found :msg "cmd"})))
+    , (describe_res (Error (MyErr {:kind :not_found :msg "cmd"})))
     , "|"
-    , (describe_res (Err (MyErr {:kind :timeout :msg "slow"})))
+    , (describe_res (Error (MyErr {:kind :timeout :msg "slow"})))
     , "|"
     , (describe_res (Ok (Output {:code 0 :stdout "hi"})))
     , "|"

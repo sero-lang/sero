@@ -263,14 +263,22 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 			}
 
-			// Check if first symbol resolves to a Macro in env.
-			if bound, exists := env.Get(sym.Value); exists {
+			// Check if first symbol resolves to a Macro in env (plain or `mod/macro`).
+			if bound, exists, err := resolveRuntimeNamed(sym, env); err == nil && exists {
 				if macro, isMacro := bound.(*ast.Macro); isMacro {
 					expanded, err := expandMacroOnce(macro, n, rest, sym.GetToken(), env)
 					if err != nil {
 						return nil, err
 					}
-					return macroExpandRec(expanded, env, module, depth+1)
+					recEnv := env
+					macroName := macro.Name.String()
+					if sym.Value != macroName {
+						if _, already := env.Get(macroName); !already {
+							recEnv = ast.ExtendEnvironment(env)
+							_, _ = recEnv.Set(macroName, macro)
+						}
+					}
+					return macroExpandRec(expanded, recEnv, module, depth+1)
 				}
 			}
 		}
@@ -354,10 +362,21 @@ func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
 	}
 	alias := ast.Cdr(rest)
 	if alias == nil || len(alias.Value) == 0 {
+		env.Unset(moduleName)
+		env.Set(moduleName, mod)
 		return nil
 	}
-	if vec, ok := ast.Car(alias).(*ast.Vector); ok {
-		for _, val := range vec.Value {
+	switch aliasNode := ast.Car(alias).(type) {
+	case *ast.Symbol:
+		env.Unset(aliasNode.Value)
+		env.Set(aliasNode.Value, mod)
+	case *ast.Vector:
+		if len(aliasNode.Value) == 0 {
+			env.Unset(moduleName)
+			env.Set(moduleName, mod)
+			return nil
+		}
+		for _, val := range aliasNode.Value {
 			name := val.String()
 			if exported, exists := mod.Exports[name]; exists {
 				if _, isMacro := exported.(*ast.Macro); isMacro {

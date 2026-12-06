@@ -37,9 +37,9 @@ func preloadCoreCmd(modEnv *ast.Environment) error {
 	return nil
 }
 
-func unwrapMaybeNode(n ast.Node) (val ast.Node, isSome bool, ok bool) {
+func unwrapOptionNode(n ast.Node) (val ast.Node, isSome bool, ok bool) {
 	ev, isEV := n.(*ast.EnumValue)
-	if !isEV || ev.Def != ast.MaybeDef {
+	if !isEV || ev.Def != ast.OptionDef {
 		return nil, false, false
 	}
 	if ev.Variant == "None" && len(ev.Args) == 0 {
@@ -63,8 +63,8 @@ func kwField(name string, t ast.TypeAsserter) *ast.FieldType {
 }
 
 func cmdExecRequestType() *ast.StructType {
-	maybeStr := ast.MaybeOf(ast.AStrType)
-	maybeInt := ast.MaybeOf(ast.AIntType)
+	optStr := ast.OptionOf(ast.AStrType)
+	optInt := ast.OptionOf(ast.AIntType)
 	vecStr := &ast.VecType{
 		Token:       &tokens.Token{Literal: "Vec"},
 		ElementType: ast.AStrType,
@@ -82,11 +82,11 @@ func cmdExecRequestType() *ast.StructType {
 		Entries: map[string]*ast.FieldType{
 			":program":    kwField(":program", ast.AStrType),
 			":args":       kwField(":args", vecStr),
-			":dir":        kwField(":dir", maybeStr),
+			":dir":        kwField(":dir", optStr),
 			":env":        kwField(":env", vecEnv),
 			":clear_env":  kwField(":clear_env", ast.ABoolType),
-			":stdin":      kwField(":stdin", maybeStr),
-			":timeout_ms": kwField(":timeout_ms", maybeInt),
+			":stdin":      kwField(":stdin", optStr),
+			":timeout_ms": kwField(":timeout_ms", optInt),
 		},
 	}
 }
@@ -190,14 +190,14 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 	var hasTimeout bool
 	var timeoutMs int64
 	if rawTimeout := structField(req, ":timeout_ms"); rawTimeout != nil {
-		inner, isSome, ok := unwrapMaybeNode(rawTimeout)
+		inner, isSome, ok := unwrapOptionNode(rawTimeout)
 		if !ok {
-			return cmdExecErr(":invalid", "timeout_ms must be Maybe Int"), nil
+			return cmdExecErr(":invalid", "timeout_ms must be Option Int"), nil
 		}
 		if isSome {
 			tNode, isNum := inner.(*ast.Number)
 			if !isNum {
-				return cmdExecErr(":invalid", "timeout_ms must be Maybe Int"), nil
+				return cmdExecErr(":invalid", "timeout_ms must be Option Int"), nil
 			}
 			if tNode.Value <= 0 {
 				return cmdExecErr(":invalid", "timeout_ms must be > 0"), nil
@@ -242,14 +242,14 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 	var hasStdin bool
 	var stdinStr string
 	if rawStdin := structField(req, ":stdin"); rawStdin != nil {
-		inner, isSome, ok := unwrapMaybeNode(rawStdin)
+		inner, isSome, ok := unwrapOptionNode(rawStdin)
 		if !ok {
-			return cmdExecErr(":invalid", "stdin must be Maybe Str"), nil
+			return cmdExecErr(":invalid", "stdin must be Option Str"), nil
 		}
 		if isSome {
 			sNode, isStr := inner.(*ast.String)
 			if !isStr {
-				return cmdExecErr(":invalid", "stdin must be Maybe Str"), nil
+				return cmdExecErr(":invalid", "stdin must be Option Str"), nil
 			}
 			hasStdin = true
 			stdinStr = sNode.Value
@@ -259,14 +259,14 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 	var hasDir bool
 	var dirStr string
 	if rawDir := structField(req, ":dir"); rawDir != nil {
-		inner, isSome, ok := unwrapMaybeNode(rawDir)
+		inner, isSome, ok := unwrapOptionNode(rawDir)
 		if !ok {
-			return cmdExecErr(":invalid", "dir must be Maybe Str"), nil
+			return cmdExecErr(":invalid", "dir must be Option Str"), nil
 		}
 		if isSome {
 			dNode, isStr := inner.(*ast.String)
 			if !isStr {
-				return cmdExecErr(":invalid", "dir must be Maybe Str"), nil
+				return cmdExecErr(":invalid", "dir must be Option Str"), nil
 			}
 			if dNode.Value == "" {
 				return cmdExecErr(":invalid", "dir cannot be empty"), nil

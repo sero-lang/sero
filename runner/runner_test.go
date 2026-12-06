@@ -124,7 +124,7 @@ func TestRunCLIMiniDefcmdFoundationSmokeTest(t *testing.T) {
 	//   - static Phase 2 checking of field accesses on `opts`
 	//   - direct execution via `lm run` + `core/os`
 	script := `
-import core [-> cond and or Maybe Result Err]
+import core [-> cond and or]
 import core/os [args eprintln exit]
 
 defmacro defcmd [cmd_name ..clauses]
@@ -262,7 +262,7 @@ defmacro defcmd [cmd_name ..clauses]
         fn [self fs tok_sym next_sym acc_sym idx_sym loop_sym]
             match (car fs)
                 None
-                    ` + "`" + `(Err (concat "unknown flag: " ~tok_sym))
+                    ` + "`" + `(Error (concat "unknown flag: " ~tok_sym))
                 (Some f)
                     let flag_name (str (unwrap_some (car f)))
                     let flag_type (unwrap_some (car (cdr f)))
@@ -290,18 +290,18 @@ defmacro defcmd [cmd_name ..clauses]
                             let eq_branch
                                 ` + "`" + `(if ((. ~tok_sym starts_with?) ~eq_prefix)
                                     (match ((. ~tok_sym split_once) "=")
-                                        (None (Err "bad flag"))
+                                        (None (Error "bad flag"))
                                         ((Some [k v])
                                             (match ((. v parse_int))
-                                                (None (Err (concat "invalid int for " ~flag_name ": " v)))
+                                                (None (Error (concat "invalid int for " ~flag_name ": " v)))
                                                 ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
                                     ~rest_expr)
                             ` + "`" + `(if ~match_flag
                                 (match ~next_sym
-                                    (None (Err (concat "missing value for " ~flag_name)))
+                                    (None (Error (concat "missing value for " ~flag_name)))
                                     ((Some raw)
                                         (match ((. raw parse_int))
-                                            (None (Err (concat "invalid int for " ~flag_name ": " raw)))
+                                            (None (Error (concat "invalid int for " ~flag_name ": " raw)))
                                             ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
                                 ~eq_branch)
 
@@ -315,9 +315,9 @@ defmacro defcmd [cmd_name ..clauses]
         (anno ~help_sym [] Str)
         (defn ~help_sym []
             ~help_str)
-        (anno ~parse_sym [(Vec Str)] (Result Str ~struct_sym))
+        (anno ~parse_sym [(Vec Str)] (Result ~struct_sym Str))
         (defn ~parse_sym [argv]
-            (anno step [~struct_sym Int] (Result Str ~struct_sym))
+            (anno step [~struct_sym Int] (Result ~struct_sym Str))
             (defn step [acc i]
                 (match (argv.get i)
                     (None (Ok acc))
@@ -335,7 +335,7 @@ defmacro defcmd [cmd_name ..clauses]
                     (print (~help_sym))
                     (exit 0))
                 (match (~parse_sym argv)
-                    ((Err msg)
+                    ((Error msg)
                         (eprintln "error: " msg)
                         (exit 2))
                     ((Ok ~opts_tmp)
@@ -414,7 +414,7 @@ func TestRunCLIWithCoreCLI(t *testing.T) {
 import core/os os
 import core/cli [args flags kwargs]
 
-let raw (os.args)
+let raw (os/args)
 let pos (args)
 let fl (flags)
 let kw (kwargs)

@@ -82,7 +82,7 @@ var builtinTypeTypos = map[string]string{
 	"str":     "Str",
 	"bool":    "Bool",
 	"unit":    "Unit",
-	"maybe":   "Maybe",
+	"option":  "Option",
 	"result":  "Result",
 	"list":    "List",
 	"vec":     "Vec",

@@ -19,29 +19,26 @@ enum Shape
 anno area [Shape] Int
 defn area [s]
     match s
-        Shape.Point
+        Point
             0
-        (Shape.Circle r)
+        (Circle r)
             + r r
-        (Shape.Rect w h)
+        (Rect w h)
             + w h
 
-list (str Shape.Point) (str (Shape.Circle 5)) (str (Shape.Rect 3 4)) (area Shape.Point) (area (Shape.Circle 5)) (area (Shape.Rect 3 4))
+list (str Point) (str (Circle 5)) (str (Rect 3 4)) (area Point) (area (Circle 5)) (area (Rect 3 4))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
 		assert.Equal(t, `( Point (Circle 5) (Rect 3 4) 0 10 7 )`, val.String())
 	})
 
-	t.Run("bare variant aliases and first-class constructors", func(t *testing.T) {
+	t.Run("first-class unqualified enum constructors", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 enum Opt [a]
     Nothing
     Just a
-
-let Nothing Opt.Nothing
-let Just Opt.Just
 
 anno unwrap_or [(Opt a) a] a
 defn unwrap_or [o fallback]
@@ -66,16 +63,16 @@ list (unwrap_or Nothing 99) (unwrap_or (Just 42) 0) (unwrap_or (apply_wrap Just 
 		env := setupTestEnv(t)
 		code := `
 enum Opt [a]
-    Empty
+    Vacant
     Full a
 
 impl (Opt a)
     anno unwrap_or [(Opt a) a] a
     msg unwrap_or [o d]
         match o
-            Opt.Empty
+            Vacant
                 d
-            (Opt.Full v)
+            (Full v)
                 v
 
 protocol Show [a]
@@ -89,14 +86,14 @@ impl Show (Opt a)
     where (Show a)
     msg show [o]
         match o
-            Opt.Empty
-                "Empty"
-            (Opt.Full v)
+            Vacant
+                "Vacant"
+            (Full v)
                 concat "Full(" (v.show) ")"
 
-let a (Opt.Empty.unwrap_or 5)
-let b ((Opt.Full 12).unwrap_or 0)
-let s ((Opt.Full 12).show)
+let a (Vacant.unwrap_or 5)
+let b ((Full 12).unwrap_or 0)
+let s ((Full 12).show)
 list a b s
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -117,10 +114,10 @@ derive [Eq]
 
 derive [Eq]
     enum Opt [a]
-        Empty
+        Vacant
         Full a
 
-list (= Shape.Point Shape.Point) (= Shape.Point (Shape.Circle 1)) (= (Shape.Rect 2 3) (Shape.Rect 2 3)) (= (Shape.Rect 2 3) (Shape.Rect 2 4)) (= Opt.Empty Opt.Empty) (= Opt.Empty (Opt.Full 1)) (= (Opt.Full 42) (Opt.Full 42)) (= (Opt.Full 42) (Opt.Full 99))
+list (= Point Point) (= Point (Circle 1)) (= (Rect 2 3) (Rect 2 3)) (= (Rect 2 3) (Rect 2 4)) (= Vacant Vacant) (= Vacant (Full 1)) (= (Full 42) (Full 42)) (= (Full 42) (Full 99))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

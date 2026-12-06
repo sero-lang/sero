@@ -32,14 +32,14 @@ func TestBuiltinEqStaticTypesAndSelectors(t *testing.T) {
 			{name: "Vec.=", code: `Vec.=`, want: "(Fn [(Vec a) (Vec a)] Bool where (Eq a))"},
 			{name: "Struct.=", code: `Struct.=`, want: "(Fn [Struct Struct] Bool)"},
 			{name: "Expr.=", code: `Expr.=`, want: "(Fn [Expr Expr] Bool)"},
-			{name: "Maybe.=", code: `Maybe.=`, want: "(Fn [(Maybe a) (Maybe a)] Bool where (Eq a))"},
-			{name: "Result.=", code: `Result.=`, want: "(Fn [(Result e t) (Result e t)] Bool where (Eq e) (Eq t))"},
+			{name: "Option.=", code: `Option.=`, want: "(Fn [(Option a) (Option a)] Bool where (Eq a))"},
+			{name: "Result.=", code: `Result.=`, want: "(Fn [(Result t e) (Result t e)] Bool where (Eq t) (Eq e))"},
 			{name: "bound 1.=", code: `1.=`, want: "(Fn [Int] Bool)"},
 			{name: "bound str.=", code: `"hi".=`, want: "(Fn [Str] Bool)"},
 			{name: "bound list.=", code: `(list 1 2).=`, want: "(Fn [(List Int)] Bool)"},
 			{name: "bound vec.=", code: `[1 2].=`, want: "(Fn [(Vec Int)] Bool)"},
 			{name: "bound struct.=", code: `{:x 1 :y "a"}.=`, want: "(Fn [{:x Int :y Str}] Bool)"},
-			{name: "bound Maybe.=", code: `let m (car (list 1 2))` + "\nm.=", want: "(Fn [(Maybe Int)] Bool)"},
+			{name: "bound Option.=", code: `let m (car (list 1 2))` + "\nm.=", want: "(Fn [(Option Int)] Bool)"},
 		}
 
 		for _, tc := range cases {
@@ -72,9 +72,9 @@ anno check_tree [(Tree Int) (Tree Int)] Bool
 defn check_tree [t1 t2]
     if (t1.= t2) (= t1 t2) false
 
-anno check_result [(Result Str Int) (Result Str Int)] Bool
+anno check_result [(Result Int Str) (Result Int Str)] Bool
 defn check_result [r1 r2]
-    if (r1.= r2) (if (= r1 (Ok 1)) (if ((Ok 1).= r2) (= (Err "e") r1) false) false) false
+    if (r1.= r2) (if (= r1 (Ok 1)) (if ((Ok 1).= r2) (= (Error "e") r1) false) false) false
 
 let m (car (list 1 2))
 let u (if true 1 "a")
@@ -92,7 +92,7 @@ let b10 (if ([1 "a"].= [1 "a"]) (= [1 "a"] [1 "a"]) false)
 let b11 (if ({:a 1 :b "x"}.= {:a 2 :b "y"}) (if (= {:a 1 :b "x"} {:a 2 :b "y"}) (if ({}.= {}) (= {} {}) false) false) false)
 let b12 (if (m.= None) (if (None.= m) (if (m.= (Some 1)) (if ((Some 1).= m) (if (= m None) (= None m) false) false) false) false) false)
 let b13 (if (u.= 1) (if (u.= "a") (= u u) false) false)
-let b14 (Maybe.= (Some 1) (Some 2))
+let b14 (Option.= (Some 1) (Some 2))
 let b15 (if (List.= (list 1) (list 2)) (Vec.= [1] [2]) false)
 check_expr 'a '(1 2)
 `
@@ -182,9 +182,9 @@ anno check_expr3 [Expr Expr Expr] Bool
 defn check_expr3 [e1 e2 e3]
     = e1 e2 e3
 
-anno check_res3 [(Result Str Int) (Result Str Int) (Result Str Int)] Bool
+anno check_res3 [(Result Int Str) (Result Int Str) (Result Int Str)] Bool
 defn check_res3 [r1 r2 r3]
-    if (= r1 r2 r3) (= r1 (Ok 1) (Err "e")) false
+    if (= r1 r2 r3) (= r1 (Ok 1) (Error "e")) false
 
 let m (car (list 1 2))
 let v1 (= 1 1 1)
@@ -237,9 +237,9 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 			wantErr: "expected Int, got Str",
 		},
 		{
-			name:    "Maybe.= rejects non-Maybe arguments",
-			code:    `Maybe.= 1 1`,
-			wantErr: "expected (Maybe",
+			name:    "Option.= rejects non-Option arguments",
+			code:    `Option.= 1 1`,
+			wantErr: "expected (Option",
 		},
 		{
 			name:    "Result.= rejects non-Result arguments",
@@ -357,9 +357,9 @@ impl Eq YourInt
 			wantErr: "expected MyInt, got YourInt",
 		},
 		{
-			name:    "distinct un-unified Int and Err rejected",
-			code:    `= 1 (Err "e")`,
-			wantErr: "expected Int, got (Result Str _)",
+			name:    "distinct un-unified Int and Error rejected",
+			code:    `= 1 (Error "e")`,
+			wantErr: "expected Int, got (Result _ Str)",
 		},
 		{
 			name:    "List of non-Eq nominal rejected",
@@ -378,11 +378,11 @@ impl Eq YourInt
 		},
 		{
 			name:    "Result of non-Eq nominal rejected",
-			code:    "type Secret Int\nanno r_sec [Bool] (Result Str Secret)\ndefn r_sec [b]\n    if b (Ok (Secret 1)) (Err \"e\")\n= (r_sec true) (r_sec false)",
+			code:    "type Secret Int\nanno r_sec [Bool] (Result Secret Str)\ndefn r_sec [b]\n    if b (Ok (Secret 1)) (Error \"e\")\n= (r_sec true) (r_sec false)",
 			wantErr: "does not satisfy constraint (Eq Secret)",
 		},
 		{
-			name:    "Maybe of non-Eq nominal rejected",
+			name:    "Option of non-Eq nominal rejected",
 			code:    "type Secret Int\nlet m (car (list (Secret 1)))\n= m None",
 			wantErr: "does not satisfy constraint (Eq Secret)",
 		},

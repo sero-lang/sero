@@ -111,12 +111,12 @@ func NewTypeEnv() *TypeEnv {
 			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
 			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
 			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
-			"Maybe":   {Kind: BindEnumDef, Def: ast.MaybeDef},
-			"None":    {Kind: BindValue, Type: ast.MaybeDef.WildcardType(), Def: ast.NoneValue()},
+			"Option":  {Kind: BindEnumDef, Def: ast.OptionDef},
+			"None":    {Kind: BindValue, Type: ast.OptionDef.WildcardType(), Def: ast.NoneValue()},
 			"Some":    {Kind: BindValue, Type: ast.SomeConstructor().Type, Def: ast.SomeConstructor()},
 			"Result":  {Kind: BindEnumDef, Def: ast.ResultDef},
-			"Err":     {Kind: BindValue, Type: ast.ErrConstructor().Type, Def: ast.ErrConstructor()},
 			"Ok":      {Kind: BindValue, Type: ast.OkConstructor().Type, Def: ast.OkConstructor()},
+			"Error":   {Kind: BindValue, Type: ast.ErrorConstructor().Type, Def: ast.ErrorConstructor()},
 			"Eq":      {Kind: BindProtocol, Type: eqProto, Def: eqProto},
 		},
 		state: &typeEnvState{
@@ -130,6 +130,8 @@ func NewTypeEnv() *TypeEnv {
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(nil))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(nil))
 	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(nil))
+	env.RegisterBuiltinMethods("Option", ast.NewBuiltinOptionMethods(nil))
+	env.RegisterBuiltinMethods("Result", ast.NewBuiltinResultMethods(nil))
 	return env
 }
 

@@ -87,7 +87,7 @@ defn compose [f g]
 anno inc [Int] Int
 defn inc [x] (+ x 1)
 
-anno labeler [Int] (Maybe Str)
+anno labeler [Int] (Option Str)
 defn labeler [n]
     cond
         (= n 22) (Some "ok")

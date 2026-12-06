@@ -19,14 +19,14 @@ enum Shape
 anno area [Shape] Int
 defn area [s]
     match s
-        Shape.Point
+        Point
             0
-        (Shape.Circle r)
+        (Circle r)
             + r r
-        (Shape.Rect w h)
+        (Rect w h)
             + w h
 
-area (Shape.Rect 3 4)
+area (Rect 3 4)
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -36,31 +36,31 @@ area (Shape.Rect 3 4)
 	t.Run("generic enum wildcard inference and if-branch merging", func(t *testing.T) {
 		code := `
 enum Opt [a]
-    Empty
+    Vacant
     Full a
 
 enum Either [e t]
     Left e
     Right t
 
-let e Opt.Empty
-let m (if true Opt.Empty (Opt.Full 42))
-let r (if true (Either.Left "err") (Either.Right 10))
+let e Vacant
+let m (if true Vacant (Full 42))
+let r (if true (Left "err") (Right 10))
 
 anno unwrap_opt [(Opt Int) Int] Int
 defn unwrap_opt [x d]
     match x
-        Opt.Empty
+        Vacant
             d
-        (Opt.Full v)
+        (Full v)
             v
 
 anno from_either [(Either Str Int)] Int
 defn from_either [res]
     match res
-        (Either.Left _)
+        (Left _)
             0
-        (Either.Right n)
+        (Right n)
             n
 
 + (unwrap_opt e 1) (unwrap_opt m 2) (from_either r)
@@ -79,12 +79,12 @@ enum Tree [a]
 anno sum_tree [(Tree Int)] Int
 defn sum_tree [t]
     match t
-        Tree.Leaf
+        Leaf
             0
-        (Tree.Node l v r)
+        (Node l v r)
             + (sum_tree l) v (sum_tree r)
 
-sum_tree (Tree.Node Tree.Leaf 5 (Tree.Node Tree.Leaf 7 Tree.Leaf))
+sum_tree (Node Leaf 5 (Node Leaf 7 Leaf))
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -94,20 +94,20 @@ sum_tree (Tree.Node Tree.Leaf 5 (Tree.Node Tree.Leaf 7 Tree.Leaf))
 	t.Run("inherent impl on concrete and generic enum including wildcard receiver", func(t *testing.T) {
 		code := `
 enum Opt [a]
-    Empty
+    Vacant
     Full a
 
 impl (Opt a)
     anno unwrap_or [(Opt a) a] a
     msg unwrap_or [o fallback]
         match o
-            Opt.Empty
+            Vacant
                 fallback
-            (Opt.Full v)
+            (Full v)
                 v
 
-let a (Opt.Empty.unwrap_or 42)
-let b ((Opt.Full 10).unwrap_or 0)
+let a (Vacant.unwrap_or 42)
+let b ((Full 10).unwrap_or 0)
 + a b
 `
 		got, err := checkCode(t, code)
@@ -121,11 +121,25 @@ enum Color
     Red
     Blue
 
-unwrap Color.Red
+unwrap Red
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unwrap cannot be used on enum Color")
+	})
+
+	t.Run("rejects qualified Enum.Variant, duplicate variant in same module, and variant colliding with enum name", func(t *testing.T) {
+		_, err := checkCode(t, "enum Color\n    Red\n    Blue\nColor.Red\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "type Color has no message 'Red'")
+
+		_, err = checkCode(t, "enum A\n    Same\nenum B\n    Same\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "redefinition of 'Same'")
+
+		_, err = checkCode(t, "enum Box\n    Box Int\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "variant name 'Box' conflicts with enum name")
 	})
 
 	t.Run("rejects direct enum constructor call", func(t *testing.T) {
@@ -173,29 +187,29 @@ enum Color
     Green
     Blue
 
-match Color.Red
-    Color.Red
+match Red
+    Red
         1
-    Color.Green
+    Green
         2
 `,
-				wantErr: "non-exhaustive match on Color: missing Color.Blue",
+				wantErr: "non-exhaustive match on Color: missing Blue",
 			},
 			{
 				name: "refutable payload subpattern does not exhaust variant",
 				code: `
 enum Opt [a]
-    Empty
+    Vacant
     Full a
 
-let x (Opt.Full 1)
+let x (Full 1)
 match x
-    Opt.Empty
+    Vacant
         0
-    (Opt.Full 1)
+    (Full 1)
         1
 `,
-				wantErr: "non-exhaustive match on (Opt Int): missing Opt.Full",
+				wantErr: "non-exhaustive match on (Opt Int): missing Full",
 			},
 			{
 				name: "non-exhaustive Bool match missing false",
@@ -224,8 +238,8 @@ defn f [v]
 enum Shape
     Rect Int Int
 
-match (Shape.Rect 1 2)
-    (Shape.Rect w)
+match (Rect 1 2)
+    (Rect w)
         w
 `,
 				wantErr: "enum variant Shape.Rect expects 2 payload pattern(s), got 1",

@@ -1,4 +1,4 @@
-import core [cond -> ->> and or derive Maybe]
+import core [cond -> ->> and or derive]
 import core/testing [describe test all eq neq ok is_false is_none]
 
 derive [Eq]
@@ -248,10 +248,10 @@ describe "core/macros"
                     neq (Box {:val 42}) (Box {:val 99})
                     eq (Tag "ok") (Tag "ok")
                     neq (Tag "ok") (Tag "no")
-                    eq Shape.Point Shape.Point
-                    neq Shape.Point (Shape.Circle 1)
-                    eq (Shape.Rect 3 4) (Shape.Rect 3 4)
-                    neq (Shape.Rect 3 4) (Shape.Rect 3 5)
+                    eq Point Point
+                    neq Point (Circle 1)
+                    eq (Rect 3 4) (Rect 3 4)
+                    neq (Rect 3 4) (Rect 3 5)
 
         test "local scopes sequential bindings, shadows outer bindings, and supports destructuring"
             let outer 100

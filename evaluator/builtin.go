@@ -185,7 +185,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 
 	tvA := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
 	listOfA := &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: tvA}
-	maybeOfA := ast.MaybeOf(tvA)
+	optOfA := ast.OptionOf(tvA)
 
 	env.Set("append", &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "append"},
@@ -209,6 +209,8 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(builtinIntHandlers()))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(builtinBoolHandlers()))
 	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(builtinStructHandlers()))
+	env.RegisterBuiltinMethods("Option", ast.NewBuiltinOptionMethods(builtinOptionHandlers()))
+	env.RegisterBuiltinMethods("Result", ast.NewBuiltinResultMethods(builtinResultHandlers()))
 
 	env.Set("=", &ast.BuiltIn{
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},
@@ -222,7 +224,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Type: &ast.FnType{
 			TypeParams: []string{"a"},
 			Args:       []ast.TypeAsserter{listOfA},
-			ReturnType: maybeOfA,
+			ReturnType: optOfA,
 		},
 	})
 	env.Set("cdr", &ast.BuiltIn{

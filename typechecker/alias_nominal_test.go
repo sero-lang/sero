@@ -58,7 +58,7 @@ let p ((Pair Int) {:first 10})
 		good := `
 struct Node [a] {
     :val a
-    :next (Maybe (Node a))
+    :next (Option (Node a))
 }
 
 let n1 (Node {:val 1 :next None})
@@ -268,11 +268,11 @@ defn take_any [x]
 		code := `
 struct User {:name Str}
 
-anno map_ok [(Fn [a] b) (Result e a)] (Result e b)
+anno map_ok [(Fn [a] b) (Result a e)] (Result b e)
 defn map_ok [f res]
     match res
-        (Err err)
-            Err err
+        (Error err)
+            Error err
         (Ok val)
             Ok (f val)
 
@@ -280,14 +280,14 @@ anno get_name [User] Str
 defn get_name [u]
     u :name
 
-anno make_user [Bool] (Result Str User)
+anno make_user [Bool] (Result User Str)
 defn make_user [ok]
-    if ok (Ok (User {:name "alice"})) (Err "missing")
+    if ok (Ok (User {:name "alice"})) (Error "missing")
 
 let r (map_ok get_name (make_user true))
 let r_lambda (map_ok (fn [s] (concat s "!")) r)
 match r_lambda
-    (Err msg)
+    (Error msg)
         msg
     (Ok name)
         name
@@ -302,48 +302,48 @@ match r_lambda
 struct IoErr {:path Str}
 struct ParseErr {:line Int}
 
-anno unwrap_or [(Result e a) a] a
+anno unwrap_or [(Result a e) a] a
 defn unwrap_or [r fallback]
     match r
-        (Err _)
+        (Error _)
             fallback
         (Ok val)
             val
 
-anno and_then [(Fn [a] (Result e2 b)) (Result e1 a)] (Result (Union e1 e2) b)
+anno and_then [(Fn [a] (Result b e2)) (Result a e1)] (Result b (Union e1 e2))
 defn and_then [f r]
     match r
-        (Err e)
-            Err e
+        (Error e)
+            Error e
         (Ok val)
             f val
 
-anno read_text [Bool] (Result IoErr Str)
+anno read_text [Bool] (Result Str IoErr)
 defn read_text [ok]
-    if ok (Ok "42") (Err (IoErr {:path "a.txt"}))
+    if ok (Ok "42") (Error (IoErr {:path "a.txt"}))
 
-anno parse_num [Str] (Result ParseErr Int)
+anno parse_num [Str] (Result Int ParseErr)
 defn parse_num [s]
-    if (= s "42") (Ok 42) (Err (ParseErr {:line 1}))
+    if (= s "42") (Ok 42) (Error (ParseErr {:line 1}))
 
 anno same_type_res [Bool] (Result Str Str)
 defn same_type_res [ok]
-    if ok (Ok "good") (Err "bad")
+    if ok (Ok "good") (Error "bad")
 
-; Match Ok before Err on Result Str Str
+; Match Ok before Error on Result Str Str
 let m1
     match (same_type_res true)
         (Ok s)
             concat "OK:" s
-        (Err e)
+        (Error e)
             concat "ERR:" e
 
 let from_ok (unwrap_or (Ok 10) 0)
-let from_err (unwrap_or (Err "boom") 5)
+let from_err (unwrap_or (Error "boom") 5)
 let chained (and_then parse_num (read_text true))
 let num
     match chained
-        (Err e)
+        (Error e)
             match e
                 (IoErr _)
                     0
@@ -359,21 +359,21 @@ let num
 
 		// Strict same-error and_then rejects mismatched error types.
 		badErrMismatch := `
-anno and_then_same [(Fn [a] (Result e b)) (Result e a)] (Result e b)
+anno and_then_same [(Fn [a] (Result b e)) (Result a e)] (Result b e)
 defn and_then_same [f r]
     match r
-        (Err e)
-            Err e
+        (Error e)
+            Error e
         (Ok val)
             f val
 
-anno parse_int [Str] (Result Str Int)
+anno parse_int [Str] (Result Int Str)
 defn parse_int [s]
-    if (= s "1") (Ok 1) (Err "bad")
+    if (= s "1") (Ok 1) (Error "bad")
 
-anno get_str [Bool] (Result Int Str)
+anno get_str [Bool] (Result Str Int)
 defn get_str [ok]
-    if ok (Ok "1") (Err 404)
+    if ok (Ok "1") (Error 404)
 
 and_then_same parse_int (get_str true)
 `

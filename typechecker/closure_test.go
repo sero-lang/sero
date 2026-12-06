@@ -26,8 +26,8 @@ defn pick_op [inc_one]
         fn [x] (+ x 1)
         fn [x] (+ x 2)
 
-anno from_maybe [(Maybe Int)] (Fn [Int] Int)
-defn from_maybe [m]
+anno from_option [(Option Int)] (Fn [Int] Int)
+defn from_option [m]
     match m
         None
             fn [x] x
@@ -37,7 +37,7 @@ defn from_maybe [m]
 let f1 (make_adder 5)
 let f2 ((make_adder3 1) 2)
 let f3 (pick_op true)
-let f4 (from_maybe (Some 10))
+let f4 (from_option (Some 10))
 + (f1 1) (f2 3) (f3 4) (f4 5)
 `
 		typ, err := checkGenericsCode(t, code)
@@ -92,7 +92,7 @@ anno make_add [] (Fn [Int Int] Int)
 defn make_add []
     fn [x y] (+ x y)
 
-anno make_first_int [] (Fn [..Int] (Maybe Int))
+anno make_first_int [] (Fn [..Int] (Option Int))
 defn make_first_int []
     fn [..xs] (car xs)
 

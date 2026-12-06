@@ -46,8 +46,8 @@ defn f [x]
 			{name: "Int condition", code: `if 1 "yes" "no"`, want: "if condition must be Bool, got Int"},
 			{name: "Str condition", code: `if "hi" 1 2`, want: "if condition must be Bool, got Str"},
 			{name: "Unit condition", code: `if unit 1 2`, want: "if condition must be Bool, got Unit"},
-			{name: "Maybe condition", code: `if (Some 1) 1 2`, want: "if condition must be Bool, got (Maybe Int)"},
-			{name: "None condition", code: `if None 1 2`, want: "if condition must be Bool, got (Maybe _)"},
+			{name: "Option condition", code: `if (Some 1) 1 2`, want: "if condition must be Bool, got (Option Int)"},
+			{name: "None condition", code: `if None 1 2`, want: "if condition must be Bool, got (Option _)"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -81,26 +81,26 @@ log_if false
 		assert.Contains(t, err.Error(), "1-armed if body must have type Unit, got Int")
 	})
 
-	t.Run("prelude Maybe and Result exhaustiveness and Bool exhaustiveness", func(t *testing.T) {
+	t.Run("prelude Option and Result exhaustiveness and Bool exhaustiveness", func(t *testing.T) {
 		_, err := checkCode(t, `
-anno bad_maybe [(Maybe Int)] Int
-defn bad_maybe [m]
+anno bad_opt [(Option Int)] Int
+defn bad_opt [m]
     match m
         (Some x)
             x
 `)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "missing Maybe.None")
+		assert.Contains(t, err.Error(), "missing None")
 
 		_, err = checkCode(t, `
-anno bad_res [(Result Str Int)] Int
+anno bad_res [(Result Int Str)] Int
 defn bad_res [r]
     match r
         (Ok x)
             x
 `)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "missing Result.Err")
+		assert.Contains(t, err.Error(), "missing Error")
 
 		_, err = checkCode(t, `
 anno bad_bool [Bool] Int

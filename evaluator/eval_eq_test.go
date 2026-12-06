@@ -32,7 +32,7 @@ concat r_int "|" r_str "|" r_bool "|" r_unit "|" r_sym "|" r_kw "|" r_list "|" r
 			val.String())
 	})
 
-	t.Run("custom impl Eq on nominal struct, wrapper, and generic Box propagates through List, Vec, Struct, and Err", func(t *testing.T) {
+	t.Run("custom impl Eq on nominal struct, wrapper, and generic Box propagates through List, Vec, Struct, and Error", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 ; Custom User equality compares ONLY :id (ignoring :name) to verify containers dispatch through Eq.=
@@ -56,7 +56,7 @@ let in_list (concat (str ((list u1).= (list u2))) (str (= (list u1) (list u3))))
 let in_vec (concat (str ([u1].= [u2])) (str (= [u1] [u3])))
 let in_struct (concat (str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (str (= {:owner u1 :n 1} {:owner u3 :n 1})))
 let in_box (concat (str ((Box {:val u1}).= (Box {:val u2}))) (str (= (Box {:val u1}) (Box {:val u3}))))
-let in_err (concat (str ((Err u1).= (Err u2))) (str (= (Err u1) (Err u3))))
+let in_err (concat (str ((Error u1).= (Error u2))) (str (= (Error u1) (Error u3))))
 concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_err
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -64,19 +64,19 @@ concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_err
 		assert.Equal(t, "truetruefalsefalse|truefalse|truefalse|truefalse|truefalse|truefalse", val.String())
 	})
 
-	t.Run("Maybe, Result, Union, Tree, and Expr compare same and cross variants safely", func(t *testing.T) {
+	t.Run("Option, Result, Union, Tree, and Expr compare same and cross variants safely", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 alias Tree [a]
     Union a (List (Tree a))
 
-anno as_res_ok [Int] (Result Str Int)
+anno as_res_ok [Int] (Result Int Str)
 defn as_res_ok [n]
     Ok n
 
-anno as_res_err [Str] (Result Str Int)
+anno as_res_err [Str] (Result Int Str)
 defn as_res_err [msg]
-    Err msg
+    Error msg
 
 anno eq_expr [Expr Expr] Bool
 defn eq_expr [a b]
@@ -135,13 +135,13 @@ impl Eq User
     msg = [a b]
         (a :id).= (b :id)
 
-anno as_res_ok [Int] (Result Str Int)
+anno as_res_ok [Int] (Result Int Str)
 defn as_res_ok [n]
     Ok n
 
-anno as_res_err [Str] (Result Str Int)
+anno as_res_err [Str] (Result Int Str)
 defn as_res_err [msg]
-    Err msg
+    Error msg
 
 anno eq_expr3 [Expr Expr Expr] Bool
 defn eq_expr3 [a b c]
@@ -219,13 +219,13 @@ impl Eq User
     msg = [a b]
         (a :id).= (b :id)
 
-anno as_ok [Int] (Result Str Int)
+anno as_ok [Int] (Result Int Str)
 defn as_ok [n]
     Ok n
 
-anno as_err [Str] (Result Str Int)
+anno as_err [Str] (Result Int Str)
 defn as_err [s]
-    Err s
+    Error s
 
 anno apply3 [(Fn [a a a] Bool) a a a] Bool
 defn apply3 [f x y z]
@@ -350,9 +350,9 @@ concat (str (r1.= r2)) (str (= r1 r2)) (str (= r1 r3)) (str ((list r1).= (list r
 		code := `
 import ` + modName + ` m
 
-let r1 (m.RemoteUser {:id 3 :name "a"})
-let r2 (m.RemoteUser {:id 3 :name "b"})
-concat (str (r1.= r2)) (str (= r1 r2)) (str (1.= 1)) (str (= (Err 1) (Err 1)))
+let r1 (m/RemoteUser {:id 3 :name "a"})
+let r2 (m/RemoteUser {:id 3 :name "b"})
+concat (str (r1.= r2)) (str (= r1 r2)) (str (1.= 1)) (str (= (Error 1) (Error 1)))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

@@ -221,6 +221,10 @@ impl (Box t)
     msg get [b]
         b :val
 
+enum Shape
+    Point
+    Circle Int
+
 anno make_user [Str] User
 defn make_user [name]
     User {:name name}
@@ -250,24 +254,34 @@ concat (u1.greet "hi") " | " (u1.show) " | " (str shown)
 		assert.Equal(t, "hi alice | User:alice | ( User:alice User:bob )", val.String())
 	})
 
-	t.Run("aliased module selector for types, constructors, functions, match patterns, and built-in protocol impls", func(t *testing.T) {
+	t.Run("aliased module qualifier mod/name for types, constructors, enum variants, functions, macros, match patterns, and messages", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
+import core c
 import ` + protoModName + ` p
 import ` + modelModName + ` m
 
-anno read_user [m.User] Str
+anno read_user [m/User] Str
 defn read_user [u]
     match u
-        (m.User inner)
+        (m/User inner)
             inner :name
 
-let u (m.make_user "alice")
-let b (m.Box {:val u})
-concat (read_user u) "|" ((b :val).show) "|" ((b.get).show) "|" (m.User.greet u "yo") "|" (42.show) "|" (p.Printable.show 7)
+anno describe_shape [m/Shape] Str
+defn describe_shape [s]
+    match s
+        m/Point
+            "pt"
+        (m/Circle r)
+            concat "r=" (str r)
+
+let u (m/make_user "alice")
+let b (m/Box {:val u})
+let piped (c/-> 10 (.+ 5))
+concat (read_user u) "|" ((b :val).show) "|" ((b.get).show) "|" (m/User.greet u "yo") "|" (42.show) "|" (p/Printable.show 7) "|" (describe_shape m/Point) "|" (describe_shape (m/Circle 9)) "|" (str piped)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "alice|User:alice|User:alice|yo alice|Int#42|Int#7", val.String())
+		assert.Equal(t, "alice|User:alice|User:alice|yo alice|Int#42|Int#7|pt|r=9|15", val.String())
 	})
 }

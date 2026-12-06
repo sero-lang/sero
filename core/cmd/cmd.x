@@ -1,17 +1,17 @@
 ; External command execution module (stateless, argv-only).
 ; Backed by a module-private Go primitive (__cmd_exec) injected by evaluator/cmd.go.
 
-import core [Maybe Result Err Ok derive]
+import core [derive]
 
 derive [Eq]
     struct Command {
         :program Str
         :args (Vec Str)
-        :dir (Maybe Str)
+        :dir (Option Str)
         :env (Vec [Str Str])
         :clear_env Bool
-        :stdin (Maybe Str)
-        :timeout_ms (Maybe Int)
+        :stdin (Option Str)
+        :timeout_ms (Option Int)
     }
 
 derive [Eq]
@@ -55,7 +55,7 @@ impl Command
     msg push_env [c k v]
         c :env ((c :env).push [k v])
 
-    anno run [Command] (Result ExecError Output)
+    anno run [Command] (Result Output ExecError)
     msg run [c]
         let res (__cmd_exec (unwrap c))
         if (res :ok)
@@ -64,7 +64,7 @@ impl Command
                 :stdout (res :stdout)
                 :stderr (res :stderr)
             })
-            Err (ExecError {
+            Error (ExecError {
                 :kind (res :err_kind)
                 :message (res :err_msg)
                 :code (res :code)
@@ -72,12 +72,12 @@ impl Command
                 :stderr (res :stderr)
             })
 
-    anno exec [Command] (Result ExecError Int)
+    anno exec [Command] (Result Int ExecError)
     msg exec [c]
         let res (__cmd_exec_stream (unwrap c))
         if (res :ok)
             Ok (res :code)
-            Err (ExecError {
+            Error (ExecError {
                 :kind (res :err_kind)
                 :message (res :err_msg)
                 :code (res :code)
@@ -95,10 +95,10 @@ defn command [program cmd_args]
         :timeout_ms None
     }
 
-anno run [Str (Vec Str)] (Result ExecError Output)
+anno run [Str (Vec Str)] (Result Output ExecError)
 defn run [program cmd_args]
     (command program cmd_args).run
 
-anno exec [Str (Vec Str)] (Result ExecError Int)
+anno exec [Str (Vec Str)] (Result Int ExecError)
 defn exec [program cmd_args]
     (command program cmd_args).exec

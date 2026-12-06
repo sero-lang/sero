@@ -15,10 +15,45 @@ import (
 func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[string]ast.Node, bool) {
 	switch p := pattern.(type) {
 
-	// Wildcard `_`, lowercase catch-all binding `val`, or bare Capitalized type symbol (`Int`, `Str`, `Nil`, `MyType`, `Err`, `Box`, `Printable`)
+	// Wildcard `_`, module-qualified variant/type (`m/Red`, `m/User`, `m/Box`),
+	// lowercase catch-all binding `val`, bare 0-payload enum variant (`Red`, `None`),
+	// or bare Capitalized type symbol (`Int`, `Str`, `Unit`, `MyType`, `Box`, `Printable`).
 	case *ast.Symbol:
 		if p.Value == "_" {
 			return map[string]ast.Node{}, true
+		}
+		if raw, isMod, err := resolveRuntimeModuleMember(p, env); isMod {
+			if err != nil {
+				return nil, false
+			}
+			switch d := raw.(type) {
+			case *ast.EnumValue:
+				v := d.Def.Variant(d.Variant)
+				if v != nil && len(v.Payloads) == 0 && len(d.Args) == 0 {
+					if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == d.Def && ev.Variant == d.Variant && len(ev.Args) == 0 {
+						return map[string]ast.Node{}, true
+					}
+					return nil, false
+				}
+			case *ast.NominalDef:
+				if nv, isNV := value.(*ast.NominalValue); isNV && nv.Def == d {
+					return map[string]ast.Node{}, true
+				}
+				return nil, false
+			case *ast.EnumDef:
+				if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == d {
+					return map[string]ast.Node{}, true
+				}
+				return nil, false
+			}
+			typeAsserter, err := typechecker.EvalTypeExpr(nil, p, typechecker.FromEnvDirect(env))
+			if err != nil {
+				return nil, false
+			}
+			if ast.MatchesValue(typeAsserter, value) {
+				return map[string]ast.Node{}, true
+			}
+			return nil, false
 		}
 		if ast.IsLowercaseIdent(p.Value) {
 			return map[string]ast.Node{p.Value: value}, true
@@ -54,42 +89,10 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
-	// Qualified 0-payload enum variant (`Color.Red`, `m.Color.Red`),
-	// N-payload enum variant (`(Shape.Circle r)`, `(Shape.Rect w h)`, `(Some x)`),
-	// or Type + binding: (Int num), (MyInt n), (Err e), (User u), (Box b), ((Box Int) b), (Printable p), (m.User u), or bare m.User
+	// N-payload enum variant (`(Circle r)`, `(Rect w h)`, `(m/Circle r)`, `(Some x)`),
+	// or Type + binding: (Int num), (MyInt n), (User u), (Box b), ((Box Int) b), (Printable p), (m/User u).
 	case *ast.List:
 		if len(p.Value) < 1 {
-			return nil, false
-		}
-		if def, variant, ok := resolveRuntimeEnumVariantPattern(p, env); ok {
-			if len(variant.Payloads) != 0 {
-				return nil, false
-			}
-			if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == def && ev.Variant == variant.Name && len(ev.Args) == 0 {
-				return map[string]ast.Node{}, true
-			}
-			return nil, false
-		}
-		if raw, isMod, err := resolveRuntimeNamed(p, env); err == nil && isMod {
-			if def, isDef := raw.(*ast.NominalDef); isDef {
-				if nv, isNV := value.(*ast.NominalValue); isNV && nv.Def == def {
-					return map[string]ast.Node{}, true
-				}
-				return nil, false
-			}
-			if def, isDef := raw.(*ast.EnumDef); isDef {
-				if ev, isEV := value.(*ast.EnumValue); isEV && ev.Def == def {
-					return map[string]ast.Node{}, true
-				}
-				return nil, false
-			}
-			typeAsserter, err := typechecker.EvalTypeExpr(nil, p, typechecker.FromEnvDirect(env))
-			if err != nil {
-				return nil, false
-			}
-			if ast.MatchesValue(typeAsserter, value) {
-				return map[string]ast.Node{}, true
-			}
 			return nil, false
 		}
 		if def, variant, ok := resolveRuntimeEnumVariantPattern(p.Value[0], env); ok {
@@ -280,22 +283,6 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 }
 
 func resolveRuntimeEnumVariantPattern(node ast.Node, env *ast.Environment) (*ast.EnumDef, *ast.EnumVariant, bool) {
-	if target, memberSym, _, isDot := typechecker.IsDotList(node); isDot && ast.IsUppercaseIdent(memberSym.Value) {
-		if raw, found, err := resolveRuntimeNamed(target, env); err == nil && found {
-			var def *ast.EnumDef
-			switch d := raw.(type) {
-			case *ast.EnumDef:
-				def = d
-			case *ast.EnumType:
-				def = d.Def
-			}
-			if def != nil {
-				if v := def.Variant(memberSym.Value); v != nil {
-					return def, v, true
-				}
-			}
-		}
-	}
 	if raw, found, err := resolveRuntimeNamed(node, env); err == nil && found {
 		switch d := raw.(type) {
 		case *ast.EnumValue:

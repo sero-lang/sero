@@ -128,7 +128,7 @@ defmacro is_false [cond]
     let loc (source_loc &form)
     `(~is_false_at ~cond ~(loc :line) ~(loc :col))
 
-anno is_none_at [(Maybe a) Int Int] Check
+anno is_none_at [(Option a) Int Int] Check
 defn is_none_at [val line col]
     match val
         None

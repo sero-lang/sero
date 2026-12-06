@@ -1,4 +1,4 @@
-import core [-> Maybe]
+import core [->]
 import core/testing [describe test test_case all eq neq ok is_false is_none pass fail label run Check Failure CaseResult Summary]
 
 type Score Int
@@ -38,7 +38,7 @@ describe "core/testing"
                 eq (c.messages) (list "something broke")
 
     describe "eq and neq"
-        test "eq passes across primitives, collections, structs, Maybe, and custom Eq"
+        test "eq passes across primitives, collections, structs, Option, and custom Eq"
             let maybe_hit (car (list 10 20))
             let maybe_miss (car '())
             all
@@ -120,24 +120,10 @@ describe "core/testing"
                 -> 10
                     + 5
                     eq 99
-            let f1
-                match (car (first_bad.failures))
-                    None
-                        Failure {:msg "" :line 0 :col 0}
-                    (Some f)
-                        f
-            let f2
-                match (car (second_bad.failures))
-                    None
-                        Failure {:msg "" :line 0 :col 0}
-                    (Some f)
-                        f
-            let f3
-                match (car (piped_bad.failures))
-                    None
-                        Failure {:msg "" :line 0 :col 0}
-                    (Some f)
-                        f
+            let empty_fail (Failure {:msg "" :line 0 :col 0})
+            let f1 ((car (first_bad.failures)).unwrap_or empty_fail)
+            let f2 ((car (second_bad.failures)).unwrap_or empty_fail)
+            let f3 ((car (piped_bad.failures)).unwrap_or empty_fail)
             all
                 eq (f1 :msg) "expected 2, got 1"
                 neq (f1 :line) 0

@@ -48,18 +48,18 @@ list r1 r2 (= r1 unit) (= r2 unit) (Unit.= r1 r2)
 		assert.Contains(t, err.Error(), "1-armed if body must have type Unit, got Int")
 	})
 
-	t.Run("prelude Maybe and Result work without importing core, including Maybe.= and Result.=", func(t *testing.T) {
+	t.Run("prelude Option and Result work without importing core, including Option.=, Result.=, and inherent methods", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
 		code := `
-anno ok_res [Int] (Result Str Int)
+anno ok_res [Int] (Result Int Str)
 defn ok_res [n]
     Ok n
 
-anno err_res [Str] (Result Str Int)
+anno err_res [Str] (Result Int Str)
 defn err_res [s]
-    Err s
+    Error s
 
 let m1 (Some 10)
 let m2 None
@@ -67,15 +67,27 @@ let r1 (ok_res 7)
 let r2 (err_res "boom")
 
 list
-    (Maybe.= m1 (Some 10))
-    (Maybe.= m1 m2)
+    (Option.= m1 (Some 10))
+    (Option.= m1 m2)
     (= m2 None)
     (Result.= r1 (ok_res 7))
     (Result.= r1 r2)
     (Result.= r2 (err_res "boom"))
+    (m1.some?)
+    (m1.none?)
+    (m2.some?)
+    (m2.none?)
+    (m1.unwrap_or 0)
+    (m2.unwrap_or 99)
+    (r1.ok?)
+    (r1.error?)
+    (r2.ok?)
+    (r2.error?)
+    (r1.unwrap_or 0)
+    (r2.unwrap_or 42)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "( true false true true false true )", val.String())
+		assert.Equal(t, "( true false true true false true true false false true 10 99 true false false true 7 42 )", val.String())
 	})
 }

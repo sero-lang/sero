@@ -15,7 +15,7 @@ type BuiltinEqHandlers struct {
 	List    ProtocolNativeFn
 	Vec     ProtocolNativeFn
 	Struct  ProtocolNativeFn
-	Maybe   ProtocolNativeFn
+	Option  ProtocolNativeFn
 	Result  ProtocolNativeFn
 }
 
@@ -25,7 +25,7 @@ type BuiltinEqHandlers struct {
 //	    anno = [a a] Bool
 //
 // pre-populated with built-in implementations for Int, Str, Bool, Unit, Symbol,
-// Keyword, (List a) where (Eq a), (Vec a) where (Eq a), Struct, (Maybe a), and (Result e t).
+// Keyword, (List a) where (Eq a), (Vec a) where (Eq a), Struct, (Option a), and (Result t e).
 func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	ConnectCircularReferences()
 
@@ -117,22 +117,22 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	tvVec := &TypeVar{Token: aTok, Name: "a"}
 	registerBlanket(&VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: tvVec}, tvVec, h.Vec)
 
-	tvMaybe := &TypeVar{Token: aTok, Name: "a"}
-	registerBlanket(MaybeOf(tvMaybe), tvMaybe, h.Maybe)
+	tvOption := &TypeVar{Token: aTok, Name: "a"}
+	registerBlanket(OptionOf(tvOption), tvOption, h.Option)
 
-	// (Result e t) where (Eq e) (Eq t)
-	eTok := &tokens.Token{Type: "builtin", Literal: "e"}
+	// (Result t e) where (Eq t) (Eq e)
 	tTok := &tokens.Token{Type: "builtin", Literal: "t"}
-	tvE := &TypeVar{Token: eTok, Name: "e"}
+	eTok := &tokens.Token{Type: "builtin", Literal: "e"}
 	tvT := &TypeVar{Token: tTok, Name: "t"}
-	resType := ResultOf(tvE, tvT)
+	tvE := &TypeVar{Token: eTok, Name: "e"}
+	resType := ResultOf(tvT, tvE)
 	resConstraints := []*TypeConstraint{
-		{Token: eqTok, ProtocolName: "Eq", Protocol: proto, Args: []TypeAsserter{tvE}},
 		{Token: eqTok, ProtocolName: "Eq", Protocol: proto, Args: []TypeAsserter{tvT}},
+		{Token: eqTok, ProtocolName: "Eq", Protocol: proto, Args: []TypeAsserter{tvE}},
 	}
 	resSig := &FnType{
 		Token:       opTok,
-		TypeParams:  []string{"e", "t"},
+		TypeParams:  []string{"t", "e"},
 		Constraints: resConstraints,
 		Args:        []TypeAsserter{resType, resType},
 		ReturnType:  ABoolType,
@@ -140,7 +140,7 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	resImpl := pf.BuildProtocolImpl(nil, resSig)
 	resImpl.NativeFn = h.Result
 	_ = pf.AddImpl(resImpl)
-	proto.RegisterImplRule([]string{"e", "t"}, []TypeAsserter{resType}, resConstraints)
+	proto.RegisterImplRule([]string{"t", "e"}, []TypeAsserter{resType}, resConstraints)
 
 	return proto
 }

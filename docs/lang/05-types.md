@@ -1,14 +1,14 @@
 # 5. Type System
 
-Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Maybe` and `Result`.
+Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Unit`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Option` and `Result`.
 
 - **`Any`**: the universal top type (maps to Go's `any`), accepting primitives, collections, structs, functions, and nominal `struct`/`type`/`enum` values.
 - **`Expr`**: the closed Lisp S-expression union (`Unit | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `eval`. Nominal `struct`/`type`/`enum` values do **not** silently decay into `Expr`.
-- **`Unit` (`unit`)**: the single-value return type for side-effecting operations (`print`, `println`, `exit`, `impl`, 1-armed `if`). `lm` has no `nil`/`Nil` — use `Maybe` for optional values.
+- **`Unit` (`unit`)**: the single-value return type for side-effecting operations (`print`, `println`, `exit`, `impl`, 1-armed `if`). `lm` has no `nil`/`Nil` — use `Option` for optional values.
 
-## Tagged Enums (`enum`) & Prelude `Maybe` / `Result`
+## Tagged Enums (`enum`) & Prelude `Option` / `Result`
 
-`enum` defines a nominal algebraic data type (concrete or parameterized) with named variants. Variants are constructed and matched via qualified selectors (`Color.Red`, `(Shape.Circle 5)`), checked for **exhaustiveness** in `match`, and support inherent/protocol `impl`s and `derive [Eq]`:
+`enum` defines a nominal algebraic data type (concrete or parameterized) with named variants. Variants are **Elm-style module-scoped** (unique within their module, constructed and matched directly as `Point`, `(Circle 5)`, or via module alias `m/Point`, `(m/Circle 5)`), checked for **exhaustiveness** in `match`, and support inherent/protocol `impl`s and `derive [Eq]`:
 
 ```lisp
 derive [Eq]
@@ -20,27 +20,39 @@ derive [Eq]
 anno area [Shape] Int
 defn area [s]
     match s
-        Shape.Point
+        Point
             0
-        (Shape.Circle r)
+        (Circle r)
             + r r
-        (Shape.Rect w h)
+        (Rect w h)
             + w h
 
-area (Shape.Circle 5)
+area (Circle 5)
 ```
 
-`Maybe` and `Result` are built-in prelude `enum`s whose variant constructors (`None`, `Some`, `Err`, `Ok`) are available unqualified everywhere (and also re-exported from `core` for import compatibility):
+`Option` and `Result` are built-in prelude `enum`s whose variants (`None`, `Some`, `Ok`, `Error`) follow the exact same rules and are available everywhere without imports:
 
 ```lisp
 ; Built-in prelude definitions:
-; enum Maybe [a]
+; enum Option [a]
 ;     None
 ;     Some a
 ;
-; enum Result [e t]
-;     Err e
+; enum Result [t e]
 ;     Ok t
+;     Error e
+```
+
+Built-in inherent methods on `Option` and `Result`:
+
+```lisp
+(Some 42).some?       ; -> true
+None.none?            ; -> true
+None.unwrap_or 0      ; -> 0
+
+(Ok 42).ok?           ; -> true
+(Error "oops").error? ; -> true
+(Error "oops").unwrap_or 0 ; -> 0
 ```
 
 - `enum` types have **no implicit zero value** — any `struct` field of an `enum` type must be explicitly initialized at construction.

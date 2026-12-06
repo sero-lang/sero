@@ -111,6 +111,12 @@ func BuildEnumDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.EnumDef, e
 		if !ast.IsUppercaseIdent(vSym.Value) {
 			return nil, typeErr(vSym.GetToken(), "enum %s: variant name '%s' must start with an uppercase letter", nameSym.Value, vSym.Value)
 		}
+		if vSym.Value == nameSym.Value {
+			return nil, typeErr(vSym.GetToken(), "enum %s: variant name '%s' conflicts with enum name", nameSym.Value, vSym.Value)
+		}
+		if _, exists := env.GetLocal(vSym.Value); exists {
+			return nil, typeErr(vSym.GetToken(), "redefinition of '%s'", vSym.Value)
+		}
 		if _, dup := def.VariantByName[vSym.Value]; dup {
 			return nil, typeErr(vSym.GetToken(), "enum %s: duplicate variant '%s'", nameSym.Value, vSym.Value)
 		}
@@ -136,12 +142,34 @@ func BuildEnumDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.EnumDef, e
 	return def, nil
 }
 
-// bindEnumToEnv registers an EnumDef into a TypeEnv (BindType if 0-param, BindEnumDef if generic).
+// bindEnumToEnv registers an EnumDef (BindType if 0-param, BindEnumDef if generic)
+// and all of its variant constructors directly into env (Elm-style module-scoped variants).
 func bindEnumToEnv(def *ast.EnumDef, env *TypeEnv) error {
 	if def.ZeroType != nil {
-		return env.Set(def.Name.Value, Binding{Kind: BindType, Type: def.ZeroType, Def: def.ZeroType})
+		if err := env.Set(def.Name.Value, Binding{Kind: BindType, Type: def.ZeroType, Def: def.ZeroType}); err != nil {
+			return err
+		}
+	} else {
+		if err := env.Set(def.Name.Value, Binding{Kind: BindEnumDef, Def: def}); err != nil {
+			return err
+		}
 	}
-	return env.Set(def.Name.Value, Binding{Kind: BindEnumDef, Def: def})
+	for _, v := range def.Variants {
+		var varType ast.TypeAsserter
+		if len(v.Payloads) == 0 {
+			varType = def.WildcardType()
+		} else {
+			varType = def.VariantConstructorFnType(v)
+		}
+		if err := env.Set(v.Name, Binding{
+			Kind: BindValue,
+			Type: varType,
+			Def:  def.VariantValue(v, v.Token),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkEnum statically checks an `enum` definition form and binds it into env.
@@ -159,52 +187,9 @@ func (c *Checker) checkEnum(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	return ast.AUnitType, nil
 }
 
-// resolveEnumVariantSelection resolves `Enum.Variant` (e.g. `Color.Red`, `Shape.Rect`, `Maybe.Some`).
-// Only invoked when memberSym starts with an uppercase letter.
-func resolveEnumVariantSelection(def *ast.EnumDef, memberSym *ast.Symbol) (ast.TypeAsserter, error) {
-	v := def.Variant(memberSym.Value)
-	if v == nil {
-		return nil, typeErr(memberSym.GetToken(), "enum %s has no variant '%s'", def.Name.Value, memberSym.Value)
-	}
-	if len(v.Payloads) == 0 {
-		return def.WildcardType(), nil
-	}
-	return def.VariantConstructorFnType(v), nil
-}
-
-// resolveEnumVariantRef resolves a pattern head or bare symbol to an (EnumDef, EnumVariant) pair
-// if it refers to either a qualified variant selector (`Color.Red`, `m.Shape.Rect`) or a bare
-// variant alias bound in env (`None`, `Some`, `Ok`, `Err`).
+// resolveEnumVariantRef resolves a bare or module-qualified variant symbol
+// (`Red`, `Circle`, `m/Red`, `m/Circle`, `None`, `Some`, `Ok`, `Err`) to its (EnumDef, EnumVariant).
 func resolveEnumVariantRef(node ast.Node, env *TypeEnv) (def *ast.EnumDef, variant *ast.EnumVariant, isVariant bool, err error) {
-	// 1. Qualified selector: `Color.Red`, `Shape.Rect`, `m.Color.Red`.
-	if target, memberSym, _, isDot := IsDotList(node); isDot {
-		if ast.IsUppercaseIdent(memberSym.Value) {
-			b, found, rErr := resolveNamedBinding(target, env)
-			if rErr != nil {
-				return nil, nil, true, rErr
-			}
-			if found {
-				var enumDef *ast.EnumDef
-				switch b.Kind {
-				case BindEnumDef:
-					enumDef = b.Def.(*ast.EnumDef)
-				case BindType:
-					if et, ok := b.Type.(*ast.EnumType); ok {
-						enumDef = et.Def
-					}
-				}
-				if enumDef != nil {
-					v := enumDef.Variant(memberSym.Value)
-					if v == nil {
-						return nil, nil, true, typeErr(memberSym.GetToken(), "enum %s has no variant '%s'", enumDef.Name.Value, memberSym.Value)
-					}
-					return enumDef, v, true, nil
-				}
-			}
-		}
-	}
-
-	// 2. Bare or module-qualified variant alias (`None`, `Some`, `Ok`, `Err`, `m.Some`).
 	if b, found, rErr := resolveNamedBinding(node, env); rErr != nil {
 		return nil, nil, false, rErr
 	} else if found && b.Kind == BindValue {

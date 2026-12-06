@@ -145,6 +145,15 @@ func evalEnum(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	if module != nil {
 		module.Exports[def.Name.Value] = bound
 	}
+	for _, v := range def.Variants {
+		vv := def.VariantValue(v, v.Token)
+		if _, err := env.Set(v.Name, vv); err != nil {
+			return nil, &EvalError{Token: v.Token, ErrorMsg: err.Error()}
+		}
+		if module != nil {
+			module.Exports[v.Name] = vv
+		}
+	}
 	return bound, nil
 }
 

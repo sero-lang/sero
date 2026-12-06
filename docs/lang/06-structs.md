@@ -26,7 +26,7 @@ b :value
 - **Get a field**: `user :name` (supports threading like `(-> user :profile :city)`)
 - **Set a field**: `user :name "alicia"` (returns an updated shallow copy without mutating `user`, enabling immutable chaining like `((user :name "alicia") :age 31)` and `->` pipelines)
 - **Static keyword literals only**: field keys must be compile-time `:keyword` literals on concrete structs; dynamic keyword variables and field access on untyped `Struct` are rejected statically.
-- **Zero-value defaults & required `enum` fields**: primitive/collection fields omitted during construction are populated with their type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `unit` for `Unit`, `[]` for `Vec`, `()` for `List`). `enum` types (including `Maybe` and `Result`) have **no implicit zero value** and must be explicitly provided when constructing a struct:
+- **Zero-value defaults & required `enum` fields**: primitive/collection fields omitted during construction are populated with their type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `unit` for `Unit`, `[]` for `Vec`, `()` for `List`). `enum` types (including `Option` and `Result`) have **no implicit zero value** and must be explicitly provided when constructing a struct:
 
 ```lisp
 struct Config {

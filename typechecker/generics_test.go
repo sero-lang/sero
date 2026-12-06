@@ -13,11 +13,11 @@ func newGenericsTestEnv() *TypeEnv {
 	env := newTestTypeEnv()
 	tvA := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
 	listOfA := &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: tvA}
-	maybeOfA := ast.MaybeOf(tvA)
+	optOfA := ast.OptionOf(tvA)
 
 	env.SetReplace("car", Binding{
 		Kind: BindValue,
-		Type: &ast.FnType{TypeParams: []string{"a"}, Args: []ast.TypeAsserter{listOfA}, ReturnType: maybeOfA},
+		Type: &ast.FnType{TypeParams: []string{"a"}, Args: []ast.TypeAsserter{listOfA}, ReturnType: optOfA},
 	})
 	env.SetReplace("cdr", Binding{
 		Kind: BindValue,
@@ -196,7 +196,7 @@ same (MyInt 1) 2
 
 	t.Run("match variant destructuring enables unwrap_or and recursive map/reduce", func(t *testing.T) {
 		code := `
-anno unwrap_or [(Maybe a) a] a
+anno unwrap_or [(Option a) a] a
 defn unwrap_or [m fallback]
     match m
         None

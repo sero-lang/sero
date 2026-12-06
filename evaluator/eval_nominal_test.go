@@ -24,7 +24,7 @@ let b1 (Box {:value 41})
 let b1_updated (b1 :value (+ (b1 :value) 1))
 let b2 ((Box Int) {})
 
-anno inspect_box [(Maybe (Box Int))] Int
+anno inspect_box [(Option (Box Int))] Int
 defn inspect_box [m]
     match m
         None
@@ -39,15 +39,15 @@ defn inspect_box [m]
 		assert.Equal(t, "125", val.String())
 	})
 
-	t.Run("recursive generic struct Node with Maybe next", func(t *testing.T) {
+	t.Run("recursive generic struct Node with Option next", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 struct Node [a] {
     :val a
-    :next (Maybe (Node a))
+    :next (Option (Node a))
 }
 
-anno sum_nodes [(Maybe (Node Int))] Int
+anno sum_nodes [(Option (Node Int))] Int
 defn sum_nodes [n]
     match n
         None
@@ -82,27 +82,27 @@ defn as_result_ok [n]
 
 anno as_result_err [Int] (Result Int Int)
 defn as_result_err [n]
-    Err n
+    Error n
 
 let raw {:name "alice"}
 let u (User raw)
-let err_user (Err u)
-let err_myint (Err (MyInt 7))
+let err_user (Error u)
+let err_myint (Error (MyInt 7))
 
 let eq1 (= (MyInt 1) (MyInt 1))
 let eq2 (= (MyInt 1) (MyInt 2))
 let eq3 (= (as_result_ok 1) (as_result_err 1))
-let eq4 (= (Err 1) (Err 1))
+let eq4 (= (Error 1) (Error 1))
 
 let name
     match err_user
-        (Err usr)
+        (Error usr)
             usr :name
         (Ok _)
             ""
 let num
     match err_myint
-        (Err m)
+        (Error m)
             unwrap m
         (Ok _)
             0
@@ -131,22 +131,22 @@ concat name ":" (str (u :age)) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (st
 		assert.Contains(t, err.Error(), "does not satisfy constraint (Eq Secret)")
 	})
 
-	t.Run("Result Str Str disambiguates Ok Str and Err Str in both match orders and accumulates errors in and_then", func(t *testing.T) {
+	t.Run("Result Str Str disambiguates Ok Str and Error Str in both match orders and accumulates errors in and_then", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-anno map_ok [(Fn [a] b) (Result e a)] (Result e b)
+anno map_ok [(Fn [a] b) (Result a e)] (Result b e)
 defn map_ok [f r]
     match r
-        (Err e)
-            Err e
+        (Error e)
+            Error e
         (Ok v)
             Ok (f v)
 
-anno and_then [(Fn [a] (Result e2 b)) (Result e1 a)] (Result (Union e1 e2) b)
+anno and_then [(Fn [a] (Result b e2)) (Result a e1)] (Result b (Union e1 e2))
 defn and_then [f r]
     match r
-        (Err e)
-            Err e
+        (Error e)
+            Error e
         (Ok v)
             f v
 
@@ -156,12 +156,12 @@ defn shout [s]
 
 anno check [Bool] (Result Str Str)
 defn check [flag]
-    if flag (Ok "yay") (Err "nay")
+    if flag (Ok "yay") (Error "nay")
 
 anno render [(Result Str Str)] Str
 defn render [r]
     match r
-        (Err e)
+        (Error e)
             concat "ERR:" e
         (Ok s)
             concat "OK:" s
@@ -171,24 +171,24 @@ defn render_ok_first [r]
     match r
         (Ok s)
             concat "OK:" s
-        (Err e)
+        (Error e)
             concat "ERR:" e
 
 struct IoErr {:path Str}
 struct ParseErr {:line Int}
 
-anno step1 [Bool] (Result IoErr Str)
+anno step1 [Bool] (Result Str IoErr)
 defn step1 [ok]
-    if ok (Ok "42") (Err (IoErr {:path "a.txt"}))
+    if ok (Ok "42") (Error (IoErr {:path "a.txt"}))
 
-anno step2 [Str] (Result ParseErr Int)
+anno step2 [Str] (Result Int ParseErr)
 defn step2 [s]
-    if (= s "42") (Ok 42) (Err (ParseErr {:line 9}))
+    if (= s "42") (Ok 42) (Error (ParseErr {:line 9}))
 
-anno show_chain [(Result (Union IoErr ParseErr) Int)] Str
+anno show_chain [(Result Int (Union IoErr ParseErr))] Str
 defn show_chain [r]
     match r
-        (Err e)
+        (Error e)
             match e
                 (IoErr ie)
                     concat "IO:" (ie :path)
@@ -207,12 +207,12 @@ concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check f
 	t.Run("Result with an unnamed struct narrows cleanly in match", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-anno get_cfg [Bool] (Result Str {:host Str :port Int})
+anno get_cfg [Bool] (Result {:host Str :port Int} Str)
 defn get_cfg [ok]
-    if ok (Ok {:host "localhost" :port 8080}) (Err "offline")
+    if ok (Ok {:host "localhost" :port 8080}) (Error "offline")
 
 match (get_cfg true)
-    (Err msg)
+    (Error msg)
         msg
     (Ok cfg)
         concat (cfg :host) ":" (str (cfg :port))

@@ -157,7 +157,7 @@ if true 42 (+ 1 "boom")
 		good := `
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") (Ok "data") (Err "fail")
+    if (= k "ok") (Ok "data") (Error "fail")
 fetch "ok"
 `
 		typ, err := checkCode(t, good)
@@ -167,7 +167,7 @@ fetch "ok"
 		bad := `
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") (Ok "data") (Err "fail")
+    if (= k "ok") (Ok "data") (Error "fail")
 concat "res: " (fetch "ok")
 `
 		_, err = checkCode(t, bad)

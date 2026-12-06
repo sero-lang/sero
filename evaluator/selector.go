@@ -2,30 +2,49 @@ package evaluator
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
 	"github.com/sero-lang/lm/typechecker"
 )
 
-// resolveRuntimeNamed resolves either a plain symbol or a module-qualified selector `mod.Name`.
-func resolveRuntimeNamed(node ast.Node, env *ast.Environment) (ast.Node, bool, error) {
-	if target, member, _, ok := typechecker.IsDotList(node); ok {
-		if modSym, isSym := target.(*ast.Symbol); isSym {
-			if raw, exists := env.Get(modSym.Value); exists {
-				if mod, isMod := raw.(*ast.Module); isMod {
-					exported, found := mod.Exports[member.Value]
-					if !found {
-						return nil, false, &EvalError{
-							Token:    member.GetToken(),
-							ErrorMsg: fmt.Sprintf("module %s does not export '%s'", mod.String(), member.Value),
-						}
-					}
-					return exported, true, nil
-				}
-			}
-		}
+// resolveRuntimeModuleMember resolves `<module>/<member>` (e.g. `os/args`, `m/User`, `core/os/args`)
+// when `<module>` is bound to an *ast.Module in env.
+// Returns (exported, true, err) if node is a module-qualified symbol, or (nil, false, nil) otherwise.
+func resolveRuntimeModuleMember(node ast.Node, env *ast.Environment) (ast.Node, bool, error) {
+	sym, isSym := node.(*ast.Symbol)
+	if !isSym {
 		return nil, false, nil
+	}
+	idx := strings.LastIndexByte(sym.Value, '/')
+	if idx <= 0 || idx >= len(sym.Value)-1 {
+		return nil, false, nil
+	}
+	modName := sym.Value[:idx]
+	memberName := sym.Value[idx+1:]
+	raw, exists := env.Get(modName)
+	if !exists {
+		return nil, false, nil
+	}
+	mod, isMod := raw.(*ast.Module)
+	if !isMod {
+		return nil, false, nil
+	}
+	exported, found := mod.Exports[memberName]
+	if !found {
+		return nil, true, &EvalError{
+			Token:    sym.GetToken(),
+			ErrorMsg: fmt.Sprintf("module %s does not export '%s'", mod.String(), memberName),
+		}
+	}
+	return exported, true, nil
+}
+
+// resolveRuntimeNamed resolves either a module-qualified symbol `mod/Name` or a plain symbol `Name`.
+func resolveRuntimeNamed(node ast.Node, env *ast.Environment) (ast.Node, bool, error) {
+	if exported, isMod, err := resolveRuntimeModuleMember(node, env); isMod {
+		return exported, err == nil, err
 	}
 	if sym, ok := node.(*ast.Symbol); ok {
 		val, exists := env.Get(sym.Value)
@@ -247,19 +266,15 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	}
 	dotTok := nodeToken(first, form.GetToken())
 
-	// 1. Module member access (`m.User`, `m.add`, `m.val`).
-	if exported, isMod, err := resolveRuntimeNamed(form, env); err != nil {
-		return nil, err
-	} else if isMod {
-		return exported, nil
-	}
-
-	// 2. Type or Protocol unbound message expression (`User.show`, `User.greet`, `Box.get`, `Int.show`, `Printable.show`).
+	// 1. Type or Protocol unbound message expression (`User.show`, `User.greet`, `Box.get`, `Int.show`, `Printable.show`, `m/User.greet`).
 	target := rest.Value[0]
 	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
 		return nil, err
 	} else if found {
 		switch n := named.(type) {
+		case *ast.Module:
+			return nil, &EvalError{Token: dotTok, ErrorMsg: fmt.Sprintf("cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)}
+
 		case *ast.Protocol:
 			pf, exists := n.Fns[memberSym.Value]
 			if !exists {
@@ -274,26 +289,17 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 			return resolveRuntimeMethodHostProtocolFn(memberSym, n, env)
 
 		case *ast.EnumDef:
-			if ast.IsUppercaseIdent(memberSym.Value) {
-				v := n.Variant(memberSym.Value)
-				if v == nil {
-					return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("enum %s has no variant '%s'", n.Name.Value, memberSym.Value)}
-				}
-				return n.VariantValue(v, memberSym.GetToken()), nil
-			}
 			if m, exists := n.Methods[memberSym.Value]; exists {
 				return m.Fn, nil
+			}
+			if n == ast.OptionDef || n == ast.ResultDef {
+				if m, exists := env.GetBuiltinMethod(n.Name.Value, memberSym.Value); exists && m.BuiltIn != nil {
+					return m.BuiltIn, nil
+				}
 			}
 			return resolveRuntimeMethodHostProtocolFn(memberSym, n, env)
 
 		case *ast.EnumType:
-			if ast.IsUppercaseIdent(memberSym.Value) {
-				v := n.Def.Variant(memberSym.Value)
-				if v == nil {
-					return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("enum %s has no variant '%s'", n.Def.Name.Value, memberSym.Value)}
-				}
-				return n.Def.VariantValue(v, memberSym.GetToken()), nil
-			}
 			if m, exists := n.Def.Methods[memberSym.Value]; exists {
 				return m.Fn, nil
 			}
@@ -314,13 +320,6 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 					return resolveRuntimeTypeProtocolFn(dotTok, nt, nt.Def, memberSym.Value, env)
 				}
 				if et, ok := n.Resolved.(*ast.EnumType); ok {
-					if ast.IsUppercaseIdent(memberSym.Value) {
-						v := et.Def.Variant(memberSym.Value)
-						if v == nil {
-							return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("enum %s has no variant '%s'", et.Def.Name.Value, memberSym.Value)}
-						}
-						return et.Def.VariantValue(v, memberSym.GetToken()), nil
-					}
 					if m, exists := et.Def.Methods[memberSym.Value]; exists {
 						return m.Fn, nil
 					}
@@ -534,18 +533,13 @@ func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter
 func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	target, memberSym, dotTok, _ := typechecker.IsDotList(dotForm)
 
-	// 1. Module call (`m.User {...}`, `m.add 1 2`).
-	if exported, isMod, err := resolveRuntimeNamed(dotForm, env); err != nil {
-		return nil, err
-	} else if isMod {
-		return applyResolved(exported, dotTok, params, env, module)
-	}
-
-	// 2. Type or Protocol unbound message call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`).
+	// 1. Type or Protocol unbound message call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
 	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
 		return nil, err
 	} else if found {
 		switch named.(type) {
+		case *ast.Module:
+			return nil, &EvalError{Token: dotTok, ErrorMsg: fmt.Sprintf("cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)}
 		case *ast.Protocol, *ast.NominalDef, *ast.NominalType, *ast.EnumDef, *ast.EnumType, *ast.TypeAlias, ast.TypeAsserter:
 			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module)
 			if err != nil {
@@ -628,7 +622,7 @@ func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *token
 }
 
 func runtimeBuiltinNodeTag(n ast.Node) string {
-	switch n.(type) {
+	switch v := n.(type) {
 	case *ast.Vector:
 		return "Vec"
 	case *ast.String:
@@ -639,6 +633,14 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "Bool"
 	case *ast.Struct:
 		return "Struct"
+	case *ast.EnumValue:
+		if v.Def == ast.OptionDef {
+			return "Option"
+		}
+		if v.Def == ast.ResultDef {
+			return "Result"
+		}
+		return ""
 	default:
 		return ""
 	}
@@ -663,6 +665,14 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "Bool"
 	case *ast.StructType:
 		return "Struct"
+	case *ast.EnumType:
+		if v.Def == ast.OptionDef {
+			return "Option"
+		}
+		if v.Def == ast.ResultDef {
+			return "Result"
+		}
+		return ""
 	case *ast.Union:
 		if len(v.Variants) == 0 || seen[v] {
 			return ""

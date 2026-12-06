@@ -229,12 +229,12 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	}
 
 	if moduleName == "core" {
-		module.Exports["Maybe"] = ast.MaybeDef
+		module.Exports["Option"] = ast.OptionDef
 		module.Exports["None"] = ast.NoneValue()
 		module.Exports["Some"] = ast.SomeConstructor()
 		module.Exports["Result"] = ast.ResultDef
-		module.Exports["Err"] = ast.ErrConstructor()
 		module.Exports["Ok"] = ast.OkConstructor()
+		module.Exports["Error"] = ast.ErrorConstructor()
 	}
 
 	moduleRegistery[moduleName] = module

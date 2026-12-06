@@ -289,7 +289,7 @@ func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment
 
 // NewEnvironment creates a root runtime Environment pre-populated with all built-in
 // type singletons (Int, Str, Bool, Unit, Symbol, Keyword, Expr, Any, List, Vec, Struct)
-// and prelude algebraic data types (Maybe/None/Some, Result/Err/Ok),
+// and prelude algebraic data types (Option/None/Some, Result/Ok/Error),
 // and ensures ConnectCircularReferences has wired Expr's recursive container variants.
 func NewEnvironment() *Environment {
 	ConnectCircularReferences()
@@ -306,12 +306,12 @@ func NewEnvironment() *Environment {
 			"List":    AListType,
 			"Vec":     AVecType,
 			"Struct":  AAnyStructType,
-			"Maybe":   MaybeDef,
+			"Option":  OptionDef,
 			"None":    NoneValue(),
 			"Some":    SomeConstructor(),
 			"Result":  ResultDef,
-			"Err":     ErrConstructor(),
 			"Ok":      OkConstructor(),
+			"Error":   ErrorConstructor(),
 		},
 	}
 }

@@ -1,4 +1,4 @@
-import core [-> Err Ok]
+import core [->]
 import core/cmd [$ $! Command Output ExecError command run exec]
 import core/testing [describe test all eq ok is_none]
 
@@ -55,19 +55,19 @@ describe "core/cmd"
         test "runs direct argv commands and checks validation / not_found errors"
             let out_str
                 match (run "printf" ["%s" "hello"])
-                    (Err e)
+                    (Error e)
                         concat "ERR:" (e :message)
                     (Ok out)
                         if (out.ok?) (out :stdout) "NOT_OK"
             let empty_kind
                 match (run "" [])
-                    (Err e)
+                    (Error e)
                         e :kind
                     (Ok _)
                         :unexpected
             let missing_kind
                 match (run "lm_nonexistent_cmd_xyz_12345" [])
-                    (Err e)
+                    (Error e)
                         e :kind
                     (Ok _)
                         :unexpected
@@ -83,7 +83,7 @@ describe "core/cmd"
             let res ($! printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(+ 1 2) main.go .gitignore ~..flags)
             let out_str
                 match res
-                    (Err e)
+                    (Error e)
                         concat "ERR:" (e :message)
                     (Ok out)
                         out :stdout
@@ -91,19 +91,9 @@ describe "core/cmd"
 
         test "$ streams output and returns exit code"
             let res ($ true)
-            let code
-                match res
-                    (Err e)
-                        0.- 1
-                    (Ok c)
-                        c
+            let code (res.unwrap_or (0.- 1))
             let res_exec (exec "false" [])
-            let false_code
-                match res_exec
-                    (Err e)
-                        0.- 1
-                    (Ok c)
-                        c
+            let false_code (res_exec.unwrap_or (0.- 1))
             all
                 eq code 0
                 eq false_code 1

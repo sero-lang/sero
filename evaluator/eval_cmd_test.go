@@ -91,13 +91,13 @@ func TestCoreCmdExecution(t *testing.T) {
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [-> Err]
+import core [->]
 import core/cmd [command run]
 
 let ok_res (run %q ["-test.run=^TestHelperProcess$" "--" "streams" "hello-out" "hello-err" "0"])
 let ok_summary
     match ok_res
-        (Err e)
+        (Error e)
             concat "ERR:" (str (e :kind))
         (Ok out)
             concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
@@ -110,7 +110,7 @@ let fail_res
 
 let fail_summary
     match fail_res
-        (Err e)
+        (Error e)
             concat "ERR:" (str (e :kind))
         (Ok out)
             concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
@@ -127,7 +127,7 @@ concat ok_summary " || " fail_summary
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [-> Err]
+import core [->]
 import core/cmd [command]
 
 let res
@@ -136,7 +136,7 @@ let res
         .run
 
 match res
-    (Err e)
+    (Error e)
         concat "ERR:" (e :message)
     (Ok out)
         out :stdout
@@ -160,28 +160,28 @@ match res
 		env := setupTestEnv(t)
 		// Also verifies `let push_arg ...` does not shadow `.push_arg` in `->`.
 		code := fmt.Sprintf(`
-import core [-> Err]
+import core [->]
 import core/cmd [command]
 
 let dir %q
 let push_arg "pwd"
 let ok_wd
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) .run)
-        (Err e)
+        (Error e)
             concat "ERR:" (str (e :kind))
         (Ok out)
             out :stdout
 
 let missing_kind
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "UNEXPECTED_OK"
 
 let file_kind
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "UNEXPECTED_OK"
@@ -199,7 +199,7 @@ concat ok_wd "|" missing_kind "|" file_kind
 		t.Setenv("LM_CMD_OVERRIDE", "old-val")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [-> Err]
+import core [->]
 import core/cmd [command]
 
 let layered
@@ -218,14 +218,14 @@ let cleared
 
 let s1
     match layered
-        (Err e)
+        (Error e)
             concat "ERR:" (str (e :kind))
         (Ok out)
             out :stdout
 
 let s2
     match cleared
-        (Err e)
+        (Error e)
             concat "ERR:" (str (e :kind))
         (Ok out)
             out :stdout
@@ -242,7 +242,7 @@ concat s1 " || " s2
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [-> Err]
+import core [->]
 import core/cmd [command]
 
 let res
@@ -251,7 +251,7 @@ let res
         .run
 
 match res
-    (Err e)
+    (Error e)
         concat (str (e :kind)) "|" (str (e :code)) "|" (e :stdout) "|" (e :stderr)
     (Ok out)
         "UNEXPECTED_OK"
@@ -265,47 +265,47 @@ match res
 	t.Run("validation errors and missing binary classification", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [-> Err]
+import core [->]
 import core/cmd [command run]
 
 let k_empty
     match (run "" [])
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "OK"
 
 let k_zero_timeout
     match (-> (command %q []) (:timeout_ms (Some 0)) .run)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "OK"
 
 let k_empty_env_key
     match (-> (command %q []) (.push_env "" "v") .run)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "OK"
 
 let k_eq_env_key
     match (-> (command %q []) (.push_env "A=B" "v") .run)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "OK"
 
 let k_empty_dir
     match (-> (command %q []) (:dir (Some "")) .run)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "OK"
 
 let k_not_found
     match (run "lm_definitely_nonexistent_binary_9f8e7d6c" [])
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok out)
             "OK"
@@ -411,11 +411,10 @@ __cmd_exec {:program "echo"}
 		WithIsolatedModules(func() {
 			isoEnv := setupTestEnv(t)
 			val, isoErr := evalTestCode(t, isoEnv, nil, fmt.Sprintf(`
-import core [Err]
 import core/cmd [run]
 
 match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
-    (Err e)
+    (Error e)
         concat "ERR:" (e :message)
     (Ok out)
         out :stdout
@@ -498,12 +497,11 @@ func TestCoreCmdDollarMacro(t *testing.T) {
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [Err]
 import core/cmd [$!]
 
 let res ($! %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" main.go app.tar.gz .gitignore ./script.sh "~")
 match res
-    (Err e)
+    (Error e)
         concat "ERR:" (e :message)
     (Ok out)
         out :stdout
@@ -518,7 +516,6 @@ match res
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [Err]
 import core/cmd [$!]
 
 struct User {:name Str}
@@ -531,7 +528,7 @@ let empty_flags []
 
 let res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
 match res
-    (Err e)
+    (Error e)
         concat "ERR:" (e :message)
     (Ok out)
         out :stdout
@@ -548,20 +545,19 @@ match res
 		WithProcessContext(ProcessContext{Stdout: &outBuf, Stderr: &errBuf}, func() {
 			env := setupTestEnv(t)
 			code := fmt.Sprintf(`
-import core [Err]
 import core/cmd [$]
 
 let r1 ($ %q -test.run=^TestHelperProcess$ -- echo live stream)
 let r2 ($ %q -test.run=^TestHelperProcess$ -- streams "" boom-stderr 7)
 let c1
     match r1
-        (Err _)
+        (Error _)
             0.- 1
         (Ok c)
             c
 let c2
     match r2
-        (Err _)
+        (Error _)
             0.- 1
         (Ok c)
             c
@@ -578,18 +574,17 @@ let c2
 	t.Run("empty ($) and ($!) return :invalid ExecError", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-import core [Err]
 import core/cmd [$ $!]
 
 let k1
     match ($)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok _)
             "UNEXPECTED_OK"
 let k2
     match ($!)
-        (Err e)
+        (Error e)
             str (e :kind)
         (Ok _)
             "UNEXPECTED_OK"
@@ -604,14 +599,13 @@ let k2
 		t.Setenv("GO_WANT_HELPER_PROCESS", "1")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
-import core [Err]
 import core/cmd [$!]
 
 defmacro run_helper [bin arg]
     `+"`"+`($! ~bin -test.run=^TestHelperProcess$ -- echo ~arg)
 
 match (run_helper %q hello-from-macro)
-    (Err e)
+    (Error e)
         concat "ERR:" (e :message)
     (Ok out)
         out :stdout
@@ -653,7 +647,7 @@ import core/cmd [command]
 -> (command "echo" [])
     :timeout_ms "fast"
 `,
-				wantSub: "field :timeout_ms: expected (Maybe Int), got Str",
+				wantSub: "field :timeout_ms: expected (Option Int), got Str",
 			},
 			{
 				name: "wrong argument type to :dir",
@@ -663,7 +657,7 @@ import core/cmd [command]
 -> (command "echo" [])
     :dir 123
 `,
-				wantSub: "field :dir: expected (Maybe Str), got Int",
+				wantSub: "field :dir: expected (Option Str), got Int",
 			},
 			{
 				name: "wrong argument type to .push_arg",

@@ -29,19 +29,18 @@ func TestCoreFSReadAndExists(t *testing.T) {
 	require.NoError(t, os.WriteFile(samplePath, []byte("hello from fs\n"), 0o644))
 	missingPath := filepath.Join(tmpDir, "missing.txt")
 
-	code := `import core [Err]
-import core/fs [read_file exists?]
+	code := `import core/fs [read_file exists?]
 let ok_exists (exists? "` + samplePath + `")
 let no_exists (exists? "` + missingPath + `")
 let content
     match (read_file "` + samplePath + `")
-        (Err e)
+        (Error e)
             e
         (Ok s)
             s
 let missing_err
     match (read_file "` + missingPath + `")
-        (Err _)
+        (Error _)
             true
         (Ok _)
             false

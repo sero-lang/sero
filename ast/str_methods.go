@@ -36,9 +36,9 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 		Token:       &tokens.Token{Type: "builtin", Literal: "[]"},
 		ElementType: []TypeAsserter{AStrType, AStrType},
 	}
-	maybeStrPair := MaybeOf(strPair)
-	maybeStr := MaybeOf(AStrType)
-	maybeInt := MaybeOf(AIntType)
+	optStrPair := OptionOf(strPair)
+	optStr := OptionOf(AStrType)
+	optInt := OptionOf(AIntType)
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
 		tok := &tokens.Token{Type: "builtin", Literal: "Str." + name}
@@ -98,11 +98,11 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 		}, h.Split),
 		"split_once": makeMethod("split_once", &FnType{
 			Args:       []TypeAsserter{AStrType, AStrType},
-			ReturnType: maybeStrPair,
+			ReturnType: optStrPair,
 		}, h.SplitOnce),
 		"slice": makeMethod("slice", &FnType{
 			Args:       []TypeAsserter{AStrType, AIntType, AIntType},
-			ReturnType: maybeStr,
+			ReturnType: optStr,
 		}, h.Slice),
 		"upper": makeMethod("upper", &FnType{
 			Args:       []TypeAsserter{AStrType},
@@ -114,7 +114,7 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 		}, h.Lower),
 		"parse_int": makeMethod("parse_int", &FnType{
 			Args:       []TypeAsserter{AStrType},
-			ReturnType: maybeInt,
+			ReturnType: optInt,
 		}, h.ParseInt),
 	}
 }
