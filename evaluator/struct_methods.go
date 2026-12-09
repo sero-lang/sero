@@ -39,9 +39,18 @@ func structEntriesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error)
 	}, nil
 }
 
+func structCountBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, ok := args[0].(*ast.Struct)
+	if !ok {
+		return nil, fmt.Errorf("Struct.count: expected Struct, got %s", ast.DescribeValueType(args[0]))
+	}
+	return intNode(int64(len(s.Entries))), nil
+}
+
 func builtinStructHandlers() *ast.BuiltinStructHandlers {
 	return &ast.BuiltinStructHandlers{
 		Entries: structEntriesBuiltin,
+		Count:   structCountBuiltin,
 	}
 }
 

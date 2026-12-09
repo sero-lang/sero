@@ -25,10 +25,13 @@
 | `Str.slice` | `(Fn [Str Int Int] (Option Str))` — rune-indexed half-open slice `[start, end)` (`None` if out of bounds) |
 | `Str.upper` / `lower` | `(Fn [Str] Str)` — uppercase / lowercase conversion |
 | `Str.parse_int` | `(Fn [Str] (Option Int))` — strict base-10 integer parse (`None` on invalid input or overflow) |
-| `Int.+` / `Int.-` | `(Fn [Int Int] Int)` — binary integer addition and subtraction messages (`a.+ b`, `a.- b`) |
+| `Int.+` / `-` / `*` | `(Fn [Int Int] Int)` — binary integer addition, subtraction, and multiplication messages (`a.+ b`, `a.- b`, `a.* b`) |
+| `Int.quot` / `rem` / `mod` | `(Fn [Int Int] (Option Int))` — integer division truncating toward zero (`quot`), dividend-sign remainder (`rem`), and divisor-sign modulus (`mod`); returns `None` on divide-by-zero |
 | `Int.<` / `<=` / `>` / `>=` | `(Fn [Int Int] Bool)` — integer ordering comparison messages (`a.< b`, etc.) |
+| `Int.abs` / `neg` | `(Fn [Int] Int)` — absolute value and unary negation (`(5.neg).abs`, `5.neg`) |
 | `Bool.not` | `(Fn [Bool] Bool)` — boolean negation message (`flag.not`, `(v.empty?).not`) |
-| `Struct.entries` | `(Fn [Struct] (List [Keyword Any]))` — sorted `[key value]` pairs of an unnamed `Struct` (separate from `:entries` field access; not inherited by nominal `struct`s) |
+| `Symbol.name` / `Keyword.name` | `(Fn [Symbol] Str)` / `(Fn [Keyword] Str)` — string name of a symbol or keyword (`Keyword.name` strips the leading `:`) |
+| `Struct.entries` / `count` | `(Fn [Struct] (List [Keyword Any]))` / `(Fn [Struct] Int)` — sorted `[key value]` pairs and field count of an unnamed `Struct` (separate from `:entries`/`:count` field access; not inherited by nominal `struct`s) |
 | `Symbol` / `Keyword` / `Struct` | Type constructors also accept `Str` (`(Symbol "Foo")`, `(Keyword "dry_run")`) and `(List [Keyword Any])` (`(Struct pairs)`) for dynamic AST construction in macros |
 | `print` | `(Fn [..Any] Nil)` — print values to stdout without a trailing newline |
 | `println` | `(Fn [..Any] Nil)` — print values to stdout with a trailing newline |
@@ -45,7 +48,7 @@
 
 - **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive`
 - **Prelude Enums** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`)
-- **Protocols** ([core/empty.x](../../core/empty.x), [core/str.x](../../core/str.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)` and `Str`)
+- **Protocols** ([core/empty.x](../../core/empty.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)`, `Str`, and unnamed `Struct`)
 
 ## Standard Testing Module (`core/testing`)
 

@@ -290,3 +290,70 @@ defn int_to_str [n]
 		assert.Contains(t, err.Error(), "expected Str, got Int")
 	})
 }
+
+func TestPhase1IntSymbolKeywordStructMessagesTypechecking(t *testing.T) {
+	t.Run("Int arithmetic, division, remainder, abs, and neg signatures", func(t *testing.T) {
+		cases := []struct {
+			code     string
+			wantType string
+		}{
+			{`6.* 7`, "Int"},
+			{`7.quot 2`, "(Option Int)"},
+			{`7.rem 2`, "(Option Int)"},
+			{`(7.neg).mod 3`, "(Option Int)"},
+			{`(5.neg).abs`, "Int"},
+			{`5.neg`, "Int"},
+			{`Int.*`, "(Fn [Int Int] Int)"},
+			{`Int.quot`, "(Fn [Int Int] (Option Int))"},
+			{`Int.rem`, "(Fn [Int Int] (Option Int))"},
+			{`Int.mod`, "(Fn [Int Int] (Option Int))"},
+			{`Int.abs`, "(Fn [Int] Int)"},
+			{`Int.neg`, "(Fn [Int] Int)"},
+			{`let s 'hello
+s.name`, "Str"},
+			{`Symbol.name 'hello`, "Str"},
+			{`Symbol.name`, "(Fn [Symbol] Str)"},
+			{`:dry_run.name`, "Str"},
+			{`Keyword.name :dry_run`, "Str"},
+			{`Keyword.name`, "(Fn [Keyword] Str)"},
+			{`{:a 1 :b "x"}.count`, "Int"},
+			{`{}.count`, "Int"},
+			{`Struct.count {:a 1}`, "Int"},
+			{`Struct.count`, "(Fn [Struct] Int)"},
+		}
+		for _, tc := range cases {
+			got, err := checkCode(t, tc.code)
+			require.NoError(t, err, "code: %s", tc.code)
+			assert.Equal(t, tc.wantType, ast.TypeName(got), "code: %s", tc.code)
+		}
+	})
+
+	t.Run("rejects invalid arg types and nominal inheritance", func(t *testing.T) {
+		cases := []struct {
+			code    string
+			wantErr string
+		}{
+			{`6.* "x"`, "expected Int, got Str"},
+			{`7.quot "x"`, "expected Int, got Str"},
+			{`7.abs 1`, "expected 1 arguments, got 2"},
+			{`:foo.name 1`, "expected 1 arguments, got 2"},
+			{`struct User {:name Str}
+let u (User {:name "a"})
+u.count`, "no message 'count'"},
+			{`type UserId Int
+let id (UserId 1)
+id.abs`, "no message 'abs'"},
+			{`type Tag Symbol
+let tg (Tag 'x)
+tg.name`, "no message 'name'"},
+			{`type Key Keyword
+let k (Key :x)
+k.name`, "no message 'name'"},
+		}
+		for _, tc := range cases {
+			_, err := checkCode(t, tc.code)
+			require.Error(t, err, "code: %s", tc.code)
+			assert.Contains(t, err.Error(), tc.wantErr, "code: %s", tc.code)
+		}
+	})
+}

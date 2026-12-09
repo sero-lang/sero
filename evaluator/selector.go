@@ -631,6 +631,10 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "Int"
 	case *ast.Boolean:
 		return "Bool"
+	case *ast.Symbol:
+		return "Symbol"
+	case *ast.Keyword:
+		return "Keyword"
 	case *ast.Struct:
 		return "Struct"
 	case *ast.ScopeValue:
@@ -669,6 +673,10 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "Int"
 	case *ast.BoolType:
 		return "Bool"
+	case *ast.SymbolType:
+		return "Symbol"
+	case *ast.KeywordType:
+		return "Keyword"
 	case *ast.StructType:
 		return "Struct"
 	case *ast.ScopeType:

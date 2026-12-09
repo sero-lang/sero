@@ -44,9 +44,10 @@
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	vec.go           Go handlers for built-in Vec messages (len, get, set, push)
 //	str.go           Go handlers for built-in Str messages (len, starts_with?, split_once, slice, parse_int, ...)
-//	int.go           Go handlers for built-in Int messages (+, -, <, <=, >, >=)
+//	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg)
 //	bool.go          Go handlers for built-in Bool messages (not)
-//	struct_methods.go Go handlers for built-in unnamed Struct messages (entries) and Struct constructor from pairs
+//	symbol_keyword.go Go handlers for built-in Symbol and Keyword messages (name)
+//	struct_methods.go Go handlers for built-in unnamed Struct messages (entries, count) and Struct constructor from pairs
 //	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or) and Result (ok?, error?, unwrap_or, map_err) messages
 //	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec / __cmd_exec_stream primitives)
 //	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally)

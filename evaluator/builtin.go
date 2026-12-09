@@ -208,6 +208,8 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(builtinStrHandlers()))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(builtinIntHandlers()))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(builtinBoolHandlers()))
+	env.RegisterBuiltinMethods("Symbol", ast.NewBuiltinSymbolMethods(builtinSymbolHandlers()))
+	env.RegisterBuiltinMethods("Keyword", ast.NewBuiltinKeywordMethods(builtinKeywordHandlers()))
 	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(builtinStructHandlers()))
 	env.RegisterBuiltinMethods("Option", ast.NewBuiltinOptionMethods(builtinOptionHandlers()))
 	env.RegisterBuiltinMethods("Result", ast.NewBuiltinResultMethods(builtinResultHandlers()))

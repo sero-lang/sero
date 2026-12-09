@@ -3,13 +3,15 @@ package ast
 import "github.com/sero-lang/lm/tokens"
 
 // BuiltinStructHandlers holds optional Go-backed implementations for built-in
-// unnamed `Struct` inherent messages (`entries`).
+// unnamed `Struct` inherent messages (`entries`, `count`).
 type BuiltinStructHandlers struct {
 	Entries BuiltInEnvFn
+	Count   BuiltInEnvFn
 }
 
 // NewBuiltinStructMethods builds the built-in inherent method table for unnamed `Struct`:
 //   - entries : (Fn [Struct] (List [Keyword Any]))
+//   - count   : (Fn [Struct] Int)
 func NewBuiltinStructMethods(handlers *BuiltinStructHandlers) map[string]*InherentMethod {
 	ConnectCircularReferences()
 
@@ -27,26 +29,31 @@ func NewBuiltinStructMethods(handlers *BuiltinStructHandlers) map[string]*Inhere
 		ElementType: pairType,
 	}
 
-	tok := &tokens.Token{Type: "builtin", Literal: "Struct.entries"}
-	sig := &FnType{
-		Token:      tok,
-		Args:       []TypeAsserter{AAnyStructType},
-		ReturnType: entriesType,
-	}
-	var bi *BuiltIn
-	if h.Entries != nil {
-		bi = &BuiltIn{
-			Token:     tok,
-			EnvEvalFn: h.Entries,
-			Type:      sig,
+	makeMethod := func(name string, ret TypeAsserter, fn BuiltInEnvFn) *InherentMethod {
+		tok := &tokens.Token{Type: "builtin", Literal: "Struct." + name}
+		sig := &FnType{
+			Token:      tok,
+			Args:       []TypeAsserter{AAnyStructType},
+			ReturnType: ret,
 		}
-	}
-	return map[string]*InherentMethod{
-		"entries": {
+		var bi *BuiltIn
+		if fn != nil {
+			bi = &BuiltIn{
+				Token:     tok,
+				EnvEvalFn: fn,
+				Type:      sig,
+			}
+		}
+		return &InherentMethod{
 			Token:   tok,
-			Name:    "entries",
+			Name:    name,
 			BuiltIn: bi,
 			Sig:     sig,
-		},
+		}
+	}
+
+	return map[string]*InherentMethod{
+		"entries": makeMethod("entries", entriesType, h.Entries),
+		"count":   makeMethod("count", AIntType, h.Count),
 	}
 }

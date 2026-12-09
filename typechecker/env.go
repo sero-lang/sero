@@ -129,6 +129,8 @@ func NewTypeEnv() *TypeEnv {
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(nil))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(nil))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(nil))
+	env.RegisterBuiltinMethods("Symbol", ast.NewBuiltinSymbolMethods(nil))
+	env.RegisterBuiltinMethods("Keyword", ast.NewBuiltinKeywordMethods(nil))
 	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(nil))
 	env.RegisterBuiltinMethods("Option", ast.NewBuiltinOptionMethods(nil))
 	env.RegisterBuiltinMethods("Result", ast.NewBuiltinResultMethods(nil))

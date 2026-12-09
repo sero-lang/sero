@@ -114,4 +114,75 @@ list mapped_ok mapped_err mapped_fn piped unbound
 		require.NoError(t, err)
 		assert.Equal(t, "( (Ok 42) (Error (UserFailed boom)) (Error wrapped:boom) (Error (OrdersFailed 500)) (Error (UserFailed x)) )", val.String())
 	})
+
+	t.Run("Int *, quot, rem, mod, abs, and neg match Clojure semantics", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+import core [->]
+let n7 (7.neg)
+let n6 (6.neg)
+let n5 (5.neg)
+let n3 (3.neg)
+let piped
+    -> n7
+        .abs
+        .* 3
+        .neg
+list
+    6.* 7
+    7.quot 2
+    n7.quot 2
+    7.quot 0
+    7.rem 3
+    n7.rem 3
+    7.rem n3
+    7.rem 0
+    7.mod 3
+    n7.mod 3
+    7.mod n3
+    n7.mod n3
+    n6.mod 3
+    7.mod 0
+    n5.abs
+    5.abs
+    0.abs
+    5.neg
+    n5.neg
+    0.neg
+    piped
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "( 42 (Some 3) (Some -3) None (Some 1) (Some -1) (Some 1) None (Some 1) (Some 2) (Some -2) (Some -1) (Some 0) None 5 5 0 -5 5 0 -21 )", val.String())
+	})
+
+	t.Run("Symbol.name and Keyword.name extract string names", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+let sym 'hello_world
+let dyn_sym (Symbol "Foo")
+let kw :dry_run
+let dyn_kw (Keyword "verbose")
+list (sym.name) (Symbol.name dyn_sym) (:port.name) (kw.name) (Keyword.name dyn_kw)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "( hello_world Foo port dry_run verbose )", val.String())
+	})
+
+	t.Run("Struct.count and Empty.empty? work on unnamed structs and respect :count field namespace", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+import core [Empty]
+let empty_s {}
+let full_s {:count 99 :name "ok"}
+list (empty_s.count) (full_s.count) (full_s :count) (empty_s.empty?) (full_s.empty?) (Struct.count full_s)
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "( 0 2 99 true false 2 )", val.String())
+	})
 }

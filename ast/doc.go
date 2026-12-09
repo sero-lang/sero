@@ -45,9 +45,10 @@
 //	eq.go                    built-in Eq protocol signatures and impl rules
 //	vec_methods.go           built-in Vec inherent method signatures (`len`, `get`, `set`, `push`)
 //	str_methods.go           built-in Str inherent method signatures (`len`, `starts_with?`, `split_once`, `parse_int`, ...)
-//	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `<`, `<=`, `>`, `>=`)
+//	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `*`, `quot`, `rem`, `mod`, `<`, `<=`, `>`, `>=`, `abs`, `neg`)
 //	bool_methods.go          built-in Bool inherent method signatures (`not`)
-//	struct_methods.go        built-in unnamed Struct inherent method signatures (`entries`)
+//	symbol_keyword_methods.go built-in Symbol and Keyword inherent method signatures (`name`)
+//	struct_methods.go        built-in unnamed Struct inherent method signatures (`entries`, `count`)
 //	builtin.go               BuiltIn (Go-implemented functions)
 //	fn.go macro.go           Fn (closures from defn/fn), Macro
 //	env.go                   Environment, Module
