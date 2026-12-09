@@ -164,7 +164,8 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Planned / Open TODOs
 
-- **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops, and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
+- **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`), tail-call optimization (TCO) for recursive loops (deferring Clojure-style `loop`/`recur` in favor of collection combinators + TCO to keep core syntax minimal), and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` is implemented).
+- **Concurrency (`core/conc`):** Colorless structured concurrency (`(Scope e)`, `(Task a)`, `scope`/`spawn`/`.await`), safe idempotent `(Chan a)`, `select`, `sleep`, and shielded `ensure` cleanup — all with zero new special forms, plus self-hosted combinators (`first_ok`, `race`, `settle`, `all_or_errors`, `timeout`, `retry`, `pmap`) and optional `lm` actor/stream layers. Full spec and prerequisites live in [concurrency.md](concurrency.md).
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` (`derive [Eq]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/option`, `core/result` with `map`, `filter`, `reduce`, `and_then` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
