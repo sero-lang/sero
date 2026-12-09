@@ -46,7 +46,7 @@
 //	int.go           Go handlers for built-in Int messages (+, -, <, <=, >, >=)
 //	bool.go          Go handlers for built-in Bool messages (not)
 //	struct_methods.go Go handlers for built-in unnamed Struct messages (entries) and Struct constructor from pairs
-//	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or) and Result (ok?, error?, unwrap_or) messages
+//	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or) and Result (ok?, error?, unwrap_or, map_err) messages
 //	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec / __cmd_exec_stream primitives)
 //	fs.go            Native module preloader for core/fs (__fs_read_file, __fs_exists)
 //	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, eprint/eprintln, exit)

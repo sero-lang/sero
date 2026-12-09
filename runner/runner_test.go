@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/evaluator"
+	"github.com/sero-lang/lm/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,18 +53,37 @@ func TestRunCLIFlagsAndErrors(t *testing.T) {
 	})
 
 	t.Run("parse, type, and runtime errors write to stderr and exit 1", func(t *testing.T) {
+		evaluator.RegisterNativeModulePreloader("runner_panic_mod", func(modEnv *ast.Environment) error {
+			_, err := modEnv.Set("__boom", &ast.BuiltIn{
+				Token: &tokens.Token{Type: "builtin", Literal: "__boom"},
+				EvalFn: func(_ *ast.List) (ast.Node, error) {
+					panic("synthetic runner panic")
+				},
+				Type: &ast.FnType{
+					Args:       []ast.TypeAsserter{ast.AIntType},
+					ReturnType: ast.AIntType,
+				},
+			})
+			return err
+		})
 		cases := []struct {
 			name    string
 			src     string
+			withMod bool
 			wantSub string
 		}{
 			{name: "parse error", src: `let s "unterminated`, wantSub: "Parser error"},
 			{name: "type error", src: `+ 1 "bad"`, wantSub: "TypeError:"},
-			{name: "runtime panic", src: "match 1\n    2\n        \"two\"", wantSub: "Runtime panic:"},
+			{name: "runtime panic", src: "import runner_panic_mod [boom]\nboom 1\n", withMod: true, wantSub: "Runtime panic:"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				path := writeTempScript(t, "err.x", tc.src)
+				if tc.withMod {
+					modDir := filepath.Join(filepath.Dir(path), "runner_panic_mod")
+					require.NoError(t, os.MkdirAll(modDir, 0o755))
+					require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.x"), []byte("anno boom [Int] Int\ndefn boom [x]\n    __boom x\n"), 0o644))
+				}
 				var stdout, stderr bytes.Buffer
 				code := RunCLI([]string{path}, &stdout, &stderr)
 				assert.Equal(t, 1, code)

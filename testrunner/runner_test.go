@@ -101,12 +101,12 @@ describe "math"
 	t.Run("collects every failure from all and isolates panics per test case", func(t *testing.T) {
 		path := writeTempTestFile(t, tmp, "fail_and_panic_test.x", `
 import core/testing [describe test all eq ok label]
+import core/os [exit]
 
 anno boom [Int] Int
 defn boom [n]
-    match n
-        0
-            0
+    exit n
+    0
 
 describe "mixed"
     test "multi failure"
@@ -131,7 +131,7 @@ describe "mixed"
 		}, report.Cases[0].Failures)
 		assert.Equal(t, 11, report.Cases[0].Line)
 
-		assert.Contains(t, report.Cases[1].Panic, "No match found for 99")
+		assert.Contains(t, report.Cases[1].Panic, "process exited with code 99")
 		assert.Equal(t, 15, report.Cases[1].Line)
 		assert.False(t, report.Cases[1].Passed())
 
@@ -153,7 +153,7 @@ describe "mixed"
 			"      15 |     test \"panics cleanly\"\n")
 		assert.Contains(t, out, "--- FAIL: mixed/panics cleanly")
 		assert.Contains(t, out, ":15:")
-		assert.Contains(t, out, "panic: No match found for 99")
+		assert.Contains(t, out, "panic: process exited with code 99")
 		assert.Contains(t, out, "    > 15 |     test \"panics cleanly\"\n")
 		assert.Contains(t, out, "      16 |         eq (boom 99) 0\n")
 		assert.NotContains(t, out, "still runs after panic")

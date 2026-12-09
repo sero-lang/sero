@@ -37,7 +37,7 @@
 | `Option` / `None` / `Some` | Built-in prelude `enum Option [a]` with variants `None` and `Some a` |
 | `Option.some?` / `none?` / `unwrap_or` | `(Fn [(Option a)] Bool)` / `(Fn [(Option a)] Bool)` / `(Fn [(Option a) a] a)` — built-in inherent messages on `Option` |
 | `Result` / `Ok` / `Error` | Built-in prelude `enum Result [t e]` with variants `Ok t` and `Error e` |
-| `Result.ok?` / `error?` / `unwrap_or` | `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e) t] t)` — built-in inherent messages on `Result` |
+| `Result.ok?` / `error?` / `unwrap_or` / `map_err` | `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e) t] t)` / `(Fn [(Result t e) (Fn [e] f)] (Result t f))` — built-in inherent messages on `Result` |
 | `Any` | Universal top type accepting all runtime values |
 | `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 

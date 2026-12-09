@@ -17,6 +17,8 @@ match x
         "one"
     2
         "two"
+    _
+        "other"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -39,6 +41,8 @@ match x
         "wrong"
     "hello"
         "correct"
+    _
+        "other"
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)

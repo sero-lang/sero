@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/lm/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,7 +79,18 @@ func TestSessionCumulativeErrorLineAndColumn(t *testing.T) {
 	assert.Equal(t, 10, session.NextLine())
 
 	// Lines 10-12: recovered runtime panic still advances line counter
-	assert.Contains(t, eval("match 99\n    1\n        \"one\""), "Runtime panic:")
+	_, err = session.Env.Set("__test_panic", &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__test_panic"},
+		EvalFn: func(_ *ast.List) (ast.Node, error) {
+			panic("synthetic test panic")
+		},
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AIntType},
+			ReturnType: ast.AIntType,
+		},
+	})
+	require.NoError(t, err)
+	assert.Contains(t, eval("do\n    + 1 2\n    __test_panic 99"), "Runtime panic:")
 	assert.Equal(t, 13, session.NextLine())
 
 	// Line 13: undeclared symbol reports line 13 col 1

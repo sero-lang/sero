@@ -32,7 +32,7 @@
 //	nominal.go               NominalDef / NominalType / NominalValue (`struct` and `type`)
 //	enum.go                  EnumDef / EnumType / EnumValue / EnumConstructor / MethodHost (`enum`)
 //	prelude_enums.go         built-in prelude Option (None/Some) and Result (Ok/Error) enums
-//	option_result_methods.go built-in Option (`some?`, `none?`, `unwrap_or`) and Result (`ok?`, `error?`, `unwrap_or`) methods
+//	option_result_methods.go built-in Option (`some?`, `none?`, `unwrap_or`) and Result (`ok?`, `error?`, `unwrap_or`, `map_err`) methods
 //	generics.go              TypeVar, TypeConstraint (`where`), substitution, type-var collection
 //	type_assign.go           IsAssignableTo, MatchesDispatchPattern, CombineTypes, MatchesValue
 //	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams

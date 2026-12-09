@@ -269,7 +269,27 @@ defn score [x]
 		assert.Equal(t, `[ 0 7 105 ]`, val.String())
 	})
 
-	t.Run("panics at runtime when no list clause matches on Any", func(t *testing.T) {
+	t.Run("rejects non-exhaustive list match on Any at compile time", func(t *testing.T) {
+		code := `
+anno only_pair [Any] Any
+defn only_pair [x]
+    match x
+        (list a b)
+            [a b]
+
+only_pair (list 1)
+`
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		p := parser.NewParser(code)
+		p.Parse()
+		require.Empty(t, p.Errors)
+		_, err := Eval(p.Program, env, nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "non-exhaustive match on Any")
+	})
+
+	t.Run("EvalExpanded still panics defensively when no list clause matches", func(t *testing.T) {
 		code := `
 anno only_pair [Any] Any
 defn only_pair [x]
@@ -285,7 +305,7 @@ only_pair (list 1)
 		p.Parse()
 		require.Empty(t, p.Errors)
 		assert.Panics(t, func() {
-			_, _ = Eval(p.Program, env, nil)
+			_, _ = EvalExpanded(p.Program, env, nil)
 		})
 	})
 }

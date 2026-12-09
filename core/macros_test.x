@@ -1,4 +1,5 @@
 import core [cond -> ->> and or derive]
+import core/os [exit]
 import core/testing [describe test all eq neq ok is_false is_none]
 
 derive [Eq]
@@ -229,9 +230,8 @@ describe "core/macros"
         test "short-circuits before evaluating later branches"
             anno boom [] Bool
             defn boom []
-                match 1
-                    2
-                        true
+                exit 99
+                true
             all
                 is_false (and false (boom))
                 ok (or true (boom))

@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/evaluator"
+	"github.com/sero-lang/lm/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -81,8 +83,19 @@ func TestSessionRecoversFromLexerParserAndRuntimePanics(t *testing.T) {
 	// Missing module import should return error instead of log.Fatal
 	assert.Contains(t, eval(`import non_existent_mod_abc`), "cannot load module")
 
-	// Non-exhaustive match runtime panic should be caught cleanly
-	out := eval("match 99\n    1\n        \"one\"")
+	// Runtime panics should be caught cleanly without terminating the REPL
+	_, err = session.Env.Set("__test_panic", &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__test_panic"},
+		EvalFn: func(_ *ast.List) (ast.Node, error) {
+			panic("synthetic test panic")
+		},
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AIntType},
+			ReturnType: ast.AIntType,
+		},
+	})
+	require.NoError(t, err)
+	out := eval("__test_panic 99")
 	assert.Contains(t, out, "Runtime panic:")
 
 	// Session remains usable after errors/panics

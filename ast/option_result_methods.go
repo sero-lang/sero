@@ -12,12 +12,13 @@ type BuiltinOptionHandlers struct {
 }
 
 // BuiltinResultHandlers holds optional Go-backed implementations for built-in `Result`
-// inherent messages (`ok?`, `error?`, `unwrap_or`). When nil (e.g. standalone static
-// typechecker environments), only static signatures are registered.
+// inherent messages (`ok?`, `error?`, `unwrap_or`, `map_err`). When nil (e.g. standalone
+// static typechecker environments), only static signatures are registered.
 type BuiltinResultHandlers struct {
 	Ok       BuiltInEnvFn
 	Error    BuiltInEnvFn
 	UnwrapOr BuiltInEnvFn
+	MapErr   BuiltInEnvFn
 }
 
 // NewBuiltinOptionMethods builds the built-in inherent method table for `Option`:
@@ -77,6 +78,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 //   - ok?       : (Fn [(Result t e)] Bool)
 //   - error?    : (Fn [(Result t e)] Bool)
 //   - unwrap_or : (Fn [(Result t e) t] t)
+//   - map_err   : (Fn [(Result t e) (Fn [e] f)] (Result t f))
 func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*InherentMethod {
 	ConnectCircularReferences()
 
@@ -87,7 +89,14 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 
 	tvT := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "t"}, Name: "t"}
 	tvE := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "e"}, Name: "e"}
+	tvF := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "f"}, Name: "f"}
 	resOfTE := ResultOf(tvT, tvE)
+	resOfTF := ResultOf(tvT, tvF)
+	errMapper := &FnType{
+		Token:      &tokens.Token{Type: "builtin", Literal: "Fn"},
+		Args:       []TypeAsserter{tvE},
+		ReturnType: tvF,
+	}
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
 		tok := &tokens.Token{Type: "builtin", Literal: "Result." + name}
@@ -124,5 +133,10 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 			Args:       []TypeAsserter{resOfTE, tvT},
 			ReturnType: tvT,
 		}, h.UnwrapOr),
+		"map_err": makeMethod("map_err", &FnType{
+			TypeParams: []string{"t", "e", "f"},
+			Args:       []TypeAsserter{resOfTE, errMapper},
+			ReturnType: resOfTF,
+		}, h.MapErr),
 	}
 }

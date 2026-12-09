@@ -167,6 +167,50 @@ func invokeProtocolImpl(pf *ast.ProtocolFn, impl *ast.ProtocolImpl, evaledArgs [
 	return applyFn(impl.Fn, evaledArgs, callTok, env)
 }
 
+// applyCallable invokes any first-class callable runtime value with already-evaluated arguments.
+func applyCallable(callee ast.Node, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
+	switch c := callee.(type) {
+	case *ast.Fn:
+		return applyFn(c, evaledArgs, callTok, env)
+	case *ast.BuiltIn:
+		return applyBuiltIn(c, evaledArgs, callTok, env)
+	case *ast.ProtocolFn:
+		return applyProtocolFn(c, evaledArgs, callTok, env)
+	case *ast.BoundMethod:
+		return applyBoundMethod(c, evaledArgs, callTok, env)
+	case *ast.EnumConstructor:
+		if len(evaledArgs) != len(c.Variant.Payloads) {
+			return nil, &EvalError{
+				Token:    callTok,
+				ErrorMsg: fmt.Sprintf("%s.%s: expected %d argument(s), got %d", c.Def.Name.Value, c.Variant.Name, len(c.Variant.Payloads), len(evaledArgs)),
+			}
+		}
+		return &ast.EnumValue{
+			Token:   callTok,
+			Def:     c.Def,
+			Variant: c.Variant.Name,
+			Args:    evaledArgs,
+		}, nil
+	case *ast.NominalDef:
+		if len(evaledArgs) != 1 {
+			return nil, &EvalError{
+				Token:    callTok,
+				ErrorMsg: fmt.Sprintf("%s: expected 1 argument, got %d", c.Name.Value, len(evaledArgs)),
+			}
+		}
+		nv, err := c.ConstructInferred(evaledArgs[0], callTok)
+		if err != nil {
+			return nil, &EvalError{Token: callTok, ErrorMsg: err.Error()}
+		}
+		return nv, nil
+	default:
+		return nil, &EvalError{
+			Token:    callTok,
+			ErrorMsg: fmt.Sprintf("%s is not callable", callee.String()),
+		}
+	}
+}
+
 func bindEvaluatedArgs(callEnv *ast.Environment, normArgs []string, hasSpread bool, evaledArgs []ast.Node) {
 	if !hasSpread {
 		for i, name := range normArgs {

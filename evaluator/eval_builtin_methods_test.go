@@ -85,4 +85,33 @@ list (s :entries) (s.entries)
 		require.NoError(t, err)
 		assert.Equal(t, "( 42 ( [ :entries 42 ] [ :name ok ] ) )", val.String())
 	})
+
+	t.Run("Result.map_err maps Error and leaves Ok untouched", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+import core [->]
+
+enum DashErr
+    UserFailed Str
+    OrdersFailed Int
+
+anno fetch [Bool] (Result Int Str)
+defn fetch [flag]
+    if flag (Ok 42) (Error "boom")
+
+let mapped_ok ((fetch true).map_err UserFailed)
+let mapped_err ((fetch false).map_err UserFailed)
+let mapped_fn ((fetch false).map_err (fn [e] (concat "wrapped:" e)))
+let piped
+    -> (Error 500)
+        .map_err OrdersFailed
+let unbound (Result.map_err (Error "x") UserFailed)
+
+list mapped_ok mapped_err mapped_fn piped unbound
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "( (Ok 42) (Error (UserFailed boom)) (Error wrapped:boom) (Error (OrdersFailed 500)) (Error (UserFailed x)) )", val.String())
+	})
 }

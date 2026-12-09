@@ -19,6 +19,7 @@ func builtinResultHandlers() *ast.BuiltinResultHandlers {
 		Ok:       resultIsOkBuiltin,
 		Error:    resultIsErrorBuiltin,
 		UnwrapOr: resultUnwrapOrBuiltin,
+		MapErr:   resultMapErrBuiltin,
 	}
 }
 
@@ -92,4 +93,25 @@ func resultUnwrapOrBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error
 		return ev.Args[0], nil
 	}
 	return args[1], nil
+}
+
+func resultMapErrBuiltin(args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("Result.map_err: expected 2 arguments, got %d", len(args))
+	}
+	ev, ok := args[0].(*ast.EnumValue)
+	if !ok || ev.Def != ast.ResultDef {
+		return nil, fmt.Errorf("Result.map_err: expected Result, got %s", ast.DescribeValueType(args[0]))
+	}
+	if ev.Variant == "Ok" {
+		return ev, nil
+	}
+	if ev.Variant != "Error" || len(ev.Args) != 1 {
+		return nil, fmt.Errorf("Result.map_err: malformed Result value")
+	}
+	mapped, err := applyCallable(args[1], []ast.Node{ev.Args[0]}, args[1].GetToken(), env)
+	if err != nil {
+		return nil, err
+	}
+	return ast.ErrorValue(mapped), nil
 }

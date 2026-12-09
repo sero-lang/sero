@@ -197,3 +197,96 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 		})
 	}
 }
+
+func TestResultMapErrTypechecking(t *testing.T) {
+	t.Run("accepts enum constructors, anonymous fns, wildcards, and unbound Result.map_err", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			code     string
+			wantType string
+		}{
+			{
+				name: "enum variant constructor wraps Result error",
+				code: `
+enum AppErr
+    HttpFailed Str
+    DbFailed Int
+
+anno fetch [Bool] (Result Int Str)
+defn fetch [ok_flag]
+    if ok_flag (Ok 1) (Error "timeout")
+
+(fetch false).map_err HttpFailed
+`,
+				wantType: "(Result Int AppErr)",
+			},
+			{
+				name: "anonymous fn infers error parameter type",
+				code: `
+anno fetch [Bool] (Result Int Str)
+defn fetch [ok_flag]
+    if ok_flag (Ok 1) (Error "bad")
+
+(fetch false).map_err (fn [e] (concat "err: " e))
+`,
+				wantType: "(Result Int Str)",
+			},
+			{
+				name: "wildcard Ok with concrete mapper adopts mapper output error type",
+				code: `
+enum AppErr
+    Wrap Str
+
+(Ok 42).map_err Wrap
+`,
+				wantType: "(Result Int AppErr)",
+			},
+			{
+				name: "wildcard Error preserves Ok wildcard while mapping error type",
+				code: `
+enum AppErr
+    Wrap Str
+
+(Error "boom").map_err Wrap
+`,
+				wantType: "(Result _ AppErr)",
+			},
+			{
+				name: "unbound Result.map_err",
+				code: `
+anno fetch [Bool] (Result Int Str)
+defn fetch [ok_flag]
+    if ok_flag (Ok 1) (Error "bad")
+
+Result.map_err (fetch false) (fn [s] (s.len))
+`,
+				wantType: "(Result Int Int)",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := checkCode(t, tc.code)
+				require.NoError(t, err)
+				assert.Equal(t, tc.wantType, ast.TypeName(got))
+			})
+		}
+	})
+
+	t.Run("rejects mismatched mapper parameter type", func(t *testing.T) {
+		code := `
+anno fetch [Bool] (Result Int Str)
+defn fetch [ok_flag]
+    if ok_flag (Ok 1) (Error "bad")
+
+anno int_to_str [Int] Str
+defn int_to_str [n]
+    str n
+
+(fetch false).map_err int_to_str
+`
+		_, err := checkCode(t, code)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected Str, got Int")
+	})
+}

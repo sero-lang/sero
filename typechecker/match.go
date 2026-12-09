@@ -223,6 +223,8 @@ func checkMatchExhaustive(
 		if len(missing) > 0 {
 			return typeErr(tok, "non-exhaustive match on %s: missing %s", ast.TypeName(origTarget), strings.Join(missing, ", "))
 		}
+	default:
+		return typeErr(tok, "non-exhaustive match on %s: add a catch-all '_' or binding clause", ast.TypeName(origTarget))
 	}
 	return nil
 }
