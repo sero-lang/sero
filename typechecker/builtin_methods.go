@@ -27,6 +27,12 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "Bool", true
 	case *ast.StructType:
 		return "Struct", true
+	case *ast.ScopeType:
+		return "Scope", true
+	case *ast.TaskType:
+		return "Task", true
+	case *ast.ChanType:
+		return "Chan", true
 	case *ast.EnumType:
 		if v.Def == ast.OptionDef {
 			return "Option", true

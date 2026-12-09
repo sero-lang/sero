@@ -108,7 +108,8 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 		// concrete FnType / NominalType / VecType / StructType on values across REPL lines.
 		if valType != nil && !ast.ContainsTypeVar(valType) {
 			switch vt := valType.(type) {
-			case *ast.FnType, *ast.NominalType, *ast.EnumType, *ast.VecType:
+			case *ast.FnType, *ast.NominalType, *ast.EnumType, *ast.VecType,
+				*ast.ScopeType, *ast.TaskType, *ast.ChanType, *ast.SelectCaseType:
 				p.SetType(valType)
 			case *ast.StructType:
 				if vt.Entries != nil {

@@ -633,6 +633,12 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "Bool"
 	case *ast.Struct:
 		return "Struct"
+	case *ast.ScopeValue:
+		return "Scope"
+	case *ast.TaskValue:
+		return "Task"
+	case *ast.ChanValue:
+		return "Chan"
 	case *ast.EnumValue:
 		if v.Def == ast.OptionDef {
 			return "Option"
@@ -665,6 +671,12 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "Bool"
 	case *ast.StructType:
 		return "Struct"
+	case *ast.ScopeType:
+		return "Scope"
+	case *ast.TaskType:
+		return "Task"
+	case *ast.ChanType:
+		return "Chan"
 	case *ast.EnumType:
 		if v.Def == ast.OptionDef {
 			return "Option"

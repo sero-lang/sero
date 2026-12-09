@@ -142,6 +142,11 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	_ = pf.AddImpl(resImpl)
 	proto.RegisterImplRule([]string{"t", "e"}, []TypeAsserter{resType}, resConstraints)
 
+	// ChannelClosed and (TimeoutError e) where (Eq e)
+	registerConcrete(ChannelClosedType(), h.Option)
+	tvTimeoutErr := &TypeVar{Token: eTok, Name: "e"}
+	registerBlanket(TimeoutErrorOf(tvTimeoutErr), tvTimeoutErr, h.Option)
+
 	return proto
 }
 

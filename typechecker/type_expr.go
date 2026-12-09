@@ -342,6 +342,32 @@ func (c *aliasRecCtx) withGuarded() *aliasRecCtx {
 	return &cp
 }
 
+func isUninstantiatedBuiltinGeneric(t ast.TypeAsserter) bool {
+	return t == ast.AScopeType || t == ast.ATaskType || t == ast.AChanType || t == ast.ASelectCaseType
+}
+
+func instantiateBuiltinGenericType(tok *tokens.Token, ctor ast.TypeAsserter, typeName ast.Node, rest *ast.List, env *TypeEnv, rec *aliasRecCtx) (ast.TypeAsserter, error) {
+	if len(rest.Value) != 1 {
+		return nil, typeErr(tok, "%s type requires 1 type argument", ast.TypeName(ctor))
+	}
+	argType, err := evalTypeExprRec(typeName, rest.Value[0], env, rec.withGuarded())
+	if err != nil {
+		return nil, err
+	}
+	switch ctor {
+	case ast.AScopeType:
+		return &ast.ScopeType{Token: tok, ErrorType: argType}, nil
+	case ast.ATaskType:
+		return &ast.TaskType{Token: tok, ElementType: argType}, nil
+	case ast.AChanType:
+		return &ast.ChanType{Token: tok, ElementType: argType}, nil
+	case ast.ASelectCaseType:
+		return &ast.SelectCaseType{Token: tok, ResultType: argType}, nil
+	default:
+		return nil, typeErr(tok, "type %s does not take type arguments", ast.TypeName(ctor))
+	}
+}
+
 // EvalTypeExpr statically evaluates a type expression AST node into an ast.TypeAsserter.
 func EvalTypeExpr(typeName ast.Node, node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 	return evalTypeExprRec(typeName, node, env, nil)
@@ -381,6 +407,9 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 			}
 			switch b.Kind {
 			case BindType:
+				if isUninstantiatedBuiltinGeneric(b.Type) {
+					return nil, typeErr(n.GetToken(), "generic type %s expects 1 type argument", ast.TypeName(b.Type))
+				}
 				return b.Type, nil
 			case BindAlias:
 				al := b.Def.(*ast.TypeAlias)
@@ -628,6 +657,9 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 					}, nil
 
 				case BindType:
+					if isUninstantiatedBuiltinGeneric(b.Type) {
+						return instantiateBuiltinGenericType(first.GetToken(), b.Type, typeName, rest, env, rec)
+					}
 					return nil, typeErr(first.GetToken(), "type %s does not take type arguments", first.String())
 				}
 			}

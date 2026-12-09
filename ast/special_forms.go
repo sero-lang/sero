@@ -39,3 +39,16 @@ var MacroExpandPassThroughForms = []string{
 	"list",
 	"unwrap",
 }
+
+var specialFormSet = func() map[string]bool {
+	m := make(map[string]bool, len(SpecialForms))
+	for _, s := range SpecialForms {
+		m[s] = true
+	}
+	return m
+}()
+
+// IsSpecialForm reports whether name is one of the canonical core SpecialForms.
+func IsSpecialForm(name string) bool {
+	return specialFormSet[name]
+}

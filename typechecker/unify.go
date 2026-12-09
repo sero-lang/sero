@@ -6,6 +6,100 @@ import (
 	"github.com/sero-lang/lm/ast"
 )
 
+// ambientUnifyFrame exposes an enclosing generic call's fresh unification variables
+// and substitution map while type-checking a deferred callback whose parameter is a
+// parameterized handle (e.g. `with_scope (fn [s] ...)` where `s : (Scope $e#1)`).
+type ambientUnifyFrame struct {
+	fresh map[string]bool
+	subst map[string]ast.TypeAsserter
+}
+
+func (c *Checker) pushAmbientUnify(fresh map[string]bool, subst map[string]ast.TypeAsserter) {
+	c.ambientFrames = append(c.ambientFrames, ambientUnifyFrame{fresh: fresh, subst: subst})
+}
+
+func (c *Checker) popAmbientUnify() {
+	if len(c.ambientFrames) > 0 {
+		c.ambientFrames = c.ambientFrames[:len(c.ambientFrames)-1]
+	}
+}
+
+func (c *Checker) isAmbientFresh(name string) bool {
+	for i := len(c.ambientFrames) - 1; i >= 0; i-- {
+		if c.ambientFrames[i].fresh[name] {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Checker) lookupAmbient(name string) (ast.TypeAsserter, bool) {
+	for i := len(c.ambientFrames) - 1; i >= 0; i-- {
+		if v, ok := c.ambientFrames[i].subst[name]; ok {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func (c *Checker) bindAmbientVar(name string, target ast.TypeAsserter) error {
+	for i := len(c.ambientFrames) - 1; i >= 0; i-- {
+		if !c.ambientFrames[i].fresh[name] {
+			continue
+		}
+		if prev, exists := c.ambientFrames[i].subst[name]; exists {
+			prev = c.resolveAmbientType(prev)
+			return unifyBoundVar(name, prev, target, c.ambientFrames[i].subst)
+		}
+		for _, tv := range ast.CollectTypeVars(target) {
+			if tv == name {
+				return nil
+			}
+		}
+		c.ambientFrames[i].subst[name] = target
+		return nil
+	}
+	return fmt.Errorf("expected %s, got %s", name, ast.TypeName(target))
+}
+
+func (c *Checker) resolveAmbientType(t ast.TypeAsserter) ast.TypeAsserter {
+	if t == nil || len(c.ambientFrames) == 0 {
+		return t
+	}
+	merged := make(map[string]ast.TypeAsserter)
+	for _, f := range c.ambientFrames {
+		for k, v := range f.subst {
+			merged[k] = v
+		}
+	}
+	if len(merged) == 0 {
+		return t
+	}
+	resolveSubstTransitive(merged)
+	return ast.SubstituteType(t, merged)
+}
+
+func (c *Checker) hasUnboundAmbientFresh(t ast.TypeAsserter) bool {
+	if t == nil || len(c.ambientFrames) == 0 {
+		return false
+	}
+	resolved := c.resolveAmbientType(t)
+	for _, name := range ast.CollectTypeVars(resolved) {
+		if c.isAmbientFresh(name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Checker) unifyWithAmbient(expected, actual ast.TypeAsserter, env *TypeEnv) bool {
+	if len(c.ambientFrames) == 0 {
+		return false
+	}
+	err := c.unify(expected, actual, map[string]ast.TypeAsserter{}, map[string]bool{}, map[string]bool{}, env)
+	return err == nil
+}
+
 // InstantiateFnType alpha-renames all quantified TypeParams of fnType to fresh,
 // globally unique TypeVar names so nested and recursive generic calls never capture
 // rigid enclosing type variables.
@@ -54,6 +148,10 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 	if pattern == nil || actual == nil {
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(pattern), ast.TypeName(actual))
 	}
+	if len(c.ambientFrames) > 0 {
+		pattern = c.resolveAmbientType(pattern)
+		actual = c.resolveAmbientType(actual)
+	}
 	if _, ok := pattern.(*ast.AnyType); ok {
 		return nil
 	}
@@ -73,6 +171,12 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 	// Pattern is a TypeVar.
 	if tv, ok := pattern.(*ast.TypeVar); ok {
 		if !freshVars[tv.Name] {
+			if c.isAmbientFresh(tv.Name) {
+				actSub := ast.SubstituteType(actual, subst)
+				if !containsAnyFreshVar(actSub, freshVars) {
+					return c.bindAmbientVar(tv.Name, actSub)
+				}
+			}
 			// Rigid type variable: only matches the exact same rigid TypeVar.
 			if actTV, ok := actual.(*ast.TypeVar); ok && actTV.Name == tv.Name {
 				return nil
@@ -80,10 +184,22 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 			return fmt.Errorf("expected %s, got %s", tv.Name, ast.TypeName(actual))
 		}
 		if bound, exists := subst[tv.Name]; exists {
-			bound = ast.SubstituteType(bound, subst)
-			if boundTV, ok := bound.(*ast.TypeVar); ok && freshVars[boundTV.Name] {
-				subst[boundTV.Name] = actual
-				return nil
+			bound = c.resolveAmbientType(ast.SubstituteType(bound, subst))
+			if boundTV, ok := bound.(*ast.TypeVar); ok {
+				if freshVars[boundTV.Name] {
+					subst[boundTV.Name] = actual
+					return nil
+				}
+				if c.isAmbientFresh(boundTV.Name) {
+					actSub := ast.SubstituteType(actual, subst)
+					if !containsAnyFreshVar(actSub, freshVars) {
+						if err := c.bindAmbientVar(boundTV.Name, actSub); err != nil {
+							return err
+						}
+						subst[tv.Name] = actSub
+						return nil
+					}
+				}
 			}
 			return unifyBoundVar(tv.Name, bound, actual, subst)
 		}
@@ -91,8 +207,18 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		return nil
 	}
 
+	// If actual is an unbound ambient fresh var (and pattern is not a local fresh var),
+	// unify by binding the ambient var to pattern.
+	if actTV, ok := actual.(*ast.TypeVar); ok && c.isAmbientFresh(actTV.Name) {
+		patSub := ast.SubstituteType(pattern, subst)
+		if !containsAnyFreshVar(patSub, freshVars) {
+			return c.bindAmbientVar(actTV.Name, patSub)
+		}
+	}
+
 	// If neither pattern nor actual contains fresh type variables, delegate to constraint-aware assignability.
-	if !containsAnyFreshVar(pattern, freshVars) && !containsAnyFreshVar(actual, freshVars) {
+	if !containsAnyFreshVar(pattern, freshVars) && !containsAnyFreshVar(actual, freshVars) &&
+		!c.hasUnboundAmbientFresh(pattern) && !c.hasUnboundAmbientFresh(actual) {
 		if isAssignableInEnv(actual, pattern, env) {
 			return nil
 		}
@@ -230,6 +356,34 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 			return err
 		}
 		return c.unify(pat.ValueType, actMap.ValueType, subst, freshVars, emptyContainerVars, env)
+
+	case *ast.ScopeType:
+		actScope, ok := actual.(*ast.ScopeType)
+		if !ok || pat.ErrorType == nil || actScope.ErrorType == nil {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		return c.unify(pat.ErrorType, actScope.ErrorType, subst, freshVars, emptyContainerVars, env)
+
+	case *ast.TaskType:
+		actTask, ok := actual.(*ast.TaskType)
+		if !ok || pat.ElementType == nil || actTask.ElementType == nil {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		return c.unify(pat.ElementType, actTask.ElementType, subst, freshVars, emptyContainerVars, env)
+
+	case *ast.ChanType:
+		actChan, ok := actual.(*ast.ChanType)
+		if !ok || pat.ElementType == nil || actChan.ElementType == nil {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		return c.unify(pat.ElementType, actChan.ElementType, subst, freshVars, emptyContainerVars, env)
+
+	case *ast.SelectCaseType:
+		actCase, ok := actual.(*ast.SelectCaseType)
+		if !ok || pat.ResultType == nil || actCase.ResultType == nil {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		return c.unify(pat.ResultType, actCase.ResultType, subst, freshVars, emptyContainerVars, env)
 
 	case *ast.StructType:
 		actStruct, ok := actual.(*ast.StructType)

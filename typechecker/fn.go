@@ -143,8 +143,11 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 
 	first := ast.Car(form)
 	rest := ast.Cdr(form)
+	if _, isQuote := first.(*ast.Quote); isQuote {
+		return c.Check(node, env)
+	}
 	if sym, isSym := first.(*ast.Symbol); isSym {
-		switch sym.Value {
+		switch sym.TokenLiteral() {
 		case "fn":
 			return c.checkFn(form, first, rest, extractExpectedFnType(expected), nil, env)
 		case "do":
@@ -157,9 +160,13 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 			return c.checkMatchWithExpected(first, rest, expected, env)
 		case "list":
 			return c.checkListWithExpected(rest, expected, env)
+		default:
+			if ast.IsSpecialForm(sym.TokenLiteral()) {
+				return c.Check(node, env)
+			}
 		}
 	}
-	return c.Check(node, env)
+	return c.checkCallWithExpected(form, first, rest, expected, env)
 }
 
 func (c *Checker) checkListWithExpected(rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -297,7 +304,7 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 			}
 		}
 
-		if expParamType == nil || containsAnyFreshVar(expParamType, freshVars) {
+		if expParamType == nil || (containsAnyFreshVar(expParamType, freshVars) && !allowAmbientParam(expParamType, len(c.ambientFrames) > 0)) {
 			return nil, typeErr(nodeToken(pat, first.GetToken()), "cannot infer parameter type for '%s' in anonymous fn; use fn where a function type is expected or define a typed function with 'anno' and 'defn'",
 				pat.String())
 		}
@@ -332,6 +339,13 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 		return nil, err
 	}
 
+	if len(c.ambientFrames) > 0 {
+		for i, a := range fnArgTypes {
+			fnArgTypes[i] = c.resolveAmbientType(a)
+		}
+		bodyType = c.resolveAmbientType(bodyType)
+	}
+
 	fnType := &ast.FnType{
 		Token:      first.GetToken(),
 		Args:       fnArgTypes,
@@ -339,4 +353,12 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 	}
 	form.SetType(fnType)
 	return fnType, nil
+}
+
+func allowAmbientParam(t ast.TypeAsserter, hasAmbient bool) bool {
+	if !hasAmbient || t == nil {
+		return false
+	}
+	_, isBareTV := t.(*ast.TypeVar)
+	return !isBareTV
 }

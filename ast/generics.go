@@ -195,6 +195,42 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, unionMemo 
 			return v
 		}
 		return &MapType{Token: v.Token, KeyType: k, ValueType: val}
+	case *ScopeType:
+		if v.ErrorType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ErrorType, subst, unionMemo, usedCyclic)
+		if sub == v.ErrorType {
+			return v
+		}
+		return &ScopeType{Token: v.Token, ErrorType: sub}
+	case *TaskType:
+		if v.ElementType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ElementType, subst, unionMemo, usedCyclic)
+		if sub == v.ElementType {
+			return v
+		}
+		return &TaskType{Token: v.Token, ElementType: sub}
+	case *ChanType:
+		if v.ElementType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ElementType, subst, unionMemo, usedCyclic)
+		if sub == v.ElementType {
+			return v
+		}
+		return &ChanType{Token: v.Token, ElementType: sub}
+	case *SelectCaseType:
+		if v.ResultType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ResultType, subst, unionMemo, usedCyclic)
+		if sub == v.ResultType {
+			return v
+		}
+		return &SelectCaseType{Token: v.Token, ResultType: sub}
 	case *StructType:
 		if v.Entries == nil {
 			return v
@@ -395,6 +431,14 @@ func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNam
 	case *MapType:
 		collectTypeVarsRec(v.KeyType, seenNodes, seenNames, out)
 		collectTypeVarsRec(v.ValueType, seenNodes, seenNames, out)
+	case *ScopeType:
+		collectTypeVarsRec(v.ErrorType, seenNodes, seenNames, out)
+	case *TaskType:
+		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
+	case *ChanType:
+		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
+	case *SelectCaseType:
+		collectTypeVarsRec(v.ResultType, seenNodes, seenNames, out)
 	case *StructType:
 		if v.Entries != nil {
 			for _, ft := range v.Entries {

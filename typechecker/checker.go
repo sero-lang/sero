@@ -8,8 +8,9 @@ import (
 // Checker is the static evaluator (Phase 2) for lm.
 // It maps expressions to static types without executing runtime side effects.
 type Checker struct {
-	LoadModule ModuleLoader
-	nextVarID  int
+	LoadModule    ModuleLoader
+	nextVarID     int
+	ambientFrames []ambientUnifyFrame
 }
 
 func (c *Checker) freshVarID() int {

@@ -8,6 +8,10 @@ import (
 // checkGenericCall performs two-pass call-site unification, constraint checking,
 // and return-type instantiation for a generic FnType.
 func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+	return c.checkGenericCallWithExpected(callTok, fnName, fnType, argNodes, argTypes, nil, env)
+}
+
+func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, expectedRet ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	minArity, isVariadic := ast.FnArity(fnType)
 	if isVariadic {
 		if len(argTypes) < minArity {
@@ -56,6 +60,30 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 		}
 	}
 
+	// Pass 1.5: if an enclosing expected return type is known and inst.ReturnType still
+	// contains unbound fresh vars (e.g. `chan 100` expecting `(Chan Job)` or `with_scope`
+	// inside an annotated `defn`), tentatively unify against expectedRet to fill ONLY the
+	// still-unbound fresh vars without overriding Pass 1 bindings or altering mismatch errors.
+	if expectedRet != nil {
+		resolveSubstTransitive(subst)
+		curRet := ast.SubstituteType(inst.ReturnType, subst)
+		if containsAnyFreshVar(curRet, freshVars) {
+			trialSubst := copySubst(subst)
+			trialEmpty := make(map[string]bool, len(emptyContainerVars))
+			for k, v := range emptyContainerVars {
+				trialEmpty[k] = v
+			}
+			if err := c.unify(curRet, expectedRet, trialSubst, freshVars, trialEmpty, env); err == nil {
+				resolveSubstTransitive(trialSubst)
+				for k, v := range trialSubst {
+					if _, already := subst[k]; !already && freshVars[k] {
+						subst[k] = v
+					}
+				}
+			}
+		}
+	}
+
 	// Pass 2: resolve deferred unannotated fn, ProtocolMethodType, and generic FnType arguments.
 	for _, i := range deferred {
 		resolveSubstTransitive(subst)
@@ -71,10 +99,20 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 			if expFn == nil {
 				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got anonymous fn", fnName, i+1, ast.TypeName(expected))
 			}
+			pushedAmbient := false
+			if hasWrappedFreshFnParam(expFn, freshVars) {
+				c.pushAmbientUnify(freshVars, subst)
+				pushedAmbient = true
+			}
 			inferredFn, err := c.checkFn(fnForm, ast.Car(fnForm), ast.Cdr(fnForm), expFn, freshVars, env)
+			if pushedAmbient {
+				c.popAmbientUnify()
+			}
 			if err != nil {
 				return nil, err
 			}
+			resolveSubstTransitive(subst)
+			expected = ast.SubstituteType(paramForArg(i), subst)
 			if err := c.unify(expected, inferredFn, subst, freshVars, emptyContainerVars, env); err != nil {
 				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
@@ -131,4 +169,22 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 	}
 
 	return retType, nil
+}
+
+// hasWrappedFreshFnParam reports whether any parameter of expFn is a structured
+// (non-bare-TypeVar) parameterized type containing an unbound fresh var from freshVars
+// (such as `(Scope $e#1)` in `with_scope (fn [s] ...)`).
+func hasWrappedFreshFnParam(expFn *ast.FnType, freshVars map[string]bool) bool {
+	if expFn == nil || len(freshVars) == 0 {
+		return false
+	}
+	for _, arg := range expFn.Args {
+		if _, isBareTV := arg.(*ast.TypeVar); isBareTV {
+			continue
+		}
+		if containsAnyFreshVar(arg, freshVars) {
+			return true
+		}
+	}
+	return false
 }

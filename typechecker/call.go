@@ -12,6 +12,10 @@ import (
 // function calls, protocol calls, struct `:keyword` access, and nominal construction.
 // Called by Checker.Check for every list whose head is not a special form.
 func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	return c.checkCallWithExpected(form, first, rest, nil, env)
+}
+
+func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	isBareIndent := form.Token.Type == tokens.INDENT && len(rest.Value) == 0
 
 	// Bare single-element indented line (e.g. `u`, 0-arg `answer`, `os/args`, `u.name`, 0-arg `u.show`, or `42`):
@@ -56,7 +60,7 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 
 	// Dot-selector call head: `u.greet "hi"`, `(u.show)`, `Printable.show u`, `User.show u`, `m/User.greet u "hi"`.
 	if _, _, _, isDot := IsDotList(first); isDot {
-		return c.checkDirectDotCall(callTok, first.(*ast.List), rest, env)
+		return c.checkDirectDotCallWithExpected(callTok, first.(*ast.List), rest, expected, env)
 	}
 
 	// Check if callee is a type, generic nominal def, alias, or protocol symbol (plain or `mod/Name`).
@@ -92,11 +96,12 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		}
 	}
 
-	// Explicit parameterized type constructor application, e.g. `((Box Int) {value 42})` or `((m.Box Int) {value 42})`.
+	// Explicit parameterized type constructor application, e.g. `((Box Int) {value 42})`,
+	// `((m/Box Int) {value 42})`, or `((Chan Job) 100)`.
 	if firstList, ok := first.(*ast.List); ok && len(firstList.Value) >= 2 {
 		if b, found, err := resolveNamedBinding(firstList.Value[0], env); err != nil {
 			return nil, err
-		} else if found && (b.Kind == BindNominalDef || b.Kind == BindAlias) {
+		} else if found && (b.Kind == BindNominalDef || b.Kind == BindAlias || (b.Kind == BindType && isUninstantiatedBuiltinGeneric(b.Type))) {
 			targetType, err := EvalTypeExpr(nil, firstList, env)
 			if err != nil {
 				return nil, err
@@ -149,7 +154,7 @@ func (c *Checker) checkCall(form *ast.List, first ast.Node, rest *ast.List, env 
 		return nil, err
 	}
 
-	return c.checkCallableType(callTok, callName, calleeType, rest, env)
+	return c.checkCallableTypeWithExpected(callTok, callName, calleeType, rest, expected, env)
 }
 
 func (c *Checker) checkCallArgsWithExpected(fnType *ast.FnType, argNodes []ast.Node, env *TypeEnv) ([]ast.TypeAsserter, error) {
@@ -226,6 +231,27 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 		}
 		return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected Struct or (List [Keyword Any]))",
 			name, ast.TypeName(targetType), ast.TypeName(argType))
+	}
+	if ct, ok := targetType.(*ast.ChanType); ok {
+		if ct.ElementType == nil {
+			return nil, typeErr(tok, "generic type Chan expects 1 type argument, e.g. ((Chan Int) 10)")
+		}
+		argType, err := c.Check(rest.Value[0], env)
+		if err != nil {
+			return nil, err
+		}
+		if !isAssignableInEnv(argType, ast.AIntType, env) {
+			return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: channel capacity must be Int, got %s", name, ast.TypeName(argType))
+		}
+		return ct, nil
+	}
+	switch targetType.(type) {
+	case *ast.ScopeType:
+		return nil, typeErr(tok, "cannot construct %s directly; obtain one from with_scope", ast.TypeName(targetType))
+	case *ast.TaskType:
+		return nil, typeErr(tok, "cannot construct %s directly; spawn a task on a Scope", ast.TypeName(targetType))
+	case *ast.SelectCaseType:
+		return nil, typeErr(tok, "cannot construct %s directly; use on_recv, on_send, or on_after", ast.TypeName(targetType))
 	}
 
 	var expectedArg ast.TypeAsserter = targetType
@@ -365,7 +391,7 @@ func (c *Checker) checkGenericNominalConstruction(sym *ast.Symbol, def *ast.Nomi
 
 // checkCallArgs validates argument count and per-argument assignability against a
 // concrete (monomorphic or already-instantiated) FnType, including trailing variadic params.
-func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) error {
+func (c *Checker) checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) error {
 	minArity, isVariadic := ast.FnArity(fnType)
 	if isVariadic {
 		if len(argTypes) < minArity {
@@ -386,7 +412,13 @@ func checkCallArgs(callTok *tokens.Token, fnName string, fnType *ast.FnType, arg
 		if i < minArity {
 			expected = fnType.Args[i]
 		}
+		if len(c.ambientFrames) > 0 {
+			argType = c.resolveAmbientType(argType)
+		}
 		if !isAssignableInEnv(argType, expected, env) {
+			if c.hasUnboundAmbientFresh(argType) && c.unifyWithAmbient(expected, argType, env) {
+				continue
+			}
 			return typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got %s",
 				fnName, i+1, ast.TypeName(expected), ast.TypeName(argType))
 		}

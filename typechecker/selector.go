@@ -100,6 +100,9 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	if err != nil {
 		return nil, err
 	}
+	if len(c.ambientFrames) > 0 {
+		recvType = c.resolveAmbientType(recvType)
+	}
 
 	// 3a. Inherent method on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
@@ -233,7 +236,7 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		}
 		if tag, ok := builtinMethodTypeTag(targetType); ok {
 			if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
-				if targetType == ast.AVecType {
+				if targetType == ast.AVecType || isUninstantiatedBuiltinGeneric(targetType) {
 					return m.Sig, nil
 				}
 				return c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, targetType, env)
@@ -447,6 +450,10 @@ func instantiateBlanketSigForReceiver(callTok *tokens.Token, sig *ast.FnType, re
 
 // checkDirectDotCall handles call forms whose head is a dot selector `((. target member) args...)`.
 func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	return c.checkDirectDotCallWithExpected(callTok, dotForm, rest, nil, env)
+}
+
+func (c *Checker) checkDirectDotCallWithExpected(callTok *tokens.Token, dotForm *ast.List, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	target, memberSym, dotTok, _ := IsDotList(dotForm)
 
 	// 1. Type or Protocol message expression call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
@@ -459,7 +466,7 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 		if err != nil {
 			return nil, err
 		}
-		return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", target.String(), memberSym.Value), calleeType, rest, env)
+		return c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", target.String(), memberSym.Value), calleeType, rest, expected, env)
 	}
 
 	// 3. Value receiver call (`u.greet "hi"`, `u.describe "tag"`, `xs.fold 0 (fn [acc x] ...)`).
@@ -467,20 +474,23 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 	if err != nil {
 		return nil, err
 	}
+	if len(c.ambientFrames) > 0 {
+		recvType = c.resolveAmbientType(recvType)
+	}
 
 	// 3a. Inherent method on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
-			return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value), boundSig, rest, env)
+			return c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value), boundSig, rest, expected, env)
 		}
 	}
 	if et, ok := recvType.(*ast.EnumType); ok {
 		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
-			return c.checkCallableType(callTok, fmt.Sprintf("%s.%s", et.Def.Name.Value, memberSym.Value), boundSig, rest, env)
+			return c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", et.Def.Name.Value, memberSym.Value), boundSig, rest, expected, env)
 		}
 	}
 
@@ -501,13 +511,13 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 
 			callName := fmt.Sprintf("%s.%s", tag, memberSym.Value)
 			if m.Sig.IsGeneric() {
-				return c.checkGenericCall(callTok, callName, m.Sig, allArgNodes, allArgTypes, env)
+				return c.checkGenericCallWithExpected(callTok, callName, m.Sig, allArgNodes, allArgTypes, expected, env)
 			}
 			resolvedArgs, err := c.fillDeferredFnArgs(m.Sig, allArgNodes, allArgTypes, env)
 			if err != nil {
 				return nil, err
 			}
-			if err := checkCallArgs(callTok, callName, m.Sig, allArgNodes, resolvedArgs, env); err != nil {
+			if err := c.checkCallArgs(callTok, callName, m.Sig, allArgNodes, resolvedArgs, env); err != nil {
 				return nil, err
 			}
 			return m.Sig.ReturnType, nil
@@ -545,6 +555,10 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 }
 
 func (c *Checker) checkCallableType(callTok *tokens.Token, callName string, calleeType ast.TypeAsserter, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	return c.checkCallableTypeWithExpected(callTok, callName, calleeType, rest, nil, env)
+}
+
+func (c *Checker) checkCallableTypeWithExpected(callTok *tokens.Token, callName string, calleeType ast.TypeAsserter, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	switch ct := calleeType.(type) {
 	case *ast.FnType:
 		if ct.IsGeneric() {
@@ -552,13 +566,13 @@ func (c *Checker) checkCallableType(callTok *tokens.Token, callName string, call
 			if err != nil {
 				return nil, err
 			}
-			return c.checkGenericCall(callTok, callName, ct, rest.Value, argTypes, env)
+			return c.checkGenericCallWithExpected(callTok, callName, ct, rest.Value, argTypes, expected, env)
 		}
 		argTypes, err := c.checkCallArgsWithExpected(ct, rest.Value, env)
 		if err != nil {
 			return nil, err
 		}
-		if err := checkCallArgs(callTok, callName, ct, rest.Value, argTypes, env); err != nil {
+		if err := c.checkCallArgs(callTok, callName, ct, rest.Value, argTypes, env); err != nil {
 			return nil, err
 		}
 		return ct.ReturnType, nil

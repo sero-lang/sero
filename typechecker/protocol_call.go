@@ -40,7 +40,7 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		if err != nil {
 			return nil, err
 		}
-		if err := checkCallArgs(callTok, pf.Name, sig, argNodes, resolvedArgs, env); err != nil {
+		if err := c.checkCallArgs(callTok, pf.Name, sig, argNodes, resolvedArgs, env); err != nil {
 			return nil, err
 		}
 		return sig.ReturnType, nil

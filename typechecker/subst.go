@@ -51,6 +51,13 @@ func resolveUnboundEmptyReturn(ret ast.TypeAsserter, freshVars map[string]bool, 
 			return &ast.VecLiteralType{Token: vt.Token}
 		}
 	}
+	// If return is `(Task $a)` and `$a` came solely from a wildcard container (e.g.
+	// `s.spawn (fn [] (Error "boom"))` whose Ok type is unconstrained), resolve to `(Task Nil)`.
+	if tt, ok := ret.(*ast.TaskType); ok {
+		if tv, isTV := tt.ElementType.(*ast.TypeVar); isTV && freshVars[tv.Name] && emptyVars[tv.Name] {
+			return &ast.TaskType{Token: tt.Token, ElementType: ast.ANilType}
+		}
+	}
 	// If return is a Union containing a fresh var from an empty container, resolve it to Nil.
 	if u, ok := ret.(*ast.Union); ok {
 		fallback := make(map[string]ast.TypeAsserter)

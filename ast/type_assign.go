@@ -223,6 +223,66 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 		}
 		return isAssignableRec(actMap.KeyType, exp.KeyType, wildcardPatternVars, seen) &&
 			isAssignableRec(actMap.ValueType, exp.ValueType, wildcardPatternVars, seen)
+	case *ScopeType:
+		actScope, ok := actual.(*ScopeType)
+		if !ok {
+			return false
+		}
+		if exp.ErrorType == nil {
+			return actScope.ErrorType == nil
+		}
+		if actScope.ErrorType == nil {
+			return false
+		}
+		if wildcardPatternVars {
+			return isAssignableRec(actScope.ErrorType, exp.ErrorType, true, seen)
+		}
+		// (Scope e) is invariant in e.
+		return isAssignableRec(actScope.ErrorType, exp.ErrorType, false, seen) &&
+			isAssignableRec(exp.ErrorType, actScope.ErrorType, false, seen)
+	case *TaskType:
+		actTask, ok := actual.(*TaskType)
+		if !ok {
+			return false
+		}
+		if exp.ElementType == nil {
+			return actTask.ElementType == nil
+		}
+		if actTask.ElementType == nil {
+			return false
+		}
+		// (Task a) is covariant in a (read-only .await).
+		return isAssignableRec(actTask.ElementType, exp.ElementType, wildcardPatternVars, seen)
+	case *ChanType:
+		actChan, ok := actual.(*ChanType)
+		if !ok {
+			return false
+		}
+		if exp.ElementType == nil {
+			return actChan.ElementType == nil
+		}
+		if actChan.ElementType == nil {
+			return false
+		}
+		if wildcardPatternVars {
+			return isAssignableRec(actChan.ElementType, exp.ElementType, true, seen)
+		}
+		// (Chan a) is invariant in a (supports both send and recv).
+		return isAssignableRec(actChan.ElementType, exp.ElementType, false, seen) &&
+			isAssignableRec(exp.ElementType, actChan.ElementType, false, seen)
+	case *SelectCaseType:
+		actCase, ok := actual.(*SelectCaseType)
+		if !ok {
+			return false
+		}
+		if exp.ResultType == nil {
+			return actCase.ResultType == nil
+		}
+		if actCase.ResultType == nil {
+			return false
+		}
+		// (SelectCase r) is covariant in r.
+		return isAssignableRec(actCase.ResultType, exp.ResultType, wildcardPatternVars, seen)
 	case *StructType:
 		actStruct, ok := actual.(*StructType)
 		if !ok {
@@ -607,6 +667,18 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 			}
 		}
 		return true
+	case *ScopeType:
+		_, ok := n.(*ScopeValue)
+		return ok
+	case *TaskType:
+		_, ok := n.(*TaskValue)
+		return ok
+	case *ChanType:
+		_, ok := n.(*ChanValue)
+		return ok
+	case *SelectCaseType:
+		_, ok := n.(*SelectCaseValue)
+		return ok
 	case *TypeVar:
 		return true
 	case *FnType:
@@ -693,6 +765,14 @@ func DescribeValueType(n Node) string {
 		return "Vec"
 	case *Struct:
 		return "Struct"
+	case *ScopeValue:
+		return TypeName(v.GetType())
+	case *TaskValue:
+		return TypeName(v.GetType())
+	case *ChanValue:
+		return TypeName(v.GetType())
+	case *SelectCaseValue:
+		return TypeName(v.GetType())
 	case *Fn:
 		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))
 	case *BuiltIn:

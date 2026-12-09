@@ -52,6 +52,26 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 		return fmt.Sprintf("[%s]", strings.Join(elems, " "))
 	case *MapType:
 		return fmt.Sprintf("(Map %s %s)", typeNameRec(v.KeyType, seen), typeNameRec(v.ValueType, seen))
+	case *ScopeType:
+		if v.ErrorType == nil {
+			return "Scope"
+		}
+		return fmt.Sprintf("(Scope %s)", typeNameRec(v.ErrorType, seen))
+	case *TaskType:
+		if v.ElementType == nil {
+			return "Task"
+		}
+		return fmt.Sprintf("(Task %s)", typeNameRec(v.ElementType, seen))
+	case *ChanType:
+		if v.ElementType == nil {
+			return "Chan"
+		}
+		return fmt.Sprintf("(Chan %s)", typeNameRec(v.ElementType, seen))
+	case *SelectCaseType:
+		if v.ResultType == nil {
+			return "SelectCase"
+		}
+		return fmt.Sprintf("(SelectCase %s)", typeNameRec(v.ResultType, seen))
 	case *StructType:
 		if v.Entries == nil {
 			return "Struct"
@@ -187,6 +207,26 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "[" + strings.Join(parts, " ") + "]"
 	case *MapType:
 		return "(Map " + typeKeyRec(v.KeyType, seen) + " " + typeKeyRec(v.ValueType, seen) + ")"
+	case *ScopeType:
+		if v.ErrorType == nil {
+			return "Scope"
+		}
+		return "(Scope " + typeKeyRec(v.ErrorType, seen) + ")"
+	case *TaskType:
+		if v.ElementType == nil {
+			return "Task"
+		}
+		return "(Task " + typeKeyRec(v.ElementType, seen) + ")"
+	case *ChanType:
+		if v.ElementType == nil {
+			return "Chan"
+		}
+		return "(Chan " + typeKeyRec(v.ElementType, seen) + ")"
+	case *SelectCaseType:
+		if v.ResultType == nil {
+			return "SelectCase"
+		}
+		return "(SelectCase " + typeKeyRec(v.ResultType, seen) + ")"
 	case *StructType:
 		if v.Entries == nil {
 			return "Struct"
@@ -300,6 +340,14 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Vec", false
 	case *Struct:
 		return "Struct", false
+	case *ScopeValue:
+		return "Scope", false
+	case *TaskValue:
+		return "Task", false
+	case *ChanValue:
+		return "Chan", false
+	case *SelectCaseValue:
+		return "SelectCase", false
 	case *Fn, *BuiltIn, *ProtocolFn, *BoundMethod:
 		return "Fn", false
 	default:

@@ -132,6 +132,9 @@ func NewTypeEnv() *TypeEnv {
 	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(nil))
 	env.RegisterBuiltinMethods("Option", ast.NewBuiltinOptionMethods(nil))
 	env.RegisterBuiltinMethods("Result", ast.NewBuiltinResultMethods(nil))
+	env.RegisterBuiltinMethods("Scope", ast.NewBuiltinScopeMethods(nil))
+	env.RegisterBuiltinMethods("Task", ast.NewBuiltinTaskMethods(nil))
+	env.RegisterBuiltinMethods("Chan", ast.NewBuiltinChanMethods(nil))
 	return env
 }
 
