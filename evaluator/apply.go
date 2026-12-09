@@ -85,11 +85,22 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 					return applyTypeConstructor(ta, el.GetToken(), params, env, module, tc)
 				case *ast.ChanType:
 					if bound == ast.AChanType {
-						ta, err := typechecker.EvalTypeExpr(nil, el, typechecker.FromEnvDirect(env))
-						if err != nil {
-							return nil, err
+						var ct *ast.ChanType
+						if ta, evalErr := typechecker.EvalTypeExpr(nil, el, typechecker.FromEnvDirect(env)); evalErr == nil {
+							ct, _ = ta.(*ast.ChanType)
 						}
-						return applyTypeConstructor(ta, el.GetToken(), params, env, module, tc)
+						if len(params.Value) != 1 {
+							return nil, &EvalError{Token: el.GetToken(), ErrorMsg: fmt.Sprintf("Chan: expected 1 argument, got %d", len(params.Value))}
+						}
+						val, valErr := evalRuntime(ast.Car(params), env, module, tc, false)
+						if valErr != nil {
+							return nil, valErr
+						}
+						capNode, isNum := val.(*ast.Number)
+						if !isNum {
+							return nil, &EvalError{Token: el.GetToken(), ErrorMsg: fmt.Sprintf("Chan capacity must be Int, got %s", ast.DescribeValueType(val))}
+						}
+						return newChanValue(ct, int(capNode.Value), el.GetToken())
 					}
 				}
 			}

@@ -122,7 +122,8 @@ println "hello from standalone lm"
 | [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, quoted `'sym`/`'..`/`'()`, `enum` variants, exhaustiveness checking, typed/union bindings, list/vector/struct destructuring |
 | [8. Quoting & Macros](docs/lang/08-quoting-and-macros.md) | `quote`, `'`, quasiquote `` ` `` / `~` / `~..`, `eval`, `defmacro` |
 | [9. Modules](docs/lang/09-modules.md) | Directory-based `import`, aliases, selective exports |
-| [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `Vec` messages, list/string/IO, REPL auto-imports (`core/`) |
+| [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `Vec` messages, list/string/IO, REPL auto-imports (`core/`), stdlib modules |
+| [11. Concurrency](docs/lang/11-concurrency.md) | Structured concurrency (`core/conc`: `scope`/`spawn`/`.await`), safe `(Chan a)`, `select`, `ensure`, combinators (`pmap`, `first_ok`, `race`, `settle`, `timeout`, `retry`) |
 
 ---
 

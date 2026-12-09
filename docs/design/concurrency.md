@@ -1,6 +1,6 @@
 # `lm` Concurrency Design
 
-**Status:** Agreed design (not yet implemented).
+**Status:** Implemented (Phases 1–5 complete in `ast/`, `typechecker/`, `evaluator/`, and `core/conc/`). See [11. Concurrency](../lang/11-concurrency.md) for the user-facing language reference.
 
 This document records the concurrency model chosen for `lm`, its rationale, alternatives considered, and the implementation prerequisites in the Go interpreter and typechecker.
 
@@ -35,21 +35,22 @@ All concurrency constructs plug into `lm`'s existing built-in parameterized type
 
 - **Go-backed primitives (`ast/` + `evaluator/`, exposed via `core/conc`):**
   - Built-in parameterized types: `(Scope e)`, `(Task a)`, `(Chan a)`, `(SelectCase r)`
+  - Built-in concrete error enums: `SendError` (`ChannelClosed`), `TimeoutError [e]` (`TimedOut`, `Failed e`)
   - Scope & tasks:
     - `with_scope : (Fn [(Fn [(Scope e)] (Result a e))] (Result a e))`
-    - `with_scope_timeout : (Fn [Int (Fn [(Scope e)] (Result a e))] (Result a e))`
+    - `with_scope_timeout : (Fn [Int (Fn [(Scope e)] (Result a e))] (Result a (TimeoutError e)))`
     - `Scope.spawn : (Fn [(Scope e) (Fn [] (Result a e))] (Task a))`
     - `Scope.cancel : (Fn [(Scope e)] Nil)`
     - `Task.await : (Fn [(Task a)] a)`
   - Channels & timing:
-    - `chan : (Fn [Int] (Chan a))` (`0` = unbuffered, `> 0` = bounded buffer)
-    - `Chan.send : (Fn [(Chan a) a] Bool)` *(or `(Result Nil ChannelClosed)` — never panics on closed channel)*
-    - `Chan.recv : (Fn [(Chan a)] (Option a))` (`None` = channel closed)
+    - `((Chan T) cap)` explicit constructor anywhere, plus `chan : (Fn [Int] (Chan a))` bidirectional inference (`0` = unbuffered, `> 0` = bounded buffer)
+    - `Chan.send : (Fn [(Chan a) a] (Result Nil SendError))` *(returns `Error ChannelClosed` — never panics on closed channel)*
+    - `Chan.recv : (Fn [(Chan a)] (Option a))` (`None` = channel closed and drained)
     - `Chan.close : (Fn [(Chan a)] Nil)` *(idempotent no-op if already closed)*
     - `on_recv`, `on_send`, `on_after`, `select_run`
     - `sleep : (Fn [Int] Nil)` *(cancellation-aware)*
   - Cleanup:
-    - `with_finally : (Fn [(Fn [] Nil) (Fn [] a)] a)` *(runs cleanup thunk on normal exit, `Error`, or cancellation, with cancellation shielded inside the cleanup thunk)*
+    - `with_finally : (Fn [(Fn [] Any) (Fn [] a)] a)` *(runs cleanup thunk on normal exit, `Error`, or cancellation, with cancellation shielded inside the cleanup thunk)*
 - **Self-hosted `lm` macros & combinators (`core/conc/*.x`):**
   - Macros: `scope`, `spawn`, `try_spawn`, `spawn_ok`, `ensure`, `select`
   - Combinators: `first_ok`, `race`, `settle`, `all_or_errors`, `timeout`, `retry`, `pmap`
@@ -143,8 +144,8 @@ scope
 | `all_or_errors` | Waits for all; collects every error if any failed | `(Result (Vec a) (Vec e))` |
 | `settle` | Never fails; collects every `Ok` and `Error` | `(Vec (Result a e))` |
 | `first_ok` | First `Ok` wins & cancels losers; errors only if all fail | `(Result a (Vec e))` |
-| `race` | First to finish (`Ok` or `Error`) wins & cancels losers | `(Result a e)` |
-| `timeout` | `race` against `sleep ms` | `(Result a (Union Timeout e))` |
+| `race` | First to finish (`Ok` or `Error`) wins & cancels losers | `(Option (Result a e))` |
+| `timeout` | Timed scope wrapper around a thunk | `(Result a (TimeoutError e))` |
 | `retry` | Backoff retry loop over `sleep` | `(Result a e)` |
 | `pmap` | Bounded N-worker fail-fast parallel map | `(Result (Vec b) e)` |
 

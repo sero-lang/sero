@@ -461,10 +461,18 @@ func unifyBoundVar(varName string, bound, actual ast.TypeAsserter, subst map[str
 	}
 
 	// Merge compatible wildcard EnumTypes (e.g. `(Maybe _)` + `(Maybe Int)` -> `(Maybe Int)`,
-	// `(Result Str _)` + `(Result _ Int)` -> `(Result Str Int)`).
+	// `(Result Str _)` + `(Result _ Int)` -> `(Result Str Int)`) and FnTypes returning them.
 	if bET, bOK := bound.(*ast.EnumType); bOK {
 		if aET, aOK := actual.(*ast.EnumType); aOK && bET.Def == aET.Def {
 			if merged, ok := ast.MergeEnumTypes(bET, aET); ok {
+				subst[varName] = merged
+				return nil
+			}
+		}
+	}
+	if bFn, bOK := bound.(*ast.FnType); bOK {
+		if aFn, aOK := actual.(*ast.FnType); aOK {
+			if merged, ok := ast.MergeFnTypes(bFn, aFn); ok {
 				subst[varName] = merged
 				return nil
 			}

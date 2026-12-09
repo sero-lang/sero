@@ -36,6 +36,11 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 				// Otherwise a single value / non-0-arg function evaluates to itself.
 				return b.Type, nil
 			}
+			if b.Kind == BindType {
+				if tv, isTV := b.Type.(*ast.TypeVar); isTV {
+					return nil, typeErr(sym.GetToken(), "Undeclared symbol %s", tv.Name)
+				}
+			}
 			return b.Type, nil
 		}
 		if _, _, _, isDot := IsDotList(first); isDot {
@@ -74,6 +79,9 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 		}
 		switch b.Kind {
 		case BindType:
+			if tv, isTV := b.Type.(*ast.TypeVar); isTV {
+				return nil, typeErr(sym.GetToken(), "Undeclared function %s", tv.Name)
+			}
 			if et, isEnum := b.Type.(*ast.EnumType); isEnum {
 				return nil, typeErr(sym.GetToken(), "enum %s cannot be called directly; construct one of its variants instead", et.Def.Name.Value)
 			}

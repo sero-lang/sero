@@ -489,22 +489,32 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		return flat[0]
 	}
 	// Merge compatible EnumTypes sharing the same Def (e.g. `(Maybe _)` + `(Maybe Int)` -> `(Maybe Int)`,
-	// `(Result Str _)` + `(Result _ Int)` -> `(Result Str Int)`).
+	// `(Result Str _)` + `(Result _ Int)` -> `(Result Str Int)`), and compatible FnTypes whose
+	// parameter types match and whose return types are mergeable EnumTypes
+	// (e.g. `(Fn [] (Result Int _))` + `(Fn [] (Result _ Str))` -> `(Fn [] (Result Int Str))`).
 	if len(flat) > 1 {
 		merged := make([]TypeAsserter, 0, len(flat))
 		for _, t := range flat {
-			et, isET := t.(*EnumType)
-			if !isET {
-				merged = append(merged, t)
-				continue
-			}
 			didMerge := false
-			for i, prev := range merged {
-				if prevET, ok := prev.(*EnumType); ok && prevET.Def == et.Def {
-					if combined, ok := MergeEnumTypes(prevET, et); ok {
-						merged[i] = combined
-						didMerge = true
-						break
+			switch cur := t.(type) {
+			case *EnumType:
+				for i, prev := range merged {
+					if prevET, ok := prev.(*EnumType); ok && prevET.Def == cur.Def {
+						if combined, ok := MergeEnumTypes(prevET, cur); ok {
+							merged[i] = combined
+							didMerge = true
+							break
+						}
+					}
+				}
+			case *FnType:
+				for i, prev := range merged {
+					if prevFn, ok := prev.(*FnType); ok {
+						if combined, ok := MergeFnTypes(prevFn, cur); ok {
+							merged[i] = combined
+							didMerge = true
+							break
+						}
 					}
 				}
 			}
@@ -521,6 +531,34 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		Token:    &tokens.Token{Literal: "Union"},
 		Variants: flat,
 	}
+}
+
+// MergeFnTypes combines two non-generic FnTypes with identical parameter lists when
+// their return types are compatible EnumTypes that merge via MergeEnumTypes
+// (e.g. `(Fn [] (Result Int _))` + `(Fn [] (Result _ Str))` -> `(Fn [] (Result Int Str))`).
+func MergeFnTypes(a, b *FnType) (*FnType, bool) {
+	if a == nil || b == nil || a.IsGeneric() || b.IsGeneric() || len(a.Args) != len(b.Args) {
+		return nil, false
+	}
+	for i := range a.Args {
+		if TypeKey(a.Args[i]) != TypeKey(b.Args[i]) {
+			return nil, false
+		}
+	}
+	aRet, aOK := a.ReturnType.(*EnumType)
+	bRet, bOK := b.ReturnType.(*EnumType)
+	if !aOK || !bOK || aRet.Def != bRet.Def {
+		return nil, false
+	}
+	mergedRet, ok := MergeEnumTypes(aRet, bRet)
+	if !ok {
+		return nil, false
+	}
+	return &FnType{
+		Token:      a.Token,
+		Args:       a.Args,
+		ReturnType: mergedRet,
+	}, true
 }
 
 // MatchesValue is a pure, non-mutating runtime predicate checking whether a runtime

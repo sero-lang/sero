@@ -224,6 +224,9 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 
 	case BindType:
 		targetType := b.Type
+		if tv, isTV := targetType.(*ast.TypeVar); isTV {
+			return nil, typeErr(nodeToken(target, dotTok), "Undeclared symbol %s", tv.Name)
+		}
 		if et, ok := targetType.(*ast.EnumType); ok {
 			if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
 				return InstantiateInherentMethodSig(m, et.TypeArgs), nil

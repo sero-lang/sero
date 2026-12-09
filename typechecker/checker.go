@@ -139,7 +139,12 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 			return nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
 		}
 		switch b.Kind {
-		case BindValue, BindType, BindProtocol:
+		case BindValue, BindProtocol:
+			return b.Type, nil
+		case BindType:
+			if tv, isTV := b.Type.(*ast.TypeVar); isTV {
+				return nil, typeErr(n.GetToken(), "Undeclared symbol %s", tv.Name)
+			}
 			return b.Type, nil
 		case BindAlias:
 			if b.Type != nil {
@@ -317,8 +322,17 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
 
-	bodyEnv := env.Extend()
-	if err := bindParamPatternsToTypeEnv(bodyEnv, paramPats, fnType, env); err != nil {
+	parentEnv := env
+	if len(fnType.TypeParams) > 0 {
+		typeParamEnv := env.Extend()
+		for _, tp := range fnType.TypeParams {
+			tv := &ast.TypeVar{Token: first.GetToken(), Name: tp}
+			typeParamEnv.SetReplace(tp, Binding{Kind: BindType, Type: tv, Def: tv})
+		}
+		parentEnv = typeParamEnv
+	}
+	bodyEnv := parentEnv.Extend()
+	if err := bindParamPatternsToTypeEnv(bodyEnv, paramPats, fnType, parentEnv); err != nil {
 		env.Unset(name)
 		return nil, err
 	}

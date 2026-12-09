@@ -123,3 +123,21 @@ Import explicitly via `import core/parser [...]` ([core/parser/parser.x](../../c
 | Name | Signature / Purpose |
 |---|---|
 | `parse` | `(Fn [Str] (Result (List Expr) Str))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection or `eval`), or return `Error` with formatted parser errors |
+
+## Concurrency Module (`core/conc`)
+
+Import explicitly via `import core/conc [...]` ([core/conc/conc.x](../../core/conc/conc.x), [core/conc/macros.x](../../core/conc/macros.x), [core/conc/ops.x](../../core/conc/ops.x)). Provides colorless structured concurrency, safe typed channels, `select`, shielded cleanup, and self-hosted combinators (see [11. Concurrency](11-concurrency.md)):
+
+| Name | Signature / Purpose |
+|---|---|
+| `Scope` | Built-in parameterized type `(Scope e)` — structured concurrency scope handle; inherent messages `Scope.spawn : (Fn [(Scope e) (Fn [] (Result a e))] (Task a))` and `Scope.cancel : (Fn [(Scope e)] Nil)` |
+| `Task` | Built-in parameterized type `(Task a)` — handle to a spawned task; inherent message `Task.await : (Fn [(Task a)] a)` |
+| `Chan` | Built-in parameterized type `(Chan a)` — safe typed channel constructed via `((Chan T) cap)` or bidirectional `(chan cap)` (`0` = unbuffered, `> 0` = bounded); inherent messages `Chan.send : (Fn [(Chan a) a] (Result Nil SendError))`, `Chan.recv : (Fn [(Chan a)] (Option a))`, `Chan.close : (Fn [(Chan a)] Nil)` (idempotent) |
+| `SelectCase` | Built-in parameterized type `(SelectCase r)` — select arm constructed by `on_recv` / `on_send` / `on_after` |
+| `SendError` / `ChannelClosed` | Built-in `enum SendError` (with `Eq`) with variant `ChannelClosed` returned by `Chan.send` on a closed channel |
+| `TimeoutError` / `TimedOut` / `Failed` | Built-in `enum TimeoutError [e]` (with `Eq where (Eq e)`) with variants `TimedOut` and `Failed e`, returned by timed scopes and `timeout` |
+| `with_scope` / `with_scope_timeout` | `(Fn [(Fn [(Scope e)] (Result a e))] (Result a e))` / `(Fn [Int (Fn [(Scope e)] (Result a e))] (Result a (TimeoutError e)))` — underlying Go scope primitives |
+| `chan` / `sleep` / `with_finally` | `chan : (Fn [Int] (Chan a))` (bidirectional element inference), `sleep : (Fn [Int] Nil)` (cancellation-aware), `with_finally : (Fn [(Fn [] Any) (Fn [] a)] a)` (shielded cleanup) |
+| `on_recv` / `on_send` / `on_after` / `select_run` | Underlying Go `select` case constructors and runner (`select_run : (Fn [..(SelectCase r)] r)`) |
+| `scope` / `spawn` / `try_spawn` / `spawn_ok` / `ensure` / `select` | Phase 1 macros for structured scopes (`scope`, `scope [s]`, `scope {:timeout_ms ms}`, `scope [s] {:timeout_ms ms}`), fail-fast/isolated/pure task spawning, shielded cleanup, and channel/timer multiplexing |
+| `settle` / `all_or_errors` / `first_ok` / `race` / `timeout` / `retry` / `pmap` | Self-hosted high-level concurrency combinators written in pure `lm` |
