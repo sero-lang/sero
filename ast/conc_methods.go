@@ -98,7 +98,7 @@ func NewBuiltinTaskMethods(handlers *BuiltinTaskHandlers) map[string]*InherentMe
 }
 
 // NewBuiltinChanMethods builds the built-in inherent method table for `(Chan a)`:
-//   - send  : (Fn [(Chan a) a] (Result Nil ChannelClosed))
+//   - send  : (Fn [(Chan a) a] (Result Nil SendError))
 //   - recv  : (Fn [(Chan a)] (Option a))
 //   - close : (Fn [(Chan a)] Nil)
 func NewBuiltinChanMethods(handlers *BuiltinChanHandlers) map[string]*InherentMethod {
@@ -115,7 +115,7 @@ func NewBuiltinChanMethods(handlers *BuiltinChanHandlers) map[string]*InherentMe
 		"send": makeCtxInherentMethod("Chan", "send", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{chanOfA, tvA},
-			ReturnType: ResultOf(ANilType, ChannelClosedType()),
+			ReturnType: ResultOf(ANilType, SendErrorType()),
 		}, h.Send),
 		"recv": makeCtxInherentMethod("Chan", "recv", &FnType{
 			TypeParams: []string{"a"},

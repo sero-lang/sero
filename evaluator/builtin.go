@@ -211,9 +211,9 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.RegisterBuiltinMethods("Struct", ast.NewBuiltinStructMethods(builtinStructHandlers()))
 	env.RegisterBuiltinMethods("Option", ast.NewBuiltinOptionMethods(builtinOptionHandlers()))
 	env.RegisterBuiltinMethods("Result", ast.NewBuiltinResultMethods(builtinResultHandlers()))
-	env.RegisterBuiltinMethods("Scope", ast.NewBuiltinScopeMethods(nil))
-	env.RegisterBuiltinMethods("Task", ast.NewBuiltinTaskMethods(nil))
-	env.RegisterBuiltinMethods("Chan", ast.NewBuiltinChanMethods(nil))
+	env.RegisterBuiltinMethods("Scope", ast.NewBuiltinScopeMethods(builtinScopeHandlers()))
+	env.RegisterBuiltinMethods("Task", ast.NewBuiltinTaskMethods(builtinTaskHandlers()))
+	env.RegisterBuiltinMethods("Chan", ast.NewBuiltinChanMethods(builtinChanHandlers()))
 
 	env.Set("=", &ast.BuiltIn{
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},

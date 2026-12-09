@@ -70,7 +70,8 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 			}
 			return applyDirectDotCall(el, params, env, module, tc, tail)
 		}
-		// Explicit parameterized type constructor application, e.g. `((Box Int) {value 42})` or `((m.Box Int) {value 42})`.
+		// Explicit parameterized type constructor application, e.g. `((Box Int) {value 42})`,
+		// `((m/Box Int) {value 42})`, or `((Chan Str) 10)`.
 		if !isBareIndent && len(el.Value) >= 2 {
 			if bound, ok, err := resolveRuntimeNamed(el.Value[0], env); err != nil {
 				return nil, err
@@ -82,6 +83,14 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 						return nil, err
 					}
 					return applyTypeConstructor(ta, el.GetToken(), params, env, module, tc)
+				case *ast.ChanType:
+					if bound == ast.AChanType {
+						ta, err := typechecker.EvalTypeExpr(nil, el, typechecker.FromEnvDirect(env))
+						if err != nil {
+							return nil, err
+						}
+						return applyTypeConstructor(ta, el.GetToken(), params, env, module, tc)
+					}
 				}
 			}
 		}
@@ -328,6 +337,16 @@ func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *as
 		if listVal, ok := val.(*ast.List); ok {
 			return buildStructFromPairs(listVal, callTok)
 		}
+	}
+	if ct, ok := ta.(*ast.ChanType); ok {
+		if ct.ElementType == nil {
+			return nil, &EvalError{Token: callTok, ErrorMsg: "Chan requires 1 type argument, e.g. ((Chan Int) 10)"}
+		}
+		capNode, isNum := val.(*ast.Number)
+		if !isNum {
+			return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("Chan capacity must be Int, got %s", ast.DescribeValueType(val))}
+		}
+		return newChanValue(ct, int(capNode.Value), callTok)
 	}
 	if nt, ok := ta.(*ast.NominalType); ok {
 		nv, err := nt.ConstructValue(val, callTok)

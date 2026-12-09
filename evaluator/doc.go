@@ -49,6 +49,10 @@
 //	struct_methods.go Go handlers for built-in unnamed Struct messages (entries) and Struct constructor from pairs
 //	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or) and Result (ok?, error?, unwrap_or, map_err) messages
 //	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec / __cmd_exec_stream primitives)
+//	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally)
+//	conc_chan.go     Safe non-panicking typed channel runtime (chan, Chan.send/recv/close, cancellation-aware sleep)
+//	conc_select.go   Cancellation-aware select runtime (on_recv, on_send, on_after, select_run via reflect.Select)
+//	conc_preload.go  Native module preloader and type exports for core/conc
 //	fs.go            Native module preloader for core/fs (__fs_read_file, __fs_exists)
 //	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, eprint/eprintln, exit)
 //	parse.go         Native module preloader for core/parser (__parser_parse)

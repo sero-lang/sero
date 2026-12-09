@@ -201,6 +201,9 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 					}
 				}
 			}
+			if c.hasUnboundAmbientFresh(actual) || c.hasUnboundAmbientFresh(bound) {
+				return c.unify(bound, actual, subst, freshVars, emptyContainerVars, env)
+			}
 			return unifyBoundVar(tv.Name, bound, actual, subst)
 		}
 		subst[tv.Name] = actual

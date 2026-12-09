@@ -23,9 +23,14 @@ func newConcTestTypeEnv() *TypeEnv {
 	env.SetReplace("Chan", Binding{Kind: BindType, Type: ast.AChanType, Def: ast.AChanType})
 	env.SetReplace("SelectCase", Binding{Kind: BindType, Type: ast.ASelectCaseType, Def: ast.ASelectCaseType})
 
+	env.SetReplace("SendError", Binding{
+		Kind: BindType,
+		Type: ast.SendErrorType(),
+		Def:  ast.SendErrorType(),
+	})
 	env.SetReplace("ChannelClosed", Binding{
 		Kind: BindValue,
-		Type: ast.ChannelClosedType(),
+		Type: ast.SendErrorType(),
 		Def:  ast.ChannelClosedValue(),
 	})
 	env.SetReplace("TimeoutError", Binding{Kind: BindEnumDef, Def: ast.TimeoutErrorDef})
@@ -99,7 +104,7 @@ func newConcTestTypeEnv() *TypeEnv {
 				tvA,
 				&ast.FnType{
 					Token:      tok,
-					Args:       []ast.TypeAsserter{ast.ResultOf(ast.ANilType, ast.ChannelClosedType())},
+					Args:       []ast.TypeAsserter{ast.ResultOf(ast.ANilType, ast.SendErrorType())},
 					ReturnType: tvR,
 				},
 			},
@@ -254,7 +259,7 @@ let arg_inf (accept_chan (chan 0))
 [q1 q2 (srv :jobs) sent got_opt closed_nil arg_inf]
 `)
 		require.NoError(t, err)
-		assert.Equal(t, "[(Chan Str) (Chan Str) (Chan Str) (Result Nil ChannelClosed) (Option Str) Nil (Option Int)]", ast.TypeName(got))
+		assert.Equal(t, "[(Chan Str) (Chan Str) (Chan Str) (Result Nil SendError) (Option Str) Nil (Option Int)]", ast.TypeName(got))
 	})
 
 	t.Run("rejects unannotated chan, bad capacity, bad send type, and direct Scope/Task construction", func(t *testing.T) {
@@ -315,7 +320,7 @@ let ch ((Chan Int) 1)
 [ (f_send ch 7) (f_recv ch) (f_close ch) ]
 `)
 		require.NoError(t, err)
-		assert.Equal(t, "[(Result Nil ChannelClosed) (Option Int) Nil]", ast.TypeName(got))
+		assert.Equal(t, "[(Result Nil SendError) (Option Int) Nil]", ast.TypeName(got))
 	})
 }
 

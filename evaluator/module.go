@@ -283,6 +283,9 @@ func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.
 		module.Exports["Ok"] = ast.OkConstructor()
 		module.Exports["Error"] = ast.ErrorConstructor()
 	}
+	if moduleName == "core/conc" {
+		attachCoreConcExports(module)
+	}
 
 	return module, nil
 }

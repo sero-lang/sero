@@ -14,7 +14,7 @@ import (
 //
 // Plus concrete concurrency error enums (exported by core/conc):
 //
-//	enum ChannelClosed
+//	enum SendError
 //	    ChannelClosed
 //
 //	enum TimeoutError [e]
@@ -26,8 +26,8 @@ var (
 	AChanType       = &ChanType{Token: &tokens.Token{Type: "builtin", Literal: "Chan"}}
 	ASelectCaseType = &SelectCaseType{Token: &tokens.Token{Type: "builtin", Literal: "SelectCase"}}
 
-	ChannelClosedDef *EnumDef
-	TimeoutErrorDef  *EnumDef
+	SendErrorDef    *EnumDef
+	TimeoutErrorDef *EnumDef
 
 	channelClosedVariant    *EnumVariant
 	timeoutErrorTimedOutVar *EnumVariant
@@ -35,17 +35,18 @@ var (
 )
 
 func init() {
+	seTok := &tokens.Token{Type: "builtin", Literal: "SendError"}
 	ccTok := &tokens.Token{Type: "builtin", Literal: "ChannelClosed"}
 	channelClosedVariant = &EnumVariant{Token: ccTok, Name: "ChannelClosed"}
-	ChannelClosedDef = &EnumDef{
-		Token:    ccTok,
-		Name:     &Symbol{Token: ccTok, Value: "ChannelClosed", Type: ASymbolType},
+	SendErrorDef = &EnumDef{
+		Token:    seTok,
+		Name:     &Symbol{Token: seTok, Value: "SendError", Type: ASymbolType},
 		Variants: []*EnumVariant{channelClosedVariant},
 		VariantByName: map[string]*EnumVariant{
 			"ChannelClosed": channelClosedVariant,
 		},
 	}
-	ChannelClosedDef.ZeroType = &EnumType{Token: ccTok, Def: ChannelClosedDef}
+	SendErrorDef.ZeroType = &EnumType{Token: seTok, Def: SendErrorDef}
 
 	teTok := &tokens.Token{Type: "builtin", Literal: "TimeoutError"}
 	timedOutTok := &tokens.Token{Type: "builtin", Literal: "TimedOut"}
@@ -66,18 +67,18 @@ func init() {
 	}
 }
 
-// ChannelClosedType returns the concrete static EnumType `ChannelClosed`.
-func ChannelClosedType() *EnumType {
-	return ChannelClosedDef.ZeroType
+// SendErrorType returns the concrete static EnumType `SendError`.
+func SendErrorType() *EnumType {
+	return SendErrorDef.ZeroType
 }
 
-// ChannelClosedValue returns a runtime `ChannelClosed` *EnumValue.
+// ChannelClosedValue returns a runtime `ChannelClosed` *EnumValue of type `SendError`.
 func ChannelClosedValue() *EnumValue {
 	return &EnumValue{
 		Token:   channelClosedVariant.Token,
-		Def:     ChannelClosedDef,
+		Def:     SendErrorDef,
 		Variant: "ChannelClosed",
-		Type:    ChannelClosedDef.ZeroType,
+		Type:    SendErrorDef.ZeroType,
 	}
 }
 
