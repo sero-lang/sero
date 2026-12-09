@@ -11,11 +11,11 @@ describe "core/fs"
             (Error msg)
                 ok false
             (Ok content)
-                ok (content.contains? "defn read_file")
+                ok (content.includes? "defn read_file")
 
     test "read_file returns Error for missing file"
         match (read_file "__definitely_missing_file_99999.x")
             (Error msg)
-                ok ((msg.len).> 0)
+                ok ((msg.count).> 0)
             (Ok _)
                 ok false

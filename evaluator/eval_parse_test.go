@@ -30,7 +30,7 @@ let good
 let bad
     match (parse "(+ 1 2")
         (Error e)
-            e.contains? "Parser error"
+            e.includes? "Parser error"
         (Ok _)
             false
 [good bad]

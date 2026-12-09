@@ -116,7 +116,7 @@ anno parse_args [(Vec Str)] ParsedArgs
 defn parse_args [raw]
     anno starts_with_digit? [Str] Bool
     defn starts_with_digit? [s]
-        match (s.slice 0 1)
+        match (s.subs 0 1)
             None
                 false
             (Some ch)
@@ -143,7 +143,7 @@ defn parse_args [raw]
 
     anno push_cluster [Str Int (Vec Str)] (Vec Str)
     defn push_cluster [s j acc]
-        match (s.slice j (j.+ 1))
+        match (s.subs j (j.+ 1))
             None
                 acc
             (Some ch)
@@ -186,7 +186,7 @@ defn parse_args [raw]
                                     step (i.+ 1) (pos.push tok) fl kw
                                     match (short_rest.split_once "=")
                                         None
-                                            if (= (short_rest.len) 1)
+                                            if (= (short_rest.count) 1)
                                                 match (raw.get (i.+ 1))
                                                     None
                                                         step (i.+ 1) pos (fl.push short_rest) kw

@@ -31,11 +31,11 @@ v.set 1 99      ; -> (Some [ 10 99 30 ]) (Option (Vec Int); None if out of bound
 Built-in primitives and unnamed structs expose inherent messages via dot-selectors (nominal `type`/`struct` wrappers never inherit them):
 
 ```lisp
-"café".len                  ; -> 4 (Unicode rune count)
+"café".count                ; -> 4 (Unicode rune count)
 "--dry-run".starts_with? "--" ; -> true
 "--env=A=B".split_once "="  ; -> (Some [ "--env" "A=B" ]) (Option [Str Str])
 "8080".parse_int            ; -> (Some 8080) (Option Int; None on invalid int)
-10.- 3                      ; -> 7  (also +, <, <=, >, >=)
+10.- 3                      ; -> 7  (also +, *, quot, rem, mod, <, <=, >, >=, abs, neg)
 true.not                    ; -> false
 {:a 1 :b "x"}.entries       ; -> ( [ :a 1 ] [ :b "x" ] ) (sorted by key)
 ```

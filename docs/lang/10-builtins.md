@@ -17,13 +17,18 @@
 | `Vec.get` | `(Fn [(Vec a) Int] (Option a))` — indexed lookup (`v.get i`; `None` if out of bounds) |
 | `Vec.set` | `(Fn [(Vec a) Int a] (Option (Vec a)))` — immutable copy with index `i` updated (`v.set i x`; `None` if out of bounds) |
 | `Vec.push` | `(Fn [(Vec a) a] (Vec a))` — immutable copy with element appended (`v.push x`) |
-| `Str.len` | `(Fn [Str] Int)` — Unicode rune length (`s.len`) |
-| `Str.starts_with?` / `ends_with?` / `contains?` | `(Fn [Str Str] Bool)` — prefix, suffix, and substring predicates |
+| `Str.count` | `(Fn [Str] Int)` — Unicode rune count (`s.count`) |
+| `Str.starts_with?` / `ends_with?` / `includes?` | `(Fn [Str Str] Bool)` — prefix, suffix, and substring predicates |
+| `Str.blank?` | `(Fn [Str] Bool)` — `true` if empty or whitespace-only |
 | `Str.trim` / `trim_prefix` / `trim_suffix` | `(Fn [Str] Str)` / `(Fn [Str Str] Str)` — whitespace and affix trimming |
 | `Str.replace` | `(Fn [Str Str Str] Str)` — replace all occurrences (`s.replace old new`) |
-| `Str.split` / `split_once` | `(Fn [Str Str] (Vec Str))` / `(Fn [Str Str] (Option [Str Str]))` — full split or first split on delimiter |
-| `Str.slice` | `(Fn [Str Int Int] (Option Str))` — rune-indexed half-open slice `[start, end)` (`None` if out of bounds) |
-| `Str.upper` / `lower` | `(Fn [Str] Str)` — uppercase / lowercase conversion |
+| `Str.split` / `split_once` / `split_lines` | `(Fn [Str Str] (Vec Str))` / `(Fn [Str Str] (Option [Str Str]))` / `(Fn [Str] (Vec Str))` — full split, first split, or Clojure-style `\r?\n` line split |
+| `Str.subs` | `(Fn [Str Int Int] (Option Str))` — rune-indexed half-open slice `[start, end)` (`None` if out of bounds) |
+| `Str.upper_case` / `lower_case` | `(Fn [Str] Str)` — uppercase / lowercase conversion |
+| `Str.concat` | `(Fn [Str Str] Str)` — binary string concatenation (`a.concat b`) |
+| `Str.index_of` | `(Fn [Str Str] (Option Int))` — rune index of first occurrence (`None` if absent) |
+| `Str.join` | `(Fn [Str (Vec Str)] Str)` — join a vector of strings with receiver separator (`",".join xs`) |
+| `Str.reverse` | `(Fn [Str] Str)` — Unicode rune-safe string reversal |
 | `Str.parse_int` | `(Fn [Str] (Option Int))` — strict base-10 integer parse (`None` on invalid input or overflow) |
 | `Int.+` / `-` / `*` | `(Fn [Int Int] Int)` — binary integer addition, subtraction, and multiplication messages (`a.+ b`, `a.- b`, `a.* b`) |
 | `Int.quot` / `rem` / `mod` | `(Fn [Int Int] (Option Int))` — integer division truncating toward zero (`quot`), dividend-sign remainder (`rem`), and divisor-sign modulus (`mod`); returns `None` on divide-by-zero |

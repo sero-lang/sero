@@ -6,20 +6,26 @@ import "github.com/sero-lang/lm/tokens"
 // inherent messages. When nil (e.g. standalone static typechecker environments),
 // only static signatures are registered.
 type BuiltinStrHandlers struct {
-	Len        BuiltInEnvFn
+	Count      BuiltInEnvFn
 	StartsWith BuiltInEnvFn
 	EndsWith   BuiltInEnvFn
-	Contains   BuiltInEnvFn
+	Includes   BuiltInEnvFn
 	Trim       BuiltInEnvFn
 	TrimPrefix BuiltInEnvFn
 	TrimSuffix BuiltInEnvFn
 	Replace    BuiltInEnvFn
 	Split      BuiltInEnvFn
 	SplitOnce  BuiltInEnvFn
-	Slice      BuiltInEnvFn
-	Upper      BuiltInEnvFn
-	Lower      BuiltInEnvFn
+	SplitLines BuiltInEnvFn
+	Subs       BuiltInEnvFn
+	UpperCase  BuiltInEnvFn
+	LowerCase  BuiltInEnvFn
 	ParseInt   BuiltInEnvFn
+	Concat     BuiltInEnvFn
+	Blank      BuiltInEnvFn
+	IndexOf    BuiltInEnvFn
+	Join       BuiltInEnvFn
+	Reverse    BuiltInEnvFn
 }
 
 // NewBuiltinStrMethods builds the built-in inherent method table for `Str`.
@@ -60,10 +66,10 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 	}
 
 	return map[string]*InherentMethod{
-		"len": makeMethod("len", &FnType{
+		"count": makeMethod("count", &FnType{
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: AIntType,
-		}, h.Len),
+		}, h.Count),
 		"starts_with?": makeMethod("starts_with?", &FnType{
 			Args:       []TypeAsserter{AStrType, AStrType},
 			ReturnType: ABoolType,
@@ -72,10 +78,10 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 			Args:       []TypeAsserter{AStrType, AStrType},
 			ReturnType: ABoolType,
 		}, h.EndsWith),
-		"contains?": makeMethod("contains?", &FnType{
+		"includes?": makeMethod("includes?", &FnType{
 			Args:       []TypeAsserter{AStrType, AStrType},
 			ReturnType: ABoolType,
-		}, h.Contains),
+		}, h.Includes),
 		"trim": makeMethod("trim", &FnType{
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: AStrType,
@@ -100,21 +106,45 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 			Args:       []TypeAsserter{AStrType, AStrType},
 			ReturnType: optStrPair,
 		}, h.SplitOnce),
-		"slice": makeMethod("slice", &FnType{
+		"split_lines": makeMethod("split_lines", &FnType{
+			Args:       []TypeAsserter{AStrType},
+			ReturnType: vecStr,
+		}, h.SplitLines),
+		"subs": makeMethod("subs", &FnType{
 			Args:       []TypeAsserter{AStrType, AIntType, AIntType},
 			ReturnType: optStr,
-		}, h.Slice),
-		"upper": makeMethod("upper", &FnType{
+		}, h.Subs),
+		"upper_case": makeMethod("upper_case", &FnType{
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: AStrType,
-		}, h.Upper),
-		"lower": makeMethod("lower", &FnType{
+		}, h.UpperCase),
+		"lower_case": makeMethod("lower_case", &FnType{
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: AStrType,
-		}, h.Lower),
+		}, h.LowerCase),
 		"parse_int": makeMethod("parse_int", &FnType{
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: optInt,
 		}, h.ParseInt),
+		"concat": makeMethod("concat", &FnType{
+			Args:       []TypeAsserter{AStrType, AStrType},
+			ReturnType: AStrType,
+		}, h.Concat),
+		"blank?": makeMethod("blank?", &FnType{
+			Args:       []TypeAsserter{AStrType},
+			ReturnType: ABoolType,
+		}, h.Blank),
+		"index_of": makeMethod("index_of", &FnType{
+			Args:       []TypeAsserter{AStrType, AStrType},
+			ReturnType: optInt,
+		}, h.IndexOf),
+		"join": makeMethod("join", &FnType{
+			Args:       []TypeAsserter{AStrType, vecStr},
+			ReturnType: AStrType,
+		}, h.Join),
+		"reverse": makeMethod("reverse", &FnType{
+			Args:       []TypeAsserter{AStrType},
+			ReturnType: AStrType,
+		}, h.Reverse),
 	}
 }

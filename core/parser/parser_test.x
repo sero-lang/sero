@@ -25,6 +25,6 @@ describe "core/parser"
     test "parse returns Error on invalid syntax"
         match (parse "(+ 1 2")
             (Error msg)
-                ok (msg.contains? "Parser error")
+                ok (msg.includes? "Parser error")
             (Ok _)
                 ok false

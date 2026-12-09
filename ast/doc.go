@@ -44,7 +44,7 @@
 //	message.go               InherentMethod (`impl Type` + `msg`), BoundMethod (`x.msg` values)
 //	eq.go                    built-in Eq protocol signatures and impl rules
 //	vec_methods.go           built-in Vec inherent method signatures (`len`, `get`, `set`, `push`)
-//	str_methods.go           built-in Str inherent method signatures (`len`, `starts_with?`, `split_once`, `parse_int`, ...)
+//	str_methods.go           built-in Str inherent method signatures (`count`, `starts_with?`, `includes?`, `blank?`, `split_lines`, `subs`, `join`, `index_of`, ...)
 //	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `*`, `quot`, `rem`, `mod`, `<`, `<=`, `>`, `>=`, `abs`, `neg`)
 //	bool_methods.go          built-in Bool inherent method signatures (`not`)
 //	symbol_keyword_methods.go built-in Symbol and Keyword inherent method signatures (`name`)

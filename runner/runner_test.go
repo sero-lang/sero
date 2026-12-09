@@ -173,18 +173,18 @@ defmacro defcmd [cmd_name ..clauses]
             Keyword ((raw.trim_prefix "--").replace "-" "_")
     let capitalize_str
         fn [s]
-            match (s.slice 0 1)
+            match (s.subs 0 1)
                 None
                     ""
                 (Some first)
-                    match (s.slice 1 (s.len))
+                    match (s.subs 1 (s.count))
                         None
-                            first.upper
+                            first.upper_case
                         (Some rest)
-                            concat (first.upper) rest
+                            concat (first.upper_case) rest
     let pad_right
         fn [self s width]
-            if ((s.len).< width)
+            if ((s.count).< width)
                 self self (concat s " ") width
                 s
 

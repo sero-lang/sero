@@ -18,18 +18,26 @@ let split_none ("--flag".split_once "=")
 let parsed_neg ("-99".parse_int)
 let parsed_bad ("99x".parse_int)
 list
-    "café".len
-    "café".slice 2 4
-    "café".slice 0 99
+    "café".count
+    "café".subs 2 4
+    "café".subs 0 99
     "--dry-run".starts_with? "--"
     "app.x".ends_with? ".x"
-    "a=b".contains? "="
+    "a=b".includes? "="
+    "  \t\n".blank?
+    "x".blank?
     "  hi\t".trim
     "--port".trim_prefix "--"
     "app.x".trim_suffix ".x"
     "dry-run".replace "-" "_"
-    "Hello".upper
-    "Hello".lower
+    "Hello".upper_case
+    "Hello".lower_case
+    "foo".concat "bar"
+    "café".index_of "é"
+    "abc".index_of "z"
+    ",".join ["a" "b" "c"]
+    "café".reverse
+    "a\r\nb\n".split_lines
     lines
     split_ok
     split_none
@@ -38,7 +46,7 @@ list
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "( 4 (Some fé) None true true true hi port app dry_run HELLO hello [ line1 line2 ] (Some [ --env FOO=bar ]) None (Some -99) None )", val.String())
+		assert.Equal(t, "( 4 (Some fé) None true true true true false hi port app dry_run HELLO hello foobar (Some 3) None a,b,c éfac [ a b ] [ line1 line2 ] (Some [ --env FOO=bar ]) None (Some -99) None )", val.String())
 	})
 
 	t.Run("Int messages work direct, bound, unbound, and in -> pipelines", func(t *testing.T) {

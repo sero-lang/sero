@@ -14,20 +14,26 @@ func TestBuiltinStrIntBoolStructMethods(t *testing.T) {
 		code string
 		want string
 	}{
-		{name: "Str.len call", code: `"hello".len`, want: "Int"},
+		{name: "Str.count call", code: `"hello".count`, want: "Int"},
 		{name: "Str.starts_with? call", code: `"--port".starts_with? "--"`, want: "Bool"},
 		{name: "Str.ends_with? call", code: `"foo.x".ends_with? ".x"`, want: "Bool"},
-		{name: "Str.contains? call", code: `"a=b".contains? "="`, want: "Bool"},
+		{name: "Str.includes? call", code: `"a=b".includes? "="`, want: "Bool"},
+		{name: "Str.blank? call", code: `" ".blank?`, want: "Bool"},
 		{name: "Str.trim call", code: `" hi ".trim`, want: "Str"},
 		{name: "Str.trim_prefix call", code: `"--port".trim_prefix "--"`, want: "Str"},
 		{name: "Str.trim_suffix call", code: `"a.x".trim_suffix ".x"`, want: "Str"},
 		{name: "Str.replace call", code: `"dry-run".replace "-" "_"`, want: "Str"},
 		{name: "Str.split call", code: `"a,b".split ","`, want: "(Vec Str)"},
 		{name: "Str.split_once call", code: `"a=b".split_once "="`, want: "(Option [Str Str])"},
-		{name: "Str.slice call", code: `"hello".slice 0 2`, want: "(Option Str)"},
-		{name: "Str.upper call", code: `"abc".upper`, want: "Str"},
-		{name: "Str.lower call", code: `"ABC".lower`, want: "Str"},
+		{name: "Str.split_lines call", code: `"a\nb".split_lines`, want: "(Vec Str)"},
+		{name: "Str.subs call", code: `"hello".subs 0 2`, want: "(Option Str)"},
+		{name: "Str.upper_case call", code: `"abc".upper_case`, want: "Str"},
+		{name: "Str.lower_case call", code: `"ABC".lower_case`, want: "Str"},
 		{name: "Str.parse_int call", code: `"42".parse_int`, want: "(Option Int)"},
+		{name: "Str.concat call", code: `"a".concat "b"`, want: "Str"},
+		{name: "Str.index_of call", code: `"abc".index_of "b"`, want: "(Option Int)"},
+		{name: "Str.join call", code: `",".join ["a" "b"]`, want: "Str"},
+		{name: "Str.reverse call", code: `"abc".reverse`, want: "Str"},
 		{name: "Option.some? call", code: `(Some 1).some?`, want: "Bool"},
 		{name: "Option.none? call", code: `None.none?`, want: "Bool"},
 		{name: "Option.unwrap_or Some", code: `(Some 1).unwrap_or 0`, want: "Int"},
@@ -88,9 +94,14 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 		wantSub string
 	}{
 		{
-			name:    "Str.slice wrong arg type",
-			code:    `"hello".slice "0" 2`,
-			wantSub: "Str.slice: argument 2: expected Int, got Str",
+			name:    "Str.subs wrong arg type",
+			code:    `"hello".subs "0" 2`,
+			wantSub: "Str.subs: argument 2: expected Int, got Str",
+		},
+		{
+			name:    "Str.join wrong arg type",
+			code:    `",".join [1 2]`,
+			wantSub: "Str.join: argument 2: expected (Vec Str), got [Int Int]",
 		},
 		{
 			name:    "Int.- wrong arg type",
@@ -133,9 +144,9 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 			wantSub: "type Port has no message '-'",
 		},
 		{
-			name:    "nominal Str wrapper does not inherit Str.len",
-			code:    "type Label Str\n(Label \"a\").len",
-			wantSub: "type Label has no message 'len'",
+			name:    "nominal Str wrapper does not inherit Str.count",
+			code:    "type Label Str\n(Label \"a\").count",
+			wantSub: "type Label has no message 'count'",
 		},
 		{
 			name:    "nominal Bool wrapper does not inherit Bool.not",
@@ -258,7 +269,7 @@ anno fetch [Bool] (Result Int Str)
 defn fetch [ok_flag]
     if ok_flag (Ok 1) (Error "bad")
 
-Result.map_err (fetch false) (fn [s] (s.len))
+Result.map_err (fetch false) (fn [s] (s.count))
 `,
 				wantType: "(Result Int Int)",
 			},

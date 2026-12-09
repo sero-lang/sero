@@ -46,8 +46,20 @@ func requireIntArg(method string, idx int, node ast.Node) (int64, error) {
 	return n.Value, nil
 }
 
-func strLenBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	s, err := requireStrArg("len", 0, args[0])
+func strVecNode(parts []string) *ast.Vector {
+	elems := make([]ast.Node, len(parts))
+	for i, part := range parts {
+		elems[i] = strNode(part)
+	}
+	return &ast.Vector{
+		Token: &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET},
+		Value: elems,
+		Type:  &ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AStrType},
+	}
+}
+
+func strCountBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("count", 0, args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -78,12 +90,12 @@ func strEndsWithBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return boolNode(strings.HasSuffix(s, suffix)), nil
 }
 
-func strContainsBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	s, err := requireStrArg("contains?", 0, args[0])
+func strIncludesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("includes?", 0, args[0])
 	if err != nil {
 		return nil, err
 	}
-	sub, err := requireStrArg("contains?", 1, args[1])
+	sub, err := requireStrArg("includes?", 1, args[1])
 	if err != nil {
 		return nil, err
 	}
@@ -147,16 +159,7 @@ func strSplitBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	parts := strings.Split(s, sep)
-	elems := make([]ast.Node, len(parts))
-	for i, part := range parts {
-		elems[i] = strNode(part)
-	}
-	return &ast.Vector{
-		Token: &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET},
-		Value: elems,
-		Type:  &ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AStrType},
-	}, nil
+	return strVecNode(strings.Split(s, sep)), nil
 }
 
 func strSplitOnceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -182,16 +185,46 @@ func strSplitOnceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) 
 	}), nil
 }
 
-func strSliceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	s, err := requireStrArg("slice", 0, args[0])
+func strSplitLinesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("split_lines", 0, args[0])
 	if err != nil {
 		return nil, err
 	}
-	start, err := requireIntArg("slice", 1, args[1])
+	var parts []string
+	hasNewline := false
+	start := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			hasNewline = true
+			end := i
+			if end > start && s[end-1] == '\r' {
+				end--
+			}
+			parts = append(parts, s[start:end])
+			start = i + 1
+		}
+	}
+	if !hasNewline {
+		parts = []string{s}
+	} else {
+		parts = append(parts, s[start:])
+		for len(parts) > 0 && parts[len(parts)-1] == "" {
+			parts = parts[:len(parts)-1]
+		}
+	}
+	return strVecNode(parts), nil
+}
+
+func strSubsBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("subs", 0, args[0])
 	if err != nil {
 		return nil, err
 	}
-	end, err := requireIntArg("slice", 2, args[2])
+	start, err := requireIntArg("subs", 1, args[1])
+	if err != nil {
+		return nil, err
+	}
+	end, err := requireIntArg("subs", 2, args[2])
 	if err != nil {
 		return nil, err
 	}
@@ -202,16 +235,16 @@ func strSliceBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return ast.SomeValue(strNode(string(runes[start:end]))), nil
 }
 
-func strUpperBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	s, err := requireStrArg("upper", 0, args[0])
+func strUpperCaseBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("upper_case", 0, args[0])
 	if err != nil {
 		return nil, err
 	}
 	return strNode(strings.ToUpper(s)), nil
 }
 
-func strLowerBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	s, err := requireStrArg("lower", 0, args[0])
+func strLowerCaseBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("lower_case", 0, args[0])
 	if err != nil {
 		return nil, err
 	}
@@ -230,21 +263,95 @@ func strParseIntBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return ast.SomeValue(intNode(n)), nil
 }
 
+func strConcatBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("concat", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	other, err := requireStrArg("concat", 1, args[1])
+	if err != nil {
+		return nil, err
+	}
+	return strNode(s + other), nil
+}
+
+func strBlankBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("blank?", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	return boolNode(strings.TrimSpace(s) == ""), nil
+}
+
+func strIndexOfBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("index_of", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	sub, err := requireStrArg("index_of", 1, args[1])
+	if err != nil {
+		return nil, err
+	}
+	byteIdx := strings.Index(s, sub)
+	if byteIdx < 0 {
+		return ast.NoneValue(), nil
+	}
+	return ast.SomeValue(intNode(int64(utf8.RuneCountInString(s[:byteIdx])))), nil
+}
+
+func strJoinBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	sep, err := requireStrArg("join", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	vec, ok := args[1].(*ast.Vector)
+	if !ok {
+		return nil, fmt.Errorf("Str.join: argument 2: expected Vec, got %s", ast.DescribeValueType(args[1]))
+	}
+	parts := make([]string, len(vec.Value))
+	for i, elem := range vec.Value {
+		part, ok := elem.(*ast.String)
+		if !ok {
+			return nil, fmt.Errorf("Str.join: argument 2 element %d: expected Str, got %s", i, ast.DescribeValueType(elem))
+		}
+		parts[i] = part.Value
+	}
+	return strNode(strings.Join(parts, sep)), nil
+}
+
+func strReverseBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("reverse", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	runes := []rune(s)
+	for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 {
+		runes[i], runes[j] = runes[j], runes[i]
+	}
+	return strNode(string(runes)), nil
+}
+
 func builtinStrHandlers() *ast.BuiltinStrHandlers {
 	return &ast.BuiltinStrHandlers{
-		Len:        strLenBuiltin,
+		Count:      strCountBuiltin,
 		StartsWith: strStartsWithBuiltin,
 		EndsWith:   strEndsWithBuiltin,
-		Contains:   strContainsBuiltin,
+		Includes:   strIncludesBuiltin,
 		Trim:       strTrimBuiltin,
 		TrimPrefix: strTrimPrefixBuiltin,
 		TrimSuffix: strTrimSuffixBuiltin,
 		Replace:    strReplaceBuiltin,
 		Split:      strSplitBuiltin,
 		SplitOnce:  strSplitOnceBuiltin,
-		Slice:      strSliceBuiltin,
-		Upper:      strUpperBuiltin,
-		Lower:      strLowerBuiltin,
+		SplitLines: strSplitLinesBuiltin,
+		Subs:       strSubsBuiltin,
+		UpperCase:  strUpperCaseBuiltin,
+		LowerCase:  strLowerCaseBuiltin,
 		ParseInt:   strParseIntBuiltin,
+		Concat:     strConcatBuiltin,
+		Blank:      strBlankBuiltin,
+		IndexOf:    strIndexOfBuiltin,
+		Join:       strJoinBuiltin,
+		Reverse:    strReverseBuiltin,
 	}
 }
