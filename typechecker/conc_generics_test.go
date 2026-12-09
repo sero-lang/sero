@@ -89,7 +89,7 @@ func TestMergeFnTypesWithWildcardEnums(t *testing.T) {
 		got, err := checkConcCode(t, `
 anno run_all [(Vec (Fn [] (Result a e)))] (Result a e)
 defn run_all [tasks]
-    let first ((tasks.get 0).unwrap_or (fn [] (run_all tasks)))
+    let first ((tasks.nth 0).unwrap_or (fn [] (run_all tasks)))
     first
 
 let tasks [

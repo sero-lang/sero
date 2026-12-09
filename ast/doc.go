@@ -43,7 +43,7 @@
 //	protocol_method_type.go  ProtocolMethodType, FindDispatchIndices
 //	message.go               InherentMethod (`impl Type` + `msg`), BoundMethod (`x.msg` values)
 //	eq.go                    built-in Eq protocol signatures and impl rules
-//	vec_methods.go           built-in Vec inherent method signatures (`len`, `get`, `set`, `push`)
+//	vec_methods.go           built-in Vec inherent method signatures (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`)
 //	str_methods.go           built-in Str inherent method signatures (`count`, `starts_with?`, `includes?`, `blank?`, `split_lines`, `subs`, `join`, `index_of`, ...)
 //	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `*`, `quot`, `rem`, `mod`, `<`, `<=`, `>`, `>=`, `abs`, `neg`)
 //	bool_methods.go          built-in Bool inherent method signatures (`not`)

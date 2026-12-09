@@ -74,9 +74,9 @@ cond
     :city
 
 -> [1 2]
-    .push 3
-    .push 4
-    .len
+    .conj 3
+    .conj 4
+    .count
 
 ->> (list 1 2 3)
     map Int.show

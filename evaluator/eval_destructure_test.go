@@ -35,7 +35,7 @@ let (User {:age age}) (User {:name "bob" :age 5 :profile (Profile {:city "Rome"}
 let [k v] ["env" "prod"]
 let (Flags items) (Flags ["v" "q"])
 let _ (+ x y)
-concat n ":" c ":" k "=" v ":" (str (+ x y age (items.len)))
+concat n ":" c ":" k "=" v ":" (str (+ x y age (items.count)))
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "alice:Paris:env=prod:37", got.String())
@@ -252,7 +252,7 @@ impl Labelable User
 impl Flags
     anno count_all [Flags] Int
     msg count_all [(Flags items)]
-        items.len
+        items.count
 
 anno summarize [User [Str Int] (Tag Str) Str ..Int] Str
 defn summarize [(User {:name n}) [k v] (Tag t) _ ..rest]

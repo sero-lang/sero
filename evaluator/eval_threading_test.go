@@ -187,11 +187,11 @@ let s3
 
 let n1
     -> [1 2]
-        .push 3
-        .push 4
-        .len
+        .conj 3
+        .conj 4
+        .count
 
-let n2 (-> [10 20] (.push 30) .len)
+let n2 (-> [10 20] (.conj 30) .count)
 let p1 (-> 7 .show)
 let p2
     -> 8

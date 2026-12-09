@@ -360,7 +360,7 @@ describe "core/conc"
                     (Ok _)
                         0.- 1
                     (Error es)
-                        es.len
+                        es.count
             all
                 eq winner (Ok "fast-win")
                 eq (cleaned.recv) (Some "loser-cancelled")

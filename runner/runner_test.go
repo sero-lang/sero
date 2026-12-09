@@ -228,7 +228,7 @@ defmacro defcmd [cmd_name ..clauses]
     let doc_text (find_doc find_doc clauses)
     let run_clause (find_run find_run clauses)
     let run_params (unwrap_some (car run_clause))
-    let run_param (unwrap_some (run_params.get 0))
+    let run_param (unwrap_some (run_params.nth 0))
     let run_body (cdr run_clause)
     let flags (collect_flags collect_flags clauses)
 
@@ -341,17 +341,17 @@ defmacro defcmd [cmd_name ..clauses]
         (defn ~parse_sym [argv]
             (anno step [~struct_sym Int] (Result ~struct_sym Str))
             (defn step [acc i]
-                (match (argv.get i)
+                (match (argv.nth i)
                     (None (Ok acc))
                     ((Some tok)
-                        (let next (argv.get (i.+ 1)))
+                        (let next (argv.nth (i.+ 1)))
                         ~step_body)))
             (step (~struct_sym ~default_body) 0))
         (anno ~run_sym [(Vec Str)] Nil)
         (defn ~run_sym [argv]
             (let wants_help
-                (and ((argv.len).> 0)
-                    (or (= (argv.get 0) (Some "--help")) (= (argv.get 0) (Some "-h")))))
+                (and ((argv.count).> 0)
+                    (or (= (argv.nth 0) (Some "--help")) (= (argv.nth 0) (Some "-h")))))
             (if wants_help
                 (do
                     (print (~help_sym))

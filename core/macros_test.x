@@ -164,7 +164,7 @@ describe "core/macros"
                 eq (u.label) "alice:30"
                 eq (updated.label) "bob:31"
         test "threads through Vec messages"
-            let n (-> [1 2] (Vec.push 3) (Vec.push 4) Vec.len)
+            let n (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
             eq n 4
         test "threads through leading .msg bound message sends"
             let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
@@ -175,10 +175,10 @@ describe "core/macros"
             let inl (-> u .label shout)
             let v_ml
                 -> [1 2]
-                    .push 3
-                    .push 4
-                    .len
-            let v_inl (-> [1 2] (.push 3) .len)
+                    .conj 3
+                    .conj 4
+                    .count
+            let v_inl (-> [1 2] (.conj 3) .count)
             let proto_res
                 -> 9
                     .show

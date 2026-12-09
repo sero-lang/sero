@@ -38,22 +38,15 @@ impl Output
 impl Command
     anno push_arg [Command Str] Command
     msg push_arg [c a]
-        c :args ((c :args).push a)
+        c :args ((c :args).conj a)
 
     anno push_args [Command (Vec Str)] Command
     msg push_args [c extra]
-        anno go [(Vec Str) Int] (Vec Str)
-        defn go [acc i]
-            match (extra.get i)
-                None
-                    acc
-                (Some item)
-                    go (acc.push item) (+ i 1)
-        c :args (go (c :args) 0)
+        c :args ((c :args).concat extra)
 
     anno push_env [Command Str Str] Command
     msg push_env [c k v]
-        c :env ((c :env).push [k v])
+        c :env ((c :env).conj [k v])
 
     anno run [Command] (Result Output ExecError)
     msg run [c]

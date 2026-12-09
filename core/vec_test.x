@@ -60,45 +60,46 @@ describe "core/vec"
                 is_false (is_empty_any b_full)
 
     describe "Vec messages and immutability"
-        test "len reports element count across empty, non-empty, and higher-order calls"
+        test "count reports element count across empty, non-empty, and higher-order calls"
             let orig [10 20 30]
             let empty_vec []
-            let len_orig orig.len
-            let bare_len
-                orig.len
-            let bare_bound_len
-                len_orig
+            let count_orig orig.count
+            let bare_count
+                orig.count
+            let bare_bound_count
+                count_orig
             all
-                eq (orig.len) 3
-                eq (empty_vec.len) 0
-                eq bare_len 3
-                eq bare_bound_len 3
-                eq (map Vec.len (list [1] [2 3] [])) (list 1 2 0)
-        test "get returns Some element in bounds and None when out of bounds or empty"
+                eq (orig.count) 3
+                eq (empty_vec.count) 0
+                eq bare_count 3
+                eq bare_bound_count 3
+                eq (map Vec.count (list [1] [2 3] [])) (list 1 2 0)
+        test "nth returns Some element in bounds and None when out of bounds or empty"
             let orig [10 20 30]
             let empty_vec []
             all
-                eq (orig.get 0) (Some 10)
-                eq (orig.get 1) (Some 20)
-                eq (orig.get 2) (Some 30)
-                is_none (orig.get 3)
-                is_none (orig.get 99)
-                is_none (empty_vec.get 0)
-        test "push returns a new vector without mutating or aliasing the original"
+                eq (orig.nth 0) (Some 10)
+                eq (orig.nth 1) (Some 20)
+                eq (orig.nth 2) (Some 30)
+                is_none (orig.nth 3)
+                is_none (orig.nth 99)
+                is_none (orig.nth (1.neg))
+                is_none (empty_vec.nth 0)
+        test "conj appends to a new vector without mutating or aliasing the original"
             let orig [10 20 30]
-            let pushed1 (orig.push 40)
-            let pushed2 (orig.push 99)
-            let push_orig orig.push
-            let pushed3 (push_orig 50)
+            let pushed1 (orig.conj 40)
+            let pushed2 (orig.conj 99)
+            let conj_orig orig.conj
+            let pushed3 (conj_orig 50)
             all
                 eq orig [10 20 30]
                 eq pushed1 [10 20 30 40]
                 eq pushed2 [10 20 30 99]
                 eq pushed3 [10 20 30 50]
-        test "set returns Some updated copy without mutating original, and None out of bounds"
+        test "assoc returns Some updated copy without mutating original, and None out of bounds"
             let orig [10 20 30]
             let updated
-                match (orig.set 1 200)
+                match (orig.assoc 1 200)
                     None
                         []
                     (Some v)
@@ -106,39 +107,85 @@ describe "core/vec"
             all
                 eq orig [10 20 30]
                 eq updated [10 200 30]
-                is_none (orig.set 3 99)
-                is_none (orig.set 10 99)
-                is_none ([].set 0 1)
-        test "chains cleanly in -> pipelines and through type aliases"
-            let piped_len (-> [1 2] (Vec.push 3) (Vec.push 4) Vec.len)
-            let piped_empty (-> [1 2] (Vec.push 3) Vec.empty?)
-            let xs (Ints [5 6])
-            let xs2 (Ints.push xs 7)
+                is_none (orig.assoc 3 99)
+                is_none (orig.assoc 10 99)
+                is_none (orig.assoc (1.neg) 99)
+                is_none ([].assoc 0 1)
+        test "first, rest, last, peek, and pop follow Clojure vector semantics"
+            let v [10 20 30]
+            let single [42]
+            let empty_vec []
             all
-                eq piped_len 4
+                eq (v.first) (Some 10)
+                eq (single.first) (Some 42)
+                is_none (empty_vec.first)
+                eq (v.rest) [20 30]
+                eq (single.rest) []
+                eq (empty_vec.rest) []
+                eq (v.last) (Some 30)
+                eq (single.last) (Some 42)
+                is_none (empty_vec.last)
+                eq (v.peek) (Some 30)
+                is_none (empty_vec.peek)
+                eq (v.pop) (Some [10 20])
+                eq (single.pop) (Some [])
+                is_none (empty_vec.pop)
+                eq v [10 20 30]
+        test "concat, reverse, take, drop, subvec, and to_list"
+            let v [1 2 3 4]
+            all
+                eq ([1 2].concat [3 4]) [1 2 3 4]
+                eq ([].concat [1 2]) [1 2]
+                eq ([1 2].concat []) [1 2]
+                eq (v.reverse) [4 3 2 1]
+                eq ([].reverse) []
+                eq (v.take 2) [1 2]
+                eq (v.take 0) []
+                eq (v.take (2.neg)) []
+                eq (v.take 10) [1 2 3 4]
+                eq (v.drop 2) [3 4]
+                eq (v.drop 0) [1 2 3 4]
+                eq (v.drop (2.neg)) [1 2 3 4]
+                eq (v.drop 10) []
+                eq (v.subvec 1 3) (Some [2 3])
+                eq (v.subvec 0 0) (Some [])
+                eq (v.subvec 0 4) (Some [1 2 3 4])
+                is_none (v.subvec (1.neg) 2)
+                is_none (v.subvec 3 2)
+                is_none (v.subvec 0 5)
+                eq (v.to_list) (list 1 2 3 4)
+                eq ([].to_list) '()
+                eq v [1 2 3 4]
+        test "chains cleanly in -> pipelines and through type aliases"
+            let piped_count (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
+            let piped_empty (-> [1 2] (Vec.conj 3) Vec.empty?)
+            let xs (Ints [5 6])
+            let xs2 (Ints.conj xs 7)
+            all
+                eq piped_count 4
                 is_false piped_empty
-                eq (Ints.len xs2) 3
+                eq (Ints.count xs2) 3
                 eq xs2 [5 6 7]
                 is_false (Ints.empty? xs2)
-        test "supports bidirectional anonymous fn inference in Vec.push and Vec.set"
+        test "supports bidirectional anonymous fn inference in Vec.conj and Vec.assoc"
             anno id_int [Int] Int
             defn id_int [x] x
             let fs (FnVec [])
-            let fs2 (fs.push (fn [x] (+ x 1)))
+            let fs2 (fs.conj (fn [x] (+ x 1)))
             let fs3
-                match (fs2.set 0 (fn [x] (+ x 10)))
+                match (fs2.assoc 0 (fn [x] (+ x 10)))
                     None
                         fs2
                     (Some v)
                         v
             let f1
-                match (fs2.get 0)
+                match (fs2.nth 0)
                     None
                         id_int
                     (Some f)
                         f
             let f2
-                match (fs3.get 0)
+                match (fs3.nth 0)
                     None
                         id_int
                     (Some f)

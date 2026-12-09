@@ -10,20 +10,20 @@
 
 anno __spawn_try_all [(Scope s_err) (Vec (Fn [] (Result a e))) Int (Vec (Task (Result a e)))] (Vec (Task (Result a e)))
 defn __spawn_try_all [s thunks i acc]
-    match (thunks.get i)
+    match (thunks.nth i)
         None
             acc
         (Some f)
             let t (s.spawn (fn [] (Ok (f))))
-            __spawn_try_all s thunks (+ i 1) (acc.push t)
+            __spawn_try_all s thunks (+ i 1) (acc.conj t)
 
 anno __await_vec [(Vec (Task a)) Int (Vec a)] (Vec a)
 defn __await_vec [tasks i acc]
-    match (tasks.get i)
+    match (tasks.nth i)
         None
             acc
         (Some t)
-            __await_vec tasks (+ i 1) (acc.push (t.await))
+            __await_vec tasks (+ i 1) (acc.conj (t.await))
 
 anno settle [(Vec (Fn [] (Result a e)))] (Vec (Result a e))
 defn settle [thunks]
@@ -39,17 +39,17 @@ defn settle [thunks]
 
 anno __partition_results [(Vec (Result a e)) Int (Vec a) (Vec e)] (Result (Vec a) (Vec e))
 defn __partition_results [results i oks errs]
-    match (results.get i)
+    match (results.nth i)
         None
-            if (= (errs.len) 0)
+            if (= (errs.count) 0)
                 Ok oks
                 Error errs
         (Some r)
             match r
                 (Ok v)
-                    __partition_results results (+ i 1) (oks.push v) errs
+                    __partition_results results (+ i 1) (oks.conj v) errs
                 (Error e)
-                    __partition_results results (+ i 1) oks (errs.push e)
+                    __partition_results results (+ i 1) oks (errs.conj e)
 
 anno all_or_errors [(Vec (Fn [] (Result a e)))] (Result (Vec a) (Vec e))
 defn all_or_errors [thunks]
@@ -58,7 +58,7 @@ defn all_or_errors [thunks]
 
 anno __spawn_to_chan [(Scope s_err) (Vec (Fn [] (Result a e))) (Chan (Result a e)) Int] Nil
 defn __spawn_to_chan [s thunks out i]
-    match (thunks.get i)
+    match (thunks.nth i)
         None
             Nil
         (Some f)
@@ -82,11 +82,11 @@ defn __collect_first_ok [s ch remaining errs]
                         s.cancel
                         Ok v
                     (Error e)
-                        __collect_first_ok s ch (remaining.- 1) (errs.push e)
+                        __collect_first_ok s ch (remaining.- 1) (errs.conj e)
 
 anno first_ok [(Vec (Fn [] (Result a e)))] (Result a (Vec e))
 defn first_ok [thunks]
-    let n (thunks.len)
+    let n (thunks.count)
     if (= n 0)
         Error []
         do
@@ -103,7 +103,7 @@ defn first_ok [thunks]
 
 anno race [(Vec (Fn [] (Result a e)))] (Option (Result a e))
 defn race [thunks]
-    let n (thunks.len)
+    let n (thunks.count)
     if (= n 0)
         None
         do
@@ -144,7 +144,7 @@ defn retry [max_attempts delay_ms thunk]
 
 anno __feed_indexed [(Vec a) (Chan [Int a]) Int] Nil
 defn __feed_indexed [items jobs i]
-    match (items.get i)
+    match (items.nth i)
         None
             Nil
         (Some item)
@@ -176,7 +176,7 @@ anno __make_none_slots [(Chan [Int b]) Int (Vec (Option b))] (Vec (Option b))
 defn __make_none_slots [results n acc]
     if (n.<= 0)
         acc
-        __make_none_slots results (n.- 1) (acc.push None)
+        __make_none_slots results (n.- 1) (acc.conj None)
 
 anno __collect_slots [(Chan [Int b]) Int (Vec (Option b))] (Vec (Option b))
 defn __collect_slots [results remaining slots]
@@ -186,12 +186,12 @@ defn __collect_slots [results remaining slots]
             None
                 slots
             (Some [idx val])
-                let next ((slots.set idx (Some val)).unwrap_or slots)
+                let next ((slots.assoc idx (Some val)).unwrap_or slots)
                 __collect_slots results (remaining.- 1) next
 
 anno __unwrap_slots [(Vec (Option b)) Int (Vec b)] (Vec b)
 defn __unwrap_slots [slots i acc]
-    match (slots.get i)
+    match (slots.nth i)
         None
             acc
         (Some opt)
@@ -199,11 +199,11 @@ defn __unwrap_slots [slots i acc]
                 None
                     __unwrap_slots slots (+ i 1) acc
                 (Some v)
-                    __unwrap_slots slots (+ i 1) (acc.push v)
+                    __unwrap_slots slots (+ i 1) (acc.conj v)
 
 anno pmap [Int (Vec a) (Fn [a] (Result b e))] (Result (Vec b) e)
 defn pmap [workers items f]
-    let n (items.len)
+    let n (items.count)
     if (= n 0)
         Ok []
         do

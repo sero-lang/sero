@@ -13,10 +13,16 @@
 | `cdr` | `(Fn [(List a)] (List a))` — rest of a list |
 | `cons` | `(Fn [a (List a)] (List a))` — prepend element to a list |
 | `append` | `(Fn [..(List a)] (List a))` — concatenate lists |
-| `Vec.len` | `(Fn [(Vec a)] Int)` — number of elements in a vector (`v.len`) |
-| `Vec.get` | `(Fn [(Vec a) Int] (Option a))` — indexed lookup (`v.get i`; `None` if out of bounds) |
-| `Vec.set` | `(Fn [(Vec a) Int a] (Option (Vec a)))` — immutable copy with index `i` updated (`v.set i x`; `None` if out of bounds) |
-| `Vec.push` | `(Fn [(Vec a) a] (Vec a))` — immutable copy with element appended (`v.push x`) |
+| `Vec.count` | `(Fn [(Vec a)] Int)` — number of elements in a vector (`v.count`) |
+| `Vec.nth` | `(Fn [(Vec a) Int] (Option a))` — indexed lookup (`v.nth i`; `None` if out of bounds) |
+| `Vec.assoc` | `(Fn [(Vec a) Int a] (Option (Vec a)))` — immutable copy with index `i` updated (`v.assoc i x`; `None` if out of bounds) |
+| `Vec.conj` | `(Fn [(Vec a) a] (Vec a))` — immutable copy with element appended (`v.conj x`) |
+| `Vec.first` / `rest` / `last` | `(Fn [(Vec a)] (Option a))` / `(Fn [(Vec a)] (Vec a))` / `(Fn [(Vec a)] (Option a))` — head, tail (empty on empty), and last element |
+| `Vec.peek` / `pop` | `(Fn [(Vec a)] (Option a))` / `(Fn [(Vec a)] (Option (Vec a)))` — Clojure stack ops at the end of a vector (`None` if empty) |
+| `Vec.concat` / `reverse` | `(Fn [(Vec a) (Vec a)] (Vec a))` / `(Fn [(Vec a)] (Vec a))` — binary concatenation and reversal |
+| `Vec.take` / `drop` | `(Fn [(Vec a) Int] (Vec a))` — take or drop `n` elements (clamped for `n <= 0` or `n >= count`) |
+| `Vec.subvec` | `(Fn [(Vec a) Int Int] (Option (Vec a)))` — half-open slice `[start, end)` (`None` if out of bounds) |
+| `Vec.to_list` | `(Fn [(Vec a)] (List a))` — convert vector to a list in order |
 | `Str.count` | `(Fn [Str] Int)` — Unicode rune count (`s.count`) |
 | `Str.starts_with?` / `ends_with?` / `includes?` | `(Fn [Str Str] Bool)` — prefix, suffix, and substring predicates |
 | `Str.blank?` | `(Fn [Str] Bool)` — `true` if empty or whitespace-only |

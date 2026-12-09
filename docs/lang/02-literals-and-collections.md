@@ -14,16 +14,18 @@
 
 ## Core `Vec` Messages
 
-Vectors are immutable, dynamically sized indexed sequences with built-in messages (`len`, `get`, `set`, `push`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
+Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned messages (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
 
 ```lisp
 let v [10 20 30]
-v.len           ; -> 3
+v.count         ; -> 3
 v.empty?        ; -> false
 [].empty?       ; -> true
-v.get 1         ; -> (Some 20) (Option Int; None if out of bounds)
-v.push 40       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
-v.set 1 99      ; -> (Some [ 10 99 30 ]) (Option (Vec Int); None if out of bounds)
+v.nth 1         ; -> (Some 20) (Option Int; None if out of bounds)
+v.conj 40       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
+v.assoc 1 99    ; -> (Some [ 10 99 30 ]) (Option (Vec Int); None if out of bounds)
+v.subvec 1 3    ; -> (Some [ 20 30 ])
+v.to_list       ; -> ( 10 20 30 )
 ```
 
 ## Core `Str`, `Int`, `Bool`, and `Struct` Messages

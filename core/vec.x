@@ -1,3 +1,3 @@
 impl Empty (Vec a)
     msg empty? [v]
-        = (v.len) 0
+        = (v.count) 0

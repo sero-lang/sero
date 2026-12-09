@@ -68,14 +68,6 @@ defmacro or [..forms]
             `(if ~first true (or ~..rest))
 
 defmacro derive [protos def_form]
-    anno vec_to_list [(Vec Any) Int] (List Any)
-    defn vec_to_list [v i]
-        match (v.get i)
-            None
-                '()
-            (Some item)
-                cons item (vec_to_list v (+ i 1))
-
     anno map_constraints [Any (List Any)] (List Any)
     defn map_constraints [proto params]
         match params
@@ -94,9 +86,9 @@ defmacro derive [protos def_form]
                 [k 'Invalid [] '()]
             _
                 ['invalid 'Invalid [] '()]
-    let param_list (vec_to_list type_params 0)
+    let param_list (type_params.to_list)
     let target
-        if (= (type_params.len) 0)
+        if (= (type_params.count) 0)
             name
             cons name param_list
 
@@ -145,7 +137,7 @@ defmacro derive [protos def_form]
                                    `(match [~a ~b] ~..clauses))
                                `(= (unwrap ~a) (unwrap ~b)))
                    msg_form `(msg = [~a ~b] ~eq_body)]
-                if (= (type_params.len) 0)
+                if (= (type_params.count) 0)
                     `(impl Eq ~target ~msg_form)
                     local [where_form (cons 'where (map_constraints 'Eq param_list))]
                         `(impl Eq ~target ~where_form ~msg_form)
@@ -155,7 +147,7 @@ defmacro derive [protos def_form]
 
     anno build_all [Int] (List Any)
     defn build_all [i]
-        match (protos.get i)
+        match (protos.nth i)
             None
                 '()
             (Some proto)

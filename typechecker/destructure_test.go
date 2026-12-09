@@ -21,7 +21,7 @@ let (User {:age age}) (User {:name "bob" :age 40 :profile (Profile {:city "Rome"
 let [k v] ["env" "prod"]
 let (Flags items) (Flags ["v" "q"])
 let _ (+ x age)
-concat n ":" c ":" y ":" k ":" v ":" (str (items.len))
+concat n ":" c ":" y ":" k ":" v ":" (str (items.count))
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -286,7 +286,7 @@ impl Labelable User
 impl Flags
     anno count_items [Flags] Int
     msg count_items [(Flags items)]
-        items.len
+        items.count
 
 anno combine [User [Str Int] (Box Int) Str ..Int] Str
 defn combine [(User {:name n}) [k v] (Box b) _ .._]
@@ -308,10 +308,10 @@ let u (User {:name "alice" :profile (Profile {:city "Paris"})})
 let r1 (combine u ["p" 10] (Box 5) "ignored" 1 2 3)
 let r2 (u.label)
 let r3 (apply_pair (fn [[a b]] (+ a b)) [2 3])
-let r4 (apply_flags (fn [(Flags xs)] (xs.len)) (Flags ["a" "b"]))
+let r4 (apply_flags (fn [(Flags xs)] (xs.count)) (Flags ["a" "b"]))
 let r5 ((fn [{:name n} ..rest] (concat n ":" (str rest))) u 9)
 let fns (make_fns)
-concat r1 "|" r2 "|" (str r3) "|" (str r4) "|" r5 "|" (str (fns.len))
+concat r1 "|" r2 "|" (str r3) "|" (str r4) "|" r5 "|" (str (fns.count))
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)

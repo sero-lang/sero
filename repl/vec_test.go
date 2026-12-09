@@ -15,31 +15,31 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 
 	// Built-in Vec inherent messages & core Empty.empty? across REPL lines
 	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `let v [10 20 30]`))
-	assert.Equal(t, "3 : Int", evalSession(session, `v.len`))
+	assert.Equal(t, "3 : Int", evalSession(session, `v.count`))
 	assert.Equal(t, "false : Bool", evalSession(session, `v.empty?`))
 	assert.Equal(t, "true : Bool", evalSession(session, `[].empty?`))
-	assert.Equal(t, "(Some 20) : (Option Int)", evalSession(session, `v.get 1`))
-	assert.Equal(t, "None : (Option Int)", evalSession(session, `v.get 99`))
-	assert.Equal(t, "None : (Option _)", evalSession(session, `[].get 0`))
+	assert.Equal(t, "(Some 20) : (Option Int)", evalSession(session, `v.nth 1`))
+	assert.Equal(t, "None : (Option Int)", evalSession(session, `v.nth 99`))
+	assert.Equal(t, "None : (Option _)", evalSession(session, `[].nth 0`))
 
-	assert.Equal(t, "[10 20 30 40] : (Vec Int)", evalSession(session, `let v2 (v.push 40)`))
+	assert.Equal(t, "[10 20 30 40] : (Vec Int)", evalSession(session, `let v2 (v.conj 40)`))
 	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `v`))
-	assert.Contains(t, evalSession(session, `v2.push "bad"`), "expected Int, got Str")
-	assert.Equal(t, "[10 20 30 40 50] : (Vec Int)", evalSession(session, `v2.push 50`))
-	assert.Equal(t, "(Some [99 20 30 40]) : (Option (Vec Int))", evalSession(session, `v2.set 0 99`))
+	assert.Contains(t, evalSession(session, `v2.conj "bad"`), "expected Int, got Str")
+	assert.Equal(t, "[10 20 30 40 50] : (Vec Int)", evalSession(session, `v2.conj 50`))
+	assert.Equal(t, "(Some [99 20 30 40]) : (Option (Vec Int))", evalSession(session, `v2.assoc 0 99`))
 
 	// Bound and unbound first-class messages persist static types across REPL lines
-	assert.Equal(t, "<builtin Vec.push> : (Fn [(Vec a) a] (Vec a))", evalSession(session, `Vec.push`))
-	assert.Equal(t, "<msg len> : (Fn [] Int)", evalSession(session, `let vlen v.len`))
-	assert.Equal(t, "3 : Int", evalSession(session, `vlen`))
+	assert.Equal(t, "<builtin Vec.conj> : (Fn [(Vec a) a] (Vec a))", evalSession(session, `Vec.conj`))
+	assert.Equal(t, "<msg count> : (Fn [] Int)", evalSession(session, `let vcount v.count`))
+	assert.Equal(t, "3 : Int", evalSession(session, `vcount`))
 	assert.Equal(t, "<msg empty?> : (Fn [] Bool)", evalSession(session, `let eempty [].empty?`))
 	assert.Equal(t, "true : Bool", evalSession(session, `eempty`))
-	assert.Equal(t, "<msg push> : (Fn [a] (Vec a))", evalSession(session, `let epush [].push`))
-	assert.Equal(t, "[42] : (Vec Int)", evalSession(session, `epush 42`))
-	assert.Equal(t, `["hi"] : (Vec Str)`, evalSession(session, `epush "hi"`))
+	assert.Equal(t, "<msg conj> : (Fn [a] (Vec a))", evalSession(session, `let econj [].conj`))
+	assert.Equal(t, "[42] : (Vec Int)", evalSession(session, `econj 42`))
+	assert.Equal(t, `["hi"] : (Vec Str)`, evalSession(session, `econj "hi"`))
 
 	// Threading with Vec messages
-	assert.Equal(t, "3 : Int", evalSession(session, `-> [1 2] (Vec.push 3) Vec.len`))
+	assert.Equal(t, "3 : Int", evalSession(session, `-> [1 2] (Vec.conj 3) Vec.count`))
 
 	// Extending core's Empty protocol in REPL works with rollback and never mutates core module
 	assert.Equal(t, "Bag", evalSession(session, `struct Bag {:count Int}`))
