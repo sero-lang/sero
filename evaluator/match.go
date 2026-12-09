@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
 	"github.com/sero-lang/lm/typechecker"
 )
 
@@ -250,12 +249,12 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 // matching clause body in a child environment wrapped in `(do ...)`.
 // Invariant: panics (rather than returning an error) if fewer than 2 arguments are
 // supplied or if no clause matches at runtime.
-func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalMatch(l *ast.List, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
 	if len(l.Value) < 2 {
 		panic("match requires at least 2 arguments")
 	}
 
-	toMatch, err := evalRuntime(ast.Car(l), env, nil)
+	toMatch, err := evalRuntime(ast.Car(l), env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -274,15 +273,7 @@ func evalMatch(l *ast.List, env *ast.Environment) (ast.Node, error) {
 			for k, v := range bindings {
 				newEnv.Set(k, v)
 			}
-			// Wrap body in do block
-			bodyWithDo := ast.Cons(
-				&ast.Symbol{
-					Value: "do",
-					Token: &tokens.Token{Literal: "do"},
-					Type:  ast.ASymbolType,
-				},
-				body)
-			return evalRuntime(bodyWithDo, newEnv, nil)
+			return evalDo(body, newEnv, nil, tc, tail)
 		}
 	}
 

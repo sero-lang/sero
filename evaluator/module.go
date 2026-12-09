@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/core"
@@ -17,18 +18,31 @@ import (
 // live only in modEnv (never in module.Exports).
 type NativeModulePreloader func(modEnv *ast.Environment) error
 
-var moduleRegistery map[string]*ast.Module
-var nativeModulePreloads = make(map[string]NativeModulePreloader)
+type moduleLoadCall struct {
+	done chan struct{}
+	mod  *ast.Module
+	err  error
+}
+
+var (
+	moduleMu             sync.RWMutex
+	moduleRegistery      map[string]*ast.Module
+	moduleInFlight       map[string]*moduleLoadCall
+	nativeModulePreloads = make(map[string]NativeModulePreloader)
+)
 
 func init() {
 	moduleRegistery = make(map[string]*ast.Module)
+	moduleInFlight = make(map[string]*moduleLoadCall)
 }
 
 // RegisterNativeModulePreloader registers a hook invoked by LoadModule for
 // moduleName after LoadBuiltins(modEnv) and before evaluating `.x` files.
 // Stored separately from moduleRegistery so WithIsolatedModules re-invokes it.
 func RegisterNativeModulePreloader(moduleName string, fn NativeModulePreloader) {
+	moduleMu.Lock()
 	nativeModulePreloads[moduleName] = fn
+	moduleMu.Unlock()
 }
 
 // GetProjectRoot walks up from the current working directory until it finds main.go.
@@ -57,10 +71,17 @@ func GetProjectRoot() (string, error) {
 // WithIsolatedModules runs fn against a fresh temporary module cache and restores
 // the prior moduleRegistery when fn finishes, keeping test runs isolated.
 func WithIsolatedModules(fn func()) {
+	moduleMu.Lock()
 	saved := moduleRegistery
+	savedInFlight := moduleInFlight
 	moduleRegistery = make(map[string]*ast.Module)
+	moduleInFlight = make(map[string]*moduleLoadCall)
+	moduleMu.Unlock()
 	defer func() {
+		moduleMu.Lock()
 		moduleRegistery = saved
+		moduleInFlight = savedInFlight
+		moduleMu.Unlock()
 	}()
 	fn()
 }
@@ -194,10 +215,36 @@ func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
 // single shared lexical environment so exported functions can capture sibling helpers.
 // Results are cached globally in moduleRegistery (shared across tests and REPL sessions).
 func LoadModule(moduleName string) (*ast.Module, error) {
+	moduleMu.Lock()
 	if cached, ok := moduleRegistery[moduleName]; ok {
+		moduleMu.Unlock()
 		return cached, nil
 	}
+	if inflight, loading := moduleInFlight[moduleName]; loading {
+		moduleMu.Unlock()
+		<-inflight.done
+		return inflight.mod, inflight.err
+	}
+	call := &moduleLoadCall{done: make(chan struct{})}
+	moduleInFlight[moduleName] = call
+	preload := nativeModulePreloads[moduleName]
+	moduleMu.Unlock()
 
+	mod, err := loadModuleUncached(moduleName, preload)
+
+	moduleMu.Lock()
+	call.mod = mod
+	call.err = err
+	if err == nil {
+		moduleRegistery[moduleName] = mod
+	}
+	delete(moduleInFlight, moduleName)
+	close(call.done)
+	moduleMu.Unlock()
+	return mod, err
+}
+
+func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.Module, error) {
 	sources, err := readModuleFiles(moduleName)
 	if err != nil {
 		return nil, err
@@ -211,7 +258,7 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 	if _, err := LoadBuiltins(modEnv); err != nil {
 		return nil, err
 	}
-	if preload, ok := nativeModulePreloads[moduleName]; ok {
+	if preload != nil {
 		if err := preload(modEnv); err != nil {
 			return nil, fmt.Errorf("error preloading native module %s: %w", moduleName, err)
 		}
@@ -237,7 +284,6 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 		module.Exports["Error"] = ast.ErrorConstructor()
 	}
 
-	moduleRegistery[moduleName] = module
 	return module, nil
 }
 
@@ -246,14 +292,9 @@ func LoadModule(moduleName string) (*ast.Module, error) {
 func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 	// import <module>
 	moduleName := ast.Car(l).String()
-	module, ok := moduleRegistery[moduleName]
-	if !ok {
-		loadedModule, err := LoadModule(moduleName)
-		if err != nil {
-			return nil, err
-		}
-		moduleRegistery[moduleName] = loadedModule
-		module = loadedModule
+	module, err := LoadModule(moduleName)
+	if err != nil {
+		return nil, err
 	}
 	MergeModuleProtocols(env, module)
 

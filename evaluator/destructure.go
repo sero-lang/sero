@@ -7,9 +7,9 @@ import (
 	"github.com/sero-lang/lm/ast"
 )
 
-func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	pattern := ast.Car(node)
-	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil)
+	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -19,7 +19,7 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module) (ast.Node
 	return value, nil
 }
 
-func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "local requires a binding vector and at least one body expression"}
 	}
@@ -34,7 +34,7 @@ func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, 
 	localEnv := ast.ExtendEnvironment(env)
 	for i := 0; i < len(bindVec.Value); i += 2 {
 		pat := bindVec.Value[i]
-		val, err := evalRuntime(bindVec.Value[i+1], localEnv, nil)
+		val, err := evalRuntime(bindVec.Value[i+1], localEnv, nil, tc, false)
 		if err != nil {
 			return nil, err
 		}
@@ -43,9 +43,11 @@ func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, 
 		}
 	}
 
+	body := rest.Value[1:]
+	last := len(body) - 1
 	var result ast.Node
-	for _, exp := range rest.Value[1:] {
-		val, err := evalRuntime(exp, localEnv, nil)
+	for i, exp := range body {
+		val, err := evalRuntime(exp, localEnv, nil, tc, tail && i == last)
 		if err != nil {
 			return nil, err
 		}

@@ -1,6 +1,8 @@
 package ast
 
 import (
+	"context"
+
 	"github.com/sero-lang/lm/tokens"
 )
 
@@ -11,10 +13,16 @@ type BuiltInFn = func(*List) (Node, error)
 // through the live `Eq` protocol).
 type BuiltInEnvFn = func(args []Node, env *Environment) (Node, error)
 
+// BuiltInCtxFn is a context-aware built-in evaluator hook that receives the active
+// task context (for cooperative cancellation, shielded cleanup, or blocking I/O),
+// already-evaluated arguments, and the active runtime Environment.
+type BuiltInCtxFn = func(ctx context.Context, args []Node, env *Environment) (Node, error)
+
 type BuiltIn struct {
 	Token     *tokens.Token
 	EvalFn    BuiltInFn
 	EnvEvalFn BuiltInEnvFn
+	CtxEvalFn BuiltInCtxFn
 	Type      TypeAsserter
 }
 

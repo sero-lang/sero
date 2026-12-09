@@ -2,6 +2,7 @@ package ast
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/sero-lang/lm/tokens"
 )
@@ -54,6 +55,7 @@ func (m *Module) GetType() TypeAsserter {
 }
 
 type Environment struct {
+	mu             sync.RWMutex
 	store          map[string]Node
 	annotations    map[string]TypeAsserter
 	protocols      []*Protocol
@@ -68,6 +70,8 @@ func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]
 	if e == nil || typeTag == "" || len(methods) == 0 {
 		return
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.builtinMethods == nil {
 		e.builtinMethods = make(map[string]map[string]*InherentMethod)
 	}
@@ -84,19 +88,40 @@ func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]
 // GetBuiltinMethod looks up a built-in inherent method for typeTag walking outward
 // through enclosing environment frames.
 func (e *Environment) GetBuiltinMethod(typeTag, name string) (*InherentMethod, bool) {
-	for cur := e; cur != nil; cur = cur.outer {
+	for cur := e; cur != nil; {
+		cur.mu.RLock()
+		var m *InherentMethod
+		var exists bool
 		if tbl, ok := cur.builtinMethods[typeTag]; ok {
-			if m, exists := tbl[name]; exists {
-				return m, true
-			}
+			m, exists = tbl[name]
 		}
+		next := cur.outer
+		cur.mu.RUnlock()
+		if exists {
+			return m, true
+		}
+		cur = next
 	}
 	return nil, false
 }
 
-// LocalBuiltinMethods returns built-in method tables registered directly on this frame.
+// LocalBuiltinMethods returns a shallow snapshot of built-in method tables registered
+// directly on this frame.
 func (e *Environment) LocalBuiltinMethods() map[string]map[string]*InherentMethod {
-	return e.builtinMethods
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if len(e.builtinMethods) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]*InherentMethod, len(e.builtinMethods))
+	for tag, tbl := range e.builtinMethods {
+		cp := make(map[string]*InherentMethod, len(tbl))
+		for name, m := range tbl {
+			cp[name] = m
+		}
+		out[tag] = cp
+	}
+	return out
 }
 
 // RegisterProtocol records a protocol whose impls are visible in this scope
@@ -105,6 +130,8 @@ func (e *Environment) RegisterProtocol(p *Protocol) {
 	if p == nil {
 		return
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	for _, existing := range e.protocols {
 		if existing == p {
 			return
@@ -115,7 +142,12 @@ func (e *Environment) RegisterProtocol(p *Protocol) {
 
 // UnregisterProtocol removes p from this frame's local protocol registry.
 func (e *Environment) UnregisterProtocol(p *Protocol) {
-	if p == nil || len(e.protocols) == 0 {
+	if p == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.protocols) == 0 {
 		return
 	}
 	kept := e.protocols[:0]
@@ -133,20 +165,38 @@ func (e *Environment) HideProtocol(p *Protocol) {
 	if p == nil {
 		return
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.hiddenProtos == nil {
 		e.hiddenProtos = make(map[*Protocol]bool)
 	}
 	e.hiddenProtos[p] = true
 }
 
-// LocalHiddenProtocols returns protocols suppressed on this frame.
+// LocalHiddenProtocols returns a shallow snapshot of protocols suppressed on this frame.
 func (e *Environment) LocalHiddenProtocols() map[*Protocol]bool {
-	return e.hiddenProtos
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if len(e.hiddenProtos) == 0 {
+		return nil
+	}
+	out := make(map[*Protocol]bool, len(e.hiddenProtos))
+	for p, v := range e.hiddenProtos {
+		out[p] = v
+	}
+	return out
 }
 
-// LocalProtocols returns protocols registered directly on this frame.
+// LocalProtocols returns a snapshot slice of protocols registered directly on this frame.
 func (e *Environment) LocalProtocols() []*Protocol {
-	return e.protocols
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if len(e.protocols) == 0 {
+		return nil
+	}
+	out := make([]*Protocol, len(e.protocols))
+	copy(out, e.protocols)
+	return out
 }
 
 // AllProtocols returns all distinct *Protocol values visible across this environment chain
@@ -169,7 +219,8 @@ func (e *Environment) AllProtocols() []*Protocol {
 		seen[p] = true
 		out = append(out, p)
 	}
-	for cur := e; cur != nil; cur = cur.outer {
+	for cur := e; cur != nil; {
+		cur.mu.RLock()
 		for p := range cur.hiddenProtos {
 			hidden[p] = true
 		}
@@ -188,23 +239,32 @@ func (e *Environment) AllProtocols() []*Protocol {
 				}
 			}
 		}
+		next := cur.outer
+		cur.mu.RUnlock()
+		cur = next
 	}
 	return out
 }
 
 // Get looks up name walking outward from the current frame to the root Environment.
 func (e *Environment) Get(name string) (Node, bool) {
-	obj, ok := e.store[name]
-	if !ok {
-		if e.outer != nil {
-			return e.outer.Get(name)
+	for cur := e; cur != nil; {
+		cur.mu.RLock()
+		obj, ok := cur.store[name]
+		next := cur.outer
+		cur.mu.RUnlock()
+		if ok {
+			return obj, true
 		}
+		cur = next
 	}
-	return obj, ok
+	return nil, false
 }
 
 func (e *Environment) GetLocal(name string) (Node, bool) {
+	e.mu.RLock()
 	obj, ok := e.store[name]
+	e.mu.RUnlock()
 	return obj, ok
 }
 
@@ -212,6 +272,8 @@ func (e *Environment) GetLocal(name string) (Node, bool) {
 // All bindings (values, functions, builtins, types, protocols, protocol methods,
 // macros, modules) live uniformly in store and cannot be redefined in the same frame.
 func (e *Environment) Set(name string, val Node) (Node, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if _, exists := e.store[name]; exists {
 		return nil, fmt.Errorf("redefinition of '%s'", name)
 	}
@@ -220,10 +282,14 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 }
 
 func (e *Environment) Unset(name string) {
+	e.mu.Lock()
 	delete(e.store, name)
+	e.mu.Unlock()
 }
 
 func (e *Environment) SetAnno(name string, t TypeAsserter) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.annotations == nil {
 		e.annotations = make(map[string]TypeAsserter)
 	}
@@ -235,6 +301,8 @@ func (e *Environment) SetAnno(name string, t TypeAsserter) error {
 }
 
 func (e *Environment) PopAnno(name string) (TypeAsserter, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.annotations == nil {
 		return nil, false
 	}
@@ -249,8 +317,12 @@ func (e *Environment) PopAnno(name string) (TypeAsserter, bool) {
 // Frames returns the environment chain ordered from outermost to innermost.
 func (e *Environment) Frames() []*Environment {
 	var rev []*Environment
-	for cur := e; cur != nil; cur = cur.outer {
+	for cur := e; cur != nil; {
 		rev = append(rev, cur)
+		cur.mu.RLock()
+		next := cur.outer
+		cur.mu.RUnlock()
+		cur = next
 	}
 	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
 		rev[i], rev[j] = rev[j], rev[i]
@@ -258,14 +330,29 @@ func (e *Environment) Frames() []*Environment {
 	return rev
 }
 
-// LocalStore returns the current frame's binding map (read-only snapshot use).
+// LocalStore returns a shallow snapshot of the current frame's binding map.
 func (e *Environment) LocalStore() map[string]Node {
-	return e.store
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	out := make(map[string]Node, len(e.store))
+	for k, v := range e.store {
+		out[k] = v
+	}
+	return out
 }
 
-// LocalAnnos returns the current frame's pending annotations map (may be nil).
+// LocalAnnos returns a shallow snapshot of the current frame's pending annotations map (may be nil).
 func (e *Environment) LocalAnnos() map[string]TypeAsserter {
-	return e.annotations
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if len(e.annotations) == 0 {
+		return nil
+	}
+	out := make(map[string]TypeAsserter, len(e.annotations))
+	for k, v := range e.annotations {
+		out[k] = v
+	}
+	return out
 }
 
 // ReplaceFrame replaces any reference to oldFrame in e's environment chain with
@@ -278,11 +365,16 @@ func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment
 	if e == oldFrame {
 		return newFrame
 	}
-	for cur := e; cur != nil; cur = cur.outer {
-		if cur.outer == oldFrame {
+	for cur := e; cur != nil; {
+		cur.mu.Lock()
+		next := cur.outer
+		if next == oldFrame {
 			cur.outer = newFrame
+			cur.mu.Unlock()
 			break
 		}
+		cur.mu.Unlock()
+		cur = next
 	}
 	return e
 }

@@ -17,6 +17,21 @@ type Fn struct {
 	HasSpread bool
 }
 
+// ResolveParams returns the function's parsed parameter metadata without mutating f,
+// so concurrent calls to a shared *Fn are always race-free even for synthetic test *Fn
+// values whose ParamPats/NormArgs were not pre-populated at creation time.
+func (f *Fn) ResolveParams() (pats []Node, normArgs []string, hasSpread bool, err error) {
+	if len(f.ParamPats) > 0 || len(f.NormArgs) > 0 || f.HasSpread {
+		return f.ParamPats, f.NormArgs, f.HasSpread, nil
+	}
+	vec, ok := f.Args.(*Vector)
+	if !ok || len(vec.Value) == 0 {
+		return nil, nil, false, nil
+	}
+	fnType, _ := f.Type.(*FnType)
+	return ParseParamPatterns(vec, fnType)
+}
+
 func (f *Fn) TokenLiteral() string {
 	return f.Token.Literal
 }

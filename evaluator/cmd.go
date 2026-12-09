@@ -25,14 +25,14 @@ func preloadCoreCmd(modEnv *ast.Environment) error {
 		ReturnType: cmdExecResponseType(),
 	}
 	modEnv.Set("__cmd_exec", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "__cmd_exec"},
-		EvalFn: cmdExec,
-		Type:   execType,
+		Token:     &tokens.Token{Type: "builtin", Literal: "__cmd_exec"},
+		CtxEvalFn: cmdExecCtx,
+		Type:      execType,
 	})
 	modEnv.Set("__cmd_exec_stream", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "__cmd_exec_stream"},
-		EvalFn: cmdExecStream,
-		Type:   execType,
+		Token:     &tokens.Token{Type: "builtin", Literal: "__cmd_exec_stream"},
+		CtxEvalFn: cmdExecStreamCtx,
+		Type:      execType,
 	})
 	return nil
 }
@@ -146,15 +146,22 @@ func structField(s *ast.Struct, key string) ast.Node {
 }
 
 func cmdExec(l *ast.List) (ast.Node, error) {
-	return runCmdExec(l, false)
+	return runCmdExec(context.Background(), l.Value, false)
 }
 
-func cmdExecStream(l *ast.List) (ast.Node, error) {
-	return runCmdExec(l, true)
+func cmdExecCtx(ctx context.Context, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	return runCmdExec(ctx, args, false)
 }
 
-func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
-	req, ok := ast.Car(l).(*ast.Struct)
+func cmdExecStreamCtx(ctx context.Context, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	return runCmdExec(ctx, args, true)
+}
+
+func runCmdExec(taskCtx context.Context, callArgs []ast.Node, stream bool) (ast.Node, error) {
+	if len(callArgs) != 1 {
+		return nil, &EvalError{ErrorMsg: "__cmd_exec expects 1 argument"}
+	}
+	req, ok := callArgs[0].(*ast.Struct)
 	if !ok {
 		return nil, &EvalError{ErrorMsg: "__cmd_exec expects a struct"}
 	}
@@ -292,10 +299,20 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 		}
 	}
 
-	ctx := context.Background()
+	baseCtx := context.Background()
+	if tc := TaskCtxFromContext(taskCtx); tc != nil {
+		baseCtx = tc.ActiveContext()
+	} else if taskCtx != nil {
+		baseCtx = taskCtx
+	}
+	if baseCtx.Err() != nil {
+		return nil, ErrTaskCancelled
+	}
+
+	ctx := baseCtx
 	if hasTimeout {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
+		ctx, cancel = context.WithTimeout(baseCtx, time.Duration(timeoutMs)*time.Millisecond)
 		defer cancel()
 	}
 
@@ -331,6 +348,9 @@ func runCmdExec(l *ast.List, stream bool) (ast.Node, error) {
 	err := cmd.Run()
 	if err == nil {
 		return cmdExecResult(true, ":none", "", 0, stdoutBuf.String(), stderrBuf.String()), nil
+	}
+	if baseCtx.Err() != nil {
+		return nil, ErrTaskCancelled
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return cmdExecResult(false, ":timeout", fmt.Sprintf("command %q timed out after %dms", program, timeoutMs), -1, stdoutBuf.String(), stderrBuf.String()), nil

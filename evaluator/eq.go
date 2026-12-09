@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/sero-lang/lm/ast"
@@ -50,7 +51,7 @@ func enumEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (as
 		return boolNode(false), nil
 	}
 	for i := range a.Args {
-		res, err := applyProtocolFn(pf, []ast.Node{a.Args[i], b.Args[i]}, nil, env)
+		res, err := applyProtocolFn(pf, []ast.Node{a.Args[i], b.Args[i]}, nil, env, nil, false)
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +91,7 @@ func listEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (as
 		return boolNode(false), nil
 	}
 	for i := range a.Value {
-		res, err := applyProtocolFn(pf, []ast.Node{a.Value[i], b.Value[i]}, nil, env)
+		res, err := applyProtocolFn(pf, []ast.Node{a.Value[i], b.Value[i]}, nil, env, nil, false)
 		if err != nil {
 			return nil, err
 		}
@@ -112,7 +113,7 @@ func vecEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (ast
 		return boolNode(false), nil
 	}
 	for i := range a.Value {
-		res, err := applyProtocolFn(pf, []ast.Node{a.Value[i], b.Value[i]}, nil, env)
+		res, err := applyProtocolFn(pf, []ast.Node{a.Value[i], b.Value[i]}, nil, env, nil, false)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +139,7 @@ func structEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (
 		if !exists {
 			return boolNode(false), nil
 		}
-		res, err := applyProtocolFn(pf, []ast.Node{ae.Value, be.Value}, nil, env)
+		res, err := applyProtocolFn(pf, []ast.Node{ae.Value, be.Value}, nil, env, nil, false)
 		if err != nil {
 			return nil, err
 		}
@@ -186,18 +187,19 @@ func resolveRuntimeEqProtocol(env *ast.Environment) *ast.Protocol {
 	return nil
 }
 
-func evalEqBuiltin(defaultEq *ast.Protocol) ast.BuiltInEnvFn {
-	return func(args []ast.Node, env *ast.Environment) (ast.Node, error) {
+func evalEqBuiltin(defaultEq *ast.Protocol) ast.BuiltInCtxFn {
+	return func(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+		tc := TaskCtxFromContext(ctx)
 		eqProto := resolveRuntimeEqProtocol(env)
 		if eqProto == nil {
 			eqProto = defaultEq
 		}
 		pf := eqProto.Fns["="]
 		if len(args) == 2 {
-			return applyProtocolFn(pf, args, nil, env)
+			return applyProtocolFn(pf, args, nil, env, tc, false)
 		}
 		for i := 1; i < len(args); i++ {
-			res, err := applyProtocolFn(pf, []ast.Node{args[i-1], args[i]}, nil, env)
+			res, err := applyProtocolFn(pf, []ast.Node{args[i-1], args[i]}, nil, env, tc, false)
 			if err != nil {
 				return nil, err
 			}

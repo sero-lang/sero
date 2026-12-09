@@ -12,7 +12,6 @@ import (
 
 	"github.com/sero-lang/lm/ast"
 	"github.com/sero-lang/lm/tokens"
-	"github.com/sero-lang/lm/typechecker"
 )
 
 type EvalError struct {
@@ -33,36 +32,29 @@ func (p *EvalError) Error() string {
 //  2. Static type checking (typechecker.Checker on an isolated TypeEnv snapshot)
 //  3. Lean runtime evaluation (evalRuntime)
 func Eval(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	expanded, err := MacroExpand(node, env, module)
-	if err != nil {
-		return nil, err
-	}
-	typeEnv := typechecker.FromEnv(env)
-	if _, err := typechecker.New(LoadModule).Check(expanded, typeEnv); err != nil {
-		return nil, err
-	}
-	return evalRuntime(expanded, env, module)
+	return EvalWithTaskCtx(node, env, module, nil)
 }
 
 // EvalExpanded executes an AST node that has already passed macro expansion and static checking.
 func EvalExpanded(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	return evalRuntime(node, env, module)
+	return evalRuntime(node, env, module, nil, false)
 }
 
 // evalRuntime evaluates a single already-expanded, type-checked AST node in Phase 3.
 // Non-list nodes self-evaluate (resolving symbols, vectors, and struct literals);
 // lists dispatch special forms by head symbol (keep in sync with typechecker.Checker.Check
 // and macroExpandRec) and forward all other lists to applyForm.
-func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+// When tail is true, calls to user functions may return a *tailCall bounce to applyFn's trampoline.
+func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
 	form, ok := node.(*ast.List)
 	if !ok {
 		switch n := node.(type) {
 		case *ast.Symbol:
 			return evalSymbol(n, env)
 		case *ast.Vector:
-			return evalVector(n, env)
+			return evalVector(n, env, tc)
 		case *ast.Struct:
-			return evalStruct(n, env, module)
+			return evalStruct(n, env, module, tc)
 		default:
 			return n, nil
 		}
@@ -88,7 +80,7 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 		case "alias":
 			return evalAlias(first, rest, env, module)
 		case "unwrap":
-			return evalUnwrap(first, rest, env)
+			return evalUnwrap(first, rest, env, tc)
 		case "anno":
 			return evalAnno(first, rest, env)
 		case "protocol":
@@ -98,47 +90,48 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 		case "import":
 			return evalImport(rest, env)
 		case "do":
-			return evalDo(rest, env, module)
+			return evalDo(rest, env, module, tc, tail)
 		case "quote":
 			return ast.Car(rest), nil
 		case "`":
 			syntaxQuote := evalSyntaxQuote(ast.Car(rest), env)
-			return evalRuntime(syntaxQuote, env, module)
+			return evalRuntime(syntaxQuote, env, module, tc, false)
 		case "let":
-			return evalLet(rest, env, module)
+			return evalLet(rest, env, module, tc)
 		case "local":
-			return evalLocal(first, rest, env)
+			return evalLocal(first, rest, env, tc, tail)
 		case ".":
-			return evalDot(form, first, rest, env, module)
+			return evalDot(form, first, rest, env, module, tc)
 		case "fn":
 			return evalFn(form, first, rest, env)
 		case "defn":
 			return evalDefn(first, rest, env, module)
 		case "if":
-			return evalIf(rest, env)
+			return evalIf(rest, env, tc, tail)
 		case "list":
-			return evalList(rest, env)
+			return evalList(rest, env, tc)
 		case "defmacro":
 			return evalDefMacro(form, env, module)
 		case "match":
-			return evalMatch(rest, env)
+			return evalMatch(rest, env, tc, tail)
 		case "eval":
 			arg := ast.Car(rest)
-			evaledArg, err := evalRuntime(arg, env, nil)
+			evaledArg, err := evalRuntime(arg, env, nil, tc, false)
 			if err != nil {
 				return nil, err
 			}
-			return Eval(evaledArg, env, nil)
+			return EvalWithTaskCtx(evaledArg, env, nil, tc)
 		}
 	}
 	isBareIndent := form.Token.Type == tokens.INDENT && len(rest.Value) == 0
-	return applyForm(first, rest, env, module, isBareIndent)
+	return applyForm(first, rest, env, module, isBareIndent, tc, tail)
 }
 
-func evalDo(l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func evalDo(l *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
 	var val ast.Node
-	for _, exp := range l.Value {
-		evaluated, err := evalRuntime(exp, env, module)
+	last := len(l.Value) - 1
+	for i, exp := range l.Value {
+		evaluated, err := evalRuntime(exp, env, module, tc, tail && i == last)
 		if err != nil {
 			return nil, err
 		}
@@ -158,14 +151,14 @@ func evalSymbol(sym *ast.Symbol, env *ast.Environment) (ast.Node, error) {
 	return val, nil
 }
 
-func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalIf(l *ast.List, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
 	predicate := ast.Car(l)
 	trueClause := ast.Car(ast.Cdr(l))
 	var falseClause ast.Node
 	if len(l.Value) >= 3 {
 		falseClause = ast.Car(ast.Cdr(ast.Cdr(l)))
 	}
-	val, err := evalRuntime(predicate, env, nil)
+	val, err := evalRuntime(predicate, env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -174,21 +167,21 @@ func evalIf(l *ast.List, env *ast.Environment) (ast.Node, error) {
 		return nil, &EvalError{Token: predicate.GetToken(), ErrorMsg: fmt.Sprintf("if condition must be Bool, got %s", ast.DescribeValueType(val))}
 	}
 	if b.Value {
-		return evalRuntime(trueClause, env, nil)
+		return evalRuntime(trueClause, env, nil, tc, tail)
 	}
 	if falseClause != nil {
-		return evalRuntime(falseClause, env, nil)
+		return evalRuntime(falseClause, env, nil, tc, tail)
 	}
 	return ast.NilValue(), nil
 }
 
-func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
+func evalParams(params *ast.List, env *ast.Environment, tc *TaskCtx) (*ast.List, error) {
 	evaledParams := &ast.List{
 		Value: make([]ast.Node, 0, len(params.Value)),
 		Type:  ast.AListType,
 	}
 	for _, toEvalVal := range params.Value {
-		val, err := evalRuntime(toEvalVal, env, nil)
+		val, err := evalRuntime(toEvalVal, env, nil, tc, false)
 		if err != nil {
 			return nil, err
 		}
@@ -197,13 +190,13 @@ func evalParams(params *ast.List, env *ast.Environment) (*ast.List, error) {
 	return evaledParams, nil
 }
 
-func evalList(l *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalList(l *ast.List, env *ast.Environment, tc *TaskCtx) (ast.Node, error) {
 	list := &ast.List{
 		Value: make([]ast.Node, 0, len(l.Value)),
 		Type:  ast.AListType,
 	}
 	for _, node := range l.Value {
-		val, err := evalRuntime(node, env, nil)
+		val, err := evalRuntime(node, env, nil, tc, false)
 		if err != nil {
 			return nil, err
 		}
@@ -212,7 +205,7 @@ func evalList(l *ast.List, env *ast.Environment) (ast.Node, error) {
 	return list, nil
 }
 
-func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
+func evalVector(v *ast.Vector, env *ast.Environment, tc *TaskCtx) (ast.Node, error) {
 	vector := &ast.Vector{
 		Token: v.Token,
 		Value: make([]ast.Node, 0, len(v.Value)),
@@ -223,7 +216,7 @@ func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
 	}
 
 	for _, node := range v.Value {
-		val, err := evalRuntime(node, env, nil)
+		val, err := evalRuntime(node, env, nil, tc, false)
 		if err != nil {
 			return nil, err
 		}
@@ -233,10 +226,10 @@ func evalVector(v *ast.Vector, env *ast.Environment) (ast.Node, error) {
 	return vector, nil
 }
 
-func evalStruct(node *ast.Struct, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func evalStruct(node *ast.Struct, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	entries := make(map[string]*ast.StructField, len(node.Entries))
 	for k, kv := range node.Entries {
-		evaluatedVal, err := evalRuntime(kv.Value, env, module)
+		evaluatedVal, err := evalRuntime(kv.Value, env, module, tc, false)
 		if err != nil {
 			return nil, err
 		}

@@ -35,7 +35,8 @@
 //	quasiquote.go    evalSyntaxQuote (quasiquote lowering for lists, vectors, and structs)
 //	match.go         matchPattern, evalMatch
 //	macro_expand.go  Phase 1: MacroExpand, defmacro registration, macro application
-//	dispatch.go      applyFn / applyBuiltIn / applyProtocolFn (calling convention)
+//	dispatch.go      applyFn (TCO trampoline) / applyBuiltIn / applyProtocolFn / applyCallable
+//	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
 //	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println + source_loc gensym and built-in methods

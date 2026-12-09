@@ -256,7 +256,7 @@ func runtimeProtocolFnMatchesTypeRec(pf *ast.ProtocolFn, t ast.TypeAsserter, see
 }
 
 // evalDot evaluates a dot selector expression `(. target member)` in value position.
-func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	if len(rest.Value) != 2 {
 		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "'.' selector requires a target and a member name"}
 	}
@@ -346,7 +346,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	}
 
 	// 3. Value receiver (`u.greet`, `u.show`, `1.=`).
-	recv, err := evalRuntime(target, env, module)
+	recv, err := evalRuntime(target, env, module, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -530,7 +530,7 @@ func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter
 
 // applyDirectDotCall executes `((. target member) args...)` directly without allocating
 // an intermediate BoundMethod when invoking a message immediately.
-func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
 	target, memberSym, dotTok, _ := typechecker.IsDotList(dotForm)
 
 	// 1. Type or Protocol unbound message call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
@@ -541,21 +541,21 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 		case *ast.Module:
 			return nil, &EvalError{Token: dotTok, ErrorMsg: fmt.Sprintf("cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)}
 		case *ast.Protocol, *ast.NominalDef, *ast.NominalType, *ast.EnumDef, *ast.EnumType, *ast.TypeAlias, ast.TypeAsserter:
-			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module)
+			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module, tc)
 			if err != nil {
 				return nil, err
 			}
-			return applyResolved(callee, dotTok, params, env, module)
+			return applyResolved(callee, dotTok, params, env, module, tc, tail)
 		}
 	}
 
 	// 3. Value receiver call (`u.greet "hi"`, `u.show`, `1.= 2`).
-	recv, err := evalRuntime(target, env, module)
+	recv, err := evalRuntime(target, env, module, tc, false)
 	if err != nil {
 		return nil, err
 	}
 
-	evaledParams, err := evalParams(params, env)
+	evaledParams, err := evalParams(params, env, tc)
 	if err != nil {
 		return nil, err
 	}
@@ -566,19 +566,19 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	// 3a. Inherent method fast path.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
-			return applyFn(m.Fn, allArgs, dotTok, env)
+			return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
 		}
 	}
 	if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
 		if m, exists := ev.Def.Methods[memberSym.Value]; exists {
-			return applyFn(m.Fn, allArgs, dotTok, env)
+			return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
 		}
 	}
 
 	// 3a-builtin. Built-in inherent method fast path.
 	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
-			return applyBuiltIn(m.BuiltIn, allArgs, dotTok, env)
+			return applyBuiltIn(m.BuiltIn, allArgs, dotTok, env, tc)
 		}
 	}
 
@@ -602,21 +602,21 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 			ErrorMsg: fmt.Sprintf("ambiguous message '%s' on %s; qualify with Protocol.%s", memberSym.Value, ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
-	return applyProtocolFn(matched[0], allArgs, dotTok, env)
+	return applyProtocolFn(matched[0], allArgs, dotTok, env, tc, tail)
 }
 
-func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
+func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
 	allArgs := make([]ast.Node, 1+len(evaledArgs))
 	allArgs[0] = bm.Receiver
 	copy(allArgs[1:], evaledArgs)
 	if bm.Fn != nil {
-		return applyFn(bm.Fn, allArgs, callTok, env)
+		return callFnOrBounce(bm.Fn, allArgs, callTok, env, tc, tail)
 	}
 	if bm.BuiltIn != nil {
-		return applyBuiltIn(bm.BuiltIn, allArgs, callTok, env)
+		return applyBuiltIn(bm.BuiltIn, allArgs, callTok, env, tc)
 	}
 	if bm.ProtocolFn != nil {
-		return applyProtocolFn(bm.ProtocolFn, allArgs, callTok, env)
+		return applyProtocolFn(bm.ProtocolFn, allArgs, callTok, env, tc, tail)
 	}
 	return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("bound message %s has no target implementation", bm.Name)}
 }

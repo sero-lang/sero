@@ -18,7 +18,7 @@ type BuiltinResultHandlers struct {
 	Ok       BuiltInEnvFn
 	Error    BuiltInEnvFn
 	UnwrapOr BuiltInEnvFn
-	MapErr   BuiltInEnvFn
+	MapErr   BuiltInCtxFn
 }
 
 // NewBuiltinOptionMethods builds the built-in inherent method table for `Option`:
@@ -117,6 +117,25 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 		}
 	}
 
+	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+		tok := &tokens.Token{Type: "builtin", Literal: "Result." + name}
+		sig.Token = tok
+		var bi *BuiltIn
+		if fn != nil {
+			bi = &BuiltIn{
+				Token:     tok,
+				CtxEvalFn: fn,
+				Type:      sig,
+			}
+		}
+		return &InherentMethod{
+			Token:   tok,
+			Name:    name,
+			BuiltIn: bi,
+			Sig:     sig,
+		}
+	}
+
 	return map[string]*InherentMethod{
 		"ok?": makeMethod("ok?", &FnType{
 			TypeParams: []string{"t", "e"},
@@ -133,7 +152,7 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 			Args:       []TypeAsserter{resOfTE, tvT},
 			ReturnType: tvT,
 		}, h.UnwrapOr),
-		"map_err": makeMethod("map_err", &FnType{
+		"map_err": makeCtxMethod("map_err", &FnType{
 			TypeParams: []string{"t", "e", "f"},
 			Args:       []TypeAsserter{resOfTE, errMapper},
 			ReturnType: resOfTF,

@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/sero-lang/lm/ast"
@@ -95,7 +96,7 @@ func resultUnwrapOrBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error
 	return args[1], nil
 }
 
-func resultMapErrBuiltin(args []ast.Node, env *ast.Environment) (ast.Node, error) {
+func resultMapErrBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
 	if len(args) != 2 {
 		return nil, fmt.Errorf("Result.map_err: expected 2 arguments, got %d", len(args))
 	}
@@ -109,7 +110,7 @@ func resultMapErrBuiltin(args []ast.Node, env *ast.Environment) (ast.Node, error
 	if ev.Variant != "Error" || len(ev.Args) != 1 {
 		return nil, fmt.Errorf("Result.map_err: malformed Result value")
 	}
-	mapped, err := applyCallable(args[1], []ast.Node{ev.Args[0]}, args[1].GetToken(), env)
+	mapped, err := applyCallable(args[1], []ast.Node{ev.Args[0]}, args[1].GetToken(), env, TaskCtxFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}

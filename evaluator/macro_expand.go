@@ -351,14 +351,9 @@ func buildMacroNode(form *ast.List, env *ast.Environment) (*ast.Macro, error) {
 func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
 	modNode := ast.Car(rest)
 	moduleName := modNode.String()
-	mod, ok := moduleRegistery[moduleName]
-	if !ok {
-		loaded, err := LoadModule(moduleName)
-		if err != nil {
-			return &EvalError{Token: modNode.GetToken(), ErrorMsg: err.Error()}
-		}
-		moduleRegistery[moduleName] = loaded
-		mod = loaded
+	mod, err := LoadModule(moduleName)
+	if err != nil {
+		return &EvalError{Token: modNode.GetToken(), ErrorMsg: err.Error()}
 	}
 	alias := ast.Cdr(rest)
 	if alias == nil || len(alias.Value) == 0 {
@@ -429,5 +424,5 @@ func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, cal
 		// Bind implicit &form unless explicitly shadowed by a macro parameter.
 		_, _ = macroCallEnv.Set("&form", callForm)
 	}
-	return evalRuntime(macro.Body, macroCallEnv, nil)
+	return evalRuntime(macro.Body, macroCallEnv, nil, nil, false)
 }

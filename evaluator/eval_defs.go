@@ -22,11 +22,11 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 	return fnType, nil
 }
 
-func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx) (ast.Node, error) {
 	if len(rest.Value) != 1 {
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: "unwrap requires 1 argument"}
 	}
-	val, err := evalRuntime(rest.Value[0], env, nil)
+	val, err := evalRuntime(rest.Value[0], env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}

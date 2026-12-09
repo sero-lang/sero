@@ -214,7 +214,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 
 	env.Set("=", &ast.BuiltIn{
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},
-		EnvEvalFn: evalEqBuiltin(eqProto),
+		CtxEvalFn: evalEqBuiltin(eqProto),
 		Type:      ast.NewBuiltinEqFnType(eqProto),
 	})
 	// list

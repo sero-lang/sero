@@ -14,14 +14,14 @@ import (
 // Called externally (e.g. from tests or runtime helpers) for explicit call forms;
 // evalRuntime calls applyForm directly with isBareIndent tracking.
 func Apply(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
-	return applyForm(fn, params, env, module, false)
+	return applyForm(fn, params, env, module, false, nil, false)
 }
 
 // applyForm resolves the head of a non-special-form list and dispatches to
 // applyResolved, applyDirectDotCall, or applyTypeConstructor.
 // When isBareIndent is true (a single expression on an indented line), 0-arg
 // functions and 0-arg bound methods are invoked while other values evaluate to themselves.
-func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module, isBareIndent bool) (ast.Node, error) {
+func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module, isBareIndent bool, tc *TaskCtx, tail bool) (ast.Node, error) {
 	switch el := fn.(type) {
 	case *ast.Symbol:
 		resolved, ok, err := resolveRuntimeNamed(el, env)
@@ -37,38 +37,38 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 		if isBareIndent {
 			if fnVal, isFn := resolved.(*ast.Fn); isFn {
 				if len(fnVal.NormArgs) == 0 && !fnVal.HasSpread {
-					return applyFn(fnVal, nil, el.GetToken(), env)
+					return callFnOrBounce(fnVal, nil, el.GetToken(), env, tc, tail)
 				}
 			}
 			if bm, isBM := resolved.(*ast.BoundMethod); isBM && bm.Type != nil && len(bm.Type.Args) == 0 {
-				return applyBoundMethod(bm, nil, el.GetToken(), env)
+				return applyBoundMethod(bm, nil, el.GetToken(), env, tc, tail)
 			}
 			if bi, isBI := resolved.(*ast.BuiltIn); isBI {
 				if ft, isFT := bi.Type.(*ast.FnType); isFT && len(ft.Args) == 0 {
-					return applyBuiltIn(bi, nil, el.GetToken(), env)
+					return applyBuiltIn(bi, nil, el.GetToken(), env, tc)
 				}
 			}
 			// Bare single-token indented value (including non-0-arg functions) evaluates to itself.
 			return resolved, nil
 		}
-		return applyResolved(resolved, el.GetToken(), params, env, module)
+		return applyResolved(resolved, el.GetToken(), params, env, module, tc, tail)
 	case *ast.List:
 		// Dot-selector call head: `u.greet "hi"`, `u.show`, `m.User {...}`, `Printable.show u`.
 		if _, _, _, isDot := typechecker.IsDotList(el); isDot {
 			if isBareIndent {
-				callee, err := evalRuntime(el, env, module)
+				callee, err := evalRuntime(el, env, module, tc, false)
 				if err != nil {
 					return nil, err
 				}
 				if bm, isBM := callee.(*ast.BoundMethod); isBM && bm.Type != nil && len(bm.Type.Args) == 0 {
-					return applyBoundMethod(bm, nil, el.GetToken(), env)
+					return applyBoundMethod(bm, nil, el.GetToken(), env, tc, tail)
 				}
 				if fnVal, isFn := callee.(*ast.Fn); isFn && len(fnVal.NormArgs) == 0 && !fnVal.HasSpread {
-					return applyFn(fnVal, nil, el.GetToken(), env)
+					return callFnOrBounce(fnVal, nil, el.GetToken(), env, tc, tail)
 				}
 				return callee, nil
 			}
-			return applyDirectDotCall(el, params, env, module)
+			return applyDirectDotCall(el, params, env, module, tc, tail)
 		}
 		// Explicit parameterized type constructor application, e.g. `((Box Int) {value 42})` or `((m.Box Int) {value 42})`.
 		if !isBareIndent && len(el.Value) >= 2 {
@@ -81,37 +81,37 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 					if err != nil {
 						return nil, err
 					}
-					return applyTypeConstructor(ta, el.GetToken(), params, env, module)
+					return applyTypeConstructor(ta, el.GetToken(), params, env, module, tc)
 				}
 			}
 		}
-		callee, err := evalRuntime(el, env, module)
+		callee, err := evalRuntime(el, env, module, tc, isBareIndent && tail)
 		if err != nil {
 			return nil, err
 		}
 		if isBareIndent {
 			return callee, nil
 		}
-		return applyResolved(callee, el.GetToken(), params, env, module)
+		return applyResolved(callee, el.GetToken(), params, env, module, tc, tail)
 	default:
 		if isBareIndent {
-			return evalRuntime(fn, env, module)
+			return evalRuntime(fn, env, module, tc, tail)
 		}
 		if s, isStruct := fn.(*ast.Struct); isStruct {
-			evaluated, err := evalStruct(s, env, module)
+			evaluated, err := evalStruct(s, env, module, tc)
 			if err != nil {
 				return nil, err
 			}
-			return applyResolved(evaluated, fn.GetToken(), params, env, module)
+			return applyResolved(evaluated, fn.GetToken(), params, env, module, tc, tail)
 		}
-		return applyResolved(fn, fn.GetToken(), params, env, module)
+		return applyResolved(fn, fn.GetToken(), params, env, module, tc, tail)
 	}
 }
 
 // applyResolved dispatches an already-resolved callee (Macro, Fn, BuiltIn,
 // ProtocolFn, BoundMethod, Struct/NominalValue field access, or TypeAsserter/NominalDef
 // construction) with unevaluated params. Phase 3 assumes Phase 2 validated types.
-func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
 	switch el := callee.(type) {
 	case *ast.Macro:
 		headSym := &ast.Symbol{Token: callTok, Value: el.Name.String(), Type: ast.ASymbolType}
@@ -123,33 +123,33 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		if err != nil {
 			return nil, err
 		}
-		return evalRuntime(expanded, env, module)
+		return evalRuntime(expanded, env, module, tc, tail)
 	case *ast.Fn:
-		evaledParams, err := evalParams(params, env)
+		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
 			return nil, err
 		}
-		return applyFn(el, evaledParams.Value, callTok, env)
+		return callFnOrBounce(el, evaledParams.Value, callTok, env, tc, tail)
 	case *ast.BuiltIn:
-		evaledParams, err := evalParams(params, env)
+		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
 			return nil, err
 		}
-		return applyBuiltIn(el, evaledParams.Value, callTok, env)
+		return applyBuiltIn(el, evaledParams.Value, callTok, env, tc)
 	case *ast.ProtocolFn:
-		evaledParams, err := evalParams(params, env)
+		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
 			return nil, err
 		}
-		return applyProtocolFn(el, evaledParams.Value, callTok, env)
+		return applyProtocolFn(el, evaledParams.Value, callTok, env, tc, tail)
 	case *ast.BoundMethod:
-		evaledParams, err := evalParams(params, env)
+		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
 			return nil, err
 		}
-		return applyBoundMethod(el, evaledParams.Value, callTok, env)
+		return applyBoundMethod(el, evaledParams.Value, callTok, env, tc, tail)
 	case *ast.EnumConstructor:
-		evaledParams, err := evalParams(params, env)
+		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
 			return nil, err
 		}
@@ -167,11 +167,11 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}, nil
 	// values evaluates to themselves
 	case *ast.Vector:
-		return evalRuntime(el, env, nil)
+		return evalRuntime(el, env, nil, tc, false)
 	case *ast.NominalValue:
 		if el.Def.IsStruct {
 			if innerStruct, ok := el.Value.(*ast.Struct); ok {
-				return applyStructAccess(el, innerStruct, callTok, params, env, module)
+				return applyStructAccess(el, innerStruct, callTok, params, env, module, tc)
 			}
 		}
 		if len(params.Value) != 0 {
@@ -182,12 +182,12 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}
 		return el, nil
 	case *ast.Struct:
-		return applyStructAccess(el, el, callTok, params, env, module)
+		return applyStructAccess(el, el, callTok, params, env, module, tc)
 	case *ast.NominalDef:
 		if len(params.Value) == 0 {
 			return el, nil
 		}
-		val, err := evalRuntime(ast.Car(params), env, module)
+		val, err := evalRuntime(ast.Car(params), env, module, tc, false)
 		if err != nil {
 			return nil, err
 		}
@@ -197,7 +197,7 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 		}
 		return nv, nil
 	case *ast.NominalType:
-		return applyTypeConstructor(el, callTok, params, env, module)
+		return applyTypeConstructor(el, callTok, params, env, module, tc)
 	case *ast.TypeAlias:
 		if len(params.Value) == 0 {
 			return el, nil
@@ -208,10 +208,10 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 				ErrorMsg: fmt.Sprintf("parameterized alias %s cannot be called as a value constructor", el.Name.Value),
 			}
 		}
-		return applyTypeConstructor(el.Resolved, callTok, params, env, module)
+		return applyTypeConstructor(el.Resolved, callTok, params, env, module, tc)
 	default:
 		if typeAsserter, ok := el.(ast.TypeAsserter); ok {
-			return applyTypeConstructor(typeAsserter, callTok, params, env, module)
+			return applyTypeConstructor(typeAsserter, callTok, params, env, module, tc)
 		}
 
 		// values evaluate to themselves
@@ -228,12 +228,12 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 // applyStructAccess evaluates `:keyword` field reads (`s :k`) and immutable
 // shallow copy-on-update writes (`s :k v`, returning a new struct or nominal
 // wrapper without mutating the original).
-func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	numberOfArgs := len(params.Value)
 	if numberOfArgs != 1 && numberOfArgs != 2 {
 		return nil, &EvalError{Token: callTok, ErrorMsg: "A struct takes 1 or 2 arguments."}
 	}
-	arg1, err := evalRuntime(ast.Car(params), env, module)
+	arg1, err := evalRuntime(ast.Car(params), env, module, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +256,7 @@ func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, par
 	}
 	// set (immutable shallow copy-on-update returning a new struct/nominal value)
 	arg2 := ast.Car(ast.Cdr(params))
-	val, err := evalRuntime(arg2, env, module)
+	val, err := evalRuntime(arg2, env, module, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -287,14 +287,14 @@ func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, par
 // applyTypeConstructor constructs a runtime value for a concrete or instantiated
 // TypeAsserter (e.g. `User {...}`, `MyInt 1`, `((Err Str) "bad")`). Zero-arg calls
 // return the type node itself.
-func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func applyTypeConstructor(ta ast.TypeAsserter, callTok *tokens.Token, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	if len(params.Value) == 0 {
 		if n, ok := ta.(ast.Node); ok {
 			return n, nil
 		}
 		return ast.NilValue(), nil
 	}
-	val, err := evalRuntime(ast.Car(params), env, module)
+	val, err := evalRuntime(ast.Car(params), env, module, tc, false)
 	if err != nil {
 		return nil, err
 	}
