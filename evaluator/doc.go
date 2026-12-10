@@ -39,9 +39,10 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
-//	builtin.go       LoadBuiltins: append Eq = car cdr cons concat str print println + source_loc gensym and built-in methods
+//	builtin.go       LoadBuiltins: Eq = concat str print println + source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
+//	list.go          Go handlers for built-in List messages (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec)
 //	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list)
 //	str.go           Go handlers for built-in Str messages (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, ...)
 //	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg)

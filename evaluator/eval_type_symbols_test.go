@@ -127,7 +127,7 @@ match :hello
 				code: `
 match '(1 2)
     (List xs)
-        car xs
+        xs.first
 `,
 				expected: "(Some 1)",
 			},

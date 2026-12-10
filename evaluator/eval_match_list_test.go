@@ -106,13 +106,13 @@ defn map [f xs]
         (list)
             '()
         (list h ..t)
-            cons (f h) (map f t)
+            (map f t).conj (f h)
 
 anno zip_sum [(List Int) (List Int)] (List Int)
 defn zip_sum [xs ys]
     match [xs ys]
         [(list x ..rx) (list y ..ry)]
-            cons (+ x y) (zip_sum rx ry)
+            (zip_sum rx ry).conj (+ x y)
         _
             '()
 

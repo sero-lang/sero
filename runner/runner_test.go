@@ -159,7 +159,7 @@ defmacro defcmd [cmd_name ..clauses]
                     v
     let lookup_entry
         fn [self target entries]
-            match (car entries)
+            match (entries.first)
                 None
                     None
                 (Some pair)
@@ -167,7 +167,7 @@ defmacro defcmd [cmd_name ..clauses]
                         [k v]
                             if (= k target)
                                 Some v
-                                self self target (cdr entries)
+                                self self target (entries.rest)
     let flag_field_kw
         fn [raw]
             Keyword ((raw.trim_prefix "--").replace "-" "_")
@@ -197,73 +197,73 @@ defmacro defcmd [cmd_name ..clauses]
 
     let find_doc
         fn [self cs]
-            match (car cs)
+            match (cs.first)
                 None
                     ""
                 (Some c)
-                    if (= (car c) (Some 'doc))
-                        unwrap_some (car (cdr c))
-                        self self (cdr cs)
+                    if (= (c.first) (Some 'doc))
+                        unwrap_some ((c.rest).first)
+                        self self (cs.rest)
 
     let find_run
         fn [self cs]
-            match (car cs)
+            match (cs.first)
                 None
                     '()
                 (Some c)
-                    if (= (car c) (Some 'run))
-                        cdr c
-                        self self (cdr cs)
+                    if (= (c.first) (Some 'run))
+                        c.rest
+                        self self (cs.rest)
 
     let collect_flags
         fn [self cs]
-            match (car cs)
+            match (cs.first)
                 None
                     '()
                 (Some c)
-                    if (= (car c) (Some 'flag))
-                        cons (cdr c) (self self (cdr cs))
-                        self self (cdr cs)
+                    if (= (c.first) (Some 'flag))
+                        (self self (cs.rest)).conj (c.rest)
+                        self self (cs.rest)
 
     let doc_text (find_doc find_doc clauses)
     let run_clause (find_run find_run clauses)
-    let run_params (unwrap_some (car run_clause))
+    let run_params (unwrap_some (run_clause.first))
     let run_param (unwrap_some (run_params.nth 0))
-    let run_body (cdr run_clause)
+    let run_body (run_clause.rest)
     let flags (collect_flags collect_flags clauses)
 
     let build_struct_fields
         fn [self fs]
-            match (car fs)
+            match (fs.first)
                 None
                     '()
                 (Some f)
-                    let flag_name (str (unwrap_some (car f)))
-                    let flag_type (unwrap_some (car (cdr f)))
+                    let flag_name (str (unwrap_some (f.first)))
+                    let flag_type (unwrap_some ((f.rest).first))
                     let kw (flag_field_kw flag_name)
-                    cons [kw flag_type] (self self (cdr fs))
+                    (self self (fs.rest)).conj [kw flag_type]
 
     let build_defaults
         fn [self fs]
-            match (car fs)
+            match (fs.first)
                 None
                     '()
                 (Some f)
-                    let flag_name (str (unwrap_some (car f)))
-                    let opts_ast (unwrap_some (car (cdr (cdr f))))
+                    let flag_name (str (unwrap_some (f.first)))
+                    let opts_ast (unwrap_some (((f.rest).rest).first))
                     let kw (flag_field_kw flag_name)
                     let entries (opts_ast.entries)
                     let def_val (unwrap_some (lookup_entry lookup_entry :default entries))
-                    cons [kw def_val] (self self (cdr fs))
+                    (self self (fs.rest)).conj [kw def_val]
 
     let build_help_lines
         fn [self fs]
-            match (car fs)
+            match (fs.first)
                 None
                     ""
                 (Some f)
-                    let flag_name (str (unwrap_some (car f)))
-                    let opts_ast (unwrap_some (car (cdr (cdr f))))
+                    let flag_name (str (unwrap_some (f.first)))
+                    let opts_ast (unwrap_some (((f.rest).rest).first))
                     let entries (opts_ast.entries)
                     let short_sym (lookup_entry lookup_entry :short entries)
                     let fdoc
@@ -278,17 +278,17 @@ defmacro defcmd [cmd_name ..clauses]
                                 concat "    " flag_name
                             (Some s)
                                 concat "  " (str s) ", " flag_name
-                    concat (pad_right pad_right label 16) fdoc "\n" (self self (cdr fs))
+                    concat (pad_right pad_right label 16) fdoc "\n" (self self (fs.rest))
 
     let build_step_if
         fn [self fs tok_sym next_sym acc_sym idx_sym loop_sym]
-            match (car fs)
+            match (fs.first)
                 None
                     ` + "`" + `(Error (concat "unknown flag: " ~tok_sym))
                 (Some f)
-                    let flag_name (str (unwrap_some (car f)))
-                    let flag_type (unwrap_some (car (cdr f)))
-                    let opts_ast (unwrap_some (car (cdr (cdr f))))
+                    let flag_name (str (unwrap_some (f.first)))
+                    let flag_type (unwrap_some ((f.rest).first))
+                    let opts_ast (unwrap_some (((f.rest).rest).first))
                     let kw (flag_field_kw flag_name)
                     let entries (opts_ast.entries)
                     let short_sym (lookup_entry lookup_entry :short entries)
@@ -303,7 +303,7 @@ defmacro defcmd [cmd_name ..clauses]
                         if (= short_str "")
                             ` + "`" + `(= ~tok_sym ~flag_name)
                             ` + "`" + `(or (= ~tok_sym ~flag_name) (= ~tok_sym ~short_str))
-                    let rest_expr (self self (cdr fs) tok_sym next_sym acc_sym idx_sym loop_sym)
+                    let rest_expr (self self (fs.rest) tok_sym next_sym acc_sym idx_sym loop_sym)
                     if (= flag_type 'Bool)
                         ` + "`" + `(if ~match_flag
                             (~loop_sym (~acc_sym ~kw true) ((. ~idx_sym +) 1))

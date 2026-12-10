@@ -86,8 +86,8 @@ anno eq_tree [(Tree Int) (Tree Int)] Bool
 defn eq_tree [a b]
     = a b
 
-let m1 (car (list 10 20))
-let m2 (car '())
+let m1 ((list 10 20).first)
+let m2 (List.first '())
 let maybe_res (concat (str (= m1 None)) (str (m1.= None)) (str (None.= m1)) (str (= m1 (Some 10))) (str ((Some 10).= m1)) (str (= m2 None)) (str (m2.= None)))
 
 let r1 (as_res_ok 1)
@@ -154,7 +154,7 @@ let u3 (User {:id 8 :name "alice"})
 let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= Nil Nil Nil)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
 let colls (concat (str (= (list 1 2) (list 1 2) (list 1 2))) (str (= (list 1 2) (list 1 2) (list 1 3))) (str (= '() '() '())) (str (= [1 2] [1 2] [1 2])) (str (= [1 2] [1 2] [1 2 3])) (str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (str (= {:a 1} {:a 1} {:a 2})))
 let custom (concat (str (= u1 u2 u2)) (str (= u1 u2 u3)) (str (= (list u1) (list u2) (list u2))))
-let m (car (list 1 2))
+let m ((list 1 2).first)
 let unions (concat (str (= m (Some 1) (Some 1))) (str (= m (Some 1) None)) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (str (eq_expr3 '(1 2) '(1 2) '(1 2))) (str (eq_expr3 '(1 2) '(1 2) 'foo)))
 
 struct Tracked {:v Int}
@@ -196,23 +196,23 @@ func TestBuiltinEqHigherOrderAndPipelines(t *testing.T) {
 		code := `
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+            if (pred head) ((filter pred (xs.rest)).conj head) (filter pred (xs.rest))
 
 anno zip_with [(Fn [a b] c) (List a) (List b)] (List c)
 defn zip_with [f xs ys]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some x)
-            match (car ys)
+            match (ys.first)
                 None
                     '()
                 (Some y)
-                    cons (f x y) (zip_with f (cdr xs) (cdr ys))
+                    (zip_with f (xs.rest) (ys.rest)).conj (f x y)
 
 struct User {:id Int :name Str}
 impl Eq User

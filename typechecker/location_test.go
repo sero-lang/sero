@@ -79,11 +79,11 @@ func TestTypeErrorLocations(t *testing.T) {
 		},
 		{
 			name:      "generic call arg mismatch points to offending arg",
-			code:      `cons 1 (list "a")`,
+			code:      `List.conj (list "a") 1`,
 			startLine: 2,
 			wantLine:  2,
-			wantCol:   8,
-			wantSub:   "cons: argument 2",
+			wantCol:   22,
+			wantSub:   "List.conj: argument 2",
 		},
 		{
 			name:      "type construction mismatch points to bad value",

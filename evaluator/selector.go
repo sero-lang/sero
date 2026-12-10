@@ -623,6 +623,8 @@ func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *token
 
 func runtimeBuiltinNodeTag(n ast.Node) string {
 	switch v := n.(type) {
+	case *ast.List:
+		return "List"
 	case *ast.Vector:
 		return "Vec"
 	case *ast.String:
@@ -665,6 +667,8 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return ""
 	}
 	switch v := t.(type) {
+	case *ast.ListType:
+		return "List"
 	case *ast.VecType, *ast.VecLiteralType:
 		return "Vec"
 	case *ast.StrType:

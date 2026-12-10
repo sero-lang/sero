@@ -22,17 +22,17 @@ defmacro -> [x ..forms]
         (list (list) ..rest)
             `(-> ~'() ~..rest)
         (list (list (Keyword kw) ..args) ..rest)
-            `(-> ~(cons x (cons kw args)) ~..rest)
+            `(-> ~((args.conj kw).conj x) ~..rest)
         (list (list (list '. msg_name) ..args) ..rest)
-            `(-> ~(cons (list '. x msg_name) args) ~..rest)
+            `(-> ~(args.conj (list '. x msg_name)) ~..rest)
         (list (list '. msg_name) ..rest)
             `(-> ~(list (list '. x msg_name)) ~..rest)
         (list (list '. ..dot_args) ..rest)
-            `(-> ~(list (cons '. dot_args) x) ~..rest)
+            `(-> ~(list (dot_args.conj '.) x) ~..rest)
         (list (list 'fn ..fn_body) ..rest)
-            `(-> ~(list (cons 'fn fn_body) x) ~..rest)
+            `(-> ~(list (fn_body.conj 'fn) x) ~..rest)
         (list (list head ..args) ..rest)
-            `(-> ~(cons head (cons x args)) ~..rest)
+            `(-> ~((args.conj x).conj head) ~..rest)
         (list step ..rest)
             `(-> ~(list step x) ~..rest)
 
@@ -41,11 +41,11 @@ defmacro ->> [x ..forms]
         (list)
             x
         (list (list '. ..dot_args) ..rest)
-            `(->> ~(list (cons '. dot_args) x) ~..rest)
+            `(->> ~(list (dot_args.conj '.) x) ~..rest)
         (list (list 'fn ..fn_body) ..rest)
-            `(->> ~(list (cons 'fn fn_body) x) ~..rest)
+            `(->> ~(list (fn_body.conj 'fn) x) ~..rest)
         (list (list ..step) ..rest)
-            `(->> ~(append step (list x)) ~..rest)
+            `(->> ~(step.concat (list x)) ~..rest)
         (list step ..rest)
             `(->> ~(list step x) ~..rest)
 
@@ -74,7 +74,7 @@ defmacro derive [protos def_form]
             (list)
                 '()
             (list p ..rest)
-                cons `(~proto ~p) (map_constraints proto rest)
+                (map_constraints proto rest).conj `(~proto ~p)
 
     let [kind name type_params variant_forms]
         match def_form
@@ -90,7 +90,7 @@ defmacro derive [protos def_form]
     let target
         if (= (type_params.count) 0)
             name
-            cons name param_list
+            param_list.conj name
 
     anno build_eq_chain [(List Any) (List Any)] Any
     defn build_eq_chain [xs ys]
@@ -108,7 +108,7 @@ defmacro derive [protos def_form]
             (list)
                 '()
             (list _ ..rest)
-                cons (gensym prefix) (gen_syms rest prefix)
+                (gen_syms rest prefix).conj (gensym prefix)
 
     anno build_enum_clauses [(List Any)] (List Any)
     defn build_enum_clauses [vs]
@@ -116,16 +116,16 @@ defmacro derive [protos def_form]
             (list)
                 list `(_ false)
             (list (list v_name) ..rest)
-                cons `([~v_name ~v_name] true) (build_enum_clauses rest)
+                (build_enum_clauses rest).conj `([~v_name ~v_name] true)
             (list (list v_name ..v_payloads) ..rest)
                 local [xs (gen_syms v_payloads "x")
                        ys (gen_syms v_payloads "y")
-                       pat_a (cons v_name xs)
-                       pat_b (cons v_name ys)
+                       pat_a (xs.conj v_name)
+                       pat_b (ys.conj v_name)
                        eq_body (build_eq_chain xs ys)]
-                    cons `([~pat_a ~pat_b] ~eq_body) (build_enum_clauses rest)
+                    (build_enum_clauses rest).conj `([~pat_a ~pat_b] ~eq_body)
             (list v_name ..rest)
-                cons `([~v_name ~v_name] true) (build_enum_clauses rest)
+                (build_enum_clauses rest).conj `([~v_name ~v_name] true)
 
     anno build_impl [Any] Any
     defn build_impl [proto]
@@ -139,7 +139,7 @@ defmacro derive [protos def_form]
                    msg_form `(msg = [~a ~b] ~eq_body)]
                 if (= (type_params.count) 0)
                     `(impl Eq ~target ~msg_form)
-                    local [where_form (cons 'where (map_constraints 'Eq param_list))]
+                    local [where_form ((map_constraints 'Eq param_list).conj 'where)]
                         `(impl Eq ~target ~where_form ~msg_form)
             match (concat "derive: unsupported protocol " (str proto))
                 0
@@ -151,7 +151,7 @@ defmacro derive [protos def_form]
             None
                 '()
             (Some proto)
-                cons (build_impl proto) (build_all (+ i 1))
+                (build_all (+ i 1)).conj (build_impl proto)
 
     let impls (build_all 0)
     `(do ~def_form ~..impls)

@@ -226,7 +226,7 @@ let u (User {:name "alice" :age 30})
 let raw (unwrap u)
 let raw_box (unwrap (Box {:val 42}))
 let rebuilt (User raw)
-concat (raw :name) ":" (str (raw :age)) ":" (str (raw_box :val)) ":" (str (= raw (unwrap rebuilt))) ":" (str (car (raw.entries)))
+concat (raw :name) ":" (str (raw :age)) ":" (str (raw_box :val)) ":" (str (= raw (unwrap rebuilt))) ":" (str ((raw.entries).first))
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, `alice:30:42:true:(Some [ :age 30 ])`, got.String())
@@ -260,11 +260,11 @@ defn summarize [(User {:name n}) [k v] (Tag t) _ ..rest]
 
 anno map_list [(Fn [a] b) (List a)] (List b)
 defn map_list [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map_list f (cdr xs))
+            (map_list f (xs.rest)).conj (f head)
 
 struct Handler {:on_user (Fn [User] Str)}
 

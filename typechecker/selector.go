@@ -239,7 +239,7 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		}
 		if tag, ok := builtinMethodTypeTag(targetType); ok {
 			if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
-				if targetType == ast.AVecType || isUninstantiatedBuiltinGeneric(targetType) {
+				if targetType == ast.AVecType || targetType == ast.AListType || isUninstantiatedBuiltinGeneric(targetType) {
 					return m.Sig, nil
 				}
 				return c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, targetType, env)

@@ -80,27 +80,27 @@ impl Printable Int
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+            if (pred head) ((filter pred (xs.rest)).conj head) (filter pred (xs.rest))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
-    match (car xs)
+    match (xs.first)
         None
             acc
         (Some head)
-            reduce f (f acc head) (cdr xs)
+            reduce f (f acc head) (xs.rest)
 
 anno not_two [Int] Bool
 defn not_two [n]

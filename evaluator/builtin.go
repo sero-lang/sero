@@ -7,61 +7,6 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-type Reducer func(ast.Node, ast.Node) ast.Node
-
-func appendList(list ast.Node, item ast.Node) (ast.Node, error) {
-	// fmt.Println("-------->", list, item)
-	l, ok := list.(*ast.List)
-	if !ok {
-		return nil, &EvalError{
-			ErrorMsg: "expected a list",
-			Token:    item.GetToken(),
-		}
-	}
-	i, ok := item.(*ast.List)
-	if !ok {
-		return nil, &EvalError{
-			ErrorMsg: "expected a list",
-			Token:    item.GetToken(),
-		}
-	}
-	l.Value = append(l.Value, i.Value...)
-	return l, nil
-}
-
-func Append(l *ast.List) (ast.Node, error) {
-	firstNode := ast.Car(l)
-	firstParam, ok := firstNode.(*ast.List)
-	if !ok {
-		return nil, fmt.Errorf("expected error")
-	}
-	final := &ast.List{Type: ast.AListType}
-	for _, node := range firstParam.Value {
-		el, ok := node.(*ast.List)
-		if !ok {
-			return nil, &EvalError{
-				ErrorMsg: "expected a list",
-				Token:    node.GetToken(),
-			}
-		}
-
-		final.Value = append(final.Value, el.Value...)
-	}
-	return final, nil
-}
-
-// func Add(params *ast.List, env *ast.Environment) (ast.Node, error) {
-// return evalReduce(ast.Add, params, &ast.Number{Value: 0})
-// }
-
-// func Sub(params *ast.List, env *ast.Environment) (ast.Node, error) {
-// 	val, err := Eval(ast.Car(params), env, nil)
-// 	if err != nil {
-// 		return nil, err
-// 	}
-// 	return evalReduce(ast.Sub, ast.Cdr(params), val)
-// }
-
 func Concat(params *ast.List) (ast.Node, error) {
 	final := &ast.String{Value: "", Type: ast.AStrType}
 	for _, node := range ast.Car(params).(*ast.List).Value {
@@ -75,31 +20,6 @@ func Concat(params *ast.List) (ast.Node, error) {
 		final.Value += val.Value
 	}
 	return final, nil
-}
-
-func evalReduce(reducer Reducer, list *ast.List, start ast.Node) (ast.Node, error) {
-	acc := start
-	for _, node := range list.Value {
-		acc = reducer(acc, node)
-	}
-	return acc, nil
-}
-
-func Car(l *ast.List) (ast.Node, error) {
-	first := ast.Car(l).(*ast.List)
-	if len(first.Value) == 0 {
-		return ast.NoneValue(), nil
-	}
-	return ast.SomeValue(first.Value[0]), nil
-}
-
-func Cdr(l *ast.List) (ast.Node, error) {
-	first := ast.Car(l).(*ast.List)
-	return ast.Cdr(first), nil
-}
-
-func Cons(l *ast.List) (ast.Node, error) {
-	return ast.Cons(ast.Car(l), ast.Car(ast.Cdr(l)).(*ast.List)), nil
 }
 
 func stringifyNodes(nodes []ast.Node) *ast.String {
@@ -183,27 +103,10 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	// to prevent circular initialization
 	ast.ConnectCircularReferences()
 
-	tvA := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}
-	listOfA := &ast.ListType{Token: &tokens.Token{Literal: "List"}, ElementType: tvA}
-	optOfA := ast.OptionOf(tvA)
-
-	env.Set("append", &ast.BuiltIn{
-		Token: &tokens.Token{Type: "builtin", Literal: "append"},
-		Type: &ast.FnType{
-			TypeParams: []string{"a"},
-			Args: []ast.TypeAsserter{
-				&ast.VariadicType{
-					Token:       &tokens.Token{Literal: ".."},
-					ElementType: listOfA,
-				},
-			},
-			ReturnType: listOfA,
-		},
-		EvalFn: Append,
-	})
 	eqProto := ast.NewBuiltinEqProtocol(builtinEqHandlers())
 	env.Set("Eq", eqProto)
 	env.RegisterProtocol(eqProto)
+	env.RegisterBuiltinMethods("List", ast.NewBuiltinListMethods(builtinListHandlers()))
 	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(builtinVecHandlers()))
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(builtinStrHandlers()))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(builtinIntHandlers()))
@@ -221,34 +124,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},
 		CtxEvalFn: evalEqBuiltin(eqProto),
 		Type:      ast.NewBuiltinEqFnType(eqProto),
-	})
-	// list
-	env.Set("car", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "car"},
-		EvalFn: Car,
-		Type: &ast.FnType{
-			TypeParams: []string{"a"},
-			Args:       []ast.TypeAsserter{listOfA},
-			ReturnType: optOfA,
-		},
-	})
-	env.Set("cdr", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "cdr"},
-		EvalFn: Cdr,
-		Type: &ast.FnType{
-			TypeParams: []string{"a"},
-			Args:       []ast.TypeAsserter{listOfA},
-			ReturnType: listOfA,
-		},
-	})
-	env.Set("cons", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "cons"},
-		EvalFn: Cons,
-		Type: &ast.FnType{
-			TypeParams: []string{"a"},
-			Args:       []ast.TypeAsserter{tvA, listOfA},
-			ReturnType: listOfA,
-		},
 	})
 	// string
 	// type concat (Fn [..Str] Str)

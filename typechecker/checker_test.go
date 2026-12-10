@@ -101,6 +101,15 @@ func newTestTypeEnv() *TypeEnv {
 	}
 	_ = emptyPF.AddImpl(emptyPF.BuildProtocolImpl(nil, emptyVecSig))
 	emptyProto.RegisterImplRule([]string{"a"}, []ast.TypeAsserter{vecEmptyType}, nil)
+	listEmptyType := &ast.ListType{Token: emptyTok, ElementType: tvEmpty}
+	emptyListSig := &ast.FnType{
+		Token:      emptyMethodTok,
+		TypeParams: []string{"a"},
+		Args:       []ast.TypeAsserter{listEmptyType},
+		ReturnType: ast.ABoolType,
+	}
+	_ = emptyPF.AddImpl(emptyPF.BuildProtocolImpl(nil, emptyListSig))
+	emptyProto.RegisterImplRule([]string{"a"}, []ast.TypeAsserter{listEmptyType}, nil)
 	env.MarkLocalProtocol(emptyProto)
 	env.SetReplace("Empty", Binding{Kind: BindProtocol, Type: emptyProto, Def: emptyProto})
 	env.RegisterProtocol(emptyProto)

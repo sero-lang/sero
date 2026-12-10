@@ -27,12 +27,12 @@ impl Printable Str
 anno join_shown [(List a)] Str
     where (Printable a)
 defn join_shown [xs]
-    match (car xs)
+    match (xs.first)
         None
             ""
         (Some head)
-            let rest (cdr xs)
-            match (car rest)
+            let rest (xs.rest)
+            match (rest.first)
                 None
                     head.show
                 (Some _)
@@ -50,11 +50,11 @@ impl Printable (Box a)
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 anno show_empty_int_list [(List Int)] Str
 defn show_empty_int_list [xs]
@@ -80,11 +80,11 @@ protocol Foldable [c a]
 
 impl Foldable (List a) a
     msg fold [xs acc f]
-        match (car xs)
+        match (xs.first)
             None
                 acc
             (Some head)
-                (cdr xs).fold (f acc head) f
+                (xs.rest).fold (f acc head) f
 
 let total ((list 10 20 30).fold 0 (fn [acc x] (+ acc x)))
 let joined ((list "a" "b").fold "start" (fn [acc s] (concat acc "-" s)))
@@ -111,11 +111,11 @@ impl Printable Int
 impl Printable (List a)
     where (Printable a)
     msg show [xs]
-        match (car xs)
+        match (xs.first)
             None
                 "[]"
             (Some head)
-                concat (head.show) ":" ((cdr xs).show)
+                concat (head.show) ":" ((xs.rest).show)
 
 impl Printable (Box a)
     where (Printable a)
@@ -154,18 +154,18 @@ impl Printable Int
 impl Printable (List a)
     where (Printable a)
     msg show [xs]
-        match (car xs)
+        match (xs.first)
             None
                 ""
             (Some head)
-                concat (head.show) ((cdr xs).show)
+                concat (head.show) ((xs.rest).show)
 
 protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge (List a) (List a) (List a)
     msg merge [xs ys]
-        append xs ys
+        xs.concat ys
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)

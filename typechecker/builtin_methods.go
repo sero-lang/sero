@@ -17,6 +17,8 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "", false
 	}
 	switch v := t.(type) {
+	case *ast.ListType:
+		return "List", true
 	case *ast.VecType, *ast.VecLiteralType:
 		return "Vec", true
 	case *ast.StrType:

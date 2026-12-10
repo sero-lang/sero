@@ -7,7 +7,7 @@ describe "core/parser"
             (Error msg)
                 ok false
             (Ok prog)
-                eq (car prog) (Some 'do)
+                eq (prog.first) (Some 'do)
                 eq (str (eval prog)) "3"
 
     test "parse preserves exact source line numbers"
@@ -15,7 +15,7 @@ describe "core/parser"
             (Error msg)
                 ok false
             (Ok prog)
-                match (car (cdr prog))
+                match ((prog.rest).first)
                     None
                         ok false
                     (Some form)

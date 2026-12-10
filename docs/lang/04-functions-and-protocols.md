@@ -134,11 +134,11 @@ impl Printable (Box a)
 impl Printable (List a)
     where (Printable a)
     msg show [xs]
-        match (car xs)
+        match (xs.first)
             None
                 ""
             (Some head)
-                concat (head.show) " " ((cdr xs).show)
+                concat (head.show) " " ((xs.rest).show)
 
 (Box {:value (list 1 2 3)}).show
 ```
@@ -166,11 +166,11 @@ defn id [x]
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 anno double [a] a
     where (Combinable a)
@@ -201,7 +201,7 @@ Spread syntax `..` represents a trailing variadic parameter in type signatures (
 ```lisp
 anno join_tagged [Str ..Str] Str
 defn join_tagged [tag ..parts]
-    match (car parts)
+    match (parts.first)
         (Some first)
             concat tag ":" first
         None

@@ -73,7 +73,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   - **`Any`:** Universal top type (Go's `any`), separate from `Expr`.
 - **`Nil` for side effects, prelude `Option`/`Result` for optionality, and strict `Bool` `if`:**
   - **`Nil`** is the sole 1-value type and literal value for side-effecting / void expressions (`print`, `println`, `impl`, `exit`, and 1-armed `if`), never representing absence of data or nullability. Lowercase `nil` and `unit` are ordinary variable names.
-  - **Prelude `Option` and `Result` enums (Rust/OCaml naming):** Built into the root environment (`Option [a]` with `None` and `Some a`; `Result [t e]` with `Ok t` and `Error e`, success type first, error type second; plus built-in inherent methods `Option.some?`, `Option.none?`, `Option.unwrap_or`, `Result.ok?`, `Result.error?`, `Result.unwrap_or`). All fallible/optional builtins (`car`, `Vec.nth`, `Vec.assoc`, `Vec.subvec`, `Str.subs`, `Str.split_once`, `Str.parse_int`, `os/env`, `cli/Kwargs.get`) return `(Option ...)`, eliminating the `Option (Option a)` collapse hazard and removing nullability from the language.
+  - **Prelude `Option` and `Result` enums (Rust/OCaml naming):** Built into the root environment (`Option [a]` with `None` and `Some a`; `Result [t e]` with `Ok t` and `Error e`, success type first, error type second; plus built-in inherent methods `Option.some?`, `Option.none?`, `Option.unwrap_or`, `Result.ok?`, `Result.error?`, `Result.unwrap_or`). All fallible/optional builtins (`List.first`, `List.nth`, `List.pop`, `Vec.nth`, `Vec.assoc`, `Vec.subvec`, `Str.subs`, `Str.split_once`, `Str.parse_int`, `Int.quot`, `Int.rem`, `Int.mod`, `os/env`, `cli/Kwargs.get`) return `(Option ...)`, eliminating the `Option (Option a)` collapse hazard and removing nullability from the language.
   - **Strict `Bool` `if` and 1-armed `Nil` `if`:** `if` requires a strict `Bool` condition (no truthiness coercion — `Nil` is not falsy). A 2-armed `if cond then else` returns the combined branch type; a 1-armed `if cond body` requires `body : Nil` and returns `Nil` when `cond` is `false`.
   - **Closed `Expr` union:** `Union Nil Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct`.
 - **Unified `type` and `alias`:** `type` handles concrete (`type UserId Int`) and parameterized (`type Tag [a] a`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Tree [a] (Union a (List (Tree a)))`).
@@ -87,8 +87,8 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   user :name "alicia" ; set -> returns an updated shallow copy without mutating user
   ```
 - **Collections (`List`, `Vec`, and planned fixed-size `Array`):**
-  - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`car`, `cdr`, `cons`, `append`).
-  - **`(Vec T)` / `[...]`** is `lm`'s dynamically sized, immutable, O(1)-indexed collection with core primitives (`len`, `get`, `set`, `push`) and `Empty.empty?` in `core/vec.x` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
+  - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`first`, `rest`, `conj`, `concat`, `peek`, `pop`, `count`, `nth`, `last`, `reverse`, `take`, `drop`, `to_vec`, plus `Empty.empty?` in `core/list.x`).
+  - **`(Vec T)` / `[...]`** is `lm`'s dynamically sized, immutable, O(1)-indexed collection with Clojure-aligned primitives (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`) and `Empty.empty?` in `core/vec.x` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
   - **Planned fixed-size `(Array T N)`:** When fixed-size arrays are added (e.g. for buffers, matrices, and Go `[N]T` codegen), they will use `(Array T N)` (element type first, compile-time non-negative integer literal `N` or size variable `n` second, e.g. `(Array Int 3)`, `(Array a n)`):
     - Fixed-size arrays are strictly non-growable (`get`, `set`, `len`), zero-initialized to `N` zero-filled elements, and do not guard recursive `struct`/`type` cycles when `N > 0`.
     - `Vec` will provide a `.to_array` message (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
@@ -97,7 +97,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Mutability, Value Semantics & Performance
 
-- **Decision — Immutable by default:** `lm` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, lists (`cons`, `cdr`, `append`), vectors (`push`, `set`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
+- **Decision — Immutable by default:** `lm` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
 - **Why immutable by default fits `lm`:**
   - **AST-as-value & macro safety:** Because quoted AST nodes are runtime values, immutability guarantees user code can never accidentally corrupt quoted code.
   - **Type system simplicity & soundness:** Eliminates mutable-container variance bugs and aliasing hazards without needing borrow checking, lifetimes, or `mut`/`readonly` qualifiers.

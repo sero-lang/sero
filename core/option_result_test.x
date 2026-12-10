@@ -7,11 +7,11 @@ derive [Eq]
 
 anno map_list [(Fn [a] b) (List a)] (List b)
 defn map_list [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map_list f (cdr xs))
+            (map_list f (xs.rest)).conj (f head)
 
 anno check_int [Bool] (Result Int Str)
 defn check_int [flag]
@@ -33,8 +33,8 @@ describe "prelude Option and Result"
             eq (miss.unwrap_or 99) 99
             eq (bound_unwrap 7) 7
             eq (bound_unwrap "fallback") "fallback"
-            eq (-> (car (list 5 6)) (.unwrap_or 0)) 5
-            eq (-> (car '()) (.unwrap_or 0)) 0
+            eq (-> ((list 5 6).first) (.unwrap_or 0)) 5
+            eq (-> (List.first '()) (.unwrap_or 0)) 0
             eq some_flags (list true false true)
             eq none_flags (list false true false)
 

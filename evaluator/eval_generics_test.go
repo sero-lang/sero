@@ -31,7 +31,7 @@ defn unwrap_or [m fallback]
 
 let a (+ (id 40) 2)
 let b (first_of "ok" 999)
-let c (unwrap_or (car (list 10 20)) 0)
+let c (unwrap_or ((list 10 20).first) 0)
 let d (unwrap_or None 7)
 concat (str a) ":" b ":" (str c) ":" (str d)
 `
@@ -46,27 +46,27 @@ concat (str a) ":" b ":" (str c) ":" (str d)
 		code := `
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+            if (pred head) ((filter pred (xs.rest)).conj head) (filter pred (xs.rest))
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
-    match (car xs)
+    match (xs.first)
         None
             acc
         (Some head)
-            reduce f (f acc head) (cdr xs)
+            reduce f (f acc head) (xs.rest)
 
 anno id [a] a
 defn id [x]
@@ -106,19 +106,19 @@ impl Printable Int
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 anno reduce [(Fn [b a] b) b (List a)] b
 defn reduce [f acc xs]
-    match (car xs)
+    match (xs.first)
         None
             acc
         (Some head)
-            reduce f (f acc head) (cdr xs)
+            reduce f (f acc head) (xs.rest)
 
 concat (reduce concat "" (map Printable.show (list 1 2 3))) "|" (reduce concat "" (map Int.show (list 4 5)))
 `
@@ -213,11 +213,11 @@ protocol Foldable [c a]
 impl Foldable IntList Int
     msg fold [xs acc f]
         let items (unwrap xs)
-        match (car items)
+        match (items.first)
             None
                 acc
             (Some head)
-                (IntList (cdr items)).fold (f acc head) f
+                (IntList (items.rest)).fold (f acc head) f
 
 anno append_num [Str Int] Str
 defn append_num [acc n]

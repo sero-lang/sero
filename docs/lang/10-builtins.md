@@ -9,10 +9,14 @@
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `str` | `(Fn [..Any] Str)` — stringify and concatenate values |
-| `car` | `(Fn [(List a)] (Option a))` — first element of a list (`Some x`, or `None` if empty) |
-| `cdr` | `(Fn [(List a)] (List a))` — rest of a list |
-| `cons` | `(Fn [a (List a)] (List a))` — prepend element to a list |
-| `append` | `(Fn [..(List a)] (List a))` — concatenate lists |
+| `List.count` | `(Fn [(List a)] Int)` — number of elements in a list (`xs.count`) |
+| `List.nth` | `(Fn [(List a) Int] (Option a))` — indexed lookup (`xs.nth i`; `None` if out of bounds) |
+| `List.first` / `rest` / `last` | `(Fn [(List a)] (Option a))` / `(Fn [(List a)] (List a))` / `(Fn [(List a)] (Option a))` — head, tail (`'()` on empty), and last element |
+| `List.conj` | `(Fn [(List a) a] (List a))` — immutable copy with element prepended to front (`xs.conj x`, Clojure `PersistentList` semantics) |
+| `List.peek` / `pop` | `(Fn [(List a)] (Option a))` / `(Fn [(List a)] (Option (List a)))` — Clojure stack ops at the front of a list (`None` if empty) |
+| `List.concat` / `reverse` | `(Fn [(List a) (List a)] (List a))` / `(Fn [(List a)] (List a))` — binary concatenation and reversal |
+| `List.take` / `drop` | `(Fn [(List a) Int] (List a))` — take or drop `n` elements (clamped for `n <= 0` or `n >= count`) |
+| `List.to_vec` | `(Fn [(List a)] (Vec a))` — convert list to a vector in order |
 | `Vec.count` | `(Fn [(Vec a)] Int)` — number of elements in a vector (`v.count`) |
 | `Vec.nth` | `(Fn [(Vec a) Int] (Option a))` — indexed lookup (`v.nth i`; `None` if out of bounds) |
 | `Vec.assoc` | `(Fn [(Vec a) Int a] (Option (Vec a)))` — immutable copy with index `i` updated (`v.assoc i x`; `None` if out of bounds) |
@@ -59,7 +63,7 @@
 
 - **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive`
 - **Prelude Enums** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`)
-- **Protocols** ([core/empty.x](../../core/empty.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(Vec a)`, `Str`, and unnamed `Struct`)
+- **Protocols** ([core/empty.x](../../core/empty.x), [core/list.x](../../core/list.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, and unnamed `Struct`)
 
 ## Standard Testing Module (`core/testing`)
 

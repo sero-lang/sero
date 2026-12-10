@@ -84,7 +84,7 @@ defn use_shadow [x]
 		code := `
 anno head_or_zero [..Int] Int
 defn head_or_zero [..xs]
-    match (car xs)
+    match (xs.first)
         None
             0
         (Some h)
@@ -92,7 +92,7 @@ defn head_or_zero [..xs]
 
 anno join_with_prefix [Str ..Str] Str
 defn join_with_prefix [prefix ..parts]
-    match (car parts)
+    match (parts.first)
         (Some first)
             concat prefix ":" first
         None
@@ -249,7 +249,7 @@ func BenchmarkCarCdrLargeList(b *testing.B) {
 	}
 	env.Set("big_list", &ast.List{Value: elems, Type: ast.AListType})
 
-	callP := parser.NewParser(`car (cdr big_list)`)
+	callP := parser.NewParser(`(big_list.rest).first`)
 	callP.Parse()
 	expanded, err := MacroExpand(callP.Program, env, nil)
 	if err != nil {

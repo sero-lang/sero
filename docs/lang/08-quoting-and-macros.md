@@ -8,7 +8,7 @@
 
 ```lisp
 quote (1 2 (a b))
-car '(1 2 3)
+List.first '(1 2 3)
 
 let x 5
 `+ ~x 1

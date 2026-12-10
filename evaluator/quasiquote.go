@@ -47,6 +47,28 @@ var (
 		},
 	}
 
+	qqSpliceListBuiltin = &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__qq_list_splice"},
+		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+			elems := make([]ast.Node, 0, len(args))
+			for _, arg := range args {
+				seq, ok := arg.(*ast.List)
+				if !ok {
+					return nil, &EvalError{
+						Token:    arg.GetToken(),
+						ErrorMsg: fmt.Sprintf("unquote-splicing in list requires a List, got %s", ast.DescribeValueType(arg)),
+					}
+				}
+				elems = append(elems, seq.Value...)
+			}
+			return &ast.List{
+				Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+				Value: elems,
+				Type:  ast.AListType,
+			}, nil
+		},
+	}
+
 	qqBuildStructBuiltin = &ast.BuiltIn{
 		Token: &tokens.Token{Type: "builtin", Literal: "__qq_struct"},
 		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -187,21 +209,23 @@ func lowerSeqSyntaxQuote(elems []ast.Node, isVec bool, env *ast.Environment) ast
 		return call
 	}
 
-	headName := "list"
 	if hasSpread {
-		headName = "append"
+		call.Value = append(call.Value, qqSpliceListBuiltin)
+		for i, v := range values {
+			if !isSpread[i] {
+				call.Value = append(call.Value, wrapSingleList(v))
+			} else {
+				call.Value = append(call.Value, v)
+			}
+		}
+		return call
 	}
+
 	call.Value = append(call.Value, &ast.Symbol{
-		Token: &tokens.Token{Type: tokens.SYMBOL, Literal: headName},
-		Value: headName,
+		Token: &tokens.Token{Type: tokens.SYMBOL, Literal: "list"},
+		Value: "list",
 		Type:  ast.ASymbolType,
 	})
-	for i, v := range values {
-		if hasSpread && !isSpread[i] {
-			call.Value = append(call.Value, wrapSingleList(v))
-		} else {
-			call.Value = append(call.Value, v)
-		}
-	}
+	call.Value = append(call.Value, values...)
 	return call
 }

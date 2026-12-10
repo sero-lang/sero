@@ -57,7 +57,7 @@ match (parse src)
         e
     (Ok prog)
         let h (Holder {:ast prog})
-        match (car (h :ast))
+        match ((h :ast).first)
             None
                 ""
             (Some head)

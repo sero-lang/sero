@@ -27,23 +27,23 @@ impl User
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 anno join [(List Str)] Str
 defn join [xs]
-    match (car xs)
+    match (xs.first)
         None
             ""
         (Some head)
-            match (car (cdr xs))
+            match ((xs.rest).first)
                 None
                     head
                 (Some _)
-                    concat head "," (join (cdr xs))
+                    concat head "," (join (xs.rest))
 
 let a (User {:name "alice" :age 30})
 let b (User {:name "bob" :age 25})
@@ -122,11 +122,11 @@ concat (u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_upda
 		code := `
 anno filter [(Fn [a] Bool) (List a)] (List a)
 defn filter [pred xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            if (pred head) (cons head (filter pred (cdr xs))) (filter pred (cdr xs))
+            if (pred head) ((filter pred (xs.rest)).conj head) (filter pred (xs.rest))
 
 let eq1 1.=
 let ones (filter 1.= (list 1 2 1 3 1))
@@ -238,11 +238,11 @@ import ` + modelModName + ` [User]
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (f head) (map f (cdr xs))
+            (map f (xs.rest)).conj (f head)
 
 let u1 (User {:name "alice"})
 let u2 (User {:name "bob"})

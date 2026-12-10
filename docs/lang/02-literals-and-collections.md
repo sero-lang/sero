@@ -12,6 +12,19 @@
 | List | `'(1 2 3)`, `(list 1 2 3)` | `List` |
 | Struct | `{:name "alice" :age 30}` | `Struct` |
 
+## Core `List` Messages
+
+Lists are immutable sequential collections with Clojure-aligned messages (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`) and `Empty.empty?` from [core/list.x](../../core/list.x):
+
+```lisp
+let xs (list 10 20 30)
+xs.count        ; -> 3
+xs.first        ; -> (Some 10)
+xs.rest         ; -> ( 20 30 )
+xs.conj 5       ; -> ( 5 10 20 30 ) (prepends; xs remains ( 10 20 30 ))
+xs.to_vec       ; -> [ 10 20 30 ]
+```
+
 ## Core `Vec` Messages
 
 Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned messages (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):

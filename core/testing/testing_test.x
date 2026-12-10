@@ -9,19 +9,19 @@ impl Eq Score
 
 anno result_names [(List CaseResult)] (List Str)
 defn result_names [xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (head :name) (result_names (cdr xs))
+            (result_names (xs.rest)).conj (head :name)
 
 anno result_statuses [(List CaseResult)] (List Bool)
 defn result_statuses [xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            cons (head.passed?) (result_statuses (cdr xs))
+            (result_statuses (xs.rest)).conj (head.passed?)
 
 describe "core/testing"
     describe "pass and fail"
@@ -39,8 +39,8 @@ describe "core/testing"
 
     describe "eq and neq"
         test "eq passes across primitives, collections, structs, Option, and custom Eq"
-            let maybe_hit (car (list 10 20))
-            let maybe_miss (car '())
+            let maybe_hit ((list 10 20).first)
+            let maybe_miss (List.first '())
             all
                 eq 42 42
                 eq "hello" "hello"
@@ -85,7 +85,7 @@ describe "core/testing"
             let bad_none (is_none (Some 99))
             all
                 is_none None
-                is_none (car '())
+                is_none (List.first '())
                 is_false (bad_none.passed?)
                 eq (bad_none.messages) (list "expected None, got (Some 99)")
 
@@ -121,9 +121,9 @@ describe "core/testing"
                     + 5
                     eq 99
             let empty_fail (Failure {:msg "" :line 0 :col 0})
-            let f1 ((car (first_bad.failures)).unwrap_or empty_fail)
-            let f2 ((car (second_bad.failures)).unwrap_or empty_fail)
-            let f3 ((car (piped_bad.failures)).unwrap_or empty_fail)
+            let f1 (((first_bad.failures).first).unwrap_or empty_fail)
+            let f2 (((second_bad.failures).first).unwrap_or empty_fail)
+            let f3 (((piped_bad.failures).first).unwrap_or empty_fail)
             all
                 eq (f1 :msg) "expected 2, got 1"
                 neq (f1 :line) 0

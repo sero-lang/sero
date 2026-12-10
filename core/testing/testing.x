@@ -14,11 +14,11 @@ derive [Eq]
 
 anno failure_messages [(List Failure)] (List Str)
 defn failure_messages [fs]
-    match (car fs)
+    match (fs.first)
         None
             '()
         (Some head)
-            cons (head :msg) (failure_messages (cdr fs))
+            (failure_messages (fs.rest)).conj (head :msg)
 
 type Check (List Failure)
 
@@ -142,11 +142,11 @@ defmacro is_none [val]
 
 anno collect_checks [(List Check)] (List Failure)
 defn collect_checks [checks]
-    match (car checks)
+    match (checks.first)
         None
             '()
         (Some head)
-            append (unwrap head) (collect_checks (cdr checks))
+            (unwrap head).concat (collect_checks (checks.rest))
 
 anno all [..Check] Check
 defn all [..checks]
@@ -154,11 +154,11 @@ defn all [..checks]
 
 anno prefix_all [Str (List Failure)] (List Failure)
 defn prefix_all [prefix fs]
-    match (car fs)
+    match (fs.first)
         None
             '()
         (Some head)
-            cons (Failure {:msg (concat prefix ": " (head :msg)) :line (head :line) :col (head :col)}) (prefix_all prefix (cdr fs))
+            (prefix_all prefix (fs.rest)).conj (Failure {:msg (concat prefix ": " (head :msg)) :line (head :line) :col (head :col)})
 
 anno label [Str Check] Check
 defn label [msg (Check fs)]
@@ -187,11 +187,11 @@ defn join_path [prefix name]
 
 anno map_concat [(Fn [a] (List b)) (List a)] (List b)
 defn map_concat [f xs]
-    match (car xs)
+    match (xs.first)
         None
             '()
         (Some head)
-            append (f head) (map_concat f (cdr xs))
+            (f head).concat (map_concat f (xs.rest))
 
 anno run_prefixed [Str Test] (List CaseResult)
 defn run_prefixed [prefix item]
@@ -204,19 +204,19 @@ defn run_prefixed [prefix item]
 
 anno count_passed [(List CaseResult)] Int
 defn count_passed [results]
-    match (car results)
+    match (results.first)
         None
             0
         (Some head)
-            + (if (head.passed?) 1 0) (count_passed (cdr results))
+            + (if (head.passed?) 1 0) (count_passed (results.rest))
 
 anno count_failed [(List CaseResult)] Int
 defn count_failed [results]
-    match (car results)
+    match (results.first)
         None
             0
         (Some head)
-            + (if (head.passed?) 0 1) (count_failed (cdr results))
+            + (if (head.passed?) 0 1) (count_failed (results.rest))
 
 anno run [Test] Summary
 defn run [t]
@@ -231,16 +231,16 @@ defn format_failure [{:msg msg :line line :col col}]
 
 anno print_failures [(List Failure)] Nil
 defn print_failures [fs]
-    match (car fs)
+    match (fs.first)
         None
             Nil
         (Some head)
             println "        " (format_failure head)
-            print_failures (cdr fs)
+            print_failures (fs.rest)
 
 anno print_results [(List CaseResult)] Nil
 defn print_results [results]
-    match (car results)
+    match (results.first)
         None
             Nil
         (Some head)
@@ -249,7 +249,7 @@ defn print_results [results]
                 do
                     println "    FAIL: " (head :name)
                     print_failures (head :failures)
-            print_results (cdr results)
+            print_results (results.rest)
 
 anno report [Test] Summary
 defn report [t]

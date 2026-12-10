@@ -234,11 +234,11 @@ defn sum_tree [t]
         (Int n)
             n
         (List xs)
-            match (car xs)
+            match (xs.first)
                 None
                     0
                 (Some head)
-                    + (sum_tree head) (sum_tree (cdr xs))
+                    + (sum_tree head) (sum_tree (xs.rest))
 
 sum_tree (list 1 (list 2 3) (list 4 (list 5)))
 `
