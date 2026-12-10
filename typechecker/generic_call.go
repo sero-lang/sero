@@ -112,8 +112,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 				return nil, err
 			}
 			resolveSubstTransitive(subst)
-			expected = ast.SubstituteType(paramForArg(i), subst)
-			if err := c.unify(expected, inferredFn, subst, freshVars, emptyContainerVars, env); err != nil {
+			if err := c.unify(paramForArg(i), inferredFn, subst, freshVars, emptyContainerVars, env); err != nil {
 				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
 			continue

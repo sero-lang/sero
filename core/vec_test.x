@@ -191,3 +191,43 @@ describe "core/vec"
                     (Some f)
                         f
             eq (+ (f1 5) (f2 5)) 21
+        test "map, filter, reduce, and each"
+            import core/conc [Chan]
+            anno inc [Int] Int
+            defn inc [x] (+ x 1)
+            anno even? [Int] Bool
+            defn even? [x]
+                match (x.rem 2)
+                    (Some r)
+                        = r 0
+                    None
+                        false
+            let xs [1 2 3 4]
+            let piped
+                -> [1 2 3 4 5]
+                    .filter (fn [x] (x.> 1))
+                    .map (fn [x] (x.* 10))
+                    .reduce 0 +
+            let ch ((Chan Int) 4)
+            let each_res
+                [10 20 30].each
+                    fn [x]
+                        let _ (ch.send x)
+                        Nil
+            let _ (ch.close)
+            let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+            all
+                eq (xs.map (fn [x] (x.* 2))) [2 4 6 8]
+                eq (xs.map (fn [x] (str x))) ["1" "2" "3" "4"]
+                eq (xs.map 10.+) [11 12 13 14]
+                eq (Vec.map [] inc) []
+                eq (xs.filter even?) [2 4]
+                eq (Vec.filter [] even?) []
+                eq (xs.reduce 0 +) 10
+                eq ([].reduce 42 +) 42
+                eq (xs.reduce [] (fn [acc x] (acc.conj (+ x 10)))) [11 12 13 14]
+                eq (xs.reduce None (fn [_ x] (Some x))) (Some 4)
+                eq piped 140
+                eq each_res Nil
+                eq seen [(Some 10) (Some 20) (Some 30) None]
+                eq xs [1 2 3 4]

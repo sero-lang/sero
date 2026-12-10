@@ -83,3 +83,46 @@ describe "core/list"
                 eq ((list).to_vec) []
                 eq piped (list 5 4 3)
                 eq xs (list 1 2 3 4)
+
+        test "map, filter, reduce, and each"
+            import core/conc [Chan]
+            anno inc [Int] Int
+            defn inc [x] (+ x 1)
+            anno even? [Int] Bool
+            defn even? [x]
+                match (x.rem 2)
+                    (Some r)
+                        = r 0
+                    None
+                        false
+            let xs (list 1 2 3 4)
+            let piped
+                -> (list 1 2 3 4 5)
+                    .filter (fn [x] (x.> 1))
+                    .map (fn [x] (x.* 10))
+                    .reduce 0 +
+            let ch ((Chan Int) 4)
+            let each_res
+                (list 10 20 30).each
+                    fn [x]
+                        let _ (ch.send x)
+                        Nil
+            let _ (ch.close)
+            let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+            let struct_keys (({:a 1 :b 2}.entries).map (fn [[k _]] (k.name)))
+            all
+                eq (xs.map (fn [x] (x.* 2))) (list 2 4 6 8)
+                eq (xs.map (fn [x] (str x))) (list "1" "2" "3" "4")
+                eq (xs.map 10.+) (list 11 12 13 14)
+                eq (List.map '() inc) '()
+                eq (xs.filter even?) (list 2 4)
+                eq (List.filter '() even?) '()
+                eq (xs.reduce 0 +) 10
+                eq ((list).reduce 42 +) 42
+                eq (xs.reduce '() (fn [acc x] (acc.conj (+ x 10)))) (list 14 13 12 11)
+                eq (xs.reduce None (fn [_ x] (Some x))) (Some 4)
+                eq piped 140
+                eq each_res Nil
+                eq seen [(Some 10) (Some 20) (Some 30) None]
+                eq struct_keys (list "a" "b")
+                eq xs (list 1 2 3 4)

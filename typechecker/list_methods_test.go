@@ -133,4 +133,169 @@ func TestListMethodsStaticTypesAndSelectors(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("HOFs: map, filter, reduce, and each static inference", func(t *testing.T) {
+		cases := []struct {
+			name string
+			code string
+			want string
+		}{
+			{
+				name: "map with unannotated fn preserving type",
+				code: `(list 1 2 3).map (fn [x] (+ x 1))`,
+				want: "(List Int)",
+			},
+			{
+				name: "map changing element type",
+				code: `(list 1 2 3).map (fn [x] (str x))`,
+				want: "(List Str)",
+			},
+			{
+				name: "map with Some constructor",
+				code: `(list 1 2 3).map Some`,
+				want: "(List (Option Int))",
+			},
+			{
+				name: "map with bound method",
+				code: `(list 1 2 3).map 10.+`,
+				want: "(List Int)",
+			},
+			{
+				name: "map with protocol method",
+				code: `
+protocol Printable [a]
+    anno show [a] Str
+impl Printable Int
+    msg show [n]
+        str n
+(list 1 2 3).map Printable.show
+`,
+				want: "(List Str)",
+			},
+			{
+				name: "unbound List.map on empty list with typed fn",
+				code: `
+anno inc [Int] Int
+defn inc [x] (+ x 1)
+List.map '() inc
+`,
+				want: "(List Int)",
+			},
+			{
+				name: "filter with unannotated predicate",
+				code: `(list 1 2 3 4).filter (fn [x] (x.> 2))`,
+				want: "(List Int)",
+			},
+			{
+				name: "chained filter and map",
+				code: `((list 1 2 3 4).filter (fn [x] (x.> 1))).map (fn [x] (str x))`,
+				want: "(List Str)",
+			},
+			{
+				name: "reduce with anonymous fn",
+				code: `(list 1 2 3).reduce 0 (fn [acc x] (+ acc x))`,
+				want: "Int",
+			},
+			{
+				name: "reduce with variadic builtin +",
+				code: `(list 1 2 3).reduce 0 +`,
+				want: "Int",
+			},
+			{
+				name: "reduce with empty list accumulator upgrades to (List Int)",
+				code: `(list 1 2 3).reduce '() (fn [acc x] (acc.conj (+ x 1)))`,
+				want: "(List Int)",
+			},
+			{
+				name: "reduce with None accumulator upgrades to (Option Int)",
+				code: `(list 1 2 3).reduce None (fn [_ x] (Some x))`,
+				want: "(Option Int)",
+			},
+			{
+				name: "unbound List.reduce",
+				code: `List.reduce (list 1 2 3) 0 +`,
+				want: "Int",
+			},
+			{
+				name: "each with variadic println",
+				code: `(list 1 2 3).each println`,
+				want: "Nil",
+			},
+			{
+				name: "each with anonymous fn returning Nil",
+				code: `(list 1 2 3).each (fn [x] (println x))`,
+				want: "Nil",
+			},
+			{
+				name: "unbound List.each",
+				code: `List.each (list 1 2 3) println`,
+				want: "Nil",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := checkCode(t, tc.code)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, ast.TypeName(got))
+			})
+		}
+	})
+
+	t.Run("HOF errors: arity, strict Bool filter, strict Nil each, accumulator mismatch, nominal isolation", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			code    string
+			wantErr string
+		}{
+			{
+				name:    "filter predicate must return Bool",
+				code:    `(list 1 2 3).filter (fn [x] x)`,
+				wantErr: "expected Bool, got Int",
+			},
+			{
+				name:    "each callback must return Nil",
+				code:    `(list 1 2 3).each (fn [x] (+ x 1))`,
+				wantErr: "expected Nil, got Int",
+			},
+			{
+				name:    "map callback wrong arity",
+				code:    `(list 1 2 3).map (fn [a b] (+ a b))`,
+				wantErr: "fn has 2 parameter(s)",
+			},
+			{
+				name:    "reduce callback wrong arity",
+				code:    `(list 1 2 3).reduce 0 (fn [x] x)`,
+				wantErr: "fn has 1 parameter(s)",
+			},
+			{
+				name:    "reduce callback mismatched accumulator return type",
+				code:    `(list 1 2 3).reduce 0 (fn [acc x] (str x))`,
+				wantErr: "expected Int, got Str",
+			},
+			{
+				name:    "map non-callable argument",
+				code:    `(list 1 2 3).map 42`,
+				wantErr: "List.map: argument 2: expected",
+			},
+			{
+				name:    "strict nominal wrapper does not inherit List.map",
+				code:    "type Items (List Int)\n(Items (list 1 2)).map (fn [x] x)",
+				wantErr: "type Items has no message 'map'",
+			},
+			{
+				name:    "protocol method cannot collide with built-in List.reduce",
+				code:    "protocol Reducible [a]\n    anno reduce [a Int (Fn [Int Int] Int)] Int\nimpl Reducible (List Int)\n    msg reduce [xs init f]\n        init",
+				wantErr: "protocol message 'reduce' collides with built-in message 'reduce' on List",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := checkCode(t, tc.code)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+			})
+		}
+	})
 }

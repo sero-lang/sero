@@ -21,6 +21,10 @@ type BuiltinVecHandlers struct {
 	Drop    BuiltInEnvFn
 	Subvec  BuiltInEnvFn
 	ToList  BuiltInEnvFn
+	Map     BuiltInCtxFn
+	Filter  BuiltInCtxFn
+	Reduce  BuiltInCtxFn
+	Each    BuiltInCtxFn
 }
 
 // NewBuiltinVecMethods builds the built-in inherent method table for `Vec`:
@@ -39,6 +43,10 @@ type BuiltinVecHandlers struct {
 //   - drop    : (Fn [(Vec a) Int] (Vec a))
 //   - subvec  : (Fn [(Vec a) Int Int] (Option (Vec a)))
 //   - to_list : (Fn [(Vec a)] (List a))
+//   - map     : (Fn [(Vec a) (Fn [a] b)] (Vec b))
+//   - filter  : (Fn [(Vec a) (Fn [a] Bool)] (Vec a))
+//   - reduce  : (Fn [(Vec a) b (Fn [b a] b)] b)
+//   - each    : (Fn [(Vec a) (Fn [a] Nil)] Nil)
 func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMethod {
 	ConnectCircularReferences()
 
@@ -48,10 +56,17 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 	}
 
 	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
+	tvB := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "b"}, Name: "b"}
 	vecOfA := &VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: tvA}
+	vecOfB := &VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: tvB}
 	listOfA := &ListType{Token: &tokens.Token{Type: "builtin", Literal: "List"}, ElementType: tvA}
 	optOfA := OptionOf(tvA)
 	optVecOfA := OptionOf(vecOfA)
+	fnTok := &tokens.Token{Type: "builtin", Literal: "Fn"}
+	fnAtoB := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: tvB}
+	fnAtoBool := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: ABoolType}
+	fnBAtoB := &FnType{Token: fnTok, Args: []TypeAsserter{tvB, tvA}, ReturnType: tvB}
+	fnAtoNil := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: ANilType}
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
 		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}
@@ -61,6 +76,25 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 			bi = &BuiltIn{
 				Token:     tok,
 				EnvEvalFn: fn,
+				Type:      sig,
+			}
+		}
+		return &InherentMethod{
+			Token:   tok,
+			Name:    name,
+			BuiltIn: bi,
+			Sig:     sig,
+		}
+	}
+
+	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}
+		sig.Token = tok
+		var bi *BuiltIn
+		if fn != nil {
+			bi = &BuiltIn{
+				Token:     tok,
+				CtxEvalFn: fn,
 				Type:      sig,
 			}
 		}
@@ -148,5 +182,25 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 			Args:       []TypeAsserter{vecOfA},
 			ReturnType: listOfA,
 		}, h.ToList),
+		"map": makeCtxMethod("map", &FnType{
+			TypeParams: []string{"a", "b"},
+			Args:       []TypeAsserter{vecOfA, fnAtoB},
+			ReturnType: vecOfB,
+		}, h.Map),
+		"filter": makeCtxMethod("filter", &FnType{
+			TypeParams: []string{"a"},
+			Args:       []TypeAsserter{vecOfA, fnAtoBool},
+			ReturnType: vecOfA,
+		}, h.Filter),
+		"reduce": makeCtxMethod("reduce", &FnType{
+			TypeParams: []string{"a", "b"},
+			Args:       []TypeAsserter{vecOfA, tvB, fnBAtoB},
+			ReturnType: tvB,
+		}, h.Reduce),
+		"each": makeCtxMethod("each", &FnType{
+			TypeParams: []string{"a"},
+			Args:       []TypeAsserter{vecOfA, fnAtoNil},
+			ReturnType: ANilType,
+		}, h.Each),
 	}
 }

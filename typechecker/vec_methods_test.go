@@ -265,4 +265,183 @@ let g0_res (g0 0)
 			})
 		}
 	})
+
+	t.Run("HOFs: map, filter, reduce, and each static inference", func(t *testing.T) {
+		cases := []struct {
+			name string
+			code string
+			want string
+		}{
+			{
+				name: "map with unannotated fn preserving type",
+				code: `[1 2 3].map (fn [x] (+ x 1))`,
+				want: "(Vec Int)",
+			},
+			{
+				name: "map changing element type",
+				code: `[1 2 3].map (fn [x] (str x))`,
+				want: "(Vec Str)",
+			},
+			{
+				name: "map with Some constructor",
+				code: `[1 2 3].map Some`,
+				want: "(Vec (Option Int))",
+			},
+			{
+				name: "map with bound method",
+				code: `[1 2 3].map 10.+`,
+				want: "(Vec Int)",
+			},
+			{
+				name: "map with protocol method",
+				code: `
+protocol Printable [a]
+    anno show [a] Str
+impl Printable Int
+    msg show [n]
+        str n
+[1 2 3].map Printable.show
+`,
+				want: "(Vec Str)",
+			},
+			{
+				name: "map with struct destructuring in fn",
+				code: `
+struct User {:name Str :age Int}
+let users [(User {:name "a" :age 1}) (User {:name "b" :age 2})]
+users.map (fn [(User {:name n})] n)
+`,
+				want: "(Vec Str)",
+			},
+			{
+				name: "unbound Vec.map on empty vec with typed fn",
+				code: `
+anno inc [Int] Int
+defn inc [x] (+ x 1)
+Vec.map [] inc
+`,
+				want: "(Vec Int)",
+			},
+			{
+				name: "filter with unannotated predicate",
+				code: `[1 2 3 4].filter (fn [x] (x.> 2))`,
+				want: "(Vec Int)",
+			},
+			{
+				name: "chained filter and map",
+				code: `([1 2 3 4].filter (fn [x] (x.> 1))).map (fn [x] (str x))`,
+				want: "(Vec Str)",
+			},
+			{
+				name: "reduce with anonymous fn",
+				code: `[1 2 3].reduce 0 (fn [acc x] (+ acc x))`,
+				want: "Int",
+			},
+			{
+				name: "reduce with variadic builtin +",
+				code: `[1 2 3].reduce 0 +`,
+				want: "Int",
+			},
+			{
+				name: "reduce changing accumulator type to Str",
+				code: `[1 2 3].reduce "" (fn [acc x] (concat acc (str x)))`,
+				want: "Str",
+			},
+			{
+				name: "reduce with empty vec accumulator upgrades to (Vec Int)",
+				code: `[1 2 3].reduce [] (fn [acc x] (acc.conj (+ x 1)))`,
+				want: "(Vec Int)",
+			},
+			{
+				name: "reduce with None accumulator upgrades to (Option Int)",
+				code: `[1 2 3].reduce None (fn [_ x] (Some x))`,
+				want: "(Option Int)",
+			},
+			{
+				name: "unbound Vec.reduce",
+				code: `Vec.reduce [1 2 3] 0 +`,
+				want: "Int",
+			},
+			{
+				name: "each with variadic println",
+				code: `[1 2 3].each println`,
+				want: "Nil",
+			},
+			{
+				name: "each with anonymous fn returning Nil",
+				code: `[1 2 3].each (fn [x] (println x))`,
+				want: "Nil",
+			},
+			{
+				name: "unbound Vec.each",
+				code: `Vec.each [1 2 3] println`,
+				want: "Nil",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := checkCode(t, tc.code)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, ast.TypeName(got))
+			})
+		}
+	})
+
+	t.Run("HOF errors: arity, strict Bool filter, strict Nil each, accumulator mismatch, nominal isolation", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			code    string
+			wantErr string
+		}{
+			{
+				name:    "filter predicate must return Bool",
+				code:    `[1 2 3].filter (fn [x] x)`,
+				wantErr: "expected Bool, got Int",
+			},
+			{
+				name:    "each callback must return Nil",
+				code:    `[1 2 3].each (fn [x] (+ x 1))`,
+				wantErr: "expected Nil, got Int",
+			},
+			{
+				name:    "map callback wrong arity",
+				code:    `[1 2 3].map (fn [a b] (+ a b))`,
+				wantErr: "fn has 2 parameter(s)",
+			},
+			{
+				name:    "reduce callback wrong arity",
+				code:    `[1 2 3].reduce 0 (fn [x] x)`,
+				wantErr: "fn has 1 parameter(s)",
+			},
+			{
+				name:    "reduce callback mismatched accumulator return type",
+				code:    `[1 2 3].reduce 0 (fn [acc x] (str x))`,
+				wantErr: "expected Int, got Str",
+			},
+			{
+				name:    "map non-callable argument",
+				code:    `[1 2 3].map 42`,
+				wantErr: "Vec.map: argument 2: expected",
+			},
+			{
+				name:    "strict nominal wrapper does not inherit Vec.map",
+				code:    "type Scores (Vec Int)\n(Scores [1 2]).map (fn [x] x)",
+				wantErr: "type Scores has no message 'map'",
+			},
+			{
+				name:    "protocol method cannot collide with built-in Vec.map",
+				code:    "protocol Mappable [a]\n    anno map [a (Fn [Int] Int)] a\nimpl Mappable (Vec Int)\n    msg map [v f]\n        v",
+				wantErr: "protocol message 'map' collides with built-in message 'map' on Vec",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := checkCode(t, tc.code)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+			})
+		}
+	})
 }

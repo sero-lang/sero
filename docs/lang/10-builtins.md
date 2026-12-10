@@ -17,6 +17,9 @@
 | `List.concat` / `reverse` | `(Fn [(List a) (List a)] (List a))` / `(Fn [(List a)] (List a))` — binary concatenation and reversal |
 | `List.take` / `drop` | `(Fn [(List a) Int] (List a))` — take or drop `n` elements (clamped for `n <= 0` or `n >= count`) |
 | `List.to_vec` | `(Fn [(List a)] (Vec a))` — convert list to a vector in order |
+| `List.map` / `filter` | `(Fn [(List a) (Fn [a] b)] (List b))` / `(Fn [(List a) (Fn [a] Bool)] (List a))` — eager order-preserving map and filter |
+| `List.reduce` | `(Fn [(List a) b (Fn [b a] b)] b)` — left fold (`xs.reduce init f`) |
+| `List.each` | `(Fn [(List a) (Fn [a] Nil)] Nil)` — eager side-effecting iteration in order (`xs.each f`) |
 | `Vec.count` | `(Fn [(Vec a)] Int)` — number of elements in a vector (`v.count`) |
 | `Vec.nth` | `(Fn [(Vec a) Int] (Option a))` — indexed lookup (`v.nth i`; `None` if out of bounds) |
 | `Vec.assoc` | `(Fn [(Vec a) Int a] (Option (Vec a)))` — immutable copy with index `i` updated (`v.assoc i x`; `None` if out of bounds) |
@@ -27,6 +30,9 @@
 | `Vec.take` / `drop` | `(Fn [(Vec a) Int] (Vec a))` — take or drop `n` elements (clamped for `n <= 0` or `n >= count`) |
 | `Vec.subvec` | `(Fn [(Vec a) Int Int] (Option (Vec a)))` — half-open slice `[start, end)` (`None` if out of bounds) |
 | `Vec.to_list` | `(Fn [(Vec a)] (List a))` — convert vector to a list in order |
+| `Vec.map` / `filter` | `(Fn [(Vec a) (Fn [a] b)] (Vec b))` / `(Fn [(Vec a) (Fn [a] Bool)] (Vec a))` — eager order-preserving map and filter |
+| `Vec.reduce` | `(Fn [(Vec a) b (Fn [b a] b)] b)` — left fold (`v.reduce init f`) |
+| `Vec.each` | `(Fn [(Vec a) (Fn [a] Nil)] Nil)` — eager side-effecting iteration in order (`v.each f`) |
 | `Str.count` | `(Fn [Str] Int)` — Unicode rune count (`s.count`) |
 | `Str.starts_with?` / `ends_with?` / `includes?` | `(Fn [Str Str] Bool)` — prefix, suffix, and substring predicates |
 | `Str.blank?` | `(Fn [Str] Bool)` — `true` if empty or whitespace-only |

@@ -14,31 +14,39 @@
 
 ## Core `List` Messages
 
-Lists are immutable sequential collections with Clojure-aligned messages (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`) and `Empty.empty?` from [core/list.x](../../core/list.x):
+Lists are immutable sequential collections with Clojure-aligned messages (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/list.x](../../core/list.x):
 
 ```lisp
 let xs (list 10 20 30)
-xs.count        ; -> 3
-xs.first        ; -> (Some 10)
-xs.rest         ; -> ( 20 30 )
-xs.conj 5       ; -> ( 5 10 20 30 ) (prepends; xs remains ( 10 20 30 ))
-xs.to_vec       ; -> [ 10 20 30 ]
+xs.count                        ; -> 3
+xs.first                        ; -> (Some 10)
+xs.rest                         ; -> ( 20 30 )
+xs.conj 5                       ; -> ( 5 10 20 30 ) (prepends; xs remains ( 10 20 30 ))
+xs.map (fn [x] (+ x 1))         ; -> ( 11 21 31 )
+xs.filter (fn [x] (x.> 15))     ; -> ( 20 30 )
+xs.reduce 0 +                   ; -> 60
+xs.each println                 ; prints 10, 20, 30 -> Nil
+xs.to_vec                       ; -> [ 10 20 30 ]
 ```
 
 ## Core `Vec` Messages
 
-Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned messages (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
+Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned messages (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
 
 ```lisp
 let v [10 20 30]
-v.count         ; -> 3
-v.empty?        ; -> false
-[].empty?       ; -> true
-v.nth 1         ; -> (Some 20) (Option Int; None if out of bounds)
-v.conj 40       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
-v.assoc 1 99    ; -> (Some [ 10 99 30 ]) (Option (Vec Int); None if out of bounds)
-v.subvec 1 3    ; -> (Some [ 20 30 ])
-v.to_list       ; -> ( 10 20 30 )
+v.count                         ; -> 3
+v.empty?                        ; -> false
+[].empty?                       ; -> true
+v.nth 1                         ; -> (Some 20) (Option Int; None if out of bounds)
+v.conj 40                       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
+v.assoc 1 99                    ; -> (Some [ 10 99 30 ]) (Option (Vec Int); None if out of bounds)
+v.subvec 1 3                    ; -> (Some [ 20 30 ])
+v.map (fn [x] (x.* 2))          ; -> [ 20 40 60 ]
+v.filter (fn [x] (x.> 15))      ; -> [ 20 30 ]
+v.reduce 0 +                    ; -> 60
+v.each println                  ; prints 10, 20, 30 -> Nil
+v.to_list                       ; -> ( 10 20 30 )
 ```
 
 ## Core `Str`, `Int`, `Bool`, and `Struct` Messages

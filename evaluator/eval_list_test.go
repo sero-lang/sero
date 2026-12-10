@@ -84,4 +84,68 @@ list
 			assert.Contains(t, err.Error(), "Undeclared function")
 		}
 	})
+
+	t.Run("HOFs: map, filter, reduce, and each", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [->]
+import core/conc [Chan]
+
+protocol Printable [a]
+    anno show [a] Str
+impl Printable Int
+    msg show [n]
+        concat "#" (str n)
+
+anno inc [Int] Int
+defn inc [x] (+ x 1)
+
+anno even? [Int] Bool
+defn even? [x]
+    match (x.rem 2)
+        (Some r)
+            = r 0
+        None
+            false
+
+let xs (list 1 2 3 4)
+let mapped (xs.map (fn [x] (x.* 2)))
+let mapped_str (xs.map Printable.show)
+let mapped_bound (xs.map 10.+)
+let mapped_some ((list 1 2).map Some)
+let mapped_empty (List.map '() inc)
+let filtered (xs.filter even?)
+let filtered_empty (List.filter '() even?)
+let sum (xs.reduce 0 +)
+let sum_empty ((list).reduce 42 +)
+let built (xs.reduce '() (fn [acc x] (acc.conj (+ x 10))))
+let last_opt (xs.reduce None (fn [_ x] (Some x)))
+let piped
+    -> (list 1 2 3 4 5)
+        .filter (fn [x] (x.> 1))
+        .map (fn [x] (x.* 10))
+        .reduce 0 +
+
+let ch ((Chan Int) 4)
+anno send_one [Int] Nil
+defn send_one [x]
+    let _ (ch.send x)
+    Nil
+let each_res
+    (list 10 20 30).each
+        fn [x]
+            let _ (ch.send x)
+            Nil
+let empty_each (List.each '() send_one)
+let _ (ch.close)
+let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+
+list mapped mapped_str mapped_bound mapped_some mapped_empty filtered filtered_empty sum sum_empty built last_opt piped each_res empty_each seen xs
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t,
+			`( ( 2 4 6 8 ) ( #1 #2 #3 #4 ) ( 11 12 13 14 ) ( (Some 1) (Some 2) ) ( ) ( 2 4 ) ( ) 10 42 ( 14 13 12 11 ) (Some 4) 140 Nil Nil [ (Some 10) (Some 20) (Some 30) None ] ( 1 2 3 4 ) )`,
+			val.String())
+	})
 }

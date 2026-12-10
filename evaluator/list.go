@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/sero-lang/lm/ast"
@@ -207,6 +208,105 @@ func listToVecBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return cloneVecSlice(nil, l.Value), nil
 }
 
+func listMapBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	l, err := requireListArg("map", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	fn := args[1]
+	callTok := fn.GetToken()
+	tc := TaskCtxFromContext(ctx)
+	out := make([]ast.Node, len(l.Value))
+	for i, elem := range l.Value {
+		if tc != nil && tc.IsCancelled() {
+			return nil, ErrTaskCancelled
+		}
+		mapped, err := applyCallable(fn, []ast.Node{elem}, callTok, env, tc)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = mapped
+	}
+	return &ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Value: out,
+		Type:  ast.AListType,
+	}, nil
+}
+
+func listFilterBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	l, err := requireListArg("filter", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	pred := args[1]
+	callTok := pred.GetToken()
+	tc := TaskCtxFromContext(ctx)
+	out := make([]ast.Node, 0, len(l.Value))
+	for _, elem := range l.Value {
+		if tc != nil && tc.IsCancelled() {
+			return nil, ErrTaskCancelled
+		}
+		res, err := applyCallable(pred, []ast.Node{elem}, callTok, env, tc)
+		if err != nil {
+			return nil, err
+		}
+		keep, ok := res.(*ast.Boolean)
+		if !ok {
+			return nil, fmt.Errorf("List.filter: predicate must return Bool, got %s", ast.DescribeValueType(res))
+		}
+		if keep.Value {
+			out = append(out, elem)
+		}
+	}
+	return &ast.List{
+		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+		Value: out,
+		Type:  ast.AListType,
+	}, nil
+}
+
+func listReduceBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	l, err := requireListArg("reduce", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	acc := args[1]
+	fn := args[2]
+	callTok := fn.GetToken()
+	tc := TaskCtxFromContext(ctx)
+	for _, elem := range l.Value {
+		if tc != nil && tc.IsCancelled() {
+			return nil, ErrTaskCancelled
+		}
+		next, err := applyCallable(fn, []ast.Node{acc, elem}, callTok, env, tc)
+		if err != nil {
+			return nil, err
+		}
+		acc = next
+	}
+	return acc, nil
+}
+
+func listEachBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	l, err := requireListArg("each", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	fn := args[1]
+	callTok := fn.GetToken()
+	tc := TaskCtxFromContext(ctx)
+	for _, elem := range l.Value {
+		if tc != nil && tc.IsCancelled() {
+			return nil, ErrTaskCancelled
+		}
+		if _, err := applyCallable(fn, []ast.Node{elem}, callTok, env, tc); err != nil {
+			return nil, err
+		}
+	}
+	return ast.NilValue(), nil
+}
+
 func builtinListHandlers() *ast.BuiltinListHandlers {
 	return &ast.BuiltinListHandlers{
 		Count:   listCountBuiltin,
@@ -222,5 +322,9 @@ func builtinListHandlers() *ast.BuiltinListHandlers {
 		Take:    listTakeBuiltin,
 		Drop:    listDropBuiltin,
 		ToVec:   listToVecBuiltin,
+		Map:     listMapBuiltin,
+		Filter:  listFilterBuiltin,
+		Reduce:  listReduceBuiltin,
+		Each:    listEachBuiltin,
 	}
 }
