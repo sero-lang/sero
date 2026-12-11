@@ -98,9 +98,9 @@ let ok_res (run %q ["-test.run=^TestHelperProcess$" "--" "streams" "hello-out" "
 let ok_summary
     match ok_res
         (Error e)
-            concat "ERR:" (str (e :kind))
+            concat "ERR:" ((e :kind).to_str)
         (Ok out)
-            concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
+            concat ((out.ok?).to_str) "|" ((out :code).to_str) "|" (out :stdout) "|" (out :stderr)
 
 let fail_res
     -> (command %q ["-test.run=^TestHelperProcess$" "--"])
@@ -111,9 +111,9 @@ let fail_res
 let fail_summary
     match fail_res
         (Error e)
-            concat "ERR:" (str (e :kind))
+            concat "ERR:" ((e :kind).to_str)
         (Ok out)
-            concat (str (out.ok?)) "|" (str (out :code)) "|" (out :stdout) "|" (out :stderr)
+            concat ((out.ok?).to_str) "|" ((out :code).to_str) "|" (out :stdout) "|" (out :stderr)
 
 concat ok_summary " || " fail_summary
 `, helperBin, helperBin)
@@ -168,21 +168,21 @@ let push_arg "pwd"
 let ok_wd
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) .run)
         (Error e)
-            concat "ERR:" (str (e :kind))
+            concat "ERR:" ((e :kind).to_str)
         (Ok out)
             out :stdout
 
 let missing_kind
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "UNEXPECTED_OK"
 
 let file_kind
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "UNEXPECTED_OK"
 
@@ -219,14 +219,14 @@ let cleared
 let s1
     match layered
         (Error e)
-            concat "ERR:" (str (e :kind))
+            concat "ERR:" ((e :kind).to_str)
         (Ok out)
             out :stdout
 
 let s2
     match cleared
         (Error e)
-            concat "ERR:" (str (e :kind))
+            concat "ERR:" ((e :kind).to_str)
         (Ok out)
             out :stdout
 
@@ -252,7 +252,7 @@ let res
 
 match res
     (Error e)
-        concat (str (e :kind)) "|" (str (e :code)) "|" (e :stdout) "|" (e :stderr)
+        concat ((e :kind).to_str) "|" ((e :code).to_str) "|" (e :stdout) "|" (e :stderr)
     (Ok out)
         "UNEXPECTED_OK"
 `, helperBin)
@@ -271,42 +271,42 @@ import core/cmd [command run]
 let k_empty
     match (run "" [])
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "OK"
 
 let k_zero_timeout
     match (-> (command %q []) (:timeout_ms (Some 0)) .run)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "OK"
 
 let k_empty_env_key
     match (-> (command %q []) (.push_env "" "v") .run)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "OK"
 
 let k_eq_env_key
     match (-> (command %q []) (.push_env "A=B" "v") .run)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "OK"
 
 let k_empty_dir
     match (-> (command %q []) (:dir (Some "")) .run)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "OK"
 
 let k_not_found
     match (run "lm_definitely_nonexistent_binary_9f8e7d6c" [])
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok out)
             "OK"
 
@@ -346,27 +346,27 @@ let e2 (ExecError {:kind :not_found :message "missing" :code 1 :stdout "" :stder
 let e3 (ExecError {:kind :timeout :message "missing" :code 1 :stdout "" :stderr ""})
 
 concat
-    str (= (base :args) ["status"])
+    (= (base :args) ["status"]).to_str
     "|"
-    str (= (base :dir) None)
+    (= (base :dir) None).to_str
     "|"
-    str (= (base :env) [])
+    (= (base :env) []).to_str
     "|"
-    str (= (a :args) ["status" "--short"])
+    (= (a :args) ["status" "--short"]).to_str
     "|"
-    str (= (b :args) ["status" "--porcelain" "-b"])
+    (= (b :args) ["status" "--porcelain" "-b"]).to_str
     "|"
-    str (= base (command "git" ["status"]))
+    (= base (command "git" ["status"])).to_str
     "|"
-    str (= a b)
+    (= a b).to_str
     "|"
-    str (= o1 o2)
+    (= o1 o2).to_str
     "|"
-    str (= o1 o3)
+    (= o1 o3).to_str
     "|"
-    str (= e1 e2)
+    (= e1 e2).to_str
     "|"
-    str (= e1 e3)
+    (= e1 e3).to_str
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -579,13 +579,13 @@ import core/cmd [$ $!]
 let k1
     match ($)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok _)
             "UNEXPECTED_OK"
 let k2
     match ($!)
         (Error e)
-            str (e :kind)
+            (e :kind).to_str
         (Ok _)
             "UNEXPECTED_OK"
 [k1 k2]

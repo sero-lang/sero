@@ -61,7 +61,7 @@ match (parse src)
             None
                 ""
             (Some head)
-                str head
+                head.to_str
 `
 	WithIsolatedModules(func() {
 		p := parser.NewParser(code)

@@ -123,7 +123,7 @@ let g1 (gensym "opts")
 let g2 (gensym "opts")
 let g3 (gensym "Upper")
 let g4 (gensym "")
-list (= g1 g2) ((str g1).starts_with? "opts__") ((str g3).starts_with? "g_Upper__") ((str g4).starts_with? "g__")
+list (= g1 g2) ((g1.to_str).starts_with? "opts__") ((g3.to_str).starts_with? "g_Upper__") ((g4.to_str).starts_with? "g__")
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

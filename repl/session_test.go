@@ -51,10 +51,10 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 
 	// Define protocol and impl, then edit impl in place
 	assert.Equal(t, "<protocol Printable>", eval("protocol Printable [a]\n    anno show [a] Str"))
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        concat \"bad:\" (str n)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        concat \"bad:\" (n.to_str)"))
 	assert.Equal(t, `"bad:42" : Str`, eval("42.show"))
 
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        concat \"ok:\" (str n)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        concat \"ok:\" (n.to_str)"))
 	assert.Equal(t, `"ok:42" : Str`, eval("42.show"))
 
 	// Verify REPL definitions do NOT pollute core module Exports

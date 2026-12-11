@@ -8,7 +8,11 @@ describe "core/parser"
                 ok false
             (Ok prog)
                 eq (prog.first) (Some 'do)
-                eq (str (eval prog)) "3"
+                match (eval prog)
+                    (Int n)
+                        eq n 3
+                    _
+                        ok false
 
     test "parse preserves exact source line numbers"
         match (parse "\n\nlet x 42\n")

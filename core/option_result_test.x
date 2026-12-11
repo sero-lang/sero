@@ -1,7 +1,7 @@
 import core [-> derive]
 import core/testing [describe test all eq ok is_false]
 
-derive [Eq]
+derive [Eq ToStr]
     enum WrappedErr
         Tag Str
 

@@ -11,10 +11,13 @@ func TestEnumEval(t *testing.T) {
 	t.Run("0/1/N payload variants, pattern matching, and printing", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-enum Shape
-    Point
-    Circle Int
-    Rect Int Int
+import core [derive]
+
+derive [ToStr]
+    enum Shape
+        Point
+        Circle Int
+        Rect Int Int
 
 anno area [Shape] Int
 defn area [s]
@@ -26,7 +29,7 @@ defn area [s]
         (Rect w h)
             + w h
 
-list (str Point) (str (Circle 5)) (str (Rect 3 4)) (area Point) (area (Circle 5)) (area (Rect 3 4))
+list (Point.to_str) ((Circle 5).to_str) ((Rect 3 4).to_str) (area Point) (area (Circle 5)) (area (Rect 3 4))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -80,7 +83,7 @@ protocol Show [a]
 
 impl Show Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Show (Opt a)
     where (Show a)

@@ -14,15 +14,15 @@ func TestBuiltinEqPrimitivesAndContainers(t *testing.T) {
 	t.Run("message .= and top-level = across all built-in types", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let r_int (concat (str (1.= 1)) (str (1.= 2)) (str (= 42 42)) (str (= 1 2)))
-let r_str (concat (str ("hi".= "hi")) (str ("hi".= "yo")) (str (= "a" "a")) (str (= "a" "b")))
-let r_bool (concat (str (true.= true)) (str (true.= false)) (str (= false false)) (str (= false true)))
-let r_nil (concat (str (Nil.= Nil)) (str (= Nil Nil)))
-let r_sym (concat (str ('foo.= 'foo)) (str ('foo.= 'bar)) (str (= 'x 'x)) (str (= 'x 'y)))
-let r_kw (concat (str (:ok.= :ok)) (str (:ok.= :err)) (str (= :id :id)) (str (= :id :age)))
-let r_list (concat (str ((list 1 2).= (list 1 2))) (str ((list 1 2).= (list 1 3))) (str (= (list 1 2) (list 1))) (str ('().= '())) (str (= '() '())) (str ((list 1).= '())))
-let r_vec (concat (str ([1 2].= [1 2])) (str ([1 2].= [1 3])) (str (= [1 2] [1 2 3])) (str ([1 2].= [])) (str ([].= [])) (str (= [] [])) (str ([1 "a"].= [1 "a"])) (str (= [1 "a"] [1 "b"])))
-let r_struct (concat (str ({:a 1 :b "x"}.= {:b "x" :a 1})) (str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (str (= {:a 1} {:a 1})) (str ({}.= {})) (str (= {} {})))
+let r_int (concat (ToStr.to_str (1.= 1)) (ToStr.to_str (1.= 2)) (ToStr.to_str (= 42 42)) (ToStr.to_str (= 1 2)))
+let r_str (concat (ToStr.to_str ("hi".= "hi")) (ToStr.to_str ("hi".= "yo")) (ToStr.to_str (= "a" "a")) (ToStr.to_str (= "a" "b")))
+let r_bool (concat (ToStr.to_str (true.= true)) (ToStr.to_str (true.= false)) (ToStr.to_str (= false false)) (ToStr.to_str (= false true)))
+let r_nil (concat (ToStr.to_str (Nil.= Nil)) (ToStr.to_str (= Nil Nil)))
+let r_sym (concat (ToStr.to_str ('foo.= 'foo)) (ToStr.to_str ('foo.= 'bar)) (ToStr.to_str (= 'x 'x)) (ToStr.to_str (= 'x 'y)))
+let r_kw (concat (ToStr.to_str (:ok.= :ok)) (ToStr.to_str (:ok.= :err)) (ToStr.to_str (= :id :id)) (ToStr.to_str (= :id :age)))
+let r_list (concat (ToStr.to_str ((list 1 2).= (list 1 2))) (ToStr.to_str ((list 1 2).= (list 1 3))) (ToStr.to_str (= (list 1 2) (list 1))) (ToStr.to_str ('().= '())) (ToStr.to_str (= '() '())) (ToStr.to_str ((list 1).= '())))
+let r_vec (concat (ToStr.to_str ([1 2].= [1 2])) (ToStr.to_str ([1 2].= [1 3])) (ToStr.to_str (= [1 2] [1 2 3])) (ToStr.to_str ([1 2].= [])) (ToStr.to_str ([].= [])) (ToStr.to_str (= [] [])) (ToStr.to_str ([1 "a"].= [1 "a"])) (ToStr.to_str (= [1 "a"] [1 "b"])))
+let r_struct (concat (ToStr.to_str ({:a 1 :b "x"}.= {:b "x" :a 1})) (ToStr.to_str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (ToStr.to_str (= {:a 1} {:a 1})) (ToStr.to_str ({}.= {})) (ToStr.to_str (= {} {})))
 concat r_int "|" r_str "|" r_bool "|" r_nil "|" r_sym "|" r_kw "|" r_list "|" r_vec "|" r_struct
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -51,12 +51,12 @@ let u1 (User {:id 7 :name "alice"})
 let u2 (User {:id 7 :name "ALICE-RENAMED"})
 let u3 (User {:id 8 :name "alice"})
 
-let direct (concat (str (u1.= u2)) (str (= u1 u2)) (str (u1.= u3)) (str (= u1 u3)))
-let in_list (concat (str ((list u1).= (list u2))) (str (= (list u1) (list u3))))
-let in_vec (concat (str ([u1].= [u2])) (str (= [u1] [u3])))
-let in_struct (concat (str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (str (= {:owner u1 :n 1} {:owner u3 :n 1})))
-let in_box (concat (str ((Box {:val u1}).= (Box {:val u2}))) (str (= (Box {:val u1}) (Box {:val u3}))))
-let in_err (concat (str ((Error u1).= (Error u2))) (str (= (Error u1) (Error u3))))
+let direct (concat (ToStr.to_str (u1.= u2)) (ToStr.to_str (= u1 u2)) (ToStr.to_str (u1.= u3)) (ToStr.to_str (= u1 u3)))
+let in_list (concat (ToStr.to_str ((list u1).= (list u2))) (ToStr.to_str (= (list u1) (list u3))))
+let in_vec (concat (ToStr.to_str ([u1].= [u2])) (ToStr.to_str (= [u1] [u3])))
+let in_struct (concat (ToStr.to_str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (ToStr.to_str (= {:owner u1 :n 1} {:owner u3 :n 1})))
+let in_box (concat (ToStr.to_str ((Box {:val u1}).= (Box {:val u2}))) (ToStr.to_str (= (Box {:val u1}) (Box {:val u3}))))
+let in_err (concat (ToStr.to_str ((Error u1).= (Error u2))) (ToStr.to_str (= (Error u1) (Error u3))))
 concat direct "|" in_list "|" in_vec "|" in_struct "|" in_box "|" in_err
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -88,21 +88,21 @@ defn eq_tree [a b]
 
 let m1 ((list 10 20).first)
 let m2 (List.first '())
-let maybe_res (concat (str (= m1 None)) (str (m1.= None)) (str (None.= m1)) (str (= m1 (Some 10))) (str ((Some 10).= m1)) (str (= m2 None)) (str (m2.= None)))
+let maybe_res (concat (ToStr.to_str (= m1 None)) (ToStr.to_str (m1.= None)) (ToStr.to_str (None.= m1)) (ToStr.to_str (= m1 (Some 10))) (ToStr.to_str ((Some 10).= m1)) (ToStr.to_str (= m2 None)) (ToStr.to_str (m2.= None)))
 
 let r1 (as_res_ok 1)
 let r2 (as_res_ok 1)
 let r3 (as_res_ok 2)
 let r4 (as_res_err "boom")
 let r5 (as_res_err "boom")
-let res_res (concat (str (= r1 r2)) (str (r1.= r3)) (str (= r1 r4)) (str (r1.= r4)) (str (= r4 r5)) (str (= r1 (Ok 1))) (str (= r4 (Ok 1))))
+let res_res (concat (ToStr.to_str (= r1 r2)) (ToStr.to_str (r1.= r3)) (ToStr.to_str (= r1 r4)) (ToStr.to_str (r1.= r4)) (ToStr.to_str (= r4 r5)) (ToStr.to_str (= r1 (Ok 1))) (ToStr.to_str (= r4 (Ok 1))))
 
-let expr_res (concat (str (eq_expr '(1 (2 3)) '(1 (2 3)))) (str (eq_expr '(1 2) 'foo)) (str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (str (Expr.= {:k [1 "a"]} Nil)))
+let expr_res (concat (ToStr.to_str (eq_expr '(1 (2 3)) '(1 (2 3)))) (ToStr.to_str (eq_expr '(1 2) 'foo)) (ToStr.to_str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (ToStr.to_str (Expr.= {:k [1 "a"]} Nil)))
 
 let t1 (list 1 (list 2 3))
 let t2 (list 1 (list 2 3))
 let t3 (list 1 (list 2 4))
-let tree_res (concat (str (eq_tree t1 t2)) (str (eq_tree t1 t3)) (str (eq_tree 1 t1)))
+let tree_res (concat (ToStr.to_str (eq_tree t1 t2)) (ToStr.to_str (eq_tree t1 t3)) (ToStr.to_str (eq_tree 1 t1)))
 
 concat maybe_res "|" res_res "|" expr_res "|" tree_res
 `
@@ -151,11 +151,11 @@ let u1 (User {:id 7 :name "alice"})
 let u2 (User {:id 7 :name "ALICE"})
 let u3 (User {:id 8 :name "alice"})
 
-let prims (concat (str (= 1 1 1)) (str (= 1 1 2)) (str (= 1 2 1)) (str (= 1 1 1 1)) (str (= "a" "a" "a")) (str (= "a" "b" "a")) (str (= true true true)) (str (= Nil Nil Nil)) (str (= 'x 'x 'x)) (str (= :k :k :k)))
-let colls (concat (str (= (list 1 2) (list 1 2) (list 1 2))) (str (= (list 1 2) (list 1 2) (list 1 3))) (str (= '() '() '())) (str (= [1 2] [1 2] [1 2])) (str (= [1 2] [1 2] [1 2 3])) (str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (str (= {:a 1} {:a 1} {:a 2})))
-let custom (concat (str (= u1 u2 u2)) (str (= u1 u2 u3)) (str (= (list u1) (list u2) (list u2))))
+let prims (concat (ToStr.to_str (= 1 1 1)) (ToStr.to_str (= 1 1 2)) (ToStr.to_str (= 1 2 1)) (ToStr.to_str (= 1 1 1 1)) (ToStr.to_str (= "a" "a" "a")) (ToStr.to_str (= "a" "b" "a")) (ToStr.to_str (= true true true)) (ToStr.to_str (= Nil Nil Nil)) (ToStr.to_str (= 'x 'x 'x)) (ToStr.to_str (= :k :k :k)))
+let colls (concat (ToStr.to_str (= (list 1 2) (list 1 2) (list 1 2))) (ToStr.to_str (= (list 1 2) (list 1 2) (list 1 3))) (ToStr.to_str (= '() '() '())) (ToStr.to_str (= [1 2] [1 2] [1 2])) (ToStr.to_str (= [1 2] [1 2] [1 2 3])) (ToStr.to_str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (ToStr.to_str (= {:a 1} {:a 1} {:a 2})))
+let custom (concat (ToStr.to_str (= u1 u2 u2)) (ToStr.to_str (= u1 u2 u3)) (ToStr.to_str (= (list u1) (list u2) (list u2))))
 let m ((list 1 2).first)
-let unions (concat (str (= m (Some 1) (Some 1))) (str (= m (Some 1) None)) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (str (eq_expr3 '(1 2) '(1 2) '(1 2))) (str (eq_expr3 '(1 2) '(1 2) 'foo)))
+let unions (concat (ToStr.to_str (= m (Some 1) (Some 1))) (ToStr.to_str (= m (Some 1) None)) (ToStr.to_str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (ToStr.to_str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (ToStr.to_str (eq_expr3 '(1 2) '(1 2) '(1 2))) (ToStr.to_str (eq_expr3 '(1 2) '(1 2) 'foo)))
 
 struct Tracked {:v Int}
 impl Eq Tracked
@@ -170,7 +170,7 @@ let sc1 (= t1 t3 t2)
 let c_after_sc1 (eq_count)
 let sc2 (= t1 t2 t3)
 let c_after_sc2 (eq_count)
-let sc (concat (str sc1) ":" (str c_after_sc1) ":" (str sc2) ":" (str c_after_sc2))
+let sc (concat (ToStr.to_str sc1) ":" (ToStr.to_str c_after_sc1) ":" (ToStr.to_str sc2) ":" (ToStr.to_str c_after_sc2))
 
 concat prims "|" colls "|" custom "|" unions "|" sc
 `
@@ -250,9 +250,9 @@ let p1 (-> 10 (= 10))
 let p2 (-> (User {:id 5 :name "x"}) (User.= (User {:id 5 :name "y"})))
 let p3 (-> 10 (= 10 10))
 let p4 (-> 10 (= 10 11))
-let h3 (concat (str (apply3 = 5 5 5)) (str (apply3 = 5 5 6)) (str (apply_var = 2 2 2 2)) (str (apply_var = 2 2 3 2)))
+let h3 (concat (ToStr.to_str (apply3 = 5 5 5)) (ToStr.to_str (apply3 = 5 5 6)) (ToStr.to_str (apply_var = 2 2 2 2)) (ToStr.to_str (apply_var = 2 2 3 2)))
 
-concat (str z1) "|" (str z2) "|" (str z3) "|" (str z4) "|" (str z5) "|" (str z6) "|" (str f1) "|" (str f2) "|" (str f3) "|" (str p1) "|" (str p2) "|" (str (my_eq "k" "k")) "|" (str (my_eq 1 1 1)) "|" (str p3) "|" (str p4) "|" h3
+concat (ToStr.to_str z1) "|" (ToStr.to_str z2) "|" (ToStr.to_str z3) "|" (ToStr.to_str z4) "|" (ToStr.to_str z5) "|" (ToStr.to_str z6) "|" (ToStr.to_str f1) "|" (ToStr.to_str f2) "|" (ToStr.to_str f3) "|" (ToStr.to_str p1) "|" (ToStr.to_str p2) "|" (ToStr.to_str (my_eq "k" "k")) "|" (ToStr.to_str (my_eq 1 1 1)) "|" (ToStr.to_str p3) "|" (ToStr.to_str p4) "|" h3
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -281,7 +281,7 @@ defn is_eq [v]
 anno id_int [Int] Int
 defn id_int [x] x
 
-concat (str (is_eq 1)) (str (is_eq (list 1 2))) (str (is_eq {:a 1})) (str (is_eq (User {:id 1}))) (str (is_eq (Secret 1))) (str (is_eq id_int)) (str (is_eq {:f id_int})) (str (is_eq {:s (Secret 1)}))
+concat (ToStr.to_str (is_eq 1)) (ToStr.to_str (is_eq (list 1 2))) (ToStr.to_str (is_eq {:a 1})) (ToStr.to_str (is_eq (User {:id 1}))) (ToStr.to_str (is_eq (Secret 1))) (ToStr.to_str (is_eq id_int)) (ToStr.to_str (is_eq {:f id_int})) (ToStr.to_str (is_eq {:s (Secret 1)}))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -338,7 +338,7 @@ let l1 (LocalItem {:code 9 :label "x"})
 let l2 (LocalItem {:code 9 :label "y"})
 let l3 (LocalItem {:code 10 :label "x"})
 
-concat (str (r1.= r2)) (str (= r1 r2)) (str (= r1 r3)) (str ((list r1).= (list r2))) (str (RemoteUser.= r1 r2)) "|" (str (all_eq (list l1) (list l2))) (str (all_eq (list l1) (list l3))) (str (same_dot l1 l2)) (str (same_dot l1 l3))
+concat (ToStr.to_str (r1.= r2)) (ToStr.to_str (= r1 r2)) (ToStr.to_str (= r1 r3)) (ToStr.to_str ((list r1).= (list r2))) (ToStr.to_str (RemoteUser.= r1 r2)) "|" (ToStr.to_str (all_eq (list l1) (list l2))) (ToStr.to_str (all_eq (list l1) (list l3))) (ToStr.to_str (same_dot l1 l2)) (ToStr.to_str (same_dot l1 l3))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -352,7 +352,7 @@ import ` + modName + ` m
 
 let r1 (m/RemoteUser {:id 3 :name "a"})
 let r2 (m/RemoteUser {:id 3 :name "b"})
-concat (str (r1.= r2)) (str (= r1 r2)) (str (1.= 1)) (str (= (Error 1) (Error 1)))
+concat (ToStr.to_str (r1.= r2)) (ToStr.to_str (= r1 r2)) (ToStr.to_str (1.= 1)) (ToStr.to_str (= (Error 1) (Error 1)))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

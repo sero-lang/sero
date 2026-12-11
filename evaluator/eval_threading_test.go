@@ -19,7 +19,7 @@ struct User {:name Str :age Int :profile Profile}
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) ":" (str (u :age))
+        concat (u :name) ":" ((u :age).to_str)
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix " " (u :name)
@@ -59,7 +59,7 @@ let updated
         :age 31
         :name "bob"
 
-concat (str n1) "|" (str n2) "|" s1 "|" s2 "|" s3 "|" city1 "|" city2 "|" (u.label) "|" (updated.label)
+concat (n1.to_str) "|" (n2.to_str) "|" s1 "|" s2 "|" s3 "|" city1 "|" city2 "|" (u.label) "|" (updated.label)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -76,7 +76,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        concat "#" (str n)
+        concat "#" (n.to_str)
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -119,7 +119,7 @@ let via_proto
         reduce concat ""
 
 let inline (->> "c" (concat "b-") (concat "a-"))
-concat (str single) "|" joined "|" via_proto "|" inline
+concat (single.to_str) "|" joined "|" via_proto "|" inline
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -158,7 +158,7 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) ":" (str (u :age))
+        concat (u :name) ":" ((u :age).to_str)
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix " " (u :name)
@@ -168,7 +168,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        concat "#" (str n)
+        concat "#" (n.to_str)
 
 anno shout [Str] Str
 defn shout [s]
@@ -197,7 +197,7 @@ let p2
     -> 8
         .show
 
-concat s1 "|" s2 "|" s3 "|" (str n1) "|" (str n2) "|" p1 "|" p2
+concat s1 "|" s2 "|" s3 "|" (n1.to_str) "|" (n2.to_str) "|" p1 "|" p2
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

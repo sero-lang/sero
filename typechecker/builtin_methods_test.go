@@ -292,7 +292,7 @@ defn fetch [ok_flag]
 
 anno int_to_str [Int] Str
 defn int_to_str [n]
-    str n
+    n.to_str
 
 (fetch false).map_err int_to_str
 `

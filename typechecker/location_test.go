@@ -111,7 +111,7 @@ impl Printable Int
     anno show [a] Str
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 true.show`,
 			startLine: 1,
 			wantLine:  6,
@@ -124,7 +124,7 @@ true.show`,
     anno describe [a Str] Str
 impl Printable Int
     msg describe [n prefix]
-        concat prefix (str n)
+        concat prefix (n.to_str)
 42.describe 99`,
 			startLine: 1,
 			wantLine:  6,

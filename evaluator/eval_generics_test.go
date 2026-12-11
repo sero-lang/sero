@@ -33,7 +33,7 @@ let a (+ (id 40) 2)
 let b (first_of "ok" 999)
 let c (unwrap_or ((list 10 20).first) 0)
 let d (unwrap_or None 7)
-concat (str a) ":" b ":" (str c) ":" (str d)
+concat (a.to_str) ":" b ":" (c.to_str) ":" (d.to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -86,7 +86,7 @@ let same (map id bumped)
 let sum (reduce + 0 same)
 let joined (reduce concat "" (list "a" "b" "c"))
 let twos (filter is_two (list 1 2 3 2))
-concat (str sum) "|" joined "|" (str twos)
+concat (sum.to_str) "|" joined "|" (twos.to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -102,7 +102,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        concat "#" (str n)
+        concat "#" (n.to_str)
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -164,7 +164,7 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (str n)
+        concat s (n.to_str)
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)
@@ -174,7 +174,7 @@ defn merge_and_show [x y]
 let n (+ (quadruple 5) 2)
 let s (double "ha")
 let m (merge_and_show "v" 7)
-concat (str n) ":" s ":" m
+concat (n.to_str) ":" s ":" m
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -221,11 +221,11 @@ impl Foldable IntList Int
 
 anno append_num [Str Int] Str
 defn append_num [acc n]
-    concat acc (str n)
+    concat acc (n.to_str)
 
 let s1 ((IntList (list 10 20 12)).fold 0 +)
 let s2 ((IntList (list 1 2 3)).fold "nums:" append_num)
-concat (str (same_ord 4 4)) "|" (str s1) "|" s2
+concat ((same_ord 4 4).to_str) "|" (s1.to_str) "|" s2
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -282,7 +282,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 anno render_ex [Printable Str] Str
 defn render_ex [x prefix]

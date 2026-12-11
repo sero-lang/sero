@@ -218,7 +218,7 @@ describe "core/vec"
             let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
             all
                 eq (xs.map (fn [x] (x.* 2))) [2 4 6 8]
-                eq (xs.map (fn [x] (str x))) ["1" "2" "3" "4"]
+                eq (xs.map ToStr.to_str) ["1" "2" "3" "4"]
                 eq (xs.map 10.+) [11 12 13 14]
                 eq (Vec.map [] inc) []
                 eq (xs.filter even?) [2 4]

@@ -3,7 +3,7 @@
 
 import core [derive]
 
-derive [Eq]
+derive [Eq ToStr]
     struct Command {
         :program Str
         :args (Vec Str)
@@ -14,14 +14,14 @@ derive [Eq]
         :timeout_ms (Option Int)
     }
 
-derive [Eq]
+derive [Eq ToStr]
     struct Output {
         :code Int
         :stdout Str
         :stderr Str
     }
 
-derive [Eq]
+derive [Eq ToStr]
     struct ExecError {
         :kind Keyword
         :message Str

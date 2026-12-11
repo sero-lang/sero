@@ -20,7 +20,7 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) "(" (str (u :age)) ")"
+        concat (u :name) "(" ((u :age).to_str) ")"
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix sep (u.label)
@@ -67,7 +67,7 @@ impl User
         concat "@" (u :username)
 
 let u (User {:id 1 :username "blah"})
-concat (str (u :id)) "|" (u :username) "|" (u.username)
+concat ((u :id).to_str) "|" (u :username) "|" (u.username)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -89,8 +89,8 @@ impl (Box t)
 
 let b1 (Box {:val 20})
 let b2 (b1.map_box (fn [x] (+ x 22)))
-let b3 (b2.map_box (fn [x] (concat "n=" (str x))))
-concat (str (b1.get)) "|" (str (b2.get)) "|" (b3.get)
+let b3 (b2.map_box (fn [x] (concat "n=" (x.to_str))))
+concat ((b1.get).to_str) "|" ((b2.get).to_str) "|" (b3.get)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -130,7 +130,7 @@ defn filter [pred xs]
 
 let eq1 1.=
 let ones (filter 1.= (list 1 2 1 3 1))
-concat (str (1.= 1)) ":" (str (1.= 2)) ":" (str ("a".= "a")) ":" (str (eq1 1)) ":" (str ones)
+concat ((1.= 1).to_str) ":" ((1.= 2).to_str) ":" (("a".= "a").to_str) ":" ((eq1 1).to_str) ":" (ones.to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -150,7 +150,7 @@ protocol Debug [a]
 
 impl Display Int
     msg fmt [n]
-        str n
+        n.to_str
 
 impl Debug Str
     msg fmt [s]
@@ -197,7 +197,7 @@ func TestSelectorCrossModuleMessages(t *testing.T) {
 
 impl Printable Int
     msg show [n]
-        concat "Int#" (str n)
+        concat "Int#" (n.to_str)
 `
 	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.x"), []byte(protoSrc), 0644))
 
@@ -247,7 +247,7 @@ defn map [f xs]
 let u1 (User {:name "alice"})
 let u2 (User {:name "bob"})
 let shown (map User.show (list u1 u2))
-concat (u1.greet "hi") " | " (u1.show) " | " (str shown)
+concat (u1.greet "hi") " | " (u1.show) " | " (shown.to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -273,12 +273,12 @@ defn describe_shape [s]
         m/Point
             "pt"
         (m/Circle r)
-            concat "r=" (str r)
+            concat "r=" (r.to_str)
 
 let u (m/make_user "alice")
 let b (m/Box {:val u})
 let piped (c/-> 10 (.+ 5))
-concat (read_user u) "|" ((b :val).show) "|" ((b.get).show) "|" (m/User.greet u "yo") "|" (42.show) "|" (p/Printable.show 7) "|" (describe_shape m/Point) "|" (describe_shape (m/Circle 9)) "|" (str piped)
+concat (read_user u) "|" ((b :val).show) "|" ((b.get).show) "|" (m/User.greet u "yo") "|" (42.show) "|" (p/Printable.show 7) "|" (describe_shape m/Point) "|" (describe_shape (m/Circle 9)) "|" (piped.to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

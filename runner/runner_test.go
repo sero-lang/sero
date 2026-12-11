@@ -192,7 +192,7 @@ defmacro defcmd [cmd_name ..clauses]
                 self self (concat s " ") width
                 s
 
-    let cmd_str (str cmd_name)
+    let cmd_str (cmd_name.to_str)
     let struct_sym (Symbol (concat (capitalize_str cmd_str) "Opts"))
     let parse_sym (Symbol (concat "parse_" cmd_str))
     let help_sym (Symbol (concat cmd_str "_help"))
@@ -242,7 +242,7 @@ defmacro defcmd [cmd_name ..clauses]
                 None
                     '()
                 (Some f)
-                    let flag_name (str (unwrap_some (f.first)))
+                    let flag_name ((unwrap_some (f.first)).to_str)
                     let flag_type (unwrap_some ((f.rest).first))
                     let kw (flag_field_kw flag_name)
                     (self self (fs.rest)).conj [kw flag_type]
@@ -253,7 +253,7 @@ defmacro defcmd [cmd_name ..clauses]
                 None
                     '()
                 (Some f)
-                    let flag_name (str (unwrap_some (f.first)))
+                    let flag_name ((unwrap_some (f.first)).to_str)
                     let opts_ast (unwrap_some (((f.rest).rest).first))
                     let kw (flag_field_kw flag_name)
                     let entries (opts_ast.entries)
@@ -266,7 +266,7 @@ defmacro defcmd [cmd_name ..clauses]
                 None
                     ""
                 (Some f)
-                    let flag_name (str (unwrap_some (f.first)))
+                    let flag_name ((unwrap_some (f.first)).to_str)
                     let opts_ast (unwrap_some (((f.rest).rest).first))
                     let entries (opts_ast.entries)
                     let short_sym (lookup_entry lookup_entry :short entries)
@@ -275,13 +275,13 @@ defmacro defcmd [cmd_name ..clauses]
                             None
                                 ""
                             (Some d)
-                                str d
+                                d.to_str
                     let label
                         match short_sym
                             None
                                 concat "    " flag_name
                             (Some s)
-                                concat "  " (str s) ", " flag_name
+                                concat "  " (s.to_str) ", " flag_name
                     concat (pad_right pad_right label 16) fdoc "\n" (self self (fs.rest))
 
     let build_step_if
@@ -290,7 +290,7 @@ defmacro defcmd [cmd_name ..clauses]
                 None
                     ` + "`" + `(Error (concat "unknown flag: " ~tok_sym))
                 (Some f)
-                    let flag_name (str (unwrap_some (f.first)))
+                    let flag_name ((unwrap_some (f.first)).to_str)
                     let flag_type (unwrap_some ((f.rest).first))
                     let opts_ast (unwrap_some (((f.rest).rest).first))
                     let kw (flag_field_kw flag_name)
@@ -301,7 +301,7 @@ defmacro defcmd [cmd_name ..clauses]
                             None
                                 ""
                             (Some s)
-                                str s
+                                s.to_str
                     let eq_prefix (concat flag_name "=")
                     let match_flag
                         if (= short_str "")

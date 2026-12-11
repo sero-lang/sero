@@ -210,7 +210,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 alias Formatter [a] (Fn [a] Str)
 

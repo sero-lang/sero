@@ -17,14 +17,14 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg describe [n prefix]
-        concat prefix ": " (str n)
+        concat prefix ": " (n.to_str)
 
 type UserId Int
 impl Printable UserId
     msg show [u]
-        concat "User#" (str u)
+        concat "User#" ((unwrap u).to_str)
     msg describe [u prefix]
         concat prefix ": " (u.show)
 
@@ -41,7 +41,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 type SecretId Int
 (SecretId 99).show
@@ -73,7 +73,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 `
 		_, err := checkCode(t, incomplete)
 		require.Error(t, err)
@@ -85,9 +85,9 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg extra [n]
-        str n
+        n.to_str
 `
 		_, err = checkCode(t, unknown)
 		require.Error(t, err)
@@ -111,11 +111,11 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (str n)
+        concat s (n.to_str)
 
 impl Merge Int Str Str
     msg merge [n s]
-        concat (str n) s
+        concat (n.to_str) s
 
 "v".merge 2
 `
@@ -129,7 +129,7 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (str n)
+        concat s (n.to_str)
 
 impl Merge Str Int Int
     msg merge [s n]
@@ -148,9 +148,9 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg describe [n prefix]
-        concat prefix ": " (str n)
+        concat prefix ": " (n.to_str)
 
 impl Printable Str
     msg show [s]
@@ -175,7 +175,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 let x (if true 1 false)
 x.show

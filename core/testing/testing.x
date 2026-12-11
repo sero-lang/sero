@@ -6,7 +6,7 @@
 import core [derive format]
 import core/io [println]
 
-derive [Eq]
+derive [Eq ToStr]
     struct Failure {
         :msg Str
         :line Int
@@ -88,21 +88,21 @@ defmacro fail [msg]
     `(~fail_at ~msg ~(loc :line) ~(loc :col))
 
 anno eq_at [a a Int Int] Check
-    where (Eq a)
+    where (Eq a) (ToStr a)
 defn eq_at [actual expected line col]
     if (= actual expected)
         Check '()
-        Check (list (Failure {:msg (concat "expected " (str expected) ", got " (str actual)) :line line :col col}))
+        Check (list (Failure {:msg (format "expected {}, got {}" expected actual) :line line :col col}))
 
 defmacro eq [actual expected]
     let loc (source_loc &form)
     `(~eq_at ~actual ~expected ~(loc :line) ~(loc :col))
 
 anno neq_at [a a Int Int] Check
-    where (Eq a)
+    where (Eq a) (ToStr a)
 defn neq_at [actual unexpected line col]
     if (= actual unexpected)
-        Check (list (Failure {:msg (concat "expected value not equal to " (str unexpected)) :line line :col col}))
+        Check (list (Failure {:msg (format "expected value not equal to {}" unexpected) :line line :col col}))
         Check '()
 
 defmacro neq [actual unexpected]
@@ -134,8 +134,8 @@ defn is_none_at [val line col]
     match val
         None
             Check '()
-        (Some other)
-            Check (list (Failure {:msg (concat "expected None, got (Some " (str other) ")") :line line :col col}))
+        (Some _)
+            Check (list (Failure {:msg "expected None, got Some" :line line :col col}))
 
 defmacro is_none [val]
     let loc (source_loc &form)
@@ -228,7 +228,7 @@ anno format_failure [Failure] Str
 defn format_failure [{:msg msg :line line :col col}]
     if (= line 0)
         msg
-        concat (str line) ":" (str col) ": " msg
+        format "{}:{}: {}" line col msg
 
 anno print_failures [(List Failure)] Nil
 defn print_failures [fs]

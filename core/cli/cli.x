@@ -5,7 +5,7 @@
 import core [Empty and derive]
 import core/os os
 
-derive [Eq]
+derive [Eq ToStr]
     type Flags (Vec Str)
 
 impl Empty Flags
@@ -43,7 +43,7 @@ impl Flags
     msg all [(Flags items)]
         items
 
-derive [Eq]
+derive [Eq ToStr]
     type Kwargs (Vec [Str Str])
 
 impl Empty Kwargs
@@ -105,7 +105,7 @@ impl Kwargs
     msg entries [(Kwargs items)]
         items
 
-derive [Eq]
+derive [Eq ToStr]
     struct ParsedArgs {
         :args (Vec Str)
         :flags Flags

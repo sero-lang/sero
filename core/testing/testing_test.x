@@ -7,6 +7,10 @@ impl Eq Score
     msg = [a b]
         (unwrap a).= (unwrap b)
 
+impl ToStr Score
+    msg to_str [(Score n)]
+        concat "(Score " (n.to_str) ")"
+
 anno result_names [(List CaseResult)] (List Str)
 defn result_names [xs]
     match (xs.first)
@@ -87,7 +91,7 @@ describe "core/testing"
                 is_none None
                 is_none (List.first '())
                 is_false (bad_none.passed?)
-                eq (bad_none.messages) (list "expected None, got (Some 99)")
+                eq (bad_none.messages) (list "expected None, got Some")
 
     describe "all, label, and source locations"
         test "all with no checks or all passing checks passes"

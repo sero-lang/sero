@@ -35,7 +35,7 @@ let (User {:age age}) (User {:name "bob" :age 5 :profile (Profile {:city "Rome"}
 let [k v] ["env" "prod"]
 let (Flags items) (Flags ["v" "q"])
 let _ (+ x y)
-concat n ":" c ":" k "=" v ":" (str (+ x y age (items.count)))
+concat n ":" c ":" k "=" v ":" ((+ x y age (items.count)).to_str)
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "alice:Paris:env=prod:37", got.String())
@@ -137,7 +137,7 @@ defn describe_res [r]
         (Ok {:code 0 :stdout s})
             concat "OK:" s
         (Ok (Output {:code c :stdout s}))
-            concat "FAIL:" (str c) ":" s
+            concat "FAIL:" (c.to_str) ":" s
 
 concat
     , (describe_res (Error (MyErr {:kind :not_found :msg "cmd"})))
@@ -226,7 +226,13 @@ let u (User {:name "alice" :age 30})
 let raw (unwrap u)
 let raw_box (unwrap (Box {:val 42}))
 let rebuilt (User raw)
-concat (raw :name) ":" (str (raw :age)) ":" (str (raw_box :val)) ":" (str (= raw (unwrap rebuilt))) ":" (str ((raw.entries).first))
+let first_entry
+    match ((raw.entries).first)
+        (Some [k (Int v)])
+            concat "(Some [ " (k.to_str) " " (v.to_str) " ])"
+        _
+            "none"
+concat (raw :name) ":" ((raw :age).to_str) ":" ((raw_box :val).to_str) ":" ((= raw (unwrap rebuilt)).to_str) ":" first_entry
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, `alice:30:42:true:(Some [ :age 30 ])`, got.String())
@@ -256,7 +262,7 @@ impl Flags
 
 anno summarize [User [Str Int] (Tag Str) Str ..Int] Str
 defn summarize [(User {:name n}) [k v] (Tag t) _ ..rest]
-    concat n "|" k "=" (str v) "|" t "|" (str rest)
+    concat n "|" k "=" (v.to_str) "|" t "|" (rest.to_str)
 
 anno map_list [(Fn [a] b) (List a)] (List b)
 defn map_list [f xs]
@@ -277,8 +283,8 @@ let from_inherent (fl.count_all)
 let from_hof (map_list (fn [(Tag s)] (concat "#" s)) (list (Tag "a") (Tag "b")))
 let from_iife (-> u (fn [{:name n}] (concat "hi:" n)))
 let from_handler ((h :on_user) u)
-let from_var_iife ((fn [_ ..xs] (str xs)) "ignored" 7 8)
-concat from_defn " / " from_proto " / " (str from_inherent) " / " (str from_hof) " / " from_iife " / " from_handler " / " from_var_iife
+let from_var_iife ((fn [_ ..xs] (xs.to_str)) "ignored" 7 8)
+concat from_defn " / " from_proto " / " (from_inherent.to_str) " / " (from_hof.to_str) " / " from_iife " / " from_handler " / " from_var_iife
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "ada|port=8080|prod|( 1 2 ) / ada@London / 2 / ( #a #b ) / hi:ada / ada in London / ( 7 8 )", got.String())

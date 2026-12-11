@@ -279,7 +279,7 @@ let g0_res (g0 0)
 			},
 			{
 				name: "map changing element type",
-				code: `[1 2 3].map (fn [x] (str x))`,
+				code: `[1 2 3].map (fn [x] (x.to_str))`,
 				want: "(Vec Str)",
 			},
 			{
@@ -299,7 +299,7 @@ protocol Printable [a]
     anno show [a] Str
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 [1 2 3].map Printable.show
 `,
 				want: "(Vec Str)",
@@ -329,7 +329,7 @@ Vec.map [] inc
 			},
 			{
 				name: "chained filter and map",
-				code: `([1 2 3 4].filter (fn [x] (x.> 1))).map (fn [x] (str x))`,
+				code: `([1 2 3 4].filter (fn [x] (x.> 1))).map (fn [x] (x.to_str))`,
 				want: "(Vec Str)",
 			},
 			{
@@ -344,7 +344,7 @@ Vec.map [] inc
 			},
 			{
 				name: "reduce changing accumulator type to Str",
-				code: `[1 2 3].reduce "" (fn [acc x] (concat acc (str x)))`,
+				code: `[1 2 3].reduce "" (fn [acc x] (concat acc (x.to_str)))`,
 				want: "Str",
 			},
 			{
@@ -416,7 +416,7 @@ Vec.map [] inc
 			},
 			{
 				name:    "reduce callback mismatched accumulator return type",
-				code:    `[1 2 3].reduce 0 (fn [acc x] (str x))`,
+				code:    `[1 2 3].reduce 0 (fn [acc x] (x.to_str))`,
 				wantErr: "expected Int, got Str",
 			},
 			{

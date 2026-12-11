@@ -112,7 +112,7 @@ describe "core/list"
             let struct_keys (({:a 1 :b 2}.entries).map (fn [[k _]] (k.name)))
             all
                 eq (xs.map (fn [x] (x.* 2))) (list 2 4 6 8)
-                eq (xs.map (fn [x] (str x))) (list "1" "2" "3" "4")
+                eq (xs.map ToStr.to_str) (list "1" "2" "3" "4")
                 eq (xs.map 10.+) (list 11 12 13 14)
                 eq (List.map '() inc) '()
                 eq (xs.filter even?) (list 2 4)

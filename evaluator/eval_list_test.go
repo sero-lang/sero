@@ -95,7 +95,7 @@ protocol Printable [a]
     anno show [a] Str
 impl Printable Int
     msg show [n]
-        concat "#" (str n)
+        concat "#" (n.to_str)
 
 anno inc [Int] Int
 defn inc [x] (+ x 1)

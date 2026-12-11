@@ -98,22 +98,24 @@ defn join_with_prefix [prefix ..parts]
         None
             prefix
 
-concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_prefix "tag" "a" "b") "," (join_with_prefix "empty")
+concat ((+).to_str) "," (concat) "," ((head_or_zero 9 8 7).to_str) "," (join_with_prefix "tag" "a" "b") "," (join_with_prefix "empty")
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
 		assert.Equal(t, "0,,9,tag:a,empty", val.String())
 	})
 
-	t.Run("str builtin is registered and global print/println are removed", func(t *testing.T) {
+	t.Run("legacy global str, print, and println builtins are removed in favor of ToStr and core/io", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		val, err := evalTestCode(t, env, nil, `str "n=" 42`)
+		val, err := evalTestCode(t, env, nil, `concat "n=" (42.to_str)`)
 		require.NoError(t, err)
 		assert.Equal(t, "n=42", val.String())
 		assert.Equal(t, ast.AStrType, val.GetType())
 
+		_, hasStr := env.Get("str")
+		assert.False(t, hasStr)
 		_, hasPrint := env.Get("print")
 		assert.False(t, hasPrint)
 		_, hasPrintln := env.Get("println")
@@ -213,7 +215,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable Str
     msg show [s]

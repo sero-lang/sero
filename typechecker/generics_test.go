@@ -120,7 +120,7 @@ defn id2 [x]
     x
 
 let n (+ (id 41) 1)
-concat (id2 "n=") (str n)
+concat (id2 "n=") (n.to_str)
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -306,7 +306,7 @@ impl Printable Str
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (str n)
+        concat s (n.to_str)
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)
@@ -327,7 +327,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -428,7 +428,7 @@ impl Foldable IntList Int
 
 anno str_acc [Str Int] Str
 defn str_acc [s n]
-    concat s (str n)
+    concat s (n.to_str)
 
 (IntList (list 1 2 3)).fold 0 str_acc
 `

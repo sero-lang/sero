@@ -96,7 +96,7 @@ struct User {:name Str}
 impl User
     anno label [Int] Str
     msg label [n]
-        str n
+        n.to_str
 `,
 				wantErr: "first argument (receiver) must be User, got Int",
 			},
@@ -234,7 +234,7 @@ protocol Debug [a]
 
 impl Display Int
     msg fmt [n]
-        str n
+        n.to_str
 
 impl Debug Str
     msg fmt [s]
@@ -389,7 +389,7 @@ protocol Show [a]
 
 impl Show Int
     msg show [n]
-        str n
+        n.to_str
 
 anno take_bound_0 [(Fn [] Str)] Str
 defn take_bound_0 [f]
@@ -477,7 +477,7 @@ defn get_box [b]
 
 let u (m/User {:name "alice"})
 let b (m/Box {:val (m/add 20 22)})
-concat (get_name u) ":" (str (get_box b))
+concat (get_name u) ":" ((get_box b).to_str)
 `
 	got, err := checkSelectorCode(t, newTestTypeEnv(), loader, code)
 	require.NoError(t, err)

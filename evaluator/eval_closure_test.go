@@ -105,7 +105,7 @@ let label_str
             s
         None
             "none"
-concat (str total) ":" label_str
+concat (total.to_str) ":" label_str
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -139,7 +139,7 @@ let sum_all (make_head_var)
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `concat (always_hi 0) ":" (str (+ (add 20 15) (sum_all 7 99)))`)
+		val, err := evalTestCode(t, env, nil, `concat (always_hi 0) ":" ((+ (add 20 15) (sum_all 7 99)).to_str)`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

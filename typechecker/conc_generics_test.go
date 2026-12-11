@@ -61,7 +61,7 @@ defn shadow_let [x]
 			},
 			{
 				name:    "atom in call argument",
-				code:    "anno bad [a] Str\ndefn bad [x]\n    str a",
+				code:    "anno bad [a] Str\ndefn bad [x]\n    concat a",
 				wantErr: "Undeclared symbol a",
 			},
 			{

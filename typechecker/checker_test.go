@@ -27,13 +27,6 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.AStrType,
 		},
 	})
-	env.SetReplace("str", Binding{
-		Kind: BindValue,
-		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AAnyType}},
-			ReturnType: ast.AStrType,
-		},
-	})
 	eqProto := env.BuiltinEqProtocol()
 	env.SetReplace("=", Binding{
 		Kind: BindValue,
@@ -261,7 +254,7 @@ defn apply_int [f x]
 
 anno to_str [Int] Str
 defn to_str [n]
-    str n
+    n.to_str
 
 apply_int to_str 41
 `
@@ -275,7 +268,7 @@ apply_int to_str 41
 let pair [10 "ten"]
 match pair
     [n s]
-        concat s ": " (str (+ n 1))
+        concat s ": " ((+ n 1).to_str)
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)

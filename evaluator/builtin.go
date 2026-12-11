@@ -22,18 +22,6 @@ func Concat(params *ast.List) (ast.Node, error) {
 	return final, nil
 }
 
-func stringifyNodes(nodes []ast.Node) *ast.String {
-	final := &ast.String{Value: "", Type: ast.AStrType}
-	for _, node := range nodes {
-		final.Value += node.String()
-	}
-	return final
-}
-
-func Str(l *ast.List) (ast.Node, error) {
-	return stringifyNodes(ast.Car(l).(*ast.List).Value), nil
-}
-
 func Add(l *ast.List) (ast.Node, error) {
 	final := &ast.Number{Value: 0, Type: ast.AIntType}
 	for _, node := range ast.Car(l).(*ast.List).Value {
@@ -128,19 +116,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 				&ast.VariadicType{
 					Token:       &tokens.Token{Literal: ".."},
 					ElementType: ast.AStrType,
-				},
-			},
-			ReturnType: ast.AStrType,
-		},
-	})
-	env.Set("str", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "str"},
-		EvalFn: Str,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VariadicType{
-					Token:       &tokens.Token{Literal: ".."},
-					ElementType: ast.AAnyType,
 				},
 			},
 			ReturnType: ast.AStrType,

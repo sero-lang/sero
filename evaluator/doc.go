@@ -39,7 +39,7 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
-//	builtin.go       LoadBuiltins: Eq ToStr = concat str + source_loc gensym and built-in methods
+//	builtin.go       LoadBuiltins: Eq ToStr = concat + source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader

@@ -125,7 +125,7 @@ func TestModuleMacroHygienicHelperSplicing(t *testing.T) {
 	modSrc := `
 anno wrap_pair [Str (Fn [] Int)] Str
 defn wrap_pair [label f]
-    concat label "=" (str (f))
+    concat label "=" ((f).to_str)
 
 defmacro named_num [label first ..rest]
     ` + "`(~wrap_pair ~label (fn [] ~first ~..rest))" + `
@@ -172,7 +172,7 @@ func TestMacroFormAndSourceLoc(t *testing.T) {
 defmacro loc_str [x]
     let fl (source_loc &form)
     let xl (source_loc x)
-    ` + "`" + `(concat (str ~(fl :line)) ":" (str ~(fl :col)) "|" (str ~(xl :line)) ":" (str ~(xl :col)))
+    ` + "`" + `(concat ((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str)) "|" ((. ~(xl :line) to_str)) ":" ((. ~(xl :col) to_str)))
 
 let a
     loc_str 42
@@ -192,7 +192,7 @@ import core [->]
 
 defmacro step_loc [x expected]
     let fl (source_loc &form)
-    ` + "`" + `(concat (str ~x) "@" (str ~(fl :line)) ":" (str ~(fl :col)))
+    ` + "`" + `(concat ((. ~x to_str)) "@" ((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str)))
 
 -> 10
     + 5
@@ -222,7 +222,7 @@ custom 41
 		mustLoadBuiltins(t, env)
 		code := `
 let loc (source_loc '(+ 1 2))
-concat (str (loc :line)) ":" (str (loc :col))
+concat ((loc :line).to_str) ":" ((loc :col).to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

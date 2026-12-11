@@ -77,7 +77,7 @@ protocol Printable [a]
 
 impl Printable Keyword
     msg show [kw]
-        str kw
+        kw.to_str
 
 anno describe [Keyword] Str
 defn describe [k]

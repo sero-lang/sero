@@ -147,7 +147,7 @@ func TestListMethodsStaticTypesAndSelectors(t *testing.T) {
 			},
 			{
 				name: "map changing element type",
-				code: `(list 1 2 3).map (fn [x] (str x))`,
+				code: `(list 1 2 3).map (fn [x] (x.to_str))`,
 				want: "(List Str)",
 			},
 			{
@@ -167,7 +167,7 @@ protocol Printable [a]
     anno show [a] Str
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 (list 1 2 3).map Printable.show
 `,
 				want: "(List Str)",
@@ -188,7 +188,7 @@ List.map '() inc
 			},
 			{
 				name: "chained filter and map",
-				code: `((list 1 2 3 4).filter (fn [x] (x.> 1))).map (fn [x] (str x))`,
+				code: `((list 1 2 3 4).filter (fn [x] (x.> 1))).map (fn [x] (x.to_str))`,
 				want: "(List Str)",
 			},
 			{
@@ -270,7 +270,7 @@ List.map '() inc
 			},
 			{
 				name:    "reduce callback mismatched accumulator return type",
-				code:    `(list 1 2 3).reduce 0 (fn [acc x] (str x))`,
+				code:    `(list 1 2 3).reduce 0 (fn [acc x] (x.to_str))`,
 				wantErr: "expected Int, got Str",
 			},
 			{

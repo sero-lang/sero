@@ -18,7 +18,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable Str
     msg show [s]
@@ -75,7 +75,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable (List a)
     where (Printable a)
@@ -167,7 +167,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 `
 		cases := []struct {
 			name string
@@ -212,7 +212,7 @@ impl Printable (Box a)
 
 impl Printable (Box Int)
     msg show [b]
-        str (b :value)
+        (b :value).to_str
 `,
 				want: "overlapping implementation",
 			},
@@ -338,7 +338,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable (List a)
     where (Printable a)

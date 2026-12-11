@@ -22,7 +22,7 @@ defn get-username [user]
 
 let auser (User {:id 1 :username "blah"})
 let updated ((auser :id 2) :username "alicia")
-concat (str (auser :id)) ":" (get-username auser) "|" (str (updated :id)) ":" (get-username updated)
+concat ((auser :id).to_str) ":" (get-username auser) "|" ((updated :id).to_str) ":" (get-username updated)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -45,7 +45,7 @@ concat (str (auser :id)) ":" (get-username auser) "|" (str (updated :id)) ":" (g
 let base {:x 1 :y "orig"}
 let b1 (base :x 10)
 let b2 (base :y "changed")
-concat (str (base :x)) ":" (base :y) "|" (str (b1 :x)) ":" (b1 :y) "|" (str (b2 :x)) ":" (b2 :y)
+concat ((base :x).to_str) ":" (base :y) "|" ((b1 :x).to_str) ":" (b1 :y) "|" ((b2 :x).to_str) ":" (b2 :y)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -72,8 +72,9 @@ struct Box [t] {
 
 impl (Box t)
     anno show [(Box t)] Str
+        where (ToStr t)
     msg show [b]
-        concat (b :label) "=" (str (b :value))
+        concat (b :label) "=" ((b :value).to_str)
 
 let b1 (Box {:value 1 :label "a"})
 let b2 ((b1 :value 42) :label "b")

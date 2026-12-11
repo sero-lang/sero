@@ -32,9 +32,9 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg describe [n prefix]
-        concat prefix ": Int(" (str n) ")"
+        concat prefix ": Int(" (n.to_str) ")"
 
 impl Printable Str
     msg show [s]
@@ -50,7 +50,7 @@ impl Printable User
 
 impl Printable UserId
     msg show [id]
-        concat "User#" (str (unwrap id))
+        concat "User#" ((unwrap id).to_str)
     msg describe [id prefix]
         concat prefix ": " (id.show)
 
@@ -73,7 +73,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 type SecretId Int
 `
@@ -144,7 +144,7 @@ impl Combinable Str
     msg is_empty [x]
         = x ""
 
-concat (str (10.combine 32)) ":" ("a".combine "b") ":" (str (0.is_empty)) ":" (str ("x".is_empty))
+concat ((10.combine 32).to_str) ":" ("a".combine "b") ":" ((0.is_empty).to_str) ":" (("x".is_empty).to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -166,11 +166,11 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (str n)
+        concat s (n.to_str)
 
 impl Merge Int Str Str
     msg merge [n s]
-        concat (str n) s
+        concat (n.to_str) s
 
 concat ("v".merge 2) "," (3.merge "x")
 `
@@ -200,9 +200,9 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg describe [n prefix]
-        concat prefix ":" (str n)
+        concat prefix ":" (n.to_str)
 `
 		_, err := evalTestCode(t, env, nil, setup)
 		require.NoError(t, err)
@@ -250,9 +250,9 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg describe [n prefix]
-        concat prefix "=" (str n)
+        concat prefix "=" (n.to_str)
 
 impl Printable Str
     msg show [s]
@@ -306,7 +306,7 @@ impl Format Bad
     msg fmt_val [err_vec]
         match (unwrap err_vec)
             [code msg]
-                concat "ERR(" (str code) ")"
+                concat "ERR(" (code.to_str) ")"
 
 anno make_res [Bool] (Union Bad Good)
 defn make_res [ok]
@@ -332,8 +332,8 @@ protocol Printable [a]
 
 defmacro derive_printable [type_name prefix]
     ` + "`" + `(impl Printable ~type_name
-        (msg show [x] (concat ~prefix (str (unwrap x))))
-        (msg describe [x label] (concat label "=" ~prefix (str (unwrap x)))))
+        (msg show [x] (concat ~prefix ((unwrap x).to_str)))
+        (msg describe [x label] (concat label "=" ~prefix ((unwrap x).to_str))))
 
 defmacro show_pair [a b]
     ` + "`" + `(concat ((. ~a show)) "+" ((. ~b show)))
@@ -376,7 +376,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable Str
     msg show [s]

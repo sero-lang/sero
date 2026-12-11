@@ -1,7 +1,7 @@
 ; Pure Lisp `$` (live streaming via `.exec`) and `$!` (silent capture via `.run`)
 ; command macros built strictly on `command` and bound `.push_arg` / `.push_args`.
 ; Bare words (symbols, flags, ints, strings, dot-chains like main.go / .gitignore / ./script.sh)
-; become literal string arguments; `~expr` interpolates an evaluated expression via `str`;
+; become literal string arguments; `~expr` interpolates an evaluated expression via `ToStr.to_str`;
 ; `~..expr` splices a `(Vec Str)`.
 
 anno build_cmd_ast [(List Expr)] Any
@@ -16,7 +16,7 @@ defn build_cmd_ast [tokens]
             (list '. first_part second_part .._)
                 concat (lit_str first_part) "." (lit_str second_part)
             other
-                str other
+                other.to_str
 
     anno build [Any (List Expr)] Any
     defn build [acc rest]
@@ -30,7 +30,7 @@ defn build_cmd_ast [tokens]
             (list '~ '.. expr ..more)
                 build `((. ~acc push_args) ~expr) more
             (list '~ next ..more)
-                build `((. ~acc push_arg) (~str ~next)) more
+                build `((. ~acc push_arg) ((. ToStr to_str) ~next)) more
             (list tok ..more)
                 build `((. ~acc push_arg) ~(lit_str tok)) more
 
@@ -40,7 +40,7 @@ defn build_cmd_ast [tokens]
         (list '~)
             `(~command "~" [])
         (list '~ next ..more)
-            build `(~command (~str ~next) []) more
+            build `(~command ((. ToStr to_str) ~next) []) more
         (list first ..more)
             build `(~command ~(lit_str first) []) more
 

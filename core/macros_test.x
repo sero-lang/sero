@@ -23,7 +23,7 @@ derive [Eq ToStr]
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) ":" (str (u :age))
+        concat (u :name) ":" ((u :age).to_str)
 
     anno greet [User Str] Str
     msg greet [u prefix]
@@ -34,7 +34,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        concat "#" (str n)
+        concat "#" (n.to_str)
 
 anno shout [Str] Str
 defn shout [s]
@@ -260,7 +260,7 @@ describe "core/macros"
                        {:name n :profile {:city c}} (User {:name "ada" :age outer :profile (Profile {:city "London"})})
                        (Tag t) (Tag "v1")
                        [k v] ["env" "prod"]]
-                    concat n "@" c ":" t ":" k "=" v ":" (str outer)
+                    concat n "@" c ":" t ":" k "=" v ":" (outer.to_str)
             all
                 eq outer 100
                 eq res "ada@London:v1:env=prod:10"
@@ -301,7 +301,7 @@ describe "core/macros"
             let u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
             let cities (map (fn [{:profile {:city c}}] c) (list u))
             let unwrapped_tags (map (fn [(Tag s)] s) (list (Tag "a") (Tag "b")))
-            let piped (-> u (fn [{:name n :age a}] (concat n ":" (str a))))
+            let piped (-> u (fn [{:name n :age a}] (concat n ":" (a.to_str))))
             all
                 eq (user_summary u) "ada@London"
                 eq (swap_pair ["k" 1]) [1 "k"]

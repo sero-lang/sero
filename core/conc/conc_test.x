@@ -10,7 +10,7 @@ import core/conc [
 ]
 import core/testing [describe test all eq ok is_false is_none]
 
-derive [Eq]
+derive [Eq ToStr]
     enum DashErr
         UserFailed Str
         OrdersFailed Int
@@ -20,7 +20,7 @@ defn fetch_user [id]
     sleep 10
     if (= id 0)
         Error "missing-user"
-        Ok (concat "user:" (str id))
+        Ok (concat "user:" (id.to_str))
 
 anno fetch_orders [Int] (Result Int Int)
 defn fetch_orders [id]
@@ -407,7 +407,7 @@ describe "core/conc"
                             (Some 3)
                                 Ok "recovered"
                             (Some n)
-                                Error (concat "attempt-" (str n))
+                                Error (concat "attempt-" (n.to_str))
                             None
                                 Error "exhausted"
             let gave_up

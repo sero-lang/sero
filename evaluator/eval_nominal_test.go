@@ -107,7 +107,7 @@ let num
         (Ok _)
             0
 
-concat name ":" (str (u :age)) ":" (str num) ":" (str eq1) ":" (str eq2) ":" (str eq3) ":" (str eq4)
+concat name ":" ((u :age).to_str) ":" (num.to_str) ":" (eq1.to_str) ":" (eq2.to_str) ":" (eq3.to_str) ":" (eq4.to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -193,9 +193,9 @@ defn show_chain [r]
                 (IoErr ie)
                     concat "IO:" (ie :path)
                 (ParseErr pe)
-                    concat "PARSE:" (str (pe :line))
+                    concat "PARSE:" ((pe :line).to_str)
         (Ok n)
-            concat "NUM:" (str n)
+            concat "NUM:" (n.to_str)
 
 concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check false))) " | " (render_ok_first (check true)) " | " (render_ok_first (check false)) " | " (show_chain (and_then step2 (step1 true))) " | " (show_chain (and_then step2 (step1 false)))
 `
@@ -215,7 +215,7 @@ match (get_cfg true)
     (Error msg)
         msg
     (Ok cfg)
-        concat (cfg :host) ":" (str (cfg :port))
+        concat (cfg :host) ":" ((cfg :port).to_str)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -257,7 +257,7 @@ let tag_val (Tag "hi")
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `concat (unwrap tag_val) ":" (str (+ (b :value) 1))`)
+		val, err := evalTestCode(t, env, nil, `concat (unwrap tag_val) ":" ((+ (b :value) 1).to_str)`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

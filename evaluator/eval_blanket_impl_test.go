@@ -18,7 +18,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable Str
     msg show [s]
@@ -88,7 +88,7 @@ impl Foldable (List a) a
 
 let total ((list 10 20 30).fold 0 (fn [acc x] (+ acc x)))
 let joined ((list "a" "b").fold "start" (fn [acc s] (concat acc "-" s)))
-concat (str total) ":" joined
+concat (total.to_str) ":" joined
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -106,7 +106,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable (List a)
     where (Printable a)
@@ -149,7 +149,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
 
 impl Printable (List a)
     where (Printable a)

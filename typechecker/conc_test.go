@@ -333,7 +333,7 @@ enum DashErr
 
 anno fetch_user [Int] (Result Str Str)
 defn fetch_user [id]
-    Ok (str id)
+    Ok (id.to_str)
 
 anno fetch_orders [Int] (Result Int Int)
 defn fetch_orders [id]

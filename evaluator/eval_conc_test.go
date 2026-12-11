@@ -30,7 +30,7 @@ enum DashErr
 anno fetch_user [Int] (Result Str Str)
 defn fetch_user [id]
     sleep 10
-    Ok (concat "user-" (str id))
+    Ok (concat "user-" (id.to_str))
 
 anno fetch_orders [Int] (Result Int Int)
 defn fetch_orders [id]
