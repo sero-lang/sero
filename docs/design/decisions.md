@@ -171,7 +171,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
-- **Typed `format!` / `println!` string formatting (remove `Any` from `println`):** Replace `[..Any]`-based `println` with a Rust-style `Show` protocol (with built-in impls + `derive [Show]`) and pure `lm` `format!` / `println!` macros that parse format-string literals at Phase 1 (checking placeholder arity at expansion time) and expand to statically checked `Show.show` calls over a typed `Str`-only writer primitive (avoiding `Any` boxing while optionally keeping a separate debug helper like `dbg`/`str`).
+- **Remove `Any` completely (`ToStr`, `format`, `core/io`, typed AST boundaries):** Delete `Any` (user-facing and compiler-internal `ast.AnyType`), remove runtime `eval` from user code (macros & REPL keep internal `evalRuntime`), replace `[..Any]` `str`/`print`/`println`/`eprint`/`eprintln` with a built-in `ToStr` protocol (`x.to_str`, `derive [ToStr]`), a pure `format` macro in `core`, and `[Str] Nil` writers in a new `core/io` module, tighten bare `Struct` / `Struct.entries` and `source_loc` to `Expr`, and tighten `with_finally` cleanup thunks to `(Fn [] Nil)` (see [remove-any.md](remove-any.md)). Future dynamic formats like JSON will use closed ADTs (`enum Json`) + typed decoders rather than `Any`.
 - **Runtime `Map` literals and operations** (`Map` is currently type-only).
 
 ---
