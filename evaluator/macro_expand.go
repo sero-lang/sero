@@ -51,7 +51,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 			if err != nil {
 				return nil, err
 			}
-			entries[k] = &ast.StructField{Key: field.Key, Value: expVal}
+			entries[k] = &ast.StructField{Key: field.Key, Value: expVal, Doc: field.Doc, DocToken: field.DocToken}
 		}
 		return &ast.Struct{Token: n.Token, Entries: entries, Type: n.Type}, nil
 

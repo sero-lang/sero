@@ -238,7 +238,7 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, unionMemo 
 		entries := make(map[string]*FieldType, len(v.Entries))
 		for k, ft := range v.Entries {
 			sub := substituteTypeRec(ft.Type, subst, unionMemo, usedCyclic)
-			entries[k] = &FieldType{Field: ft.Field, Type: sub}
+			entries[k] = &FieldType{Field: ft.Field, Type: sub, Doc: ft.Doc}
 			if sub != ft.Type {
 				changed = true
 			}

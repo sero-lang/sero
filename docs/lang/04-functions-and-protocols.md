@@ -11,6 +11,7 @@ add 2 3
 ```
 
 - **Single-definition & fixed-arity**: plain `defn` bindings cannot be redefined in the same scope (matching `let`), and each function has one fixed arity (or a trailing variadic parameter `[..xs]`).
+- **Doc comments (`;;`)**: write `;;` lines above `anno` (recommended) or directly above `defn` to attach documentation to the function (or above `anno`/`msg` inside `protocol` and `impl` blocks). See [Syntax Fundamentals — Doc Comments](01-syntax.md#doc-comments-).
 - **Parameter destructuring**: `defn`, `msg` (inside `impl`), and anonymous `fn` accept the exact same strictly irrefutable patterns as `let`/`local` — symbols, wildcards `_`, struct patterns `{:field pat ...}`, fixed-length tuple vectors `[a b]`, and nominal wrapper patterns `(Flags items)` / `(User {:name n})`. Inline parameter type annotations are not used in `defn`, `msg`, or `fn` — types always come from `anno` or bidirectional inference:
 
 ```lisp

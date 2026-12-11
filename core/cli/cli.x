@@ -5,6 +5,7 @@
 import core [Empty and derive]
 import core/os os
 
+;; Collection of parsed bare boolean CLI flags (e.g. `-v`, `--verbose`).
 derive [Eq ToStr]
     type Flags (Vec Str)
 
@@ -13,6 +14,7 @@ impl Empty Flags
         = (items.count) 0
 
 impl Flags
+    ;; Reports whether flag name was passed at least once.
     anno has? [Flags Str] Bool
     msg has? [(Flags items) name]
         anno go [Int] Bool
@@ -26,6 +28,7 @@ impl Flags
                         go (i.+ 1)
         go 0
 
+    ;; Returns the number of times flag name appeared (useful for repeated flags like `-vvv`).
     anno count [Flags Str] Int
     msg count [(Flags items) name]
         anno go [Int Int] Int
@@ -39,10 +42,12 @@ impl Flags
                         go (i.+ 1) acc
         go 0 0
 
+    ;; Returns all parsed flag names in the order they appeared.
     anno all [Flags] (Vec Str)
     msg all [(Flags items)]
         items
 
+;; Collection of parsed key-value CLI options (e.g. `--port 8080`, `--out=file.txt`).
 derive [Eq ToStr]
     type Kwargs (Vec [Str Str])
 
@@ -51,6 +56,7 @@ impl Empty Kwargs
         = (items.count) 0
 
 impl Kwargs
+    ;; Returns the last value passed for option name, or None if not present.
     anno get [Kwargs Str] (Option Str)
     msg get [(Kwargs items) name]
         anno go [Int] (Option Str)
@@ -66,6 +72,7 @@ impl Kwargs
                             go (i.- 1)
         go ((items.count).- 1)
 
+    ;; Returns all values passed for option name in order of appearance.
     anno get_all [Kwargs Str] (Vec Str)
     msg get_all [(Kwargs items) name]
         anno go [Int (Vec Str)] (Vec Str)
@@ -79,6 +86,7 @@ impl Kwargs
                         go (i.+ 1) acc
         go 0 []
 
+    ;; Returns the distinct option names in order of first appearance.
     anno keys [Kwargs] (Vec Str)
     msg keys [(Kwargs items)]
         anno seen? [(Vec Str) Str Int] Bool
@@ -101,17 +109,23 @@ impl Kwargs
                         go (i.+ 1) (acc.conj k)
         go 0 []
 
+    ;; Returns all [key value] option pairs in order of appearance.
     anno entries [Kwargs] (Vec [Str Str])
     msg entries [(Kwargs items)]
         items
 
+;; Result of parsing raw argv tokens into positional arguments, flags, and key-value options.
 derive [Eq ToStr]
     struct ParsedArgs {
+        ;; Positional arguments (including all tokens after `--`).
         :args (Vec Str)
+        ;; Bare boolean flags.
         :flags Flags
+        ;; Key-value options.
         :kwargs Kwargs
     }
 
+;; Parses a vector of raw argv tokens into positional args, bare flags, and key-value options.
 anno parse_args [(Vec Str)] ParsedArgs
 defn parse_args [raw]
     anno starts_with_digit? [Str] Bool
@@ -203,14 +217,17 @@ defn parse_args [raw]
 
     step 0 [] [] []
 
+;; Returns the parsed positional arguments from process argv (`core/os/args`).
 anno args [] (Vec Str)
 defn args []
     (parse_args (os/args)) :args
 
+;; Returns the parsed bare boolean flags from process argv (`core/os/args`).
 anno flags [] Flags
 defn flags []
     (parse_args (os/args)) :flags
 
+;; Returns the parsed key-value options from process argv (`core/os/args`).
 anno kwargs [] Kwargs
 defn kwargs []
     (parse_args (os/args)) :kwargs

@@ -72,6 +72,12 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 
 	switch n := node.(type) {
 	case *ast.Struct:
+		if err := rejectPendingDoc(env); err != nil {
+			return nil, err
+		}
+		if err := rejectStructFieldDocs(n, "struct value literals"); err != nil {
+			return nil, err
+		}
 		var expStruct *ast.StructType
 		switch e := expected.(type) {
 		case *ast.StructType:
@@ -102,6 +108,9 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 		return &ast.StructType{Token: n.GetToken(), Entries: entries}, nil
 
 	case *ast.Vector:
+		if err := rejectPendingDoc(env); err != nil {
+			return nil, err
+		}
 		elemTypes := make([]ast.TypeAsserter, len(n.Value))
 		for i, elem := range n.Value {
 			var expElem ast.TypeAsserter
@@ -149,22 +158,40 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 	if sym, isSym := first.(*ast.Symbol); isSym {
 		switch sym.TokenLiteral() {
 		case "fn":
+			if err := rejectPendingDoc(env); err != nil {
+				return nil, err
+			}
 			return c.checkFn(form, first, rest, extractExpectedFnType(expected), nil, env)
 		case "do":
 			return c.checkDoWithExpected(rest, expected, env)
 		case "local":
+			if err := rejectPendingDoc(env); err != nil {
+				return nil, err
+			}
 			return c.checkLocalWithExpected(first, rest, expected, env)
 		case "if":
+			if err := rejectPendingDoc(env); err != nil {
+				return nil, err
+			}
 			return c.checkIfWithExpected(first, rest, expected, env)
 		case "match":
+			if err := rejectPendingDoc(env); err != nil {
+				return nil, err
+			}
 			return c.checkMatchWithExpected(first, rest, expected, env)
 		case "list":
+			if err := rejectPendingDoc(env); err != nil {
+				return nil, err
+			}
 			return c.checkListWithExpected(rest, expected, env)
 		default:
 			if ast.IsSpecialForm(sym.TokenLiteral()) {
 				return c.Check(node, env)
 			}
 		}
+	}
+	if err := rejectPendingDoc(env); err != nil {
+		return nil, err
 	}
 	return c.checkCallWithExpected(form, first, rest, expected, env)
 }
@@ -225,6 +252,9 @@ func (c *Checker) checkIfWithExpected(first ast.Node, rest *ast.List, expected a
 		if err != nil {
 			return nil, err
 		}
+		if err := checkNoDanglingDoc(env, "if branch"); err != nil {
+			return nil, err
+		}
 		if !isAssignableInEnv(trueType, ast.ANilType, env) {
 			return nil, typeErr(nodeToken(rest.Value[1], first.GetToken()), "1-armed if body must have type Nil, got %s (provide an else branch)", ast.TypeName(trueType))
 		}
@@ -234,8 +264,14 @@ func (c *Checker) checkIfWithExpected(first ast.Node, rest *ast.List, expected a
 	if err != nil {
 		return nil, err
 	}
+	if err := checkNoDanglingDoc(env, "if branch"); err != nil {
+		return nil, err
+	}
 	falseType, err := c.checkExprWithExpected(rest.Value[2], expected, env)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkNoDanglingDoc(env, "if branch"); err != nil {
 		return nil, err
 	}
 	return ast.CombineTypes(trueType, falseType), nil
@@ -336,6 +372,9 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 	bodyType, err := c.checkExprWithExpected(body, expectedRet, bodyEnv)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
 		return nil, err
 	}
 

@@ -11,6 +11,7 @@ import (
 type FieldType struct {
 	Field Node
 	Type  TypeAsserter
+	Doc   string
 }
 
 // type User {:name Str :age Int}

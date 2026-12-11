@@ -90,6 +90,33 @@ var (
 			}, nil
 		},
 	}
+
+	qqBuildStructDocBuiltin = &ast.BuiltIn{
+		Token: &tokens.Token{Type: "builtin", Literal: "__qq_struct_doc"},
+		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+			entries := make(map[string]*ast.StructField, len(args)/3)
+			for i := 0; i+2 < len(args); i += 3 {
+				kw, ok := args[i].(*ast.Keyword)
+				if !ok {
+					return nil, &EvalError{
+						Token:    args[i].GetToken(),
+						ErrorMsg: fmt.Sprintf("struct key must be a Keyword, got %s", ast.DescribeValueType(args[i])),
+					}
+				}
+				sf := &ast.StructField{Key: kw, Value: args[i+1]}
+				if docStr, isStr := args[i+2].(*ast.String); isStr {
+					sf.Doc = docStr.Value
+					sf.DocToken = docStr.GetToken()
+				}
+				entries[kw.String()] = sf
+			}
+			return &ast.Struct{
+				Token:   &tokens.Token{Type: tokens.STRUCT, Literal: "{}"},
+				Entries: entries,
+				Type:    ast.AAnyStructType,
+			}, nil
+		},
+	}
 )
 
 func quoteExpr(node ast.Node) ast.Node {
@@ -132,10 +159,31 @@ func evalSyntaxQuote(node ast.Node, env *ast.Environment) ast.Node {
 		return lowerSeqSyntaxQuote(n.Value, true, env)
 	case *ast.Struct:
 		keys := make([]string, 0, len(n.Entries))
-		for k := range n.Entries {
+		hasFieldDoc := false
+		for k, entry := range n.Entries {
 			keys = append(keys, k)
+			if entry.Doc != "" || entry.DocToken != nil {
+				hasFieldDoc = true
+			}
 		}
 		sort.Strings(keys)
+		if hasFieldDoc {
+			call := &ast.List{
+				Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
+				Value: make([]ast.Node, 0, 1+3*len(keys)),
+				Type:  ast.AListType,
+			}
+			call.Value = append(call.Value, qqBuildStructDocBuiltin)
+			for _, k := range keys {
+				entry := n.Entries[k]
+				var docArg ast.Node = quoteExpr(ast.NilValue())
+				if entry.Doc != "" || entry.DocToken != nil {
+					docArg = quoteExpr(&ast.String{Token: entry.DocToken, Value: entry.Doc, Type: ast.AStrType})
+				}
+				call.Value = append(call.Value, quoteExpr(entry.Key), evalSyntaxQuote(entry.Value, env), docArg)
+			}
+			return call
+		}
 		call := &ast.List{
 			Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
 			Value: make([]ast.Node, 0, 1+2*len(keys)),

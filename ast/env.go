@@ -11,6 +11,7 @@ func NewModule(name string) *Module {
 	return &Module{
 		name:    name,
 		Exports: make(map[string]Node),
+		Docs:    make(map[string]string),
 	}
 }
 
@@ -19,7 +20,19 @@ type Module struct {
 	Token     *tokens.Token
 	name      string
 	Exports   map[string]Node
+	Docs      map[string]string
 	Protocols []*Protocol
+}
+
+// SetDoc records a doc comment for an exported symbol (including `let` bindings) on this module.
+func (m *Module) SetDoc(name, doc string) {
+	if m == nil || name == "" {
+		return
+	}
+	if m.Docs == nil {
+		m.Docs = make(map[string]string)
+	}
+	m.Docs[name] = doc
 }
 
 // RegisterProtocol records a protocol defined or implemented in this module so
@@ -54,10 +67,20 @@ func (m *Module) GetType() TypeAsserter {
 	return nil
 }
 
+// PendingDoc holds an unconsumed `(doc "...")` comment waiting to attach to
+// the immediately following declaration in the same lexical frame.
+type PendingDoc struct {
+	Text       string
+	Token      *tokens.Token
+	TargetAnno string // non-empty after passing through `anno <name>`
+}
+
 type Environment struct {
 	mu             sync.RWMutex
 	store          map[string]Node
 	annotations    map[string]TypeAsserter
+	pendingDoc     *PendingDoc
+	bindingDocs    map[string]string
 	protocols      []*Protocol
 	hiddenProtos   map[*Protocol]bool
 	builtinMethods map[string]map[string]*InherentMethod
@@ -284,7 +307,96 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 func (e *Environment) Unset(name string) {
 	e.mu.Lock()
 	delete(e.store, name)
+	delete(e.bindingDocs, name)
 	e.mu.Unlock()
+}
+
+func (e *Environment) SetPendingDoc(doc string, tok *tokens.Token) {
+	e.mu.Lock()
+	e.pendingDoc = &PendingDoc{Text: doc, Token: tok}
+	e.mu.Unlock()
+}
+
+func (e *Environment) SetPendingDocState(pd *PendingDoc) {
+	e.mu.Lock()
+	if pd == nil {
+		e.pendingDoc = nil
+	} else {
+		cp := *pd
+		e.pendingDoc = &cp
+	}
+	e.mu.Unlock()
+}
+
+func (e *Environment) SetPendingDocTargetAnno(name string) {
+	e.mu.Lock()
+	if e.pendingDoc != nil {
+		e.pendingDoc.TargetAnno = name
+	}
+	e.mu.Unlock()
+}
+
+func (e *Environment) PendingDoc() *PendingDoc {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.pendingDoc == nil {
+		return nil
+	}
+	cp := *e.pendingDoc
+	return &cp
+}
+
+func (e *Environment) PopPendingDoc() (*PendingDoc, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.pendingDoc == nil {
+		return nil, false
+	}
+	pd := e.pendingDoc
+	e.pendingDoc = nil
+	return pd, true
+}
+
+func (e *Environment) ClearPendingDoc() {
+	e.mu.Lock()
+	e.pendingDoc = nil
+	e.mu.Unlock()
+}
+
+func (e *Environment) SetBindingDoc(name, doc string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.bindingDocs == nil {
+		e.bindingDocs = make(map[string]string)
+	}
+	e.bindingDocs[name] = doc
+}
+
+func (e *Environment) GetBindingDoc(name string) (string, bool) {
+	for cur := e; cur != nil; {
+		cur.mu.RLock()
+		doc, ok := cur.bindingDocs[name]
+		next := cur.outer
+		cur.mu.RUnlock()
+		if ok {
+			return doc, true
+		}
+		cur = next
+	}
+	return "", false
+}
+
+func (e *Environment) LocalBindingDocs() map[string]string {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if len(e.bindingDocs) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(e.bindingDocs))
+	for k, v := range e.bindingDocs {
+		out[k] = v
+	}
+	return out
 }
 
 func (e *Environment) SetAnno(name string, t TypeAsserter) error {

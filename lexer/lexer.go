@@ -2,6 +2,7 @@ package lexer
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sero-lang/lm/tokens"
 )
@@ -21,17 +22,20 @@ type LexerError struct {
 }
 
 type lexer struct {
-	input        string
-	inputLength  int
-	position     int
-	readPosition int
-	line         int
-	col          int
-	ch           byte
-	indentLevel  int
-	parenDepth   int
-	sawToken     bool
-	errors       []*LexerError
+	input            string
+	inputLength      int
+	position         int
+	readPosition     int
+	line             int
+	col              int
+	ch               byte
+	indentLevel      int
+	delimStack       []byte
+	sawToken         bool
+	lineHasToken     bool
+	afterIndent      bool
+	lastIndentSpaces int
+	errors           []*LexerError
 }
 
 // NewLexer creates a Lexer for input with 1-based line numbering starting at line 1.
@@ -94,38 +98,89 @@ func (l *lexer) read(checker Checker) string {
 	return l.input[position:l.position]
 }
 
+func (l *lexer) inDelims() bool {
+	return len(l.delimStack) > 0
+}
+
+func (l *lexer) topDelim() byte {
+	if len(l.delimStack) == 0 {
+		return 0
+	}
+	return l.delimStack[len(l.delimStack)-1]
+}
+
+func (l *lexer) pushDelim(ch byte) {
+	l.delimStack = append(l.delimStack, ch)
+}
+
+func (l *lexer) popDelim() {
+	if len(l.delimStack) > 0 {
+		l.delimStack = l.delimStack[:len(l.delimStack)-1]
+	}
+}
+
+// isDocCommentStart reports whether the lexer is positioned at an exact `;;`
+// (two semicolons, not three or more `;;;`+).
+func (l *lexer) isDocCommentStart() bool {
+	return l.ch == ';' &&
+		l.readPosition < l.inputLength && l.input[l.readPosition] == ';' &&
+		(l.readPosition+1 >= l.inputLength || l.input[l.readPosition+1] != ';')
+}
+
 // NextToken scans and returns the next token from the input stream.
 // At column 1 outside delimiters ()[]{}, handles 4-space INDENT emission, `;` line
-// comments, and leading-`,` line continuation. Lexer errors are recorded on the
-// lexer (retrieve via Errors()) rather than returned.
+// comments, line-leading `;;` doc comments, and leading-`,` line continuation.
+// Inside `{...}`, line-leading `;;` also emits DOC_COMMENT for struct field docs.
+// Lexer errors are recorded on the lexer (retrieve via Errors()) rather than returned.
 func (l *lexer) NextToken() *tokens.Token {
 	for {
 		// Skip newlines; inside delimiters ()[]{} or past column 1 also skip spaces and commas.
-		for l.ch == '\n' || ((l.col > 1 || l.parenDepth > 0) && (l.ch == ' ' || l.ch == ',')) {
+		for l.ch == '\n' || ((l.col > 1 || l.inDelims()) && (l.ch == ' ' || l.ch == ',')) {
+			if l.ch == '\n' {
+				l.lineHasToken = false
+			} else if l.ch == ',' {
+				l.lineHasToken = true
+			}
 			l.readChar()
 		}
-		// `;` starts a comment that runs to the end of the line (outside string literals).
-		// A comment-only line behaves like a blank line.
+		// `;` starts a line comment, except line-leading exact `;;` outside ()/[] which is a doc comment.
 		if l.ch == ';' {
+			if !l.inDelims() && (l.col == 1 || l.afterIndent) && l.isDocCommentStart() {
+				indentSpaces := 0
+				if l.afterIndent {
+					indentSpaces = l.lastIndentSpaces
+					l.afterIndent = false
+				} else {
+					l.indentLevel = 0
+				}
+				return l.readDocComment(indentSpaces)
+			}
+			if l.topDelim() == '{' && !l.lineHasToken && l.isDocCommentStart() {
+				return l.readDocComment(l.col - 1)
+			}
+			l.afterIndent = false
 			l.skipComment()
 			continue
 		}
 		// At column 1 outside delimiters, a leading comma continues the previous line.
-		if l.col == 1 && l.parenDepth == 0 && l.ch == ',' {
+		if l.col == 1 && !l.inDelims() && l.ch == ',' {
+			l.afterIndent = false
 			if !l.continueLine(l.line, l.col) {
 				return nil
 			}
+			l.lineHasToken = true
 			continue
 		}
 		// At column 1 outside delimiters, leading spaces are indentation (unless blank or ',').
-		if l.col == 1 && l.parenDepth == 0 && l.ch == ' ' {
+		if l.col == 1 && !l.inDelims() && l.ch == ' ' {
 			startLine, startCol := l.line, l.col
 			spaces := l.read(isSpace)
 			if l.ch == '\n' || l.ch == 0 {
 				continue
 			}
-			// An indented comment-only line is treated as blank and never emits an INDENT.
-			if l.ch == ';' {
+			// An indented ordinary comment-only line is treated as blank and never emits an INDENT.
+			// Line-leading exact `;;` doc comments validate and emit INDENT like any other form.
+			if l.ch == ';' && !l.isDocCommentStart() {
 				l.skipComment()
 				continue
 			}
@@ -133,6 +188,7 @@ func (l *lexer) NextToken() *tokens.Token {
 				if !l.continueLine(l.line, l.col) {
 					return nil
 				}
+				l.lineHasToken = true
 				continue
 			}
 			if l.ch == '\t' {
@@ -149,6 +205,8 @@ func (l *lexer) NextToken() *tokens.Token {
 				return nil
 			}
 			l.indentLevel = curIndentLevel
+			l.afterIndent = true
+			l.lastIndentSpaces = len(spaces)
 			return &tokens.Token{
 				Type:    tokens.INDENT,
 				Line:    startLine,
@@ -158,8 +216,9 @@ func (l *lexer) NextToken() *tokens.Token {
 		}
 		break
 	}
+	l.afterIndent = false
 
-	if l.col == 1 && l.parenDepth == 0 && l.ch != 0 {
+	if l.col == 1 && !l.inDelims() && l.ch != 0 {
 		l.indentLevel = 0
 	}
 
@@ -169,33 +228,27 @@ func (l *lexer) NextToken() *tokens.Token {
 	}
 
 	if l.ch == '(' {
-		l.parenDepth++
+		l.pushDelim('(')
 		token.Type = tokens.LPAREN
 		token.Literal = tokens.LPAREN
 	} else if l.ch == ')' {
-		if l.parenDepth > 0 {
-			l.parenDepth--
-		}
+		l.popDelim()
 		token.Type = tokens.RPAREN
 		token.Literal = tokens.RPAREN
 	} else if l.ch == '[' {
-		l.parenDepth++
+		l.pushDelim('[')
 		token.Type = tokens.LBRACKET
 		token.Literal = tokens.LBRACKET
 	} else if l.ch == ']' {
-		if l.parenDepth > 0 {
-			l.parenDepth--
-		}
+		l.popDelim()
 		token.Type = tokens.RBRACKET
 		token.Literal = tokens.RBRACKET
 	} else if l.ch == '{' {
-		l.parenDepth++
+		l.pushDelim('{')
 		token.Type = tokens.LBRACE
 		token.Literal = tokens.LBRACE
 	} else if l.ch == '}' {
-		if l.parenDepth > 0 {
-			l.parenDepth--
-		}
+		l.popDelim()
 		token.Type = tokens.RBRACE
 		token.Literal = tokens.RBRACE
 	} else if l.ch == '\'' {
@@ -211,6 +264,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.INT
 		token.Literal = l.readInt()
 		l.sawToken = true
+		l.lineHasToken = true
 		return &token
 	} else if l.ch == '.' {
 		dotPos := l.position
@@ -253,6 +307,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Type = tokens.KEYWORD
 		token.Literal = ":" + l.read(isSymbol)
 		l.sawToken = true
+		l.lineHasToken = true
 		return &token
 	} else if l.ch == '\t' {
 		l.addErrorAt(token.Line, token.Col, "Tabs are not allowed; use 4 spaces for indentation.")
@@ -285,11 +340,13 @@ func (l *lexer) NextToken() *tokens.Token {
 			token.Literal = l.read(isSymbol)
 		}
 		l.sawToken = true
+		l.lineHasToken = true
 		return &token
 	}
 
 	if token.Type != tokens.EOF {
 		l.sawToken = true
+		l.lineHasToken = true
 	}
 	l.readChar()
 	return &token
@@ -329,6 +386,67 @@ func (l *lexer) skipComment() {
 	for l.ch != '\n' && l.ch != 0 {
 		l.readChar()
 	}
+}
+
+// readDocComment scans one or more consecutive line-leading exact `;;` lines at
+// indentSpaces, stripping `;;` and at most one leading space per line, and joining
+// them with '\n'. Stops at (not consuming) the terminating newline or EOF.
+func (l *lexer) readDocComment(indentSpaces int) *tokens.Token {
+	startLine, startCol := l.line, l.col
+	var lines []string
+	for {
+		// Consume ";;"
+		l.readChar()
+		l.readChar()
+		// Strip at most one leading space after ";;"
+		if l.ch == ' ' {
+			l.readChar()
+		}
+		textStart := l.position
+		for l.ch != '\n' && l.ch != 0 {
+			l.readChar()
+		}
+		lines = append(lines, l.input[textStart:l.position])
+
+		if !l.nextLineContinuesDocComment(indentSpaces) {
+			break
+		}
+		// Consume '\n' and the matching leading indent spaces.
+		l.readChar()
+		for i := 0; i < indentSpaces; i++ {
+			l.readChar()
+		}
+	}
+	l.sawToken = true
+	l.lineHasToken = true
+	return &tokens.Token{
+		Type:    tokens.DOC_COMMENT,
+		Line:    startLine,
+		Col:     startCol,
+		Literal: strings.Join(lines, "\n"),
+	}
+}
+
+func (l *lexer) nextLineContinuesDocComment(indentSpaces int) bool {
+	if l.ch != '\n' {
+		return false
+	}
+	p := l.readPosition
+	if p+indentSpaces+2 > l.inputLength {
+		return false
+	}
+	for i := 0; i < indentSpaces; i++ {
+		if l.input[p+i] != ' ' {
+			return false
+		}
+	}
+	if l.input[p+indentSpaces] != ';' || l.input[p+indentSpaces+1] != ';' {
+		return false
+	}
+	if p+indentSpaces+2 < l.inputLength && l.input[p+indentSpaces+2] == ';' {
+		return false
+	}
+	return true
 }
 
 type Checker = func(byte) bool

@@ -6,10 +6,14 @@
 import core [derive format]
 import core/io [println]
 
+;; A single recorded assertion failure with call-site source coordinates.
 derive [Eq ToStr]
     struct Failure {
+        ;; Failure description message.
         :msg Str
+        ;; 1-based source line of the failing assertion (0 if unknown).
         :line Int
+        ;; 1-based source column of the failing assertion (0 if unknown).
         :col Int
     }
 
@@ -21,72 +25,97 @@ defn failure_messages [fs]
         (Some head)
             (failure_messages (fs.rest)).conj (head :msg)
 
+;; Outcome of one or more assertions (empty list means pass; non-empty holds Failures).
 type Check (List Failure)
 
 impl Check
+    ;; Reports whether the check recorded zero failures.
     anno passed? [Check] Bool
     msg passed? [(Check fs)]
         = fs '()
 
+    ;; Returns the list of Failures recorded by this check.
     anno failures [Check] (List Failure)
     msg failures [(Check fs)]
         fs
 
+    ;; Returns the failure message strings recorded by this check.
     anno messages [Check] (List Str)
     msg messages [(Check fs)]
         failure_messages fs
 
+;; A single named test case wrapping a lazy assertion thunk.
 struct TestCase {
+    ;; Display name of the test case.
     :name Str
+    ;; Zero-argument function that runs assertions and returns a Check.
     :run (Fn [] Check)
 }
 
+;; A named group of nested TestCases and/or child Suites.
 struct Suite {
+    ;; Display name of the test suite.
     :name Str
+    ;; Child tests and nested suites.
     :items (List (Union TestCase Suite))
 }
 
+;; Either a single TestCase or a nested Suite.
 alias Test (Union TestCase Suite)
 
+;; Execution result of a single TestCase.
 struct CaseResult {
+    ;; Full slash-joined name of the test case.
     :name Str
+    ;; Failures recorded while running the test case (empty if passed).
     :failures (List Failure)
 }
 
 impl CaseResult
+    ;; Reports whether this test case passed with no failures.
     anno passed? [CaseResult] Bool
     msg passed? [{:failures fs}]
         = fs '()
 
+    ;; Returns the failure message strings for this test case.
     anno messages [CaseResult] (List Str)
     msg messages [{:failures fs}]
         failure_messages fs
 
+;; Aggregated results from running a Test tree.
 struct Summary {
+    ;; Total number of passing test cases.
     :passed Int
+    ;; Total number of failing test cases.
     :failed Int
+    ;; Individual results for every executed test case.
     :results (List CaseResult)
 }
 
 impl Summary
+    ;; Reports whether every test case in the summary passed.
     anno ok? [Summary] Bool
     msg ok? [{:failed n}]
         = n 0
 
 ; --- Assertions ---
 
+;; Returns a passing Check with no failures.
 anno pass [] Check
 defn pass []
     Check '()
 
+;; Returns a failing Check recording msg at explicit source coordinates (line, col).
 anno fail_at [Str Int Int] Check
 defn fail_at [msg line col]
     Check (list (Failure {:msg msg :line line :col col}))
 
+;; Unconditionally fails a test with msg, capturing the call-site line and column.
 defmacro fail [msg]
     let loc (source_loc &form)
     `(~fail_at ~msg ~(loc :line) ~(loc :col))
 
+;; Asserts that actual equals expected, recording failure at (line, col) if they differ.
 anno eq_at [a a Int Int] Check
     where (Eq a) (ToStr a)
 defn eq_at [actual expected line col]
@@ -94,10 +123,12 @@ defn eq_at [actual expected line col]
         Check '()
         Check (list (Failure {:msg (format "expected {}, got {}" expected actual) :line line :col col}))
 
+;; Asserts that actual equals expected, capturing call-site source coordinates on failure.
 defmacro eq [actual expected]
     let loc (source_loc &form)
     `(~eq_at ~actual ~expected ~(loc :line) ~(loc :col))
 
+;; Asserts that actual does not equal unexpected, recording failure at (line, col) if equal.
 anno neq_at [a a Int Int] Check
     where (Eq a) (ToStr a)
 defn neq_at [actual unexpected line col]
@@ -105,30 +136,36 @@ defn neq_at [actual unexpected line col]
         Check (list (Failure {:msg (format "expected value not equal to {}" unexpected) :line line :col col}))
         Check '()
 
+;; Asserts that actual does not equal unexpected, capturing call-site source coordinates on failure.
 defmacro neq [actual unexpected]
     let loc (source_loc &form)
     `(~neq_at ~actual ~unexpected ~(loc :line) ~(loc :col))
 
+;; Asserts that cond is true, recording failure at (line, col) if false.
 anno ok_at [Bool Int Int] Check
 defn ok_at [cond line col]
     if cond
         Check '()
         Check (list (Failure {:msg "expected true, got false" :line line :col col}))
 
+;; Asserts that cond is true, capturing call-site source coordinates on failure.
 defmacro ok [cond]
     let loc (source_loc &form)
     `(~ok_at ~cond ~(loc :line) ~(loc :col))
 
+;; Asserts that cond is false, recording failure at (line, col) if true.
 anno is_false_at [Bool Int Int] Check
 defn is_false_at [cond line col]
     if cond
         Check (list (Failure {:msg "expected false, got true" :line line :col col}))
         Check '()
 
+;; Asserts that cond is false, capturing call-site source coordinates on failure.
 defmacro is_false [cond]
     let loc (source_loc &form)
     `(~is_false_at ~cond ~(loc :line) ~(loc :col))
 
+;; Asserts that an Option value is None, recording failure at (line, col) if Some.
 anno is_none_at [(Option a) Int Int] Check
 defn is_none_at [val line col]
     match val
@@ -137,6 +174,7 @@ defn is_none_at [val line col]
         (Some _)
             Check (list (Failure {:msg "expected None, got Some" :line line :col col}))
 
+;; Asserts that an Option value is None, capturing call-site source coordinates on failure.
 defmacro is_none [val]
     let loc (source_loc &form)
     `(~is_none_at ~val ~(loc :line) ~(loc :col))
@@ -149,6 +187,7 @@ defn collect_checks [checks]
         (Some head)
             (unwrap head).concat (collect_checks (checks.rest))
 
+;; Combines multiple Checks into a single Check containing all recorded failures.
 anno all [..Check] Check
 defn all [..checks]
     Check (collect_checks checks)
@@ -161,19 +200,23 @@ defn prefix_all [prefix fs]
         (Some head)
             (prefix_all prefix (fs.rest)).conj (Failure {:msg (concat prefix ": " (head :msg)) :line (head :line) :col (head :col)})
 
+;; Prefixes every failure message in a Check with msg.
 anno label [Str Check] Check
 defn label [msg (Check fs)]
     Check (prefix_all msg fs)
 
 ; --- Test & Suite Constructors ---
 
+;; Constructs a TestCase from a name and a zero-argument Check thunk.
 anno test_case [Str (Fn [] Check)] TestCase
 defn test_case [name run_fn]
     TestCase {:name name :run run_fn}
 
+;; Defines a lazy named TestCase whose body expressions return a Check.
 defmacro test [name first ..rest]
     `(~test_case ~name (fn [] ~first ~..rest))
 
+;; Groups one or more Tests (TestCases or nested Suites) under a named Suite.
 anno describe [Str ..Test] Suite
 defn describe [name ..items]
     Suite {:name name :items items}
@@ -219,6 +262,7 @@ defn count_failed [results]
         (Some head)
             + (if (head.passed?) 0 1) (count_failed (results.rest))
 
+;; Executes a Test tree and returns its aggregated Summary without printing.
 anno run [Test] Summary
 defn run [t]
     let results (run_prefixed "" t)
@@ -252,6 +296,7 @@ defn print_results [results]
                     print_failures (head :failures)
             print_results (results.rest)
 
+;; Executes a Test tree, prints per-case results and totals to stdout, and returns the Summary.
 anno report [Test] Summary
 defn report [t]
     let summary (run t)

@@ -12,6 +12,10 @@ type boundPatternVar struct {
 }
 
 func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	_, docTok, hasDoc, err := consumePendingDoc(env, "let", "")
+	if err != nil {
+		return nil, err
+	}
 	if len(rest.Value) != 2 {
 		return nil, typeErr(first.GetToken(), "let requires a binding pattern and a value expression")
 	}
@@ -22,6 +26,9 @@ func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 	vars, err := checkIrrefutablePattern(rest.Value[0], valType, env, make(map[string]bool))
 	if err != nil {
 		return nil, err
+	}
+	if hasDoc && len(vars) == 0 {
+		return nil, typeErr(docTok, "doc comment cannot attach to wildcard let binding")
 	}
 	var defNode ast.Node
 	if len(vars) == 1 {
@@ -87,6 +94,9 @@ func (c *Checker) checkLocalWithExpected(first ast.Node, rest *ast.List, expecte
 		}
 		last = t
 	}
+	if err := checkNoDanglingDoc(localEnv, "block"); err != nil {
+		return nil, err
+	}
 	return last, nil
 }
 
@@ -120,6 +130,9 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 		return []boundPatternVar{{sym: p, typ: valType}}, nil
 
 	case *ast.Struct:
+		if err := rejectStructFieldDocs(p, "struct patterns"); err != nil {
+			return nil, err
+		}
 		var st *ast.StructType
 		switch vt := valType.(type) {
 		case *ast.StructType:
@@ -278,6 +291,9 @@ func sortedStructKeys(s *ast.Struct) []string {
 // narrowing when all sub-patterns are exhaustive), and whether targetType is fully covered
 // structurally by a struct pattern.
 func resolveStructPatternFields(p *ast.Struct, targetType ast.TypeAsserter) (fieldTypes map[string]ast.TypeAsserter, matchedType ast.TypeAsserter, coversTarget bool, err error) {
+	if err := rejectStructFieldDocs(p, "struct patterns"); err != nil {
+		return nil, nil, false, err
+	}
 	keys := sortedStructKeys(p)
 	if targetType == ast.ExpType || targetType == ast.AAnyStructType {
 		ft := make(map[string]ast.TypeAsserter, len(keys))

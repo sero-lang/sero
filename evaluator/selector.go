@@ -86,8 +86,14 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 		}
 	}
 
-	annos := make(map[string]*ast.FnType)
+	type stagedAnno struct {
+		sig *ast.FnType
+		doc string
+	}
+	annos := make(map[string]stagedAnno)
 	var staged []*ast.InherentMethod
+	var pendingMsgDoc string
+	var hasPendingMsgDoc bool
 
 	for _, clause := range clauses {
 		clauseList, ok := clause.(*ast.List)
@@ -98,12 +104,26 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			}
 		}
 		switch ast.Car(clauseList).TokenLiteral() {
+		case "doc":
+			docText, _, err := typechecker.ParseDocForm(clauseList)
+			if err != nil {
+				return nil, err
+			}
+			pendingMsgDoc = docText
+			hasPendingMsgDoc = true
+
 		case "anno":
 			nameSym, _, callSig, err := typechecker.EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
 			if err != nil {
 				return nil, err
 			}
-			annos[nameSym.Value] = callSig
+			sa := stagedAnno{sig: callSig}
+			if hasPendingMsgDoc {
+				sa.doc = pendingMsgDoc
+				pendingMsgDoc = ""
+				hasPendingMsgDoc = false
+			}
+			annos[nameSym.Value] = sa
 
 		case "msg":
 			if len(clauseList.Value) < 4 {
@@ -120,12 +140,19 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 					ErrorMsg: fmt.Sprintf("expected a symbol for message name in impl, got %T", msgRest.Value[0]),
 				}
 			}
-			callSig, hasAnno := annos[nameSym.Value]
+			sa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
 				return nil, &EvalError{
 					Token:    nameSym.GetToken(),
 					ErrorMsg: fmt.Sprintf("Undeclared message %s.%s, define its type first using 'anno'", defName, nameSym.Value),
 				}
+			}
+			callSig := sa.sig
+			msgDoc := sa.doc
+			if hasPendingMsgDoc {
+				msgDoc = pendingMsgDoc
+				pendingMsgDoc = ""
+				hasPendingMsgDoc = false
 			}
 			delete(annos, nameSym.Value)
 
@@ -140,6 +167,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			fnNode := &ast.Fn{
 				Token:     clauseList.GetToken(),
 				Name:      nameSym.Value,
+				Doc:       msgDoc,
 				Args:      argsNode,
 				Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
 				Env:       env,
@@ -151,6 +179,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			staged = append(staged, &ast.InherentMethod{
 				Token:      clauseList.GetToken(),
 				Name:       nameSym.Value,
+				Doc:        msgDoc,
 				TypeParams: append([]string(nil), typeParams...),
 				Fn:         fnNode,
 				Sig:        callSig,

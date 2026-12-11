@@ -5,6 +5,7 @@ import "github.com/sero-lang/lm/tokens"
 type Macro struct {
 	Token *tokens.Token
 	Name  Node
+	Doc   string
 	Args  Node
 	Body  *List
 	// Env is the lexical environment captured when this macro was defined.

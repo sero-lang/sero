@@ -9,6 +9,7 @@ import (
 // ProtocolMethodSpec stores the raw signature template for one method declared in a protocol.
 type ProtocolMethodSpec struct {
 	Name              string
+	Doc               string
 	RawArgs           *Vector
 	RawReturn         Node
 	RawWhere          *List
@@ -39,6 +40,7 @@ type ProtocolImplRule struct {
 type Protocol struct {
 	Token            *tokens.Token
 	Name             *Symbol
+	Doc              string
 	TypeParams       []*Symbol
 	SuperConstraints []*TypeConstraint
 	MethodList       []*ProtocolMethodSpec
@@ -329,6 +331,7 @@ func (p *Protocol) Clone() *Protocol {
 	cp := &Protocol{
 		Token:            p.Token,
 		Name:             p.Name,
+		Doc:              p.Doc,
 		TypeParams:       p.TypeParams,
 		SuperConstraints: append([]*TypeConstraint(nil), p.SuperConstraints...),
 		MethodList:       p.MethodList,

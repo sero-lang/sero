@@ -89,3 +89,30 @@ Because the comment swallows the rest of the line, `(+ 1 2 ; add)` is a syntax e
 `;` cannot appear inside a symbol name (`x;y` is the symbol `x` followed by a comment). A `;` inside a string (`"a;b"`) is part of the string.
 
 A leading Unix shebang line (`#!...`) at byte 0 (line 1, column 1) is also skipped while preserving line numbers so standalone scripts can be made executable with `#!/usr/bin/env lm`.
+
+## Doc Comments (`;;`)
+
+A line-leading double semicolon `;;` (exactly two semicolons, **not** `;;;` or more) is a **doc comment** that attaches structured documentation to the immediately following declaration:
+
+- **Merging & whitespace:** Consecutive `;;` lines at the same indentation merge into a single doc comment, stripping `;;` and at most one leading space per line (preserving Markdown and indented code blocks) and joining lines with `\n`.
+- **Ordinary comments remain ignored:** Single `;`, banners (`;;;`+), trailing `;;` after code on a line, and `;;` inside `(...)` or `[...]` are ordinary ignored comments.
+- **Lowering:** Outside `{...}`, `;;` lowers in the parser to the plain Lisp special form `(doc "...")` so macros can inspect or synthesize `(doc ~desc)` directly. Inside `{...}` struct type definitions, line-leading `;;` attaches to the following `:keyword` field.
+- **Supported targets:** `defn` (above `anno` or directly above `defn`), `defmacro`, `struct` (and its fields), `enum` (and its variants), `type`, `alias`, `protocol` (and its method `anno`s), inherent `impl Type` `msg`s (above `anno` or `msg`), protocol `impl Protocol Type` `msg`s (optional override), `let` bindings, and declarations wrapped in `derive [...]`.
+- **Static checks (Phase 2):** Duplicate doc comments, dangling doc comments (at the end of a file, block, `enum`, `protocol`, or `impl`), doc comments before non-declarations (`if`, calls, `impl` blocks, `import`, etc.), and `;;` inside struct value literals or patterns are compile-time `TypeError`s.
+
+```lisp
+;; Adds two integers.
+;;
+;;   add 1 2 ; => 3
+anno add [Int Int] Int
+defn add [x y]
+    + x y
+
+;; A user record.
+struct User {
+    ;; Full display name.
+    :name Str
+    ;; Age in years.
+    :age Int
+}
+```

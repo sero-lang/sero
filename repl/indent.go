@@ -37,8 +37,21 @@ func stripComment(line []rune) []rune {
 	return line
 }
 
-// isBlankOrCommentLine reports whether line has no code (only whitespace and/or a `;` comment).
+// isDocCommentLine reports whether line begins (after optional spaces) with an
+// exact `;;` doc comment (two semicolons, not `;;;`+).
+func isDocCommentLine(line []rune) bool {
+	i := countLeadingSpaces(line)
+	if i+2 > len(line) || line[i] != ';' || line[i+1] != ';' {
+		return false
+	}
+	return i+2 == len(line) || line[i+2] != ';'
+}
+
+// isBlankOrCommentLine reports whether line has no code (only whitespace and/or an ordinary `;` comment).
 func isBlankOrCommentLine(line []rune) bool {
+	if isDocCommentLine(line) {
+		return false
+	}
 	return isBlankLine(stripComment(line))
 }
 
@@ -309,10 +322,14 @@ func ShouldSubmit(lines [][]rune, row, col int) bool {
 		return false
 	}
 
-	// Single-line input: submit unless the line starts a block expecting an indented body.
+	// Single-line input: submit unless the line starts a block expecting an indented body
+	// or a `;;` doc comment expecting a following line or declaration.
 	if len(lines) == 1 {
 		if isBlankLine(lines[0]) {
 			return true
+		}
+		if isDocCommentLine(lines[0]) {
+			return false
 		}
 		return !lineOpensBlock(lines, 0)
 	}

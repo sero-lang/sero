@@ -20,6 +20,7 @@ type BuiltInCtxFn = func(ctx context.Context, args []Node, env *Environment) (No
 
 type BuiltIn struct {
 	Token     *tokens.Token
+	Doc       string
 	EvalFn    BuiltInFn
 	EnvEvalFn BuiltInEnvFn
 	CtxEvalFn BuiltInCtxFn

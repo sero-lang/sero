@@ -15,6 +15,7 @@ import (
 type NominalDef struct {
 	Token           *tokens.Token
 	Name            *Symbol
+	Doc             string
 	TypeParams      []string
 	IsStruct        bool         // true for `struct`, false for nominal wrapper `type`
 	Body            TypeAsserter // *StructType when IsStruct; underlying TypeAsserter otherwise

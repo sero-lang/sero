@@ -13,6 +13,9 @@
 //   - 'x becomes (' x) and `(...) becomes (` (...)). ~ is a plain symbol and ..
 //     is ast.Spread.
 //   - Postfix dots: x.y becomes the selector list (. x y) (parsePostfixDots).
+//   - Doc comments: DOC_COMMENT outside `{ }` lowers to the plain list
+//     `(doc "...")`; inside `{ }` it attaches to the following `:keyword` field
+//     on ast.StructField.Doc.
 //
 // File map:
 //

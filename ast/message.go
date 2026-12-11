@@ -12,6 +12,7 @@ import (
 type InherentMethod struct {
 	Token      *tokens.Token
 	Name       string
+	Doc        string
 	TypeParams []string // nominal type parameters from the enclosing `impl (Box t)` head
 	Fn         *Fn
 	BuiltIn    *BuiltIn

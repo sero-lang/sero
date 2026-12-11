@@ -8,12 +8,17 @@ import (
 )
 
 func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
+	var doc string
+	if hasDoc {
+		doc = pd.Text
+	}
 	pattern := ast.Car(node)
 	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
-	if err := bindIrrefutablePattern(pattern, value, env, module); err != nil {
+	if err := bindIrrefutablePatternWithDoc(pattern, value, env, module, doc, hasDoc); err != nil {
 		return nil, err
 	}
 	return value, nil
@@ -57,6 +62,10 @@ func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx
 }
 
 func bindIrrefutablePattern(pattern ast.Node, value ast.Node, env *ast.Environment, module *ast.Module) error {
+	return bindIrrefutablePatternWithDoc(pattern, value, env, module, "", false)
+}
+
+func bindIrrefutablePatternWithDoc(pattern ast.Node, value ast.Node, env *ast.Environment, module *ast.Module, doc string, hasDoc bool) error {
 	switch p := pattern.(type) {
 	case *ast.Symbol:
 		if p.Value == "_" {
@@ -66,8 +75,14 @@ func bindIrrefutablePattern(pattern ast.Node, value ast.Node, env *ast.Environme
 		if _, err := env.Set(p.Value, value); err != nil {
 			return &EvalError{Token: p.GetToken(), ErrorMsg: err.Error()}
 		}
+		if hasDoc {
+			env.SetBindingDoc(p.Value, doc)
+		}
 		if module != nil {
 			module.Exports[p.Value] = value
+			if hasDoc {
+				module.SetDoc(p.Value, doc)
+			}
 		}
 		return nil
 
@@ -86,7 +101,7 @@ func bindIrrefutablePattern(pattern ast.Node, value ast.Node, env *ast.Environme
 			if !exists {
 				return &EvalError{Token: p.Entries[k].Key.GetToken(), ErrorMsg: fmt.Sprintf("struct has no field %s", k)}
 			}
-			if err := bindIrrefutablePattern(p.Entries[k].Value, entry.Value, env, module); err != nil {
+			if err := bindIrrefutablePatternWithDoc(p.Entries[k].Value, entry.Value, env, module, doc, hasDoc); err != nil {
 				return err
 			}
 		}
@@ -98,7 +113,7 @@ func bindIrrefutablePattern(pattern ast.Node, value ast.Node, env *ast.Environme
 			return &EvalError{Token: p.GetToken(), ErrorMsg: fmt.Sprintf("cannot destructure vector pattern of length %d against %s", len(p.Value), ast.DescribeValueType(value))}
 		}
 		for i, elem := range p.Value {
-			if err := bindIrrefutablePattern(elem, vec.Value[i], env, module); err != nil {
+			if err := bindIrrefutablePatternWithDoc(elem, vec.Value[i], env, module, doc, hasDoc); err != nil {
 				return err
 			}
 		}
@@ -116,7 +131,7 @@ func bindIrrefutablePattern(pattern ast.Node, value ast.Node, env *ast.Environme
 		if !nv.Def.IsStruct {
 			inner = nv.Value
 		}
-		return bindIrrefutablePattern(p.Value[1], inner, env, module)
+		return bindIrrefutablePatternWithDoc(p.Value[1], inner, env, module, doc, hasDoc)
 
 	default:
 		return &EvalError{Token: pattern.GetToken(), ErrorMsg: fmt.Sprintf("unsupported binding pattern %s", pattern.String())}
@@ -344,7 +359,7 @@ func rebindRuntimeNominalTypesRec(t ast.TypeAsserter, env *ast.Environment, seen
 			nt := rebindRuntimeNominalTypesRec(ft.Type, env, seen)
 			if nt != ft.Type {
 				changed = true
-				entries[k] = &ast.FieldType{Field: ft.Field, Type: nt}
+				entries[k] = &ast.FieldType{Field: ft.Field, Type: nt, Doc: ft.Doc}
 			} else {
 				entries[k] = ft
 			}

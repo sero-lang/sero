@@ -1,3 +1,6 @@
+;; Multi-way conditional expression.
+;; Evaluates test clauses in order and runs the body of the first truthy clause
+;; (or an `else` / `true` default clause). Returns Nil if no clause matches.
 defmacro cond [..body]
     match body
         (list)
@@ -13,6 +16,9 @@ defmacro cond [..body]
         (list (list test ..exprs) ..rest)
             `(if ~test (do ~..exprs) (cond ~..rest))
 
+;; Thread-first pipeline macro.
+;; Inserts x as the first argument (or receiver for `.msg` / `:key` steps)
+;; into each subsequent form in sequence.
 defmacro -> [x ..forms]
     match forms
         (list)
@@ -36,6 +42,8 @@ defmacro -> [x ..forms]
         (list step ..rest)
             `(-> ~(list step x) ~..rest)
 
+;; Thread-last pipeline macro.
+;; Inserts x as the last argument into each subsequent form in sequence.
 defmacro ->> [x ..forms]
     match forms
         (list)
@@ -49,6 +57,9 @@ defmacro ->> [x ..forms]
         (list step ..rest)
             `(->> ~(list step x) ~..rest)
 
+;; Short-circuiting logical conjunction.
+;; Returns true with no arguments; evaluates forms left to right and stops at
+;; the first false result.
 defmacro and [..forms]
     match forms
         (list)
@@ -58,6 +69,9 @@ defmacro and [..forms]
         (list first ..rest)
             `(if ~first (and ~..rest) false)
 
+;; Short-circuiting logical disjunction.
+;; Returns false with no arguments; evaluates forms left to right and stops at
+;; the first true result.
 defmacro or [..forms]
     match forms
         (list)
@@ -67,6 +81,8 @@ defmacro or [..forms]
         (list first ..rest)
             `(if ~first true (or ~..rest))
 
+;; Automatically generates protocol implementations (Eq, ToStr) for a nominal
+;; struct, type, or enum definition.
 defmacro derive [protos def_form]
     anno map_constraints [Expr (List Expr)] (List Expr)
     defn map_constraints [proto params]
@@ -115,6 +131,8 @@ defmacro derive [protos def_form]
         match vs
             (list)
                 list `(_ false)
+            (list (list 'doc .._) ..rest)
+                build_enum_clauses rest
             (list (list v_name) ..rest)
                 (build_enum_clauses rest).conj `([~v_name ~v_name] true)
             (list (list v_name ..v_payloads) ..rest)
@@ -142,6 +160,8 @@ defmacro derive [protos def_form]
         match vs
             (list)
                 '()
+            (list (list 'doc .._) ..rest)
+                build_tostr_enum_clauses rest
             (list (list v_name) ..rest)
                 local [v_label (v_name.to_str)]
                     (build_tostr_enum_clauses rest).conj `(~v_name ~v_label)
@@ -227,6 +247,9 @@ defmacro derive [protos def_form]
     let impls (build_all 0)
     `(do ~def_form ~..impls)
 
+;; Compile-time string formatting macro.
+;; Replaces `{}` placeholders with arguments converted via `ToStr.to_str`.
+;; Use `{{` and `}}` for literal braces.
 defmacro format [tmpl ..args]
     match tmpl
         (Str s)

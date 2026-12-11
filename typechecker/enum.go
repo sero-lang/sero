@@ -88,7 +88,19 @@ func BuildEnumDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.EnumDef, e
 		bodyEnv.SetReplace(tp, Binding{Kind: BindType, Type: tv, Def: tv})
 	}
 
+	var pendingVariantDoc *ast.PendingDoc
 	for _, vn := range variantNodes {
+		if dl, isDoc := IsDocForm(vn); isDoc {
+			docText, docTok, err := ParseDocForm(dl)
+			if err != nil {
+				return nil, err
+			}
+			if pendingVariantDoc != nil {
+				return nil, typeErr(docTok, "duplicate doc comment in enum %s", nameSym.Value)
+			}
+			pendingVariantDoc = &ast.PendingDoc{Text: docText, Token: docTok}
+			continue
+		}
 		var vSym *ast.Symbol
 		var payloadNodes []ast.Node
 		switch n := vn.(type) {
@@ -135,8 +147,19 @@ func BuildEnumDef(first ast.Node, rest *ast.List, env *TypeEnv) (*ast.EnumDef, e
 			Name:     vSym.Value,
 			Payloads: payloads,
 		}
+		if pendingVariantDoc != nil {
+			variant.Doc = pendingVariantDoc.Text
+			pendingVariantDoc = nil
+		}
 		def.Variants = append(def.Variants, variant)
 		def.VariantByName[vSym.Value] = variant
+	}
+
+	if pendingVariantDoc != nil {
+		return nil, typeErr(pendingVariantDoc.Token, "dangling doc comment at end of enum %s", nameSym.Value)
+	}
+	if len(def.Variants) == 0 {
+		return nil, typeErr(first.GetToken(), "enum %s requires at least one variant", nameSym.Value)
 	}
 
 	return def, nil
@@ -174,10 +197,15 @@ func bindEnumToEnv(def *ast.EnumDef, env *TypeEnv) error {
 
 // checkEnum statically checks an `enum` definition form and binds it into env.
 func (c *Checker) checkEnum(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	doc, _, _, err := consumePendingDoc(env, "enum", "")
+	if err != nil {
+		return nil, err
+	}
 	def, err := BuildEnumDef(first, rest, env)
 	if err != nil {
 		return nil, err
 	}
+	def.Doc = doc
 	if err := bindEnumToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}

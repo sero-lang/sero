@@ -29,6 +29,7 @@ type MethodHost interface {
 type EnumVariant struct {
 	Token    *tokens.Token
 	Name     string
+	Doc      string
 	Payloads []TypeAsserter
 }
 
@@ -45,6 +46,7 @@ type EnumVariant struct {
 type EnumDef struct {
 	Token           *tokens.Token
 	Name            *Symbol
+	Doc             string
 	TypeParams      []string
 	Variants        []*EnumVariant
 	VariantByName   map[string]*EnumVariant

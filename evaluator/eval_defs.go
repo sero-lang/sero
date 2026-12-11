@@ -8,6 +8,18 @@ import (
 	"github.com/sero-lang/lm/typechecker"
 )
 
+func evalDoc(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
+	if len(rest.Value) != 1 {
+		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "doc requires exactly 1 string literal argument"}
+	}
+	strNode, ok := rest.Value[0].(*ast.String)
+	if !ok {
+		return nil, &EvalError{Token: rest.Value[0].GetToken(), ErrorMsg: "doc argument must be a string literal"}
+	}
+	env.SetPendingDoc(strNode.Value, first.GetToken())
+	return ast.NilValue(), nil
+}
+
 // anno greet [Str] Str
 // anno greet (Fn [Str] Str)
 // anno pred (Pred a)
@@ -19,6 +31,7 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 	if err := env.SetAnno(nameSym.Value, fnType); err != nil {
 		return nil, &EvalError{Token: nameSym.GetToken(), ErrorMsg: err.Error()}
 	}
+	env.SetPendingDocTargetAnno(nameSym.Value)
 	return fnType, nil
 }
 
@@ -65,6 +78,7 @@ func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment) (a
 
 func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	name := ast.Car(l).String()
+	pd, hasDoc := env.PopPendingDoc()
 	typeAsserter, ok := env.PopAnno(name)
 	if !ok {
 		return nil, &EvalError{
@@ -78,9 +92,14 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 	if err != nil {
 		return nil, &EvalError{Token: argsNode.GetToken(), ErrorMsg: fmt.Sprintf("defn %s: %v", name, err)}
 	}
+	var doc string
+	if hasDoc {
+		doc = pd.Text
+	}
 	fnDef := &ast.Fn{
 		Token:     node.GetToken(),
 		Name:      name,
+		Doc:       doc,
 		Args:      argsNode,
 		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
 		Env:       env,
@@ -94,14 +113,21 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 	}
 	if module != nil {
 		module.Exports[name] = fnDef
+		if hasDoc {
+			module.SetDoc(name, doc)
+		}
 	}
 	return fnDef, nil
 }
 
 func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
 	macro, err := buildMacroNode(form, env)
 	if err != nil {
 		return nil, err
+	}
+	if hasDoc {
+		macro.Doc = pd.Text
 	}
 	env.Unset(macro.Name.String())
 	env.Set(macro.Name.String(), macro)
@@ -109,31 +135,46 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 	// only register top level defs
 	if module != nil {
 		module.Exports[macro.Name.TokenLiteral()] = macro
+		if hasDoc {
+			module.SetDoc(macro.Name.TokenLiteral(), macro.Doc)
+		}
 	}
 
 	return macro, nil
 }
 
 func evalStructDef(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
 	def, err := typechecker.BuildStructDef(node, rest, typechecker.FromEnvDirect(env))
 	if err != nil {
 		return nil, err
 	}
-	return registerNominalDef(def, env, module)
+	if hasDoc {
+		def.Doc = pd.Text
+	}
+	return registerNominalDef(def, env, module, hasDoc)
 }
 
 func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
 	def, err := typechecker.BuildNominalTypeDef(node, rest, typechecker.FromEnvDirect(env))
 	if err != nil {
 		return nil, err
 	}
-	return registerNominalDef(def, env, module)
+	if hasDoc {
+		def.Doc = pd.Text
+	}
+	return registerNominalDef(def, env, module, hasDoc)
 }
 
 func evalEnum(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
 	def, err := typechecker.BuildEnumDef(node, rest, typechecker.FromEnvDirect(env))
 	if err != nil {
 		return nil, err
+	}
+	if hasDoc {
+		def.Doc = pd.Text
 	}
 	var bound ast.Node = def
 	if def.ZeroType != nil {
@@ -144,6 +185,9 @@ func evalEnum(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	}
 	if module != nil {
 		module.Exports[def.Name.Value] = bound
+		if hasDoc {
+			module.SetDoc(def.Name.Value, def.Doc)
+		}
 	}
 	for _, v := range def.Variants {
 		vv := def.VariantValue(v, v.Token)
@@ -152,12 +196,15 @@ func evalEnum(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 		}
 		if module != nil {
 			module.Exports[v.Name] = vv
+			if v.Doc != "" {
+				module.SetDoc(v.Name, v.Doc)
+			}
 		}
 	}
 	return bound, nil
 }
 
-func registerNominalDef(def *ast.NominalDef, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func registerNominalDef(def *ast.NominalDef, env *ast.Environment, module *ast.Module, hasDoc bool) (ast.Node, error) {
 	var bound ast.Node = def
 	if def.ZeroType != nil {
 		bound = def.ZeroType
@@ -167,20 +214,30 @@ func registerNominalDef(def *ast.NominalDef, env *ast.Environment, module *ast.M
 	}
 	if module != nil {
 		module.Exports[def.Name.Value] = bound
+		if hasDoc {
+			module.SetDoc(def.Name.Value, def.Doc)
+		}
 	}
 	return bound, nil
 }
 
 func evalAlias(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
 	al, err := typechecker.BuildAliasDef(node, rest, typechecker.FromEnvDirect(env))
 	if err != nil {
 		return nil, err
+	}
+	if hasDoc {
+		al.Doc = pd.Text
 	}
 	if _, err := env.Set(al.Name.Value, al); err != nil {
 		return nil, &EvalError{Token: al.Name.GetToken(), ErrorMsg: err.Error()}
 	}
 	if module != nil {
 		module.Exports[al.Name.Value] = al
+		if hasDoc {
+			module.SetDoc(al.Name.Value, al.Doc)
+		}
 	}
 	return al, nil
 }

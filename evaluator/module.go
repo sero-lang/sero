@@ -333,6 +333,9 @@ func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
 			}
 			env.Unset(variableName)
 			env.Set(variableName, exported)
+			if doc, hasDoc := module.Docs[variableName]; hasDoc {
+				env.SetBindingDoc(variableName, doc)
+			}
 		}
 	default:
 		return nil, &EvalError{

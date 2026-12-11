@@ -76,7 +76,19 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 	// Track any NominalDefs/EnumDefs at receiver position 0 so we check collisions and link ProtocolFns.
 	nominalReceivers := make(map[ast.MethodHost]bool)
+	var pendingMsgDoc *ast.PendingDoc
 	for _, clause := range hdr.MethodClauses {
+		if dl, isDoc := IsDocForm(clause); isDoc {
+			docText, docTok, err := ParseDocForm(dl)
+			if err != nil {
+				return nil, err
+			}
+			if pendingMsgDoc != nil {
+				return nil, typeErr(docTok, "duplicate doc comment in impl %s", proto.Name.Value)
+			}
+			pendingMsgDoc = &ast.PendingDoc{Text: docText, Token: docTok}
+			continue
+		}
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
 			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (msg name [args...] body...)", proto.Name.Value)
@@ -111,9 +123,15 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		if len(bodyExprs.Value) > 0 {
 			retTok = nodeToken(bodyExprs.Value[len(bodyExprs.Value)-1], clauseTok)
 		}
+		var msgDoc string
+		if pendingMsgDoc != nil {
+			msgDoc = pendingMsgDoc.Text
+			pendingMsgDoc = nil
+		}
 		fnNode := &ast.Fn{
 			Token:     clauseTok,
 			Name:      methodSym.Value,
+			Doc:       msgDoc,
 			Args:      argsNode,
 			Body:      body,
 			Type:      callSig,
@@ -157,6 +175,9 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			tok:       clauseTok,
 			retTok:    retTok,
 		})
+	}
+	if pendingMsgDoc != nil {
+		return nil, typeErr(pendingMsgDoc.Token, "dangling doc comment at end of impl %s", proto.Name.Value)
 	}
 
 	// Completeness check: every protocol method must be implemented.
@@ -214,6 +235,10 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 		bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
 		if err != nil {
+			rollbackAll()
+			return nil, err
+		}
+		if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
 			rollbackAll()
 			return nil, err
 		}

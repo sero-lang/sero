@@ -230,10 +230,13 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		bodySig *ast.FnType
 		callSig *ast.FnType
 		tok     *tokens.Token
+		doc     string
+		hasDoc  bool
 	}
 	annos := make(map[string]pendingAnno)
 	seen := make(map[string]bool)
 	var pending []*pendingInherentMethod
+	var pendingMsgDoc *ast.PendingDoc
 
 	for _, clause := range clauses {
 		clauseList, ok := clause.(*ast.List)
@@ -243,6 +246,16 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		}
 		head := ast.Car(clauseList).TokenLiteral()
 		switch head {
+		case "doc":
+			docText, docTok, err := ParseDocForm(clauseList)
+			if err != nil {
+				return nil, err
+			}
+			if pendingMsgDoc != nil {
+				return nil, typeErr(docTok, "duplicate doc comment in impl %s", defName)
+			}
+			pendingMsgDoc = &ast.PendingDoc{Text: docText, Token: docTok}
+
 		case "anno":
 			nameSym, bodySig, callSig, err := EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
 			if err != nil {
@@ -257,7 +270,13 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			if err := checkNominalMemberCollision(nameSym.GetToken(), def, nameSym.Value, env, true); err != nil {
 				return nil, err
 			}
-			annos[nameSym.Value] = pendingAnno{bodySig: bodySig, callSig: callSig, tok: nameSym.GetToken()}
+			pa := pendingAnno{bodySig: bodySig, callSig: callSig, tok: nameSym.GetToken()}
+			if pendingMsgDoc != nil {
+				pa.doc = pendingMsgDoc.Text
+				pa.hasDoc = true
+				pendingMsgDoc = nil
+			}
+			annos[nameSym.Value] = pa
 
 		case "msg":
 			if len(clauseList.Value) < 4 {
@@ -271,6 +290,14 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			pa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
 				return nil, typeErr(nameSym.GetToken(), "Undeclared message %s.%s, define its type first using 'anno'", defName, nameSym.Value)
+			}
+			if pa.hasDoc && pendingMsgDoc != nil {
+				return nil, typeErr(pendingMsgDoc.Token, "duplicate doc comment for message '%s' in impl %s", nameSym.Value, defName)
+			}
+			msgDoc := pa.doc
+			if pendingMsgDoc != nil {
+				msgDoc = pendingMsgDoc.Text
+				pendingMsgDoc = nil
 			}
 			delete(annos, nameSym.Value)
 			seen[nameSym.Value] = true
@@ -290,6 +317,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			fnNode := &ast.Fn{
 				Token:     clauseTok,
 				Name:      nameSym.Value,
+				Doc:       msgDoc,
 				Args:      argsNode,
 				Body:      body,
 				Type:      pa.callSig,
@@ -300,6 +328,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			method := &ast.InherentMethod{
 				Token:      clauseTok,
 				Name:       nameSym.Value,
+				Doc:        msgDoc,
 				TypeParams: append([]string(nil), typeParams...),
 				Fn:         fnNode,
 				Sig:        pa.callSig,
@@ -317,6 +346,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			return nil, typeErr(nodeToken(clauseList, first.GetToken()),
 				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName)
 		}
+	}
+
+	if pendingMsgDoc != nil {
+		return nil, typeErr(pendingMsgDoc.Token, "dangling doc comment at end of impl %s", defName)
 	}
 
 	if len(annos) > 0 {
@@ -344,6 +377,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		}
 		bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
 		if err != nil {
+			env.RestoreNominalTable(def, snap)
+			return nil, err
+		}
+		if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
 			env.RestoreNominalTable(def, snap)
 			return nil, err
 		}

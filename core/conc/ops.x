@@ -25,6 +25,7 @@ defn __await_vec [tasks i acc]
         (Some t)
             __await_vec tasks (+ i 1) (acc.conj (t.await))
 
+;; Runs all thunks concurrently and returns every Result in input order without cancelling on individual errors.
 anno settle [(Vec (Fn [] (Result a e)))] (Vec (Result a e))
 defn settle [thunks]
     let res
@@ -51,6 +52,7 @@ defn __partition_results [results i oks errs]
                 (Error e)
                     __partition_results results (+ i 1) oks (errs.conj e)
 
+;; Runs all thunks concurrently, returning Ok values if all succeed or Error with all failures otherwise.
 anno all_or_errors [(Vec (Fn [] (Result a e)))] (Result (Vec a) (Vec e))
 defn all_or_errors [thunks]
     let settled (settle thunks)
@@ -84,6 +86,8 @@ defn __collect_first_ok [s ch remaining errs]
                     (Error e)
                         __collect_first_ok s ch (remaining.- 1) (errs.conj e)
 
+;; Runs all thunks concurrently and returns the first Ok result (cancelling remaining tasks),
+;; or Error with all errors if every thunk fails.
 anno first_ok [(Vec (Fn [] (Result a e)))] (Result a (Vec e))
 defn first_ok [thunks]
     let n (thunks.count)
@@ -101,6 +105,8 @@ defn first_ok [thunks]
                 (Error _)
                     Error []
 
+;; Runs all thunks concurrently and returns Some result of the first one to finish (cancelling the rest),
+;; or None when thunks is empty.
 anno race [(Vec (Fn [] (Result a e)))] (Option (Result a e))
 defn race [thunks]
     let n (thunks.count)
@@ -120,6 +126,7 @@ defn race [thunks]
                 (Error _)
                     None
 
+;; Runs thunk with a deadline of ms milliseconds, cancelling it and returning TimedOut if it does not finish in time.
 anno timeout [Int (Fn [] (Result a e))] (Result a (TimeoutError e))
 defn timeout [ms thunk]
     scope {:timeout_ms ms}
@@ -138,6 +145,7 @@ defn __retry_loop [left delay_ms thunk]
                     sleep delay_ms
                     __retry_loop (left.- 1) delay_ms thunk
 
+;; Calls thunk up to max_attempts times, sleeping delay_ms milliseconds between failed attempts.
 anno retry [Int Int (Fn [] (Result a e))] (Result a e)
 defn retry [max_attempts delay_ms thunk]
     __retry_loop max_attempts delay_ms thunk
@@ -201,6 +209,8 @@ defn __unwrap_slots [slots i acc]
                 (Some v)
                     __unwrap_slots slots (+ i 1) (acc.conj v)
 
+;; Applies fallible function f across items concurrently using up to workers goroutines,
+;; preserving input order and failing fast on the first Error.
 anno pmap [Int (Vec a) (Fn [a] (Result b e))] (Result (Vec b) e)
 defn pmap [workers items f]
     let n (items.count)

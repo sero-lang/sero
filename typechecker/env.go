@@ -86,6 +86,7 @@ type typeEnvState struct {
 type TypeEnv struct {
 	bindings       map[string]Binding
 	annotations    map[string]ast.TypeAsserter
+	pendingDoc     *ast.PendingDoc
 	constraints    []*ast.TypeConstraint
 	protocols      []*ast.Protocol
 	hiddenProtos   map[*ast.Protocol]bool
@@ -523,6 +524,36 @@ func (e *TypeEnv) PopAnno(name string) (ast.TypeAsserter, bool) {
 		return t, true
 	}
 	return nil, false
+}
+
+func (e *TypeEnv) SetPendingDoc(text string, tok *tokens.Token) {
+	e.pendingDoc = &ast.PendingDoc{Text: text, Token: tok}
+}
+
+func (e *TypeEnv) SetPendingDocState(pd *ast.PendingDoc) {
+	if pd == nil {
+		e.pendingDoc = nil
+		return
+	}
+	cp := *pd
+	e.pendingDoc = &cp
+}
+
+func (e *TypeEnv) PendingDoc() *ast.PendingDoc {
+	return e.pendingDoc
+}
+
+func (e *TypeEnv) HasPendingDoc() bool {
+	return e.pendingDoc != nil
+}
+
+func (e *TypeEnv) PopPendingDoc() (*ast.PendingDoc, bool) {
+	if e.pendingDoc == nil {
+		return nil, false
+	}
+	pd := e.pendingDoc
+	e.pendingDoc = nil
+	return pd, true
 }
 
 // AddConstraints records active protocol constraints (from `where` clauses) in this scope.

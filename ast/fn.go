@@ -7,6 +7,7 @@ import (
 type Fn struct {
 	Token *tokens.Token
 	Name  string
+	Doc   string
 	Args  Node
 	Body  *List
 	// Env is the lexical environment captured when this function was created.

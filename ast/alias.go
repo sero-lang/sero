@@ -19,6 +19,7 @@ import (
 type TypeAlias struct {
 	Token      *tokens.Token
 	Name       *Symbol
+	Doc        string
 	TypeParams []string
 	Body       Node         // original AST body for diagnostics / inspection
 	Resolved   TypeAsserter // eagerly validated body (may contain *TypeVar for TypeParams)

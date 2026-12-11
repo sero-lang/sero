@@ -79,6 +79,28 @@ func getIndentLevel(token *tokens.Token) int {
 func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 	indentTok := *p.token
 	p.NextToken()
+	if p.token.Type == tokens.DOC_COMMENT {
+		docTok := p.token
+		p.NextToken()
+		if !isIndent(p.token) && p.token.Type != tokens.EOF {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Cannot continue a doc comment line with ','."})
+		}
+		symTok := &tokens.Token{
+			Type:     tokens.SYMBOL,
+			Line:     docTok.Line,
+			Col:      docTok.Col,
+			Literal:  "doc",
+			FilePath: docTok.FilePath,
+		}
+		return &ast.List{
+			Token: *symTok,
+			Value: []ast.Node{
+				&ast.Symbol{Token: symTok, Value: "doc", Type: ast.ASymbolType},
+				&ast.String{Token: docTok, Value: docTok.Literal, Type: ast.AStrType},
+			},
+			Type: ast.AListType,
+		}
+	}
 	if p.token.Type == tokens.BACKQUOTE {
 		backquoteTok := p.token
 		p.NextToken()
@@ -404,8 +426,22 @@ func (p *Parser) parseStruct() *ast.Struct {
 
 	count := 0
 	curStructField := &ast.StructField{}
+	var pendingDoc *tokens.Token
 	for p.token.Type != tokens.RBRACE {
 		if p.token.Type == tokens.INDENT {
+			p.NextToken()
+			continue
+		}
+		if p.token.Type == tokens.DOC_COMMENT {
+			if count%2 == 1 {
+				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Doc comment is not allowed between struct key and value."})
+				return nil
+			}
+			if pendingDoc != nil {
+				p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Duplicate doc comment before struct field."})
+				return nil
+			}
+			pendingDoc = p.token
 			p.NextToken()
 			continue
 		}
@@ -424,6 +460,11 @@ func (p *Parser) parseStruct() *ast.Struct {
 				Token: p.token,
 				Value: p.token.Literal,
 				Type:  ast.AKeywordType,
+			}
+			if pendingDoc != nil {
+				curStructField.Doc = pendingDoc.Literal
+				curStructField.DocToken = pendingDoc
+				pendingDoc = nil
 			}
 		} else {
 			if p.token.Type == tokens.TILD {
@@ -448,6 +489,10 @@ func (p *Parser) parseStruct() *ast.Struct {
 			curStructField = &ast.StructField{}
 		}
 		p.NextToken()
+	}
+	if pendingDoc != nil {
+		p.Errors = append(p.Errors, &ParserError{Token: pendingDoc, Error: "Dangling doc comment at end of struct."})
+		return nil
 	}
 	if count%2 == 1 {
 		p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Expected a value."})

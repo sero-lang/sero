@@ -94,6 +94,9 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 				cur.annotations[name] = t
 			}
 		}
+		if pd := f.PendingDoc(); pd != nil {
+			cur.SetPendingDocState(pd)
+		}
 	}
 	if cur == nil {
 		return NewTypeEnv()

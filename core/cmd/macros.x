@@ -44,10 +44,14 @@ defn build_cmd_ast [tokens]
         (list first ..more)
             build `(~command ~(lit_str first) []) more
 
+;; Executes an external command with live streaming output (via Command.exec).
+;; Bare words become literal argv tokens; `~expr` interpolates via ToStr; `~..expr` splices a `(Vec Str)`.
 defmacro $ [..tokens]
     let full (build_cmd_ast tokens)
     `((. ~full exec))
 
+;; Executes an external command and captures its Output (via Command.run).
+;; Bare words become literal argv tokens; `~expr` interpolates via ToStr; `~..expr` splices a `(Vec Str)`.
 defmacro $! [..tokens]
     let full (build_cmd_ast tokens)
     `((. ~full run))

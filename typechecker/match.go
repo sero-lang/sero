@@ -73,6 +73,9 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 		if err != nil {
 			return nil, err
 		}
+		if err := checkNoDanglingDoc(clauseEnv, "block"); err != nil {
+			return nil, err
+		}
 		branchTypes = append(branchTypes, bt)
 
 		// Update exhaustiveness and residual union narrowing.

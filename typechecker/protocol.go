@@ -3,6 +3,10 @@ package typechecker
 import "github.com/sero-lang/lm/ast"
 
 func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	protoDoc, _, _, err := consumePendingDoc(env, "protocol", "")
+	if err != nil {
+		return nil, err
+	}
 	if len(rest.Value) < 3 {
 		return nil, typeErr(first.GetToken(), "protocol requires a name, a type parameter vector, and at least one method anno")
 	}
@@ -46,6 +50,7 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 	proto := &ast.Protocol{
 		Token:        first.GetToken(),
 		Name:         nameSym,
+		Doc:          protoDoc,
 		TypeParams:   typeParams,
 		Methods:      make(map[string]*ast.ProtocolMethodSpec),
 		Fns:          make(map[string]*ast.ProtocolFn),
@@ -70,7 +75,19 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		return nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
 	}
 
+	var pendingMethodDoc *ast.PendingDoc
 	for _, clause := range bodyClauses {
+		if dl, isDoc := IsDocForm(clause); isDoc {
+			docText, docTok, err := ParseDocForm(dl)
+			if err != nil {
+				return nil, err
+			}
+			if pendingMethodDoc != nil {
+				return nil, typeErr(docTok, "duplicate doc comment in protocol %s", nameSym.Value)
+			}
+			pendingMethodDoc = &ast.PendingDoc{Text: docText, Token: docTok}
+			continue
+		}
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 || ast.Car(clauseList).TokenLiteral() != "anno" {
 			return nil, typeErr(nodeToken(clause, first.GetToken()), "protocol %s body clauses must be 'anno' method declarations", nameSym.Value)
@@ -79,12 +96,22 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		if err != nil {
 			return nil, err
 		}
+		if pendingMethodDoc != nil {
+			spec.Doc = pendingMethodDoc.Text
+			pendingMethodDoc = nil
+		}
 		if _, dup := proto.Methods[spec.Name]; dup {
 			return nil, typeErr(nodeToken(clauseList, first.GetToken()), "duplicate method '%s' in protocol %s", spec.Name, nameSym.Value)
 		}
 		proto.MethodList = append(proto.MethodList, spec)
 		proto.Methods[spec.Name] = spec
 		proto.Fns[spec.Name] = ast.NewProtocolFn(nodeToken(clauseList, first.GetToken()), proto, spec)
+	}
+	if pendingMethodDoc != nil {
+		return nil, typeErr(pendingMethodDoc.Token, "dangling doc comment at end of protocol %s", nameSym.Value)
+	}
+	if len(proto.MethodList) == 0 {
+		return nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
 	}
 
 	// Commit protocol into env; protocol messages are invoked via `receiver.msg` / `Protocol.msg`

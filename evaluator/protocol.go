@@ -13,6 +13,7 @@ import (
 // in env (and module.Exports if inside a module). Called by evalRuntime in Phase 3
 // after typechecker.Checker has already validated the protocol block.
 func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	pd, hasDoc := env.PopPendingDoc()
 	if len(rest.Value) < 3 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
@@ -77,9 +78,14 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		placeholderEnv.Set(sym.Value, &ast.TypeVar{Token: sym.GetToken(), Name: sym.Value})
 	}
 
+	var protoDoc string
+	if hasDoc {
+		protoDoc = pd.Text
+	}
 	proto := &ast.Protocol{
 		Token:        first.GetToken(),
 		Name:         nameSym,
+		Doc:          protoDoc,
 		TypeParams:   typeParams,
 		Methods:      make(map[string]*ast.ProtocolMethodSpec),
 		Fns:          make(map[string]*ast.ProtocolFn),
@@ -107,7 +113,18 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		}
 	}
 
+	var pendingMethodDoc string
+	var hasPendingMethodDoc bool
 	for _, clause := range bodyClauses {
+		if dl, isDoc := typechecker.IsDocForm(clause); isDoc {
+			docText, _, err := typechecker.ParseDocForm(dl)
+			if err != nil {
+				return nil, err
+			}
+			pendingMethodDoc = docText
+			hasPendingMethodDoc = true
+			continue
+		}
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 || ast.Car(clauseList).TokenLiteral() != "anno" {
 			return nil, &EvalError{
@@ -118,6 +135,11 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		spec, err := parseRuntimeProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet)
 		if err != nil {
 			return nil, err
+		}
+		if hasPendingMethodDoc {
+			spec.Doc = pendingMethodDoc
+			pendingMethodDoc = ""
+			hasPendingMethodDoc = false
 		}
 		if _, dup := proto.Methods[spec.Name]; dup {
 			return nil, &EvalError{
@@ -137,6 +159,9 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 	if module != nil {
 		module.Exports[nameSym.Value] = proto
 		module.RegisterProtocol(proto)
+		if hasDoc {
+			module.SetDoc(nameSym.Value, proto.Doc)
+		}
 	}
 
 	return proto, nil
@@ -264,8 +289,19 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 
 	seen := make(map[string]bool, len(proto.MethodList))
 	staged := make([]stagedMethod, 0, len(proto.MethodList))
+	var pendingMsgDoc string
+	var hasPendingMsgDoc bool
 
 	for _, clause := range hdr.MethodClauses {
+		if dl, isDoc := typechecker.IsDocForm(clause); isDoc {
+			docText, _, err := typechecker.ParseDocForm(dl)
+			if err != nil {
+				return nil, err
+			}
+			pendingMsgDoc = docText
+			hasPendingMsgDoc = true
+			continue
+		}
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
 			return nil, &EvalError{
@@ -305,9 +341,16 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			}
 		}
 
+		var msgDoc string
+		if hasPendingMsgDoc {
+			msgDoc = pendingMsgDoc
+			pendingMsgDoc = ""
+			hasPendingMsgDoc = false
+		}
 		fnNode := &ast.Fn{
 			Token:     clauseList.GetToken(),
 			Name:      methodSym.Value,
+			Doc:       msgDoc,
 			Args:      argsNode,
 			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
 			Env:       env,

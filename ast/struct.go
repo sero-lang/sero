@@ -8,8 +8,10 @@ import (
 )
 
 type StructField struct {
-	Key   Node
-	Value Node
+	Key      Node
+	Value    Node
+	Doc      string
+	DocToken *tokens.Token
 }
 
 type Struct struct {

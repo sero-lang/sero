@@ -453,6 +453,7 @@ func evalTypeExprRec(typeName ast.Node, node ast.Node, env *TypeEnv, rec *aliasR
 				structType.Entries[name] = &ast.FieldType{
 					Field: kv.Key,
 					Type:  typeVal,
+					Doc:   kv.Doc,
 				}
 			}
 			return structType, nil

@@ -91,6 +91,8 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *Ta
 			return evalImport(rest, env)
 		case "do":
 			return evalDo(rest, env, module, tc, tail)
+		case "doc":
+			return evalDoc(first, rest, env)
 		case "quote":
 			return ast.Car(rest), nil
 		case "`":

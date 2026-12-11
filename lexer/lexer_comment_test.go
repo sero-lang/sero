@@ -148,8 +148,8 @@ func TestComments(t *testing.T) {
 			},
 		},
 		{
-			name:  "double semicolon is an ordinary comment",
-			input: ";; section\nlet x 1 ;; trailing",
+			name:  "triple semicolon and trailing double semicolon are ordinary comments",
+			input: ";;; section\nlet x 1 ;; trailing",
 			expected: []*tokens.Token{
 				{Type: tokens.SYMBOL, Line: 2, Col: 1, Literal: "let"},
 				{Type: tokens.SYMBOL, Line: 2, Col: 5, Literal: "x"},

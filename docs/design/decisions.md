@@ -151,9 +151,13 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
                  , Bool
                  , Keyword
   ```
-- **`;` line comments:** Everything after `;` (outside strings) until end of line is a comment.
+- **`;` line comments & `;;` doc comments:** Everything after `;` (outside strings) until end of line is a comment.
   - Closing delimiters inside a comment are ignored too, so `(+ 1 2 ; add)` is a syntax error.
-  - Comment-only lines behave like blank lines (no indent change).
+  - Ordinary comment-only lines (`;`, `;;;`+, trailing `;;`, and `;;` inside `()`/`[]`) behave like blank lines (no indent change).
+  - **Line-leading exact `;;` doc comments** (chosen over in-body Python/Common Lisp strings because indentation turns in-body strings into 1-element lists and in-body strings cannot unify `protocol`, `struct`, `enum`, `type`, `alias`, and `let`; chosen over Go-style plain `;` comments so Lisp macros, `derive`, and `; TODO` notes stay unambiguous):
+    - Consecutive `;;` lines at the same indent merge into a `DOC_COMMENT` token, stripping `;;` and at most one leading space per line.
+    - Outside `{...}`, the parser lowers `DOC_COMMENT` to `(doc "...")` (a core special form in `ast.SpecialForms`) so macros can inspect/generate docs as plain lists; inside `{...}`, it attaches to the following `:keyword` field on `StructField.Doc` → `FieldType.Doc`.
+    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `InherentMethod`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`) and query/CLI tooling (`lm doc`, REPL inspection) are intentionally left for a follow-up pass.
 
 ---
 
@@ -177,7 +181,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
-- **Runtime `Map` literals, `Float`, and `core/json`:** Once `(Map K V)` and `Float` are implemented, add `core/json` using a closed `enum Json` ADT + typed decoders (no `Any`; see [remove-any.md](remove-any.md)).
+- **Runtime `Map`, `Float`, `Bytes`, networking/HTTP, and external git modules:** Core primitives (`Bytes`, `Hash`/`Ord`, runtime `(Map k v)`, `Float`, `Option`/`Result` combinators + `try`, `(Atom a)`, `core/io` streams, `core/net`, `core/tls`, `core/http`, pure-`lm` `core/json`, `core/time`, `core/os` signals, `core/crypto`, and Go-style `lm.mod` modules) are specified in [web-core.md](web-core.md) (see also [remove-any.md](remove-any.md)).
 
 ---
 

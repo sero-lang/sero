@@ -44,8 +44,10 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 		}
 	}
 
-	// Phase 2: Strict static type checking (zero REPL flags).
-	staticType, err := typechecker.New(evaluator.LoadModule).Check(expanded, typechecker.FromEnv(stage))
+	// Phase 2: Strict static type checking (AllowTrailingDoc permits standalone `;;` across prompts).
+	checker := typechecker.New(evaluator.LoadModule)
+	checker.AllowTrailingDoc = true
+	staticType, err := checker.Check(expanded, typechecker.FromEnv(stage))
 	if err != nil {
 		rollbackNominals()
 		return nil, nil, err
@@ -112,6 +114,13 @@ func (s *Session) prepareStage(expanded ast.Node, stage *ast.Environment) *stage
 		if !prep.annoInInput[name] {
 			_ = stage.SetAnno(name, t)
 			prep.copiedAnnos[name] = true
+		}
+	}
+
+	// Copy pending doc comment from s.Env into stage unless its target anno is being replaced.
+	if pd := s.Env.PendingDoc(); pd != nil {
+		if pd.TargetAnno == "" || !prep.annoInInput[pd.TargetAnno] {
+			stage.SetPendingDocState(pd)
 		}
 	}
 
@@ -400,6 +409,9 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		s.Env.RegisterProtocol(p)
 	}
 
+	// Commit pending doc state back to s.Env (cleared when consumed by a declaration).
+	s.Env.SetPendingDocState(stage.PendingDoc())
+
 	// Commit staged bindings into flat s.Env, skipping temporary staged clone bindings.
 	for name, node := range stage.LocalStore() {
 		if prep.isStagedCloneBinding(name, node) {
@@ -409,6 +421,9 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		reparentClosures(node, stage, s.Env, seen)
 		s.Env.Unset(name)
 		_, _ = s.Env.Set(name, node)
+	}
+	for name, doc := range stage.LocalBindingDocs() {
+		s.Env.SetBindingDoc(name, doc)
 	}
 }
 
