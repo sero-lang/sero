@@ -42,7 +42,7 @@ func newTestTypeEnv() *TypeEnv {
 	env.SetReplace("println", Binding{
 		Kind: BindValue,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AAnyType}},
+			Args:       []ast.TypeAsserter{ast.AStrType},
 			ReturnType: ast.ANilType,
 		},
 	})

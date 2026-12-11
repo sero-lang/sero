@@ -3,7 +3,8 @@
 ; nominal Check (empty list = pass; non-empty = Failure records). Tests wrap lazy
 ; thunks in TestCase/Suite trees, and `run`/`report` execute suites in lm.
 
-import core [derive]
+import core [derive format]
+import core/io [println]
 
 derive [Eq]
     struct Failure {
@@ -235,7 +236,7 @@ defn print_failures [fs]
         None
             Nil
         (Some head)
-            println "        " (format_failure head)
+            println (format "        {}" (format_failure head))
             print_failures (fs.rest)
 
 anno print_results [(List CaseResult)] Nil
@@ -245,9 +246,9 @@ defn print_results [results]
             Nil
         (Some head)
             if (head.passed?)
-                println "    PASS: " (head :name)
+                println (format "    PASS: {}" (head :name))
                 do
-                    println "    FAIL: " (head :name)
+                    println (format "    FAIL: {}" (head :name))
                     print_failures (head :failures)
             print_results (results.rest)
 
@@ -255,5 +256,5 @@ anno report [Test] Summary
 defn report [t]
     let summary (run t)
     print_results (summary :results)
-    println (if (summary.ok?) "PASS" "FAIL") " (" (summary :passed) " passed, " (summary :failed) " failed)"
+    println (format "{} ({} passed, {} failed)" (if (summary.ok?) "PASS" "FAIL") (summary :passed) (summary :failed))
     summary

@@ -1,6 +1,6 @@
-import core [Empty]
+import core [Empty format]
 import core/cmd [$!]
-import core/os [eprintln]
+import core/io [eprintln]
 import task [deftask $]
 
 let default_app "lisp-pic"
@@ -62,7 +62,7 @@ deftask check
                             (Ok _)
                                 run_lm_tests []
                 do
-                    eprintln "Unformatted files:\n" unformatted
+                    eprintln (format "Unformatted files:\n{}" unformatted)
                     Error "gofmt check failed"
 
 deftask clean

@@ -14,7 +14,7 @@ func TestDispatchCLI(t *testing.T) {
 	t.Run("executes shebang script directly with args from outside lm project using embedded core", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		scriptPath := filepath.Join(tmpDir, "myscript")
-		content := "#!/usr/bin/env lm\nimport core/os [args]\nimport core/cli [flags]\nprintln \"args=\" (args) \" flag=\" ((flags).has? \"v\")\n"
+		content := "#!/usr/bin/env lm\nimport core [format]\nimport core/os [args]\nimport core/io [println]\nimport core/cli [flags]\nprintln (format \"args={} flag={}\" (args) ((flags).has? \"v\"))\n"
 		require.NoError(t, os.WriteFile(scriptPath, []byte(content), 0o755))
 
 		origDir, err := os.Getwd()

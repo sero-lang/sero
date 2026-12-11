@@ -105,7 +105,7 @@ concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_pref
 		assert.Equal(t, "0,,9,tag:a,empty", val.String())
 	})
 
-	t.Run("str and print builtins are registered and typed", func(t *testing.T) {
+	t.Run("str builtin is registered and global print/println are removed", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
@@ -115,7 +115,9 @@ concat (str (+)) "," (concat) "," (str (head_or_zero 9 8 7)) "," (join_with_pref
 		assert.Equal(t, ast.AStrType, val.GetType())
 
 		_, hasPrint := env.Get("print")
-		assert.True(t, hasPrint)
+		assert.False(t, hasPrint)
+		_, hasPrintln := env.Get("println")
+		assert.False(t, hasPrintln)
 	})
 
 	t.Run("arity errors caught without panics", func(t *testing.T) {

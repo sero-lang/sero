@@ -31,7 +31,8 @@ func TestCoreOSModule(t *testing.T) {
 				env := ast.NewEnvironment()
 				mustLoadBuiltins(t, env)
 				code := `
-import core/os [args env eprint eprintln]
+import core/os [args env]
+import core/io [print println eprint eprintln]
 print "out:"
 println "ok"
 eprint "err:"
@@ -67,13 +68,17 @@ exit 2
 		})
 	})
 
-	t.Run("private __os_* bindings are not exported from core/os", func(t *testing.T) {
+	t.Run("private __os_* bindings and moved eprint/eprintln are not exported from core/os", func(t *testing.T) {
 		WithIsolatedModules(func() {
 			env := ast.NewEnvironment()
 			mustLoadBuiltins(t, env)
 			_, err := evalTestCode(t, env, nil, `import core/os [__os_args]`)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "does not export '__os_args'")
+
+			_, err = evalTestCode(t, env, nil, `import core/os [eprintln]`)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "does not export 'eprintln'")
 		})
 	})
 }

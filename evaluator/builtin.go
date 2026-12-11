@@ -34,16 +34,6 @@ func Str(l *ast.List) (ast.Node, error) {
 	return stringifyNodes(ast.Car(l).(*ast.List).Value), nil
 }
 
-func Print(l *ast.List) (ast.Node, error) {
-	fmt.Fprint(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
-	return ast.NilValue(), nil
-}
-
-func Println(l *ast.List) (ast.Node, error) {
-	fmt.Fprintln(currentStdout(), stringifyNodes(ast.Car(l).(*ast.List).Value).Value)
-	return ast.NilValue(), nil
-}
-
 func Add(l *ast.List) (ast.Node, error) {
 	final := &ast.Number{Value: 0, Type: ast.AIntType}
 	for _, node := range ast.Car(l).(*ast.List).Value {
@@ -155,32 +145,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 			},
 			ReturnType: ast.AStrType,
 		},
-	})
-	env.Set("print", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "print"},
-		EvalFn: Print,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VariadicType{
-					Token:       &tokens.Token{Literal: ".."},
-					ElementType: ast.AAnyType,
-				},
-			},
-			ReturnType: ast.ANilType,
-		},
-	})
-	env.Set("println", &ast.BuiltIn{
-		Token: &tokens.Token{Type: "builtin", Literal: "println"},
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VariadicType{
-					Token:       &tokens.Token{Literal: ".."},
-					ElementType: ast.AAnyType,
-				},
-			},
-			ReturnType: ast.ANilType,
-		},
-		EvalFn: Println,
 	})
 	// match
 	env.Set("+", &ast.BuiltIn{

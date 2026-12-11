@@ -363,18 +363,18 @@ Vec.map [] inc
 				want: "Int",
 			},
 			{
-				name: "each with variadic println",
-				code: `[1 2 3].each println`,
+				name: "each with Str println",
+				code: `["a" "b" "c"].each println`,
 				want: "Nil",
 			},
 			{
 				name: "each with anonymous fn returning Nil",
-				code: `[1 2 3].each (fn [x] (println x))`,
+				code: `[1 2 3].each (fn [x] (println (x.to_str)))`,
 				want: "Nil",
 			},
 			{
 				name: "unbound Vec.each",
-				code: `Vec.each [1 2 3] println`,
+				code: `Vec.each ["a" "b" "c"] println`,
 				want: "Nil",
 			},
 		}

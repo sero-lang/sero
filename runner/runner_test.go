@@ -97,8 +97,10 @@ func TestRunCLIFlagsAndErrors(t *testing.T) {
 func TestRunCLIScriptExecution(t *testing.T) {
 	t.Run("passes trailing flags including --help and -- verbatim and separates stdout/stderr", func(t *testing.T) {
 		src := `
-import core/os [args eprintln]
-println "args=" (args)
+import core [format]
+import core/os [args]
+import core/io [println eprintln]
+println (format "args={}" (args))
 eprintln "stderr-line"
 42
 `
@@ -113,7 +115,8 @@ eprintln "stderr-line"
 
 	t.Run("supports core/os exit codes cleanly", func(t *testing.T) {
 		src := `
-import core/os [eprintln exit]
+import core/os [exit]
+import core/io [println eprintln]
 eprintln "bad input"
 exit 42
 println "unreachable"
@@ -127,7 +130,7 @@ println "unreachable"
 	})
 
 	t.Run("supports -- separator before filename starting with dash", func(t *testing.T) {
-		src := `println "dash-file-ok"`
+		src := "import core/io [println]\nprintln \"dash-file-ok\"\n"
 		path := writeTempScript(t, "-dash.x", src)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{"--", path}, &stdout, &stderr)
@@ -146,8 +149,9 @@ func TestRunCLIMiniDefcmdFoundationSmokeTest(t *testing.T) {
 	//   - static Phase 2 checking of field accesses on `opts`
 	//   - direct execution via `lm run` + `core/os`
 	script := `
-import core [-> cond and or]
-import core/os [args eprintln exit]
+import core [-> cond and or format]
+import core/os [args exit]
+import core/io [print println eprintln]
 
 defmacro defcmd [cmd_name ..clauses]
     let unwrap_some
@@ -358,7 +362,7 @@ defmacro defcmd [cmd_name ..clauses]
                     (exit 0))
                 (match (~parse_sym argv)
                     ((Error msg)
-                        (eprintln "error: " msg)
+                        (eprintln (concat "error: " msg))
                         (exit 2))
                     ((Ok ~opts_tmp)
                         ((fn [(~struct_sym ~run_param)] ~..run_body) ~opts_tmp))))))
@@ -368,7 +372,7 @@ defcmd deploy
     flag --port Int {:short -p :default 8080 :doc "Port to listen on"}
     flag --dry-run Bool {:default false :doc "Print actions without executing"}
     run [opts]
-        println "port=" (opts :port) " dry_run=" (opts :dry_run)
+        println (format "port={} dry_run={}" (opts :port) (opts :dry_run))
 
 run_deploy (args)
 `
@@ -433,7 +437,9 @@ run_deploy (args)
 
 func TestRunCLIWithCoreCLI(t *testing.T) {
 	script := `
+import core [format]
 import core/os os
+import core/io [println]
 import core/cli [args flags kwargs]
 
 let raw (os/args)
@@ -452,10 +458,10 @@ let missing
             "none"
         (Some v)
             v
-println "raw=" raw
-println "args=" pos
-println "dry=" (fl.has? "dry-run") " v=" (fl.count "v")
-println "env=" env " tags=" (kw.get_all "tag") " keys=" (kw.keys) " missing=" missing
+println (format "raw={}" raw)
+println (format "args={}" pos)
+println (format "dry={} v={}" (fl.has? "dry-run") (fl.count "v"))
+println (format "env={} tags={} keys={} missing={}" env (kw.get_all "tag") (kw.keys) missing)
 `
 	path := writeTempScript(t, "cli_demo.x", script)
 

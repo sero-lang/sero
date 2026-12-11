@@ -217,18 +217,18 @@ List.map '() inc
 				want: "Int",
 			},
 			{
-				name: "each with variadic println",
-				code: `(list 1 2 3).each println`,
+				name: "each with Str println",
+				code: `(list "a" "b" "c").each println`,
 				want: "Nil",
 			},
 			{
 				name: "each with anonymous fn returning Nil",
-				code: `(list 1 2 3).each (fn [x] (println x))`,
+				code: `(list 1 2 3).each (fn [x] (println (x.to_str)))`,
 				want: "Nil",
 			},
 			{
 				name: "unbound List.each",
-				code: `List.each (list 1 2 3) println`,
+				code: `List.each (list "a" "b" "c") println`,
 				want: "Nil",
 			},
 		}

@@ -39,7 +39,7 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
-//	builtin.go       LoadBuiltins: Eq = concat str print println + source_loc gensym and built-in methods
+//	builtin.go       LoadBuiltins: Eq ToStr = concat str + source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader
@@ -57,6 +57,7 @@
 //	conc_select.go   Cancellation-aware select runtime (on_recv, on_send, on_after, select_run via reflect.Select)
 //	conc_preload.go  Native module preloader and type exports for core/conc
 //	fs.go            Native module preloader for core/fs (__fs_read_file, __fs_exists)
-//	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, eprint/eprintln, exit)
+//	io.go            Native module preloader for core/io (print, println, eprint, eprintln)
+//	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, exit)
 //	parse.go         Native module preloader for core/parser (__parser_parse)
 package evaluator

@@ -17,6 +17,7 @@ func TestNilStrictBoolIfAndPreludeEnumsRuntime(t *testing.T) {
 			mustLoadBuiltins(t, env)
 
 			code := `
+import core/io [print]
 let r1 (if true (print "ran;"))
 let r2 (if false (print "skipped;"))
 list r1 r2 (= r1 Nil) (= r2 Nil) (Eq.= r1 r2) (Nil.= r2)

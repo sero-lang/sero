@@ -32,10 +32,12 @@ defn greet [name]
 
 	scriptPath := filepath.Join(pkgDir, "mytool")
 	require.NoError(t, os.WriteFile(scriptPath, []byte(`#!/usr/bin/env lm
+import core [format]
 import toollib [greet]
 import localmod [target]
 import core/fs [exists?]
-println (greet target) " exists=" (exists? "localmod/local.x")
+import core/io [println]
+println (format "{} exists={}" (greet target) (exists? "localmod/local.x"))
 `), 0o755))
 
 	symlinkPath := filepath.Join(binDir, "mytool")
