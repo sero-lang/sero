@@ -424,5 +424,12 @@ func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, cal
 		// Bind implicit &form unless explicitly shadowed by a macro parameter.
 		_, _ = macroCallEnv.Set("&form", callForm)
 	}
-	return evalRuntime(macro.Body, macroCallEnv, nil, nil, false)
+	res, err := evalRuntime(macro.Body, macroCallEnv, nil, nil, false)
+	if err != nil {
+		if evalErr, ok := err.(*EvalError); ok && (evalErr.Token == nil || (evalErr.Token.Line == 0 && evalErr.Token.Col == 0)) {
+			evalErr.Token = errTok
+		}
+		return nil, err
+	}
+	return res, nil
 }

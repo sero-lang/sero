@@ -170,21 +170,25 @@ func builtinEqHandlers() *ast.BuiltinEqHandlers {
 	}
 }
 
-func resolveRuntimeEqProtocol(env *ast.Environment) *ast.Protocol {
-	if env == nil {
+func resolveRuntimeBuiltinProtocol(env *ast.Environment, kind string) *ast.Protocol {
+	if env == nil || kind == "" {
 		return nil
 	}
-	if raw, ok := env.Get("Eq"); ok {
-		if p, isProto := raw.(*ast.Protocol); isProto && p.IsBuiltinEq {
+	if raw, ok := env.Get(kind); ok {
+		if p, isProto := raw.(*ast.Protocol); isProto && p.BuiltinKind() == kind {
 			return p
 		}
 	}
 	for _, p := range env.AllProtocols() {
-		if p != nil && p.IsBuiltinEq {
+		if p != nil && p.BuiltinKind() == kind {
 			return p
 		}
 	}
 	return nil
+}
+
+func resolveRuntimeEqProtocol(env *ast.Environment) *ast.Protocol {
+	return resolveRuntimeBuiltinProtocol(env, "Eq")
 }
 
 func evalEqBuiltin(defaultEq *ast.Protocol) ast.BuiltInCtxFn {
@@ -216,19 +220,20 @@ func evalEqBuiltin(defaultEq *ast.Protocol) ast.BuiltInCtxFn {
 }
 
 // MergeModuleProtocols imports protocols from mod into env, merging any built-in
-// `Eq` impls into env's built-in `Eq` protocol rather than registering duplicate `Eq` entries.
+// protocol impls (`Eq`, `ToStr`) into env's built-in protocol rather than registering duplicate entries.
 func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 	if env == nil || mod == nil {
 		return
 	}
-	dstEq := resolveRuntimeEqProtocol(env)
 	for _, p := range mod.Protocols {
 		if p == nil {
 			continue
 		}
-		if p.IsBuiltinEq && dstEq != nil {
-			ast.MergeBuiltinProtocolImpls(dstEq, p)
-			continue
+		if kind := p.BuiltinKind(); kind != "" {
+			if dst := resolveRuntimeBuiltinProtocol(env, kind); dst != nil {
+				ast.MergeBuiltinProtocolImpls(dst, p)
+				continue
+			}
 		}
 		env.RegisterProtocol(p)
 	}
@@ -246,7 +251,7 @@ func ImportCoreModulePresets(env *ast.Environment, coreMod *ast.Module, names []
 		if !ok {
 			continue
 		}
-		if p, isProto := exp.(*ast.Protocol); isProto && !p.IsBuiltinEq {
+		if p, isProto := exp.(*ast.Protocol); isProto && !p.IsBuiltin() {
 			cp, seen := clonedProtos[p]
 			if !seen {
 				cp = p.Clone()
@@ -256,14 +261,15 @@ func ImportCoreModulePresets(env *ast.Environment, coreMod *ast.Module, names []
 		}
 		env.Set(name, exp)
 	}
-	dstEq := resolveRuntimeEqProtocol(env)
 	for _, p := range coreMod.Protocols {
 		if p == nil {
 			continue
 		}
-		if p.IsBuiltinEq && dstEq != nil {
-			ast.MergeBuiltinProtocolImpls(dstEq, p)
-			continue
+		if kind := p.BuiltinKind(); kind != "" {
+			if dst := resolveRuntimeBuiltinProtocol(env, kind); dst != nil {
+				ast.MergeBuiltinProtocolImpls(dst, p)
+				continue
+			}
 		}
 		if cp, ok := clonedProtos[p]; ok {
 			env.RegisterProtocol(cp)

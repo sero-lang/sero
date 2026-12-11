@@ -127,23 +127,94 @@ defmacro derive [protos def_form]
             (list v_name ..rest)
                 (build_enum_clauses rest).conj `([~v_name ~v_name] true)
 
+    anno build_tostr_enum_parts [(List Any)] (List Any)
+    defn build_tostr_enum_parts [xs]
+        match xs
+            (list)
+                '()
+            (list x)
+                list `((. ToStr to_str) ~x)
+            (list x ..rest)
+                ((build_tostr_enum_parts rest).conj " ").conj `((. ToStr to_str) ~x)
+
+    anno build_tostr_enum_clauses [(List Any)] (List Any)
+    defn build_tostr_enum_clauses [vs]
+        match vs
+            (list)
+                '()
+            (list (list v_name) ..rest)
+                local [v_label (v_name.to_str)]
+                    (build_tostr_enum_clauses rest).conj `(~v_name ~v_label)
+            (list (list v_name ..v_payloads) ..rest)
+                local [v_label (v_name.to_str)
+                       xs (gen_syms v_payloads "x")
+                       pat (xs.conj v_name)
+                       payload_parts (build_tostr_enum_parts xs)
+                       open_lit (concat "(" v_label " ")
+                       all_parts ((payload_parts.concat (list ")")).conj open_lit)]
+                    (build_tostr_enum_clauses rest).conj `(~pat (concat ~..all_parts))
+            (list v_name ..rest)
+                local [v_label (v_name.to_str)]
+                    (build_tostr_enum_clauses rest).conj `(~v_name ~v_label)
+
+    anno build_tostr_struct_fields [Any (List Any) Bool] (List Any)
+    defn build_tostr_struct_fields [recv entries is_first]
+        match entries
+            (list)
+                list "})"
+            (list [kw _] ..rest)
+                local [prefix (if is_first (concat "{" (kw.to_str) " ") (concat " " (kw.to_str) " "))
+                       tail (build_tostr_struct_fields recv rest false)]
+                    (tail.conj `((. ToStr to_str) (~recv ~kw))).conj prefix
+            (list _ ..rest)
+                build_tostr_struct_fields recv rest is_first
+
+    anno build_tostr_body [Any] Any
+    defn build_tostr_body [a]
+        let type_label (name.to_str)
+        cond
+            (= kind 'enum)
+                local [clauses (build_tostr_enum_clauses variant_forms)]
+                    `(match ~a ~..clauses)
+            (= kind 'struct)
+                match (variant_forms.first)
+                    (Some (Struct fields_ast))
+                        local [entries (fields_ast.entries)]
+                            if (= (entries.count) 0)
+                                (concat "(" type_label " {})")
+                                local [field_parts (build_tostr_struct_fields a entries true)
+                                       all_parts (field_parts.conj (concat "(" type_label " "))]
+                                    `(concat ~..all_parts)
+                    _
+                        (concat "(" type_label " {})")
+            else
+                `(concat ~(concat "(" type_label " ") ((. ToStr to_str) (unwrap ~a)) ")")
+
     anno build_impl [Any] Any
     defn build_impl [proto]
-        if (= proto 'Eq)
-            local [a (gensym "a")
-                   b (gensym "b")
-                   eq_body (if (= kind 'enum)
-                               (local [clauses (build_enum_clauses variant_forms)]
-                                   `(match [~a ~b] ~..clauses))
-                               `(= (unwrap ~a) (unwrap ~b)))
-                   msg_form `(msg = [~a ~b] ~eq_body)]
-                if (= (type_params.count) 0)
-                    `(impl Eq ~target ~msg_form)
-                    local [where_form ((map_constraints 'Eq param_list).conj 'where)]
-                        `(impl Eq ~target ~where_form ~msg_form)
-            match (concat "derive: unsupported protocol " (str proto))
-                0
-                    Nil
+        cond
+            (= proto 'Eq)
+                local [a (gensym "a")
+                       b (gensym "b")
+                       eq_body (if (= kind 'enum)
+                                   (local [clauses (build_enum_clauses variant_forms)]
+                                       `(match [~a ~b] ~..clauses))
+                                   `(= (unwrap ~a) (unwrap ~b)))
+                       msg_form `(msg = [~a ~b] ~eq_body)]
+                    if (= (type_params.count) 0)
+                        `(impl Eq ~target ~msg_form)
+                        local [where_form ((map_constraints 'Eq param_list).conj 'where)]
+                            `(impl Eq ~target ~where_form ~msg_form)
+            (= proto 'ToStr)
+                local [a (gensym "a")
+                       tostr_body (build_tostr_body a)
+                       msg_form `(msg to_str [~a] ~tostr_body)]
+                    if (= (type_params.count) 0)
+                        `(impl ToStr ~target ~msg_form)
+                        local [where_form ((map_constraints 'ToStr param_list).conj 'where)]
+                            `(impl ToStr ~target ~where_form ~msg_form)
+            else
+                __macro_error (concat "derive: unsupported protocol " (proto.to_str))
 
     anno build_all [Int] (List Any)
     defn build_all [i]
@@ -155,3 +226,50 @@ defmacro derive [protos def_form]
 
     let impls (build_all 0)
     `(do ~def_form ~..impls)
+
+defmacro format [tmpl ..args]
+    match tmpl
+        (Str s)
+            let n (s.count)
+            anno scan [Int Str (List Expr) (List Expr)] Expr
+            defn scan [i buf parts rem_args]
+                if (= i n)
+                    match rem_args
+                        (list)
+                            local [rev_parts (if (= buf "") parts (parts.conj buf))
+                                   final_parts (rev_parts.reverse)]
+                                match final_parts
+                                    (list)
+                                        ""
+                                    (list single)
+                                        single
+                                    _
+                                        `(concat ~..final_parts)
+                        _
+                            __macro_error (concat "format: too many arguments (" ((rem_args.count).to_str) " unused)")
+                    local [ch ((s.subs i (+ i 1)).unwrap_or "")
+                           next_ch (if ((+ i 1).< n) ((s.subs (+ i 1) (+ i 2)).unwrap_or "") "")]
+                        cond
+                            (= ch "{")
+                                cond
+                                    (= next_ch "{")
+                                        scan (+ i 2) (concat buf "{") parts rem_args
+                                    (= next_ch "}")
+                                        match rem_args
+                                            (list)
+                                                __macro_error "format: not enough arguments for '{}' placeholders"
+                                            (list arg ..rest_args)
+                                                local [p1 (if (= buf "") parts (parts.conj buf))
+                                                       p2 (p1.conj `((. ToStr to_str) ~arg))]
+                                                    scan (+ i 2) "" p2 rest_args
+                                    else
+                                        __macro_error "format: unmatched '{' in format string (use '{{' for a literal '{')"
+                            (= ch "}")
+                                if (= next_ch "}")
+                                    scan (+ i 2) (concat buf "}") parts rem_args
+                                    __macro_error "format: unmatched '}' in format string (use '}}' for a literal '}')"
+                            else
+                                scan (+ i 1) (concat buf ch) parts rem_args
+            scan 0 "" '() args
+        _
+            __macro_error "format: first argument must be a string literal"

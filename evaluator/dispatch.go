@@ -174,9 +174,11 @@ func applyProtocolFn(pf *ast.ProtocolFn, evaledArgs []ast.Node, callTok *tokens.
 	}
 	impl, err := pf.Dispatch(evaledArgs)
 	if err != nil {
-		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && len(evaledArgs) == 2 {
-			// Cross-module fallback: if a generic helper defined in another module calls `=` on
-			// a caller-defined nominal or enum value, check its own attached Eq ProtocolFn.
+		if pf.Protocol != nil && pf.Protocol.IsBuiltin() && len(evaledArgs) >= 1 {
+			kind := pf.Protocol.BuiltinKind()
+			// Cross-module fallback: if a generic helper defined in another module calls a
+			// built-in protocol (`Eq`, `ToStr`) on a caller-defined nominal or enum value,
+			// check its own attached ProtocolFn for the same built-in protocol.
 			var hostProtoMethods map[string][]*ast.ProtocolFn
 			switch v := evaledArgs[0].(type) {
 			case *ast.NominalValue:
@@ -189,7 +191,7 @@ func applyProtocolFn(pf *ast.ProtocolFn, evaledArgs []ast.Node, callTok *tokens.
 				}
 			}
 			for _, altPF := range hostProtoMethods[pf.Name] {
-				if altPF != nil && altPF != pf && altPF.Protocol != nil && altPF.Protocol.IsBuiltinEq {
+				if altPF != nil && altPF != pf && altPF.Protocol != nil && altPF.Protocol.BuiltinKind() == kind {
 					if altImpl, altErr := altPF.Dispatch(evaledArgs); altErr == nil {
 						return invokeProtocolImpl(altPF, altImpl, evaledArgs, callTok, env, tc, tail)
 					}
@@ -197,7 +199,7 @@ func applyProtocolFn(pf *ast.ProtocolFn, evaledArgs []ast.Node, callTok *tokens.
 			}
 			// Built-in Eq on untagged Unions / Expr / macros: two values of different runtime
 			// variants are never equal. Same-type values without an Eq impl still error.
-			if pf.Spec.CrossVariantFalse && !runtimeSameDispatchKind(evaledArgs[0], evaledArgs[1]) {
+			if pf.Spec.CrossVariantFalse && len(evaledArgs) == 2 && !runtimeSameDispatchKind(evaledArgs[0], evaledArgs[1]) {
 				return boolNode(false), nil
 			}
 		}

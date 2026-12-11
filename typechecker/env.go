@@ -98,6 +98,7 @@ type TypeEnv struct {
 func NewTypeEnv() *TypeEnv {
 	ast.ConnectCircularReferences()
 	eqProto := ast.NewBuiltinEqProtocol(nil)
+	toStrProto := ast.NewBuiltinToStrProtocol(nil)
 	env := &TypeEnv{
 		bindings: map[string]Binding{
 			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
@@ -118,13 +119,15 @@ func NewTypeEnv() *TypeEnv {
 			"Ok":      {Kind: BindValue, Type: ast.OkConstructor().Type, Def: ast.OkConstructor()},
 			"Error":   {Kind: BindValue, Type: ast.ErrorConstructor().Type, Def: ast.ErrorConstructor()},
 			"Eq":      {Kind: BindProtocol, Type: eqProto, Def: eqProto},
+			"ToStr":   {Kind: BindProtocol, Type: toStrProto, Def: toStrProto},
 		},
 		state: &typeEnvState{
-			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto},
+			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto, toStrProto: toStrProto},
 			nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 		},
 	}
 	env.RegisterProtocol(eqProto)
+	env.RegisterProtocol(toStrProto)
 	env.RegisterBuiltinMethods("List", ast.NewBuiltinListMethods(nil))
 	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(nil))
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(nil))
@@ -368,26 +371,38 @@ func (e *TypeEnv) HideProtocol(p *ast.Protocol) {
 	e.hiddenProtos[p] = true
 }
 
-// BuiltinEqProtocol returns the active (Phase-2 cloned) built-in `Eq` protocol in env, if present.
-func (e *TypeEnv) BuiltinEqProtocol() *ast.Protocol {
-	if e == nil {
+// BuiltinProtocol returns the active (Phase-2 cloned) built-in protocol for kind
+// ("Eq", "ToStr") in env, if present.
+func (e *TypeEnv) BuiltinProtocol(kind string) *ast.Protocol {
+	if e == nil || kind == "" {
 		return nil
 	}
-	if b, ok := e.Get("Eq"); ok && b.Kind == BindProtocol {
-		if p, isProto := b.Def.(*ast.Protocol); isProto && p.IsBuiltinEq {
+	if b, ok := e.Get(kind); ok && b.Kind == BindProtocol {
+		if p, isProto := b.Def.(*ast.Protocol); isProto && p.BuiltinKind() == kind {
 			return e.CloneProtocol(p)
 		}
 	}
 	for _, p := range e.AllProtocols() {
-		if p != nil && p.IsBuiltinEq {
+		if p != nil && p.BuiltinKind() == kind {
 			return p
 		}
 	}
 	return nil
 }
 
+// BuiltinEqProtocol returns the active (Phase-2 cloned) built-in `Eq` protocol in env, if present.
+func (e *TypeEnv) BuiltinEqProtocol() *ast.Protocol {
+	return e.BuiltinProtocol("Eq")
+}
+
+// BuiltinToStrProtocol returns the active (Phase-2 cloned) built-in `ToStr` protocol in env, if present.
+func (e *TypeEnv) BuiltinToStrProtocol() *ast.Protocol {
+	return e.BuiltinProtocol("ToStr")
+}
+
 // MergeModuleProtocols imports protocols from mod into env, merging any built-in
-// `Eq` impls into env's cloned `Eq` protocol instead of registering duplicate `Eq` pointers.
+// protocol impls (`Eq`, `ToStr`) into env's cloned built-in protocol instead of
+// registering duplicate protocol pointers.
 func (e *TypeEnv) MergeModuleProtocols(mod *ast.Module) {
 	if e == nil || mod == nil {
 		return
@@ -396,8 +411,8 @@ func (e *TypeEnv) MergeModuleProtocols(mod *ast.Module) {
 		if p == nil {
 			continue
 		}
-		if p.IsBuiltinEq {
-			if dst := e.BuiltinEqProtocol(); dst != nil {
+		if kind := p.BuiltinKind(); kind != "" {
+			if dst := e.BuiltinProtocol(kind); dst != nil {
 				ast.MergeBuiltinProtocolImpls(dst, p)
 				continue
 			}
@@ -411,7 +426,7 @@ func (e *TypeEnv) MergeModuleProtocols(mod *ast.Module) {
 func (e *TypeEnv) AllProtocols() []*ast.Protocol {
 	seen := make(map[*ast.Protocol]bool)
 	hidden := make(map[*ast.Protocol]bool)
-	seenBuiltinEq := false
+	seenBuiltin := make(map[string]bool)
 	var out []*ast.Protocol
 	add := func(p *ast.Protocol) {
 		if p == nil {
@@ -421,11 +436,11 @@ func (e *TypeEnv) AllProtocols() []*ast.Protocol {
 		if hidden[p] || seen[p] {
 			return
 		}
-		if p.IsBuiltinEq {
-			if seenBuiltinEq {
+		if kind := p.BuiltinKind(); kind != "" {
+			if seenBuiltin[kind] {
 				return
 			}
-			seenBuiltinEq = true
+			seenBuiltin[kind] = true
 		}
 		seen[p] = true
 		out = append(out, p)

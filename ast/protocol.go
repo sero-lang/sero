@@ -50,6 +50,28 @@ type Protocol struct {
 	ImplTuples       [][]TypeAsserter
 	ImplRules        []*ProtocolImplRule
 	IsBuiltinEq      bool
+	IsBuiltinToStr   bool
+}
+
+// BuiltinKind returns the canonical identity for built-in prelude protocols
+// ("Eq", "ToStr"), or "" for user-defined protocols.
+func (p *Protocol) BuiltinKind() string {
+	if p == nil {
+		return ""
+	}
+	if p.IsBuiltinEq {
+		return "Eq"
+	}
+	if p.IsBuiltinToStr {
+		return "ToStr"
+	}
+	return ""
+}
+
+// IsBuiltin reports whether p is a built-in prelude protocol (`Eq`, `ToStr`) with
+// cross-module merging, field-wise unnamed Struct support, and empty-container discharge.
+func (p *Protocol) IsBuiltin() bool {
+	return p != nil && (p.IsBuiltinEq || p.IsBuiltinToStr)
 }
 
 func (p *Protocol) String() string {
@@ -141,9 +163,10 @@ func (p *Protocol) hasImplForTypeRec(t TypeAsserter, seen map[*Union]bool) bool 
 	if len(p.TypeParams) != 1 || t == nil {
 		return false
 	}
-	// For built-in Eq, concrete unnamed structs defer to typechecker.checkConstraintRec
-	// so every field type is verified recursively (including blanket container/nominal impls).
-	if p.IsBuiltinEq {
+	// For built-in protocols (Eq, ToStr), concrete unnamed structs defer to
+	// typechecker.checkConstraintRec so every field type is verified recursively
+	// (including blanket container/nominal impls).
+	if p.IsBuiltin() {
 		if st, ok := t.(*StructType); ok && st.Entries != nil {
 			return false
 		}
@@ -181,8 +204,8 @@ func (p *Protocol) HasImplForValue(n Node) bool {
 	if len(p.TypeParams) != 1 || n == nil {
 		return false
 	}
-	// For built-in Eq, unnamed structs must have all field values satisfy Eq.
-	if p.IsBuiltinEq {
+	// For built-in protocols (Eq, ToStr), unnamed structs must have all field values satisfy p.
+	if p.IsBuiltin() {
 		if s, ok := n.(*Struct); ok {
 			for _, entry := range s.Entries {
 				if !p.HasImplForValue(entry.Value) {
@@ -210,14 +233,24 @@ func (p *Protocol) HasImplForValue(n Node) bool {
 			return true
 		}
 	}
-	// Cross-module built-in Eq fallback for caller-defined nominal values.
-	if p.IsBuiltinEq {
-		if nv, ok := n.(*NominalValue); ok && nv.Def != nil {
-			for _, pf := range nv.Def.ProtocolMethods["="] {
-				if pf != nil && pf.Protocol != nil && pf.Protocol != p && pf.Protocol.IsBuiltinEq {
-					if pf.Protocol.HasImplForValue(n) {
-						return true
-					}
+	// Cross-module built-in protocol fallback for caller-defined nominal/enum values.
+	if kind := p.BuiltinKind(); kind != "" && len(p.MethodList) > 0 {
+		methodName := p.MethodList[0].Name
+		var hostMethods map[string][]*ProtocolFn
+		switch v := n.(type) {
+		case *NominalValue:
+			if v.Def != nil {
+				hostMethods = v.Def.ProtocolMethods
+			}
+		case *EnumValue:
+			if v.Def != nil {
+				hostMethods = v.Def.ProtocolMethods
+			}
+		}
+		for _, pf := range hostMethods[methodName] {
+			if pf != nil && pf.Protocol != nil && pf.Protocol != p && pf.Protocol.BuiltinKind() == kind {
+				if pf.Protocol.HasImplForValue(n) {
+					return true
 				}
 			}
 		}
@@ -307,6 +340,7 @@ func (p *Protocol) Clone() *Protocol {
 		ImplTuples:       make([][]TypeAsserter, len(p.ImplTuples)),
 		ImplRules:        append([]*ProtocolImplRule(nil), p.ImplRules...),
 		IsBuiltinEq:      p.IsBuiltinEq,
+		IsBuiltinToStr:   p.IsBuiltinToStr,
 	}
 	for k, v := range p.ExactTypes {
 		cp.ExactTypes[k] = v

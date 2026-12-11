@@ -182,15 +182,18 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 				}
 			}
 		}
-		builtinEq := env.BuiltinEqProtocol()
 		seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
 		pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
 		for _, rawPF := range rawPFs {
 			pf := rawPF
-			if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltinEq && builtinEq != nil {
-				ast.MergeBuiltinProtocolImpls(builtinEq, pf.Protocol)
-				if mapped, ok := builtinEq.Fns[pf.Name]; ok {
-					pf = mapped
+			if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltin() {
+				if dst := env.BuiltinProtocol(pf.Protocol.BuiltinKind()); dst != nil {
+					ast.MergeBuiltinProtocolImpls(dst, pf.Protocol)
+					if mapped, ok := dst.Fns[pf.Name]; ok {
+						pf = mapped
+					}
+				} else {
+					pf = env.CloneProtocolFn(pf)
 				}
 			} else {
 				pf = env.CloneProtocolFn(pf)
@@ -259,6 +262,16 @@ func (c *Checker) resolveTypeMessageExpr(dotTok *tokens.Token, target ast.Node, 
 		}
 		pf := matched[0]
 		if len(pf.Spec.DispatchIndices) == 1 {
+			if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && isUnionOrConcreteStruct(targetType) {
+				if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{targetType}, env); err != nil {
+					return nil, typeErr(dotTok, "%s: %v", pf.Name, err)
+				}
+				return &ast.FnType{
+					Token:      dotTok,
+					Args:       []ast.TypeAsserter{targetType},
+					ReturnType: ast.AStrType,
+				}, nil
+			}
 			if impl, err := pf.ResolveStatic([]ast.TypeAsserter{targetType}); err == nil {
 				return impl.Sig, nil
 			}
@@ -322,6 +335,19 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 			typeEnv.SetReplace(pf.Protocol.TypeParams[0].Value, Binding{Kind: BindProtocol, Type: pf.Protocol, Def: pf.Protocol})
 			return EvalGenericFnType(callTok, &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, protoParamSet)
 		}
+	}
+
+	// Built-in ToStr bound on a Union (Expr, Tree, ...) or concrete unnamed Struct:
+	// verify ToStr constraint (including all variants / fields) and bind to exact recvType.
+	if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && isUnionOrConcreteStruct(recvType) {
+		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{recvType}, env); err != nil {
+			return nil, typeErr(callTok, "%s: %v", pf.Name, err)
+		}
+		return &ast.FnType{
+			Token:      callTok,
+			Args:       []ast.TypeAsserter{recvType},
+			ReturnType: ast.AStrType,
+		}, nil
 	}
 
 	// Direct single-dispatch static resolution.

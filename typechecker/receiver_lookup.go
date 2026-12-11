@@ -12,15 +12,18 @@ import (
 func collectProtocolFnsForType(recvType ast.TypeAsserter, methodName string, env *TypeEnv) (matched []*ast.ProtocolFn, knownProtoNames []string) {
 	seenPF := make(map[*ast.ProtocolFn]bool)
 	var allCandidates []*ast.ProtocolFn
-	builtinEq := env.BuiltinEqProtocol()
 	addCandidate := func(pf *ast.ProtocolFn) {
 		if pf == nil {
 			return
 		}
-		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && builtinEq != nil {
-			ast.MergeBuiltinProtocolImpls(builtinEq, pf.Protocol)
-			if mapped, ok := builtinEq.Fns[pf.Name]; ok {
-				pf = mapped
+		if kind := pf.Protocol.BuiltinKind(); kind != "" {
+			if dst := env.BuiltinProtocol(kind); dst != nil {
+				ast.MergeBuiltinProtocolImpls(dst, pf.Protocol)
+				if mapped, ok := dst.Fns[pf.Name]; ok {
+					pf = mapped
+				}
+			} else {
+				pf = env.CloneProtocolFn(pf)
 			}
 		} else {
 			pf = env.CloneProtocolFn(pf)
@@ -128,10 +131,10 @@ func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, en
 			}
 		}
 	}
-	// Built-in Eq on Unions (including Expr, Maybe, Result) and concrete unnamed Structs:
-	// Unions match when all variants satisfy Eq; concrete unnamed structs match so
-	// checkProtocolCall / resolveBoundProtocolSig can report field-level Eq diagnostics.
-	if pf.Spec.CrossVariantFalse {
+	// Built-in protocols (Eq, ToStr) on Unions (including Expr, Tree) and concrete unnamed Structs:
+	// Unions match when all variants satisfy proto; concrete unnamed structs match so
+	// checkProtocolCall / resolveBoundProtocolSig can report field-level diagnostics.
+	if pf.Protocol != nil && pf.Protocol.IsBuiltin() {
 		if st, isS := recvType.(*ast.StructType); isS && st.Entries != nil {
 			return true
 		}

@@ -140,6 +140,19 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		return resolveAndCheckSig(sig)
 	}
 
+	// Case B0b: Built-in ToStr on Unions (Expr, Tree, ...) or concrete unnamed Structs:
+	// verify every variant / field satisfies ToStr recursively.
+	if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && len(dispatchArgTypes) == 1 && isUnionOrConcreteStruct(dispatchArgTypes[0]) {
+		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{dispatchArgTypes[0]}, env); err != nil {
+			return nil, typeErr(argToken(argNodes, pf.Spec.DispatchIndices[0], callTok), "%s: %v", pf.Name, err)
+		}
+		return resolveAndCheckSig(&ast.FnType{
+			Token:      callTok,
+			Args:       []ast.TypeAsserter{dispatchArgTypes[0]},
+			ReturnType: ast.AStrType,
+		})
+	}
+
 	// Case B: Try direct static resolution first (covers concrete types AND explicit Union/Expr impls).
 	if impl, err := pf.ResolveStatic(dispatchArgTypes); err == nil {
 		return resolveAndCheckSig(impl.Sig)

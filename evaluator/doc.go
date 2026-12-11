@@ -42,6 +42,7 @@
 //	builtin.go       LoadBuiltins: Eq = concat str print println + source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
+//	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader
 //	list.go          Go handlers for built-in List messages (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec, map, filter, reduce, each)
 //	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each)
 //	str.go           Go handlers for built-in Str messages (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, ...)

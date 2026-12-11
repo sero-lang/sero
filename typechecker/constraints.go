@@ -61,21 +61,21 @@ func (c *Checker) verifyConstraints(callTok *tokens.Token, fnName string, constr
 			return nil
 		}
 		if !progressed {
-			// For built-in Eq, if every remaining unbound fresh var came exclusively from
-			// empty containers (e.g. `'().= '()` or `[].= []`), discharge vacuously since
-			// empty containers have zero elements to compare.
-			allEmptyEq := len(emptyVars) > 0
-			if allEmptyEq {
+			// For built-in protocols (Eq, ToStr), if every remaining unbound fresh var came exclusively
+			// from empty containers (e.g. `'().= '()`, `[].= []`, `'().to_str`, `None.to_str`),
+			// discharge vacuously since empty containers have zero elements to inspect.
+			allEmptyBuiltin := len(emptyVars) > 0
+			if allEmptyBuiltin {
 				for _, cs := range next {
 					instCS := ast.SubstituteConstraint(cs, subst)
 					proto := resolveProtocolInEnv(cs, env)
-					if proto == nil || !proto.IsBuiltinEq || !constraintFreshVarsAllIn(instCS, freshVars, emptyVars) {
-						allEmptyEq = false
+					if proto == nil || !proto.IsBuiltin() || !constraintFreshVarsAllIn(instCS, freshVars, emptyVars) {
+						allEmptyBuiltin = false
 						break
 					}
 				}
 			}
-			if allEmptyEq {
+			if allEmptyBuiltin {
 				return nil
 			}
 			first := ast.SubstituteConstraint(next[0], subst)
@@ -148,8 +148,8 @@ func checkConstraintRec(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeE
 		return fmt.Errorf("cyclic constraint (%s %s)", proto.Name.Value, formatTypeNames(args))
 	}
 
-	// 1b. Built-in Eq on a concrete unnamed struct `{:k T ...}`: every field must satisfy Eq.
-	if proto.IsBuiltinEq && len(args) == 1 {
+	// 1b. Built-in protocols (Eq, ToStr) on a concrete unnamed struct `{:k T ...}`: every field must satisfy proto.
+	if proto.IsBuiltin() && len(args) == 1 {
 		if st, ok := args[0].(*ast.StructType); ok && st.Entries != nil {
 			visited[visitKey] = true
 			defer delete(visited, visitKey)
@@ -211,7 +211,7 @@ func checkConstraintRec(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeE
 		for _, cs := range rule.Constraints {
 			if len(emptyRuleVars) > 0 && constraintOnlyUsesEmptyVars(cs, ruleSubst, emptyRuleVars) {
 				subProto := resolveProtocolInEnv(cs, env)
-				if subProto != nil && subProto.IsBuiltinEq {
+				if subProto != nil && subProto.IsBuiltin() {
 					continue
 				}
 			}

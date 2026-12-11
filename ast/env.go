@@ -204,17 +204,17 @@ func (e *Environment) LocalProtocols() []*Protocol {
 func (e *Environment) AllProtocols() []*Protocol {
 	seen := make(map[*Protocol]bool)
 	hidden := make(map[*Protocol]bool)
-	seenBuiltinEq := false
+	seenBuiltin := make(map[string]bool)
 	var out []*Protocol
 	add := func(p *Protocol) {
 		if p == nil || hidden[p] || seen[p] {
 			return
 		}
-		if p.IsBuiltinEq {
-			if seenBuiltinEq {
+		if kind := p.BuiltinKind(); kind != "" {
+			if seenBuiltin[kind] {
 				return
 			}
-			seenBuiltinEq = true
+			seenBuiltin[kind] = true
 		}
 		seen[p] = true
 		out = append(out, p)

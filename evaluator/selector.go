@@ -173,18 +173,22 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Environment) []*ast.ProtocolFn {
 	seen := make(map[*ast.ProtocolFn]bool)
 	var out []*ast.ProtocolFn
-	var builtinEqCandidate *ast.ProtocolFn
+	builtinCandidates := make(map[string]*ast.ProtocolFn)
+	var builtinOrder []string
 	add := func(pf *ast.ProtocolFn) {
 		if pf == nil || seen[pf] {
 			return
 		}
-		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq {
-			// Deduplicate built-in Eq across modules, preferring env's live Eq when it matches
-			// recv (safe for REPL staging) and falling back to NominalDef's Eq when needed.
-			if builtinEqCandidate == nil {
-				builtinEqCandidate = pf
-			} else if !runtimeProtocolFnMatchesArg0(builtinEqCandidate, recv) && runtimeProtocolFnMatchesArg0(pf, recv) {
-				builtinEqCandidate = pf
+		if kind := pf.Protocol.BuiltinKind(); kind != "" {
+			// Deduplicate built-in protocols (Eq, ToStr) across modules, preferring env's live
+			// protocol when it matches recv (safe for REPL staging) and falling back to
+			// NominalDef/EnumDef's attached protocol when needed.
+			cur, exists := builtinCandidates[kind]
+			if !exists {
+				builtinCandidates[kind] = pf
+				builtinOrder = append(builtinOrder, kind)
+			} else if !runtimeProtocolFnMatchesArg0(cur, recv) && runtimeProtocolFnMatchesArg0(pf, recv) {
+				builtinCandidates[kind] = pf
 			}
 			return
 		}
@@ -206,8 +210,8 @@ func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Enviro
 			add(pf)
 		}
 	}
-	if builtinEqCandidate != nil {
-		out = append(out, builtinEqCandidate)
+	for _, kind := range builtinOrder {
+		out = append(out, builtinCandidates[kind])
 	}
 	return out
 }
@@ -237,7 +241,7 @@ func runtimeProtocolFnMatchesTypeRec(pf *ast.ProtocolFn, t ast.TypeAsserter, see
 			return true
 		}
 	}
-	if pf.Spec.CrossVariantFalse {
+	if pf.Protocol != nil && pf.Protocol.IsBuiltin() {
 		if u, ok := t.(*ast.Union); ok && len(u.Variants) > 0 {
 			if seen[u] {
 				return true
@@ -461,16 +465,17 @@ func resolveRuntimeMethodHostProtocolFn(memberSym *ast.Symbol, host ast.MethodHo
 			}
 		}
 	}
-	envEq := resolveRuntimeEqProtocol(env)
 	seenPF := make(map[*ast.ProtocolFn]bool, len(rawPFs))
 	pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
 	for _, pf := range rawPFs {
 		if pf == nil {
 			continue
 		}
-		if pf.Protocol != nil && pf.Protocol.IsBuiltinEq && envEq != nil {
-			if livePF, ok := envEq.Fns[pf.Name]; ok {
-				pf = livePF
+		if kind := pf.Protocol.BuiltinKind(); kind != "" {
+			if envProto := resolveRuntimeBuiltinProtocol(env, kind); envProto != nil {
+				if livePF, ok := envProto.Fns[pf.Name]; ok {
+					pf = livePF
+				}
 			}
 		}
 		if !seenPF[pf] {
@@ -490,16 +495,18 @@ func resolveRuntimeMethodHostProtocolFn(memberSym *ast.Symbol, host ast.MethodHo
 func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter, def ast.MethodHost, methodName string, env *ast.Environment) (ast.Node, error) {
 	seen := make(map[*ast.ProtocolFn]bool)
 	var matched []*ast.ProtocolFn
-	var builtinEqMatched *ast.ProtocolFn
+	builtinMatched := make(map[string]*ast.ProtocolFn)
+	var builtinOrder []string
 	check := func(pf *ast.ProtocolFn) {
 		if pf == nil || seen[pf] {
 			return
 		}
 		seen[pf] = true
 		if runtimeProtocolFnMatchesType(pf, targetType) {
-			if pf.Protocol != nil && pf.Protocol.IsBuiltinEq {
-				if builtinEqMatched == nil {
-					builtinEqMatched = pf
+			if kind := pf.Protocol.BuiltinKind(); kind != "" {
+				if _, exists := builtinMatched[kind]; !exists {
+					builtinMatched[kind] = pf
+					builtinOrder = append(builtinOrder, kind)
 				}
 				return
 			}
@@ -516,8 +523,8 @@ func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter
 			check(pf)
 		}
 	}
-	if builtinEqMatched != nil {
-		matched = append(matched, builtinEqMatched)
+	for _, kind := range builtinOrder {
+		matched = append(matched, builtinMatched[kind])
 	}
 	if len(matched) == 0 {
 		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no message '%s'", ast.TypeName(targetType), methodName)}

@@ -1,20 +1,20 @@
-import core [cond -> ->> and or derive]
+import core [cond -> ->> and or derive format]
 import core/os [exit]
 import core/testing [describe test all eq neq ok is_false is_none]
 
-derive [Eq]
+derive [Eq ToStr]
     struct Profile {:city Str}
 
-derive [Eq]
+derive [Eq ToStr]
     struct User {:name Str :age Int :profile Profile}
 
-derive [Eq]
+derive [Eq ToStr]
     struct Box [a] {:val a}
 
-derive [Eq]
+derive [Eq ToStr]
     type Tag [a] a
 
-derive [Eq]
+derive [Eq ToStr]
     enum Shape
         Point
         Circle Int
@@ -309,3 +309,25 @@ describe "core/macros"
                 eq cities (list "London")
                 eq unwrapped_tags (list "a" "b")
                 eq piped "ada:36"
+
+    describe "derive [ToStr] and format"
+        test "derive [ToStr] formats concrete and parameterized structs, types, and enums"
+            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            all
+                eq (u.to_str) "(User {:age 30 :name alice :profile (Profile {:city Paris})})"
+                eq ((Box {:val 42}).to_str) "(Box {:val 42})"
+                eq ((Tag "ok").to_str) "(Tag ok)"
+                eq (Point.to_str) "Point"
+                eq ((Circle 5).to_str) "(Circle 5)"
+                eq ((Rect 3 4).to_str) "(Rect 3 4)"
+
+        test "format interpolates heterogeneous ToStr values and literal brace escapes"
+            let u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
+            all
+                eq (format "") ""
+                eq (format "hello") "hello"
+                eq (format "{}" 42) "42"
+                eq (format "user {} age {} active={}" (u :name) (u :age) true) "user ada age 36 active=true"
+                eq (format "{{}} = {{{}}}" 7) "{} = {7}"
+                eq (format "shape={}" (Rect 2 5)) "shape=(Rect 2 5)"
+                eq (format "nums={}" ([1 2 3].map ToStr.to_str)) "nums=[ 1 2 3 ]"
