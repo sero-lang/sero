@@ -19,14 +19,18 @@ func TestCoreParserExportsAndPrivacy(t *testing.T) {
 	})
 }
 
-func TestCoreParserParseAndEval(t *testing.T) {
+func TestCoreParserParseAndInspect(t *testing.T) {
 	code := `import core/parser [parse]
 let good
     match (parse "let a 10\n+ a 5\n")
         (Error e)
             0
         (Ok prog)
-            eval prog
+            match prog
+                (list 'do (list 'let 'a 10) (list '+ 'a 5))
+                    prog.count
+                _
+                    0
 let bad
     match (parse "(+ 1 2")
         (Error e)
@@ -44,7 +48,12 @@ let bad
 		mustLoadBuiltins(t, env)
 		val, err := Eval(p.Program, env, nil)
 		require.NoError(t, err)
-		assert.Equal(t, `[ 15 true ]`, val.String())
+		assert.Equal(t, `[ 3 true ]`, val.String())
+
+		// Runtime eval special form is removed from user code.
+		_, evalErr := evalTestCode(t, env, nil, `eval '(+ 1 2)`)
+		require.Error(t, evalErr)
+		assert.Contains(t, evalErr.Error(), "Undeclared function eval")
 	})
 }
 

@@ -1,5 +1,5 @@
 import core/parser [parse]
-import core/testing [describe test eq ok]
+import core/testing [describe test all eq ok]
 
 describe "core/parser"
     test "parse returns a top-level (do ...) AST list"
@@ -7,12 +7,14 @@ describe "core/parser"
             (Error msg)
                 ok false
             (Ok prog)
-                eq (prog.first) (Some 'do)
-                match (eval prog)
-                    (Int n)
-                        eq n 3
-                    _
-                        ok false
+                all
+                    eq (prog.first) (Some 'do)
+                    eq (prog.count) 3
+                    match prog
+                        (list 'do (list 'let 'x 1) (list '+ 'x 2))
+                            ok true
+                        _
+                            ok false
 
     test "parse preserves exact source line numbers"
         match (parse "\n\nlet x 42\n")

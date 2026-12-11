@@ -14,7 +14,6 @@ var SpecialForms = []string{
 	"defn",
 	"do",
 	"enum",
-	"eval",
 	"fn",
 	"if",
 	"impl",
@@ -34,7 +33,6 @@ var SpecialForms = []string{
 // omit an explicit case in evaluator.macroExpandRec because they neither quote
 // subforms nor bind names — their arguments simply expand via the default list path.
 var MacroExpandPassThroughForms = []string{
-	"eval",
 	"if",
 	"list",
 	"unwrap",

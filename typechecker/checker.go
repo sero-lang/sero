@@ -101,18 +101,6 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
 			return c.checkSyntaxQuote(ast.Car(rest), env)
 		case "defmacro":
 			return c.checkDefMacro(first, rest)
-		case "eval":
-			if len(rest.Value) != 1 {
-				return nil, typeErr(first.GetToken(), "eval requires 1 argument")
-			}
-			argType, err := c.Check(ast.Car(rest), env)
-			if err != nil {
-				return nil, err
-			}
-			if !isAssignableInEnv(argType, ast.ExpType, env) {
-				return nil, typeErr(nodeToken(ast.Car(rest), first.GetToken()), "eval: expected Expr, got %s", ast.TypeName(argType))
-			}
-			return ast.AAnyType, nil
 		}
 	}
 	return c.checkCall(form, first, rest, env)

@@ -114,13 +114,6 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *Ta
 			return evalDefMacro(form, env, module)
 		case "match":
 			return evalMatch(rest, env, tc, tail)
-		case "eval":
-			arg := ast.Car(rest)
-			evaledArg, err := evalRuntime(arg, env, nil, tc, false)
-			if err != nil {
-				return nil, err
-			}
-			return EvalWithTaskCtx(evaledArg, env, nil, tc)
 		}
 	}
 	isBareIndent := form.Token.Type == tokens.INDENT && len(rest.Value) == 0

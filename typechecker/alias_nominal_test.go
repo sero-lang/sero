@@ -226,19 +226,10 @@ fmt_item 42
 		assert.Equal(t, "Str", ast.TypeName(typ))
 	})
 
-	t.Run("Any vs Expr separation", func(t *testing.T) {
-		goodEval := `eval '(+ 1 2)`
-		typ, err := checkGenericsCode(t, goodEval)
-		require.NoError(t, err)
-		assert.Equal(t, "Any", ast.TypeName(typ))
-
-		badEval := `
-type MyInt Int
-eval (MyInt 1)
-`
-		_, err = checkGenericsCode(t, badEval)
+	t.Run("runtime eval is removed and Expr rejects nominal types", func(t *testing.T) {
+		_, err := checkGenericsCode(t, `eval '(+ 1 2)`)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "eval: expected Expr, got MyInt")
+		assert.Contains(t, err.Error(), "Undeclared function eval")
 
 		exprRejectsNominal := `
 type MyInt Int
@@ -259,7 +250,7 @@ defn take_any [x]
     1
 + (take_any (MyInt 1)) (take_any (User {:name "a"})) (take_any take_any)
 `
-		typ, err = checkGenericsCode(t, anyAcceptsAll)
+		typ, err := checkGenericsCode(t, anyAcceptsAll)
 		require.NoError(t, err)
 		assert.Equal(t, "Int", ast.TypeName(typ))
 	})
