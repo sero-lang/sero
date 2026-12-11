@@ -289,6 +289,14 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 			return false
 		}
 		if exp.Entries == nil {
+			if actStruct.Entries == nil {
+				return true
+			}
+			for _, ft := range actStruct.Entries {
+				if !isAssignableRec(ft.Type, ExpType, wildcardPatternVars, seen) {
+					return false
+				}
+			}
 			return true
 		}
 		if actStruct.Entries == nil {
@@ -678,6 +686,11 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 			return false
 		}
 		if target.Entries == nil {
+			for _, fieldVal := range s.Entries {
+				if !MatchesValue(ExpType, fieldVal.Value) {
+					return false
+				}
+			}
 			return true
 		}
 		if len(s.Entries) != len(target.Entries) {

@@ -21,7 +21,7 @@ func structEntriesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error)
 
 	pairType := &ast.VecLiteralType{
 		Token:       &tokens.Token{Type: "builtin", Literal: "[]"},
-		ElementType: []ast.TypeAsserter{ast.AKeywordType, ast.AAnyType},
+		ElementType: []ast.TypeAsserter{ast.AKeywordType, ast.ExpType},
 	}
 	items := make([]ast.Node, 0, len(keys))
 	for _, k := range keys {
@@ -61,7 +61,7 @@ func buildStructFromPairs(listNode *ast.List, callTok *tokens.Token) (*ast.Struc
 		if !ok || len(pair.Value) != 2 {
 			return nil, &EvalError{
 				Token:    nodeToken(elem, callTok),
-				ErrorMsg: fmt.Sprintf("Struct: entry %d must be a [Keyword Any] pair", i),
+				ErrorMsg: fmt.Sprintf("Struct: entry %d must be a [Keyword Expr] pair", i),
 			}
 		}
 		kw, ok := pair.Value[0].(*ast.Keyword)

@@ -44,7 +44,7 @@ func newTestTypeEnv() *TypeEnv {
 	env.SetReplace("source_loc", Binding{
 		Kind: BindValue,
 		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{ast.AAnyType},
+			Args: []ast.TypeAsserter{ast.ExpType},
 			ReturnType: &ast.StructType{
 				Token: &tokens.Token{Literal: "Struct"},
 				Entries: map[string]*ast.FieldType{

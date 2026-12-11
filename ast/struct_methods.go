@@ -10,7 +10,7 @@ type BuiltinStructHandlers struct {
 }
 
 // NewBuiltinStructMethods builds the built-in inherent method table for unnamed `Struct`:
-//   - entries : (Fn [Struct] (List [Keyword Any]))
+//   - entries : (Fn [Struct] (List [Keyword Expr]))
 //   - count   : (Fn [Struct] Int)
 func NewBuiltinStructMethods(handlers *BuiltinStructHandlers) map[string]*InherentMethod {
 	ConnectCircularReferences()
@@ -22,7 +22,7 @@ func NewBuiltinStructMethods(handlers *BuiltinStructHandlers) map[string]*Inhere
 
 	pairType := &VecLiteralType{
 		Token:       &tokens.Token{Type: "builtin", Literal: "[]"},
-		ElementType: []TypeAsserter{AKeywordType, AAnyType},
+		ElementType: []TypeAsserter{AKeywordType, ExpType},
 	}
 	entriesType := &ListType{
 		Token:       &tokens.Token{Type: "builtin", Literal: "List"},

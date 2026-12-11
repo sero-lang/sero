@@ -139,7 +139,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Token:  &tokens.Token{Type: "builtin", Literal: "source_loc"},
 		EvalFn: SourceLoc,
 		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{ast.AAnyType},
+			Args:       []ast.TypeAsserter{ast.ExpType},
 			ReturnType: sourceLocStructType(),
 		},
 	})

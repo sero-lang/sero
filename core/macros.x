@@ -68,7 +68,7 @@ defmacro or [..forms]
             `(if ~first true (or ~..rest))
 
 defmacro derive [protos def_form]
-    anno map_constraints [Any (List Any)] (List Any)
+    anno map_constraints [Expr (List Expr)] (List Expr)
     defn map_constraints [proto params]
         match params
             (list)
@@ -92,7 +92,7 @@ defmacro derive [protos def_form]
             name
             param_list.conj name
 
-    anno build_eq_chain [(List Any) (List Any)] Any
+    anno build_eq_chain [(List Expr) (List Expr)] Expr
     defn build_eq_chain [xs ys]
         match [xs ys]
             [(list x) (list y)]
@@ -102,7 +102,7 @@ defmacro derive [protos def_form]
             _
                 true
 
-    anno gen_syms [(List Any) Str] (List Any)
+    anno gen_syms [(List Expr) Str] (List Expr)
     defn gen_syms [types prefix]
         match types
             (list)
@@ -110,7 +110,7 @@ defmacro derive [protos def_form]
             (list _ ..rest)
                 (gen_syms rest prefix).conj (gensym prefix)
 
-    anno build_enum_clauses [(List Any)] (List Any)
+    anno build_enum_clauses [(List Expr)] (List Expr)
     defn build_enum_clauses [vs]
         match vs
             (list)
@@ -127,7 +127,7 @@ defmacro derive [protos def_form]
             (list v_name ..rest)
                 (build_enum_clauses rest).conj `([~v_name ~v_name] true)
 
-    anno build_tostr_enum_parts [(List Any)] (List Any)
+    anno build_tostr_enum_parts [(List Expr)] (List Expr)
     defn build_tostr_enum_parts [xs]
         match xs
             (list)
@@ -137,7 +137,7 @@ defmacro derive [protos def_form]
             (list x ..rest)
                 ((build_tostr_enum_parts rest).conj " ").conj `((. ToStr to_str) ~x)
 
-    anno build_tostr_enum_clauses [(List Any)] (List Any)
+    anno build_tostr_enum_clauses [(List Expr)] (List Expr)
     defn build_tostr_enum_clauses [vs]
         match vs
             (list)
@@ -157,7 +157,7 @@ defmacro derive [protos def_form]
                 local [v_label (v_name.to_str)]
                     (build_tostr_enum_clauses rest).conj `(~v_name ~v_label)
 
-    anno build_tostr_struct_fields [Any (List Any) Bool] (List Any)
+    anno build_tostr_struct_fields [Expr (List [Keyword Expr]) Bool] (List Expr)
     defn build_tostr_struct_fields [recv entries is_first]
         match entries
             (list)
@@ -169,7 +169,7 @@ defmacro derive [protos def_form]
             (list _ ..rest)
                 build_tostr_struct_fields recv rest is_first
 
-    anno build_tostr_body [Any] Any
+    anno build_tostr_body [Expr] Expr
     defn build_tostr_body [a]
         let type_label (name.to_str)
         cond
@@ -190,7 +190,7 @@ defmacro derive [protos def_form]
             else
                 `(concat ~(concat "(" type_label " ") ((. ToStr to_str) (unwrap ~a)) ")")
 
-    anno build_impl [Any] Any
+    anno build_impl [Expr] Expr
     defn build_impl [proto]
         cond
             (= proto 'Eq)
@@ -216,7 +216,7 @@ defmacro derive [protos def_form]
             else
                 __macro_error (concat "derive: unsupported protocol " (proto.to_str))
 
-    anno build_all [Int] (List Any)
+    anno build_all [Int] (List Expr)
     defn build_all [i]
         match (protos.nth i)
             None

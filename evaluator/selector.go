@@ -216,12 +216,24 @@ func collectRuntimeProtocolFns(recv ast.Node, methodName string, env *ast.Enviro
 	return out
 }
 
+func runtimeImplMatchesArg0(pf *ast.ProtocolFn, impl *ast.ProtocolImpl, recv ast.Node) bool {
+	if len(impl.DispatchTypes) == 0 {
+		return false
+	}
+	dt := impl.DispatchTypes[0]
+	if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltin() && dt == ast.AAnyStructType {
+		_, ok := recv.(*ast.Struct)
+		return ok
+	}
+	return ast.MatchesValue(dt, recv)
+}
+
 func runtimeProtocolFnMatchesArg0(pf *ast.ProtocolFn, recv ast.Node) bool {
 	if pf == nil || len(pf.Spec.DispatchIndices) == 0 {
 		return false
 	}
 	for _, impl := range pf.AllImpls {
-		if len(impl.DispatchTypes) > 0 && ast.MatchesValue(impl.DispatchTypes[0], recv) {
+		if runtimeImplMatchesArg0(pf, impl, recv) {
 			return true
 		}
 	}
@@ -427,7 +439,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		boundType = ast.StripReceiverFnType(impl.Sig)
 	} else {
 		for _, impl := range pf.AllImpls {
-			if len(impl.DispatchTypes) > 0 && ast.MatchesValue(impl.DispatchTypes[0], recv) && impl.Sig != nil {
+			if runtimeImplMatchesArg0(pf, impl, recv) && impl.Sig != nil {
 				boundType = ast.StripReceiverFnType(impl.Sig)
 				break
 			}

@@ -141,7 +141,7 @@ func newConcTestTypeEnv() *TypeEnv {
 			Token:      tok,
 			TypeParams: []string{"a"},
 			Args: []ast.TypeAsserter{
-				&ast.FnType{Token: tok, Args: []ast.TypeAsserter{}, ReturnType: ast.AAnyType},
+				&ast.FnType{Token: tok, Args: []ast.TypeAsserter{}, ReturnType: ast.ANilType},
 				&ast.FnType{Token: tok, Args: []ast.TypeAsserter{}, ReturnType: tvA},
 			},
 			ReturnType: tvA,
@@ -563,12 +563,21 @@ let chosen
         on_after 100 (fn [] "timeout")
 
 let cleaned
-    with_finally (fn [] (tx.send 0)) (fn [] (+ 40 2))
+    with_finally (fn [] (tx.close)) (fn [] (+ 40 2))
 
 [chosen cleaned]
 `)
 		require.NoError(t, err)
 		assert.Equal(t, "[Str Int]", ast.TypeName(got))
+	})
+
+	t.Run("with_finally rejects non-Nil cleanup thunk", func(t *testing.T) {
+		_, err := checkConcCode(t, `
+let tx ((Chan Int) 1)
+with_finally (fn [] (tx.send 0)) (fn [] 42)
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected (Fn [] Nil), got (Fn [] (Result Nil SendError))")
 	})
 
 	t.Run("select_run rejects mismatched branch return types", func(t *testing.T) {

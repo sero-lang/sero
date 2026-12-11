@@ -54,7 +54,7 @@ func concBuiltinNodes() map[string]ast.Node {
 		"with_finally": makeBI("with_finally", &ast.FnType{
 			TypeParams: []string{"a"},
 			Args: []ast.TypeAsserter{
-				&ast.FnType{Token: tok, Args: []ast.TypeAsserter{}, ReturnType: ast.AAnyType},
+				&ast.FnType{Token: tok, Args: []ast.TypeAsserter{}, ReturnType: ast.ANilType},
 				&ast.FnType{Token: tok, Args: []ast.TypeAsserter{}, ReturnType: tvA},
 			},
 			ReturnType: tvA,

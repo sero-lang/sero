@@ -64,8 +64,8 @@ func TestBuiltinStrIntBoolStructMethods(t *testing.T) {
 		{name: "bound 1.<", code: `let f 1.<`, want: "(Fn [Int] Bool)"},
 		{name: "Bool.not call", code: `true.not`, want: "Bool"},
 		{name: "Bool.not unbound", code: `let f Bool.not`, want: "(Fn [Bool] Bool)"},
-		{name: "Struct.entries call", code: `{:a 1 :b "x"}.entries`, want: "(List [Keyword Any])"},
-		{name: "Struct.entries unbound", code: `let f Struct.entries`, want: "(Fn [Struct] (List [Keyword Any]))"},
+		{name: "Struct.entries call", code: `{:a 1 :b "x"}.entries`, want: "(List [Keyword Expr])"},
+		{name: "Struct.entries unbound", code: `let f Struct.entries`, want: "(Fn [Struct] (List [Keyword Expr]))"},
 		{name: "Symbol from Str", code: `Symbol "DeployArgs"`, want: "Symbol"},
 		{name: "Symbol from Symbol", code: `Symbol 'foo`, want: "Symbol"},
 		{name: "Keyword from Str", code: `Keyword "dry_run"`, want: "Keyword"},
@@ -181,7 +181,22 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 		{
 			name:    "Struct rejects non-keyword pair list",
 			code:    `Struct (list ["a" 1])`,
-			wantSub: "Struct: cannot construct Struct from (List [Str Int]) (expected Struct or (List [Keyword Any]))",
+			wantSub: "Struct: cannot construct Struct from (List [Str Int]) (expected Struct or (List [Keyword Expr]))",
+		},
+		{
+			name:    "unnamed struct with nominal field cannot call Struct.entries or widen to Expr",
+			code:    "struct User {:name Str}\n{:u (User {:name \"a\"})}.entries",
+			wantSub: "expected Struct, got {:u User}",
+		},
+		{
+			name:    "Struct constructor rejects nominal value in pairs",
+			code:    "struct User {:name Str}\nStruct (list [:u (User {:name \"a\"})])",
+			wantSub: "expected Struct or (List [Keyword Expr])",
+		},
+		{
+			name:    "source_loc rejects non-Expr nominal value",
+			code:    "struct User {:name Str}\nsource_loc (User {:name \"a\"})",
+			wantSub: "expected Expr, got User",
 		},
 		{
 			name:    "unquote outside quasiquote in struct literal rejected",

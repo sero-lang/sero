@@ -197,7 +197,15 @@ func (pf *ProtocolFn) Dispatch(args []Node) (*ProtocolImpl, error) {
 	for _, impl := range pf.FallbackImpls {
 		matched := true
 		for i, idx := range pf.Spec.DispatchIndices {
-			if !MatchesValue(impl.DispatchTypes[i], args[idx]) {
+			dt := impl.DispatchTypes[i]
+			if pf.Protocol != nil && pf.Protocol.IsBuiltin() && dt == AAnyStructType {
+				if _, ok := args[idx].(*Struct); !ok {
+					matched = false
+					break
+				}
+				continue
+			}
+			if !MatchesValue(dt, args[idx]) {
 				matched = false
 				break
 			}

@@ -40,7 +40,7 @@ let timed
     scope {:timeout_ms 25}
         let _
             spawn
-                ensure (cleaned.send "cleaned")
+                ensure (do (let _ (cleaned.send "cleaned")) Nil)
                     sleep 5000
                     Ok 1
         sleep 5000
@@ -48,7 +48,7 @@ let timed
 
 let slow_fn
     fn []
-        ensure (cleaned.send "loser")
+        ensure (do (let _ (cleaned.send "loser")) Nil)
             sleep 5000
             Ok "slow"
 

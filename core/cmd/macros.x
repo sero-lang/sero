@@ -4,7 +4,7 @@
 ; become literal string arguments; `~expr` interpolates an evaluated expression via `ToStr.to_str`;
 ; `~..expr` splices a `(Vec Str)`.
 
-anno build_cmd_ast [(List Expr)] Any
+anno build_cmd_ast [(List Expr)] Expr
 defn build_cmd_ast [tokens]
     anno lit_str [Expr] Str
     defn lit_str [node]
@@ -18,7 +18,7 @@ defn build_cmd_ast [tokens]
             other
                 other.to_str
 
-    anno build [Any (List Expr)] Any
+    anno build [Expr (List Expr)] Expr
     defn build [acc rest]
         match rest
             (list)

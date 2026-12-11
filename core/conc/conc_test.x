@@ -44,7 +44,7 @@ anno start_helper [(Scope Str) (Chan Str)] (Task Nil)
 defn start_helper [s out]
     s.spawn
         fn []
-            ensure (out.send "helper-cleaned")
+            ensure (do (let _ (out.send "helper-cleaned")) Nil)
                 sleep 5000
                 Ok Nil
 
@@ -140,7 +140,7 @@ describe "core/conc"
                 scope {:timeout_ms 30}
                     let _
                         spawn
-                            ensure (cleanups.send "cpu-stopped")
+                            ensure (do (let _ (cleanups.send "cpu-stopped")) Nil)
                                 spin_forever 0
                     sleep 5000
                     Ok "never"
@@ -191,7 +191,7 @@ describe "core/conc"
                                 scope
                                     let _
                                         spawn
-                                            ensure (log.send "inner-cleaned")
+                                            ensure (do (let _ (log.send "inner-cleaned")) Nil)
                                                 sleep 5000
                                                 Ok 1
                                     sleep 5000
@@ -337,7 +337,7 @@ describe "core/conc"
             let cleaned ((Chan Str) 2)
             let slow_task
                 fn []
-                    ensure (cleaned.send "loser-cancelled")
+                    ensure (do (let _ (cleaned.send "loser-cancelled")) Nil)
                         sleep 5000
                         Ok "slow"
             let fail_task
@@ -371,7 +371,7 @@ describe "core/conc"
             let cleaned ((Chan Str) 2)
             let slow_race
                 fn []
-                    ensure (cleaned.send "race-loser-cleaned")
+                    ensure (do (let _ (cleaned.send "race-loser-cleaned")) Nil)
                         sleep 5000
                         Ok 1
             let fast_err

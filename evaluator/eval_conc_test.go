@@ -99,14 +99,14 @@ let res
             let _
                 s.spawn
                     fn []
-                        with_finally (fn [] (cleanups.send "sleep-cleaned"))
+                        with_finally (fn [] (do (let _ (cleanups.send "sleep-cleaned")) Nil))
                             fn []
                                 sleep 5000
                                 Ok 1
             let _
                 s.spawn
                     fn []
-                        with_finally (fn [] (cleanups.send "cpu-cleaned"))
+                        with_finally (fn [] (do (let _ (cleanups.send "cpu-cleaned")) Nil))
                             fn []
                                 spin 0
             let _
@@ -141,7 +141,7 @@ let res
             let _
                 s.spawn
                     fn []
-                        with_finally (fn [] (cleanups.send "cleaned"))
+                        with_finally (fn [] (do (let _ (cleanups.send "cleaned")) Nil))
                             fn []
                                 sleep 5000
                                 Ok 1
@@ -173,7 +173,7 @@ let res
             let _
                 s.spawn
                     fn []
-                        with_finally (fn [] (cleanups.send "spinner-stopped"))
+                        with_finally (fn [] (do (let _ (cleanups.send "spinner-stopped")) Nil))
                             fn []
                                 spinner 0
             sleep 20
@@ -249,7 +249,7 @@ let res
                                     let _
                                         inner.spawn
                                             fn []
-                                                with_finally (fn [] (log.send "inner-child-cleaned"))
+                                                with_finally (fn [] (do (let _ (log.send "inner-child-cleaned")) Nil))
                                                     fn []
                                                         sleep 5000
                                                         Ok Nil
@@ -296,7 +296,7 @@ let timed_res
             let _
                 s.spawn
                     fn []
-                        with_finally (fn [] (cleanups.send "timeout-cleaned"))
+                        with_finally (fn [] (do (let _ (cleanups.send "timeout-cleaned")) Nil))
                             fn []
                                 sleep 5000
                                 Ok 1
@@ -567,7 +567,7 @@ let res
             let _
                 s.spawn
                     fn []
-                        with_finally (fn [] (cleanups.send "select-cancelled"))
+                        with_finally (fn [] (do (let _ (cleanups.send "select-cancelled")) Nil))
                             fn []
                                 let _
                                     select_run

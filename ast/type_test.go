@@ -112,6 +112,12 @@ func TestIsAssignableTo(t *testing.T) {
 	assert.True(t, IsAssignableTo(exactStruct, ExpType))
 	assert.False(t, IsAssignableTo(namedConfig, ExpType))
 	assert.True(t, IsAssignableTo(namedConfig, AAnyType))
+	// Non-Expr unnamed struct cannot widen to bare Struct or Expr (prevents nominal leakage into Expr)
+	nonExprStruct := &StructType{Entries: map[string]*FieldType{
+		":cfg": {Field: &Keyword{Value: ":cfg", Token: &tokens.Token{Literal: ":cfg"}}, Type: namedConfig},
+	}}
+	assert.False(t, IsAssignableTo(nonExprStruct, AAnyStructType))
+	assert.False(t, IsAssignableTo(nonExprStruct, ExpType))
 
 	// Variadic FnType satisfies fixed-arity FnType
 	addType := &FnType{Args: []TypeAsserter{&VariadicType{ElementType: AIntType}}, ReturnType: AIntType}

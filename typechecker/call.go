@@ -212,7 +212,7 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 	// Built-in dynamic AST constructors on existing types:
 	//   (Symbol s)     accepts Symbol or Str
 	//   (Keyword s)    accepts Keyword or Str
-	//   (Struct pairs) accepts Struct or (List [Keyword Any])
+	//   (Struct pairs) accepts Struct or (List [Keyword Expr])
 	if targetType == ast.ASymbolType || targetType == ast.AKeywordType {
 		argType, err := c.Check(rest.Value[0], env)
 		if err != nil {
@@ -227,7 +227,7 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 	if targetType == ast.AAnyStructType {
 		pairType := &ast.VecLiteralType{
 			Token:       tok,
-			ElementType: []ast.TypeAsserter{ast.AKeywordType, ast.AAnyType},
+			ElementType: []ast.TypeAsserter{ast.AKeywordType, ast.ExpType},
 		}
 		entriesListType := &ast.ListType{Token: tok, ElementType: pairType}
 		argType, err := c.Check(rest.Value[0], env)
@@ -237,7 +237,7 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 		if isAssignableInEnv(argType, ast.AAnyStructType, env) || isAssignableInEnv(argType, entriesListType, env) {
 			return ast.AAnyStructType, nil
 		}
-		return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected Struct or (List [Keyword Any]))",
+		return nil, typeErr(nodeToken(rest.Value[0], tok), "%s: cannot construct %s from %s (expected Struct or (List [Keyword Expr]))",
 			name, ast.TypeName(targetType), ast.TypeName(argType))
 	}
 	if ct, ok := targetType.(*ast.ChanType); ok {
