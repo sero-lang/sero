@@ -7,8 +7,8 @@
 | `+` | `(Fn [..Int] Int)` — integer addition |
 | `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)` and `(Result t e) where (Eq t) (Eq e)`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
+| `ToStr` | Built-in `protocol ToStr [a]` declaring `anno to_str [a] Str`, pre-implemented for `Int`, `Str` (identity / unquoted), `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, unnamed `Struct`, prelude `(Option a) where (ToStr a)` and `(Result t e) where (ToStr t) (ToStr e)`, `Expr`, and unions whose variants satisfy `ToStr`; extensible via `impl ToStr MyType` or `derive [ToStr]` (`x.to_str`, `ToStr.to_str`) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
-| `str` | `(Fn [..Any] Str)` — stringify and concatenate values |
 | `List.count` | `(Fn [(List a)] Int)` — number of elements in a list (`xs.count`) |
 | `List.nth` | `(Fn [(List a) Int] (Option a))` — indexed lookup (`xs.nth i`; `None` if out of bounds) |
 | `List.first` / `rest` / `last` | `(Fn [(List a)] (Option a))` / `(Fn [(List a)] (List a))` / `(Fn [(List a)] (Option a))` — head, tail (`'()` on empty), and last element |
@@ -52,24 +52,30 @@
 | `Int.abs` / `neg` | `(Fn [Int] Int)` — absolute value and unary negation (`(5.neg).abs`, `5.neg`) |
 | `Bool.not` | `(Fn [Bool] Bool)` — boolean negation message (`flag.not`, `(v.empty?).not`) |
 | `Symbol.name` / `Keyword.name` | `(Fn [Symbol] Str)` / `(Fn [Keyword] Str)` — string name of a symbol or keyword (`Keyword.name` strips the leading `:`) |
-| `Struct.entries` / `count` | `(Fn [Struct] (List [Keyword Any]))` / `(Fn [Struct] Int)` — sorted `[key value]` pairs and field count of an unnamed `Struct` (separate from `:entries`/`:count` field access; not inherited by nominal `struct`s) |
-| `Symbol` / `Keyword` / `Struct` | Type constructors also accept `Str` (`(Symbol "Foo")`, `(Keyword "dry_run")`) and `(List [Keyword Any])` (`(Struct pairs)`) for dynamic AST construction in macros |
-| `print` | `(Fn [..Any] Nil)` — print values to stdout without a trailing newline |
-| `println` | `(Fn [..Any] Nil)` — print values to stdout with a trailing newline |
-| `source_loc` | `(Fn [Any] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
+| `Struct.entries` / `count` | `(Fn [Struct] (List [Keyword Expr]))` / `(Fn [Struct] Int)` — sorted `[key value]` pairs and field count of an unnamed `Struct` (separate from `:entries`/`:count` field access; not inherited by nominal `struct`s) |
+| `Symbol` / `Keyword` / `Struct` | Type constructors also accept `Str` (`(Symbol "Foo")`, `(Keyword "dry_run")`) and `(List [Keyword Expr])` (`(Struct pairs)`) for dynamic AST construction in macros |
+| `source_loc` | `(Fn [Expr] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
 | `gensym` | `(Fn [Str] Symbol)` — generate a unique lowercase-initial symbol for macro hygiene (`(gensym "opts")`) |
 | `Option` / `None` / `Some` | Built-in prelude `enum Option [a]` with variants `None` and `Some a` |
 | `Option.some?` / `none?` / `unwrap_or` | `(Fn [(Option a)] Bool)` / `(Fn [(Option a)] Bool)` / `(Fn [(Option a) a] a)` — built-in inherent messages on `Option` |
 | `Result` / `Ok` / `Error` | Built-in prelude `enum Result [t e]` with variants `Ok t` and `Error e` |
 | `Result.ok?` / `error?` / `unwrap_or` / `map_err` | `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e) t] t)` / `(Fn [(Result t e) (Fn [e] f)] (Result t f))` — built-in inherent messages on `Result` |
-| `Any` | Universal top type accepting all runtime values |
-| `Expr` | Union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
+| `Expr` | Closed S-expression union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ## Auto-Imported from `core/` in the REPL
 
-- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive`
-- **Prelude Enums** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`)
+- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `concat`)
+- **Prelude Enums & Protocols** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Eq` (`=`), `ToStr` (`to_str`)
 - **Protocols** ([core/empty.x](../../core/empty.x), [core/list.x](../../core/list.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, and unnamed `Struct`)
+
+## Standard I/O Module (`core/io`)
+
+Import explicitly via `import core/io [...]` ([core/io/io.x](../../core/io/io.x)). Plain `[Str] Nil` writers that compose cleanly with `format` and `ToStr.to_str`:
+
+| Name | Signature / Purpose |
+|---|---|
+| `print` / `println` | `(Fn [Str] Nil)` — write a string to stdout without / with a trailing newline |
+| `eprint` / `eprintln` | `(Fn [Str] Nil)` — write a string to stderr without / with a trailing newline |
 
 ## Standard Testing Module (`core/testing`)
 
@@ -77,12 +83,12 @@ Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../.
 
 | Name | Signature / Purpose |
 |---|---|
-| `Failure` | `struct Failure {:msg Str :line Int :col Int}` (with `Eq` impl) — structured assertion failure with call-site location |
+| `Failure` | `struct Failure {:msg Str :line Int :col Int}` (with `Eq`, `ToStr` impls) — structured assertion failure with call-site location |
 | `Check` | Nominal wrapper `type Check (List Failure)` (empty = pass, non-empty = failures); inherent messages `passed?`, `failures`, `messages` |
 | `TestCase` / `Suite` / `Test` | Pure test tree types (`alias Test (Union TestCase Suite)`) with lazy `(Fn [] Check)` thunks |
 | `CaseResult` / `Summary` | Result types returned by `run` / `report`; inherent messages `CaseResult.passed?`, `CaseResult.messages`, `Summary.ok?` |
 | `pass` / `fail` | `pass : (Fn [] Check)` and `defmacro fail [msg]` (recording call-site `:line`/`:col`; underlying `fail_at : (Fn [Str Int Int] Check)`) |
-| `eq` / `neq` | Assertion macros recording call-site `:line`/`:col` (`actual` then `expected`/`unexpected`; underlying `eq_at` / `neq_at : (Fn [a a Int Int] Check where (Eq a))`) |
+| `eq` / `neq` | Assertion macros recording call-site `:line`/`:col` (`actual` then `expected`/`unexpected`; underlying `eq_at` / `neq_at : (Fn [a a Int Int] Check where (Eq a) (ToStr a))`) |
 | `ok` / `is_false` | Boolean assertion macros recording call-site `:line`/`:col` (underlying `ok_at` / `is_false_at : (Fn [Bool Int Int] Check)`) |
 | `is_none` | `None` assertion macro recording call-site `:line`/`:col` (underlying `is_none_at : (Fn [(Option a) Int Int] Check)`) |
 | `all` | `(Fn [..Check] Check)` — combines multiple checks, collecting every failure and its location in order |
@@ -97,24 +103,23 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 
 | Name | Signature / Purpose |
 |---|---|
-| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Option Str) :timeout_ms (Option Int)}` (with `Eq` impl); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, capture silently with `run : [Command] (Result Output ExecError)`, or stream stdio live with `exec : [Command] (Result Int ExecError)` |
-| `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq` impl); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `(Ok Output)` (not `Error`) |
-| `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq` impl); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
+| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Option Str) :timeout_ms (Option Int)}` (with `Eq`, `ToStr` impls); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, capture silently with `run : [Command] (Result Output ExecError)`, or stream stdio live with `exec : [Command] (Result Int ExecError)` |
+| `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq`, `ToStr` impls); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `(Ok Output)` (not `Error`) |
+| `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq`, `ToStr` impls); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
 | `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `.push_arg`, `.push_args`, `.push_env`, `.run`, `.exec`) |
 | `run` | `(Fn [Str (Vec Str)] (Result Output ExecError))` — shorthand for `(command prog args).run` (silent capture) |
 | `exec` | `(Fn [Str (Vec Str)] (Result Int ExecError))` — shorthand for `(command prog args).exec` (live stdio streaming) |
-| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command macro built on `command` + `.exec`, returning `(Result Int ExecError)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command macro built on `command` + `.exec`, returning `(Result Int ExecError)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `ToStr.to_str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
 | `$!` | `defmacro $! [..tokens]` — silent capture counterpart to `$`, built on `command` + `.run`, returning `(Result Output ExecError)` |
 
 ## Process & OS Module (`core/os`)
 
-Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)). Provides script arguments (passed verbatim after `<file.x>` in `lm run <file.x> [args...]`), environment lookup, stderr printing, and clean process exit:
+Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)). Provides script arguments (passed verbatim after `<file.x>` in `lm run <file.x> [args...]`), environment lookup, and clean process exit:
 
 | Name | Signature / Purpose |
 |---|---|
 | `args` | `(Fn [] (Vec Str))` — CLI arguments passed to the running script (empty in REPL/`lm test`) |
 | `env` | `(Fn [Str] (Option Str))` — lookup an environment variable (`None` when unset) |
-| `eprint` / `eprintln` | `(Fn [..Any] Nil)` — print values to stderr without / with a trailing newline |
 | `exit` | `(Fn [Int] Nil)` — terminate the script cleanly with the given exit status code |
 
 ## CLI Argument Parsing Module (`core/cli`)
@@ -123,9 +128,9 @@ Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/c
 
 | Name | Signature / Purpose |
 |---|---|
-| `Flags` | Nominal `type Flags (Vec Str)` (with `Eq`, `Empty` impls) — bare flags only; inherent messages `has? : [Flags Str] Bool`, `count : [Flags Str] Int`, `all : [Flags] (Vec Str)` |
-| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `Empty` impls) — key-value options only; inherent messages `get : [Kwargs Str] (Option Str)` (last value wins, `None` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
-| `ParsedArgs` | `struct ParsedArgs {:args (Vec Str) :flags Flags :kwargs Kwargs}` (with `Eq` impl) |
+| `Flags` | Nominal `type Flags (Vec Str)` (with `Eq`, `ToStr`, `Empty` impls) — bare flags only; inherent messages `has? : [Flags Str] Bool`, `count : [Flags Str] Int`, `all : [Flags] (Vec Str)` |
+| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `ToStr`, `Empty` impls) — key-value options only; inherent messages `get : [Kwargs Str] (Option Str)` (last value wins, `None` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
+| `ParsedArgs` | `struct ParsedArgs {:args (Vec Str) :flags Flags :kwargs Kwargs}` (with `Eq`, `ToStr` impls) |
 | `parse_args` | `(Fn [(Vec Str)] ParsedArgs)` — pure parser for any raw argument vector |
 | `args` | `(Fn [] (Vec Str))` — parsed positional arguments from `(os/args)` |
 | `flags` | `(Fn [] Flags)` — parsed bare flags from `(os/args)` |
@@ -146,7 +151,7 @@ Import explicitly via `import core/parser [...]` ([core/parser/parser.x](../../c
 
 | Name | Signature / Purpose |
 |---|---|
-| `parse` | `(Fn [Str] (Result (List Expr) Str))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection or `eval`), or return `Error` with formatted parser errors |
+| `parse` | `(Fn [Str] (Result (List Expr) Str))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection and tooling), or return `Error` with formatted parser errors |
 
 ## Concurrency Module (`core/conc`)
 
@@ -158,10 +163,10 @@ Import explicitly via `import core/conc [...]` ([core/conc/conc.x](../../core/co
 | `Task` | Built-in parameterized type `(Task a)` — handle to a spawned task; inherent message `Task.await : (Fn [(Task a)] a)` |
 | `Chan` | Built-in parameterized type `(Chan a)` — safe typed channel constructed via `((Chan T) cap)` or bidirectional `(chan cap)` (`0` = unbuffered, `> 0` = bounded); inherent messages `Chan.send : (Fn [(Chan a) a] (Result Nil SendError))`, `Chan.recv : (Fn [(Chan a)] (Option a))`, `Chan.close : (Fn [(Chan a)] Nil)` (idempotent) |
 | `SelectCase` | Built-in parameterized type `(SelectCase r)` — select arm constructed by `on_recv` / `on_send` / `on_after` |
-| `SendError` / `ChannelClosed` | Built-in `enum SendError` (with `Eq`) with variant `ChannelClosed` returned by `Chan.send` on a closed channel |
-| `TimeoutError` / `TimedOut` / `Failed` | Built-in `enum TimeoutError [e]` (with `Eq where (Eq e)`) with variants `TimedOut` and `Failed e`, returned by timed scopes and `timeout` |
+| `SendError` / `ChannelClosed` | Built-in `enum SendError` (with `Eq`, `ToStr`) with variant `ChannelClosed` returned by `Chan.send` on a closed channel |
+| `TimeoutError` / `TimedOut` / `Failed` | Built-in `enum TimeoutError [e]` (with `Eq where (Eq e)` and `ToStr where (ToStr e)`) with variants `TimedOut` and `Failed e`, returned by timed scopes and `timeout` |
 | `with_scope` / `with_scope_timeout` | `(Fn [(Fn [(Scope e)] (Result a e))] (Result a e))` / `(Fn [Int (Fn [(Scope e)] (Result a e))] (Result a (TimeoutError e)))` — underlying Go scope primitives |
-| `chan` / `sleep` / `with_finally` | `chan : (Fn [Int] (Chan a))` (bidirectional element inference), `sleep : (Fn [Int] Nil)` (cancellation-aware), `with_finally : (Fn [(Fn [] Any) (Fn [] a)] a)` (shielded cleanup) |
+| `chan` / `sleep` / `with_finally` | `chan : (Fn [Int] (Chan a))` (bidirectional element inference), `sleep : (Fn [Int] Nil)` (cancellation-aware), `with_finally : (Fn [(Fn [] Nil) (Fn [] a)] a)` (shielded cleanup) |
 | `on_recv` / `on_send` / `on_after` / `select_run` | Underlying Go `select` case constructors and runner (`select_run : (Fn [..(SelectCase r)] r)`) |
 | `scope` / `spawn` / `try_spawn` / `spawn_ok` / `ensure` / `select` | Phase 1 macros for structured scopes (`scope`, `scope [s]`, `scope {:timeout_ms ms}`, `scope [s] {:timeout_ms ms}`), fail-fast/isolated/pure task spawning, shielded cleanup, and channel/timer multiplexing |
 | `settle` / `all_or_errors` / `first_ok` / `race` / `timeout` / `retry` / `pmap` | Self-hosted high-level concurrency combinators written in pure `lm` |

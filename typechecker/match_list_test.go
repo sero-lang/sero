@@ -126,8 +126,8 @@ defn inspect_expr [e]
         _
             '()
 
-anno inspect_any [Any] (List Any)
-defn inspect_any [x]
+anno inspect_expr_spread [Expr] (List Expr)
+defn inspect_expr_spread [x]
     match x
         (list '.. ..rest)
             rest

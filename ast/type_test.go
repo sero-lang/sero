@@ -24,7 +24,6 @@ func TestTypeKeyAndCycleSafety(t *testing.T) {
 
 	assert.Equal(t, "Int", TypeKey(AIntType))
 	assert.Equal(t, "Keyword", TypeKey(AKeywordType))
-	assert.Equal(t, "Any", TypeKey(AAnyType))
 	assert.Equal(t, "Expr", TypeKey(ExpType))
 	assert.Equal(t, "(List Expr)", TypeKey(AListType))
 	assert.Equal(t, "(Vec Expr)", TypeKey(AVecType))
@@ -53,17 +52,12 @@ func TestIsAssignableTo(t *testing.T) {
 	assert.False(t, IsAssignableTo(AIntType, myInt))
 	assert.False(t, IsAssignableTo(myInt, AIntType))
 
-	// Any vs Expr separation
+	// Expr vs nominal isolation
 	assert.True(t, IsAssignableTo(AIntType, ExpType))
 	assert.True(t, IsAssignableTo(AKeywordType, ExpType))
-	assert.True(t, IsAssignableTo(AIntType, AAnyType))
-	assert.True(t, IsAssignableTo(myInt, AAnyType))
 	assert.False(t, IsAssignableTo(myInt, ExpType))
-	assert.False(t, IsAssignableTo(AAnyType, ExpType))
-	assert.True(t, IsAssignableTo(ExpType, AAnyType))
 	assert.True(t, IsAssignableTo(&ListType{ElementType: AIntType}, ExpType))
 	assert.False(t, IsAssignableTo(&ListType{ElementType: myInt}, ExpType))
-	assert.True(t, IsAssignableTo(&ListType{ElementType: myInt}, &ListType{ElementType: AAnyType}))
 
 	// Unions
 	errType := newTestNominal("Err", AStrType, false)
@@ -111,7 +105,6 @@ func TestIsAssignableTo(t *testing.T) {
 	assert.True(t, IsAssignableTo(exactStruct, AAnyStructType))
 	assert.True(t, IsAssignableTo(exactStruct, ExpType))
 	assert.False(t, IsAssignableTo(namedConfig, ExpType))
-	assert.True(t, IsAssignableTo(namedConfig, AAnyType))
 	// Non-Expr unnamed struct cannot widen to bare Struct or Expr (prevents nominal leakage into Expr)
 	nonExprStruct := &StructType{Entries: map[string]*FieldType{
 		":cfg": {Field: &Keyword{Value: ":cfg", Token: &tokens.Token{Literal: ":cfg"}}, Type: namedConfig},
@@ -140,7 +133,6 @@ func TestNominalValueImmutabilityAndMatchesValue(t *testing.T) {
 	// Strict nominal runtime matching
 	assert.False(t, MatchesValue(AIntType, wrapped))
 	assert.True(t, MatchesValue(myInt, wrapped))
-	assert.True(t, MatchesValue(AAnyType, wrapped))
 	assert.False(t, MatchesValue(ExpType, wrapped))
 
 	// Nested nominal wrappers preserve both layers
@@ -264,9 +256,8 @@ func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 	correct, isTypo := IsBuiltinTypeTypo("int")
 	assert.True(t, isTypo)
 	assert.Equal(t, "Int", correct)
-	correct, isTypo = IsBuiltinTypeTypo("any")
-	assert.True(t, isTypo)
-	assert.Equal(t, "Any", correct)
+	_, isTypo = IsBuiltinTypeTypo("any")
+	assert.False(t, isTypo)
 	_, isTypo = IsBuiltinTypeTypo("a")
 	assert.False(t, isTypo)
 }

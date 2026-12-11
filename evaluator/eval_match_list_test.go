@@ -137,7 +137,7 @@ let tree_total (sum_tree (list 1 (list 2 3) (list 4 (list 5))))
 		assert.Equal(t, `[ 12 ( 11 22 ) 15 ]`, val.String())
 	})
 
-	t.Run("List and Vec stay strictly distinct on Expr and Any", func(t *testing.T) {
+	t.Run("List and Vec stay strictly distinct on Expr", func(t *testing.T) {
 		code := `
 anno tag [Expr] Str
 defn tag [e]
@@ -269,9 +269,9 @@ defn score [x]
 		assert.Equal(t, `[ 0 7 105 ]`, val.String())
 	})
 
-	t.Run("rejects non-exhaustive list match on Any at compile time", func(t *testing.T) {
+	t.Run("rejects non-exhaustive list match on Expr at compile time", func(t *testing.T) {
 		code := `
-anno only_pair [Any] Any
+anno only_pair [Expr] [Expr Expr]
 defn only_pair [x]
     match x
         (list a b)
@@ -286,12 +286,12 @@ only_pair (list 1)
 		require.Empty(t, p.Errors)
 		_, err := Eval(p.Program, env, nil)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "non-exhaustive match on Any")
+		assert.Contains(t, err.Error(), "non-exhaustive match on Expr")
 	})
 
 	t.Run("EvalExpanded still panics defensively when no list clause matches", func(t *testing.T) {
 		code := `
-anno only_pair [Any] Any
+anno only_pair [Expr] [Expr Expr]
 defn only_pair [x]
     match x
         (list a b)

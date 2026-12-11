@@ -266,14 +266,14 @@ anno render_labeled [Printable Str] Str
 defn render_labeled [x label]
     x.describe label
 
-anno inspect_val [Any] Str
+anno inspect_val [(Union Int Str SecretId)] Str
 defn inspect_val [v]
     match v
         (Printable p)
             concat "printable:" (p.show)
         (SecretId s)
             "secret-hidden"
-        (Any other)
+        _
             "other"
 
 concat (render_labeled 99 "n") " | " (render_labeled "hi" "s") " | " (inspect_val 7) " | " (inspect_val (SecretId 7))

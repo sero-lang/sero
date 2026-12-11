@@ -41,7 +41,7 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`, `and`, `or`, `derive`), `types.x` (re-export doc for prelude `Option`/`Result`), `vec.x` (`Empty`, `empty?`) |
+| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`), `types.x` (re-export doc for prelude `Option`/`Result`), `vec.x` (`Empty`, `empty?`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`) |
 
 `ast/syntax.x` is a scratch example and is never loaded.
 
@@ -68,7 +68,7 @@ Dispatched by head symbol in **three places that must stay in sync** (enforced b
 2. `typechecker/checker.go` `Check` (Phase 2)
 3. `evaluator/macro_expand.go` `macroExpandRec` (Phase 1: handled explicitly, or listed in `ast.MacroExpandPassThroughForms`)
 
-Current forms: `struct type alias unwrap anno protocol impl import do quote ` let . fn defn if list defmacro match eval` (`msg` and `where` appear only inside `impl` / `anno` / `protocol`).
+Current forms: `struct type enum alias unwrap anno protocol impl import do quote ` let local . fn defn if list defmacro match` (`msg` and `where` appear only inside `impl` / `anno` / `protocol`).
 
 ## Change recipes
 **Add or change a special form**

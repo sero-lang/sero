@@ -1,14 +1,13 @@
 # 5. Type System
 
-Built-in types are capitalized: `Any`, `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Option` and `Result`.
+Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Option` and `Result` (and built-in protocols `Eq` and `ToStr`). `lm` intentionally has **no universal `Any` top type** — use `enum` for closed sums, `Union` for ad-hoc unions, `Expr` for Lisp ASTs, and 1-parameter protocols for existential polymorphism.
 
-- **`Any`**: the universal top type (maps to Go's `any`), accepting primitives, collections, structs, functions, and nominal `struct`/`type`/`enum` values.
-- **`Expr`**: the closed Lisp S-expression union (`Nil | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `eval`. Nominal `struct`/`type`/`enum` values do **not** silently decay into `Expr`.
-- **`Nil`**: the single-value type and literal value for side-effecting operations (`print`, `println`, `exit`, `impl`, 1-armed `if`). `Nil` is not a nullable sentinel or falsy value — use `Option` (`Some` / `None`) for optional values.
+- **`Expr`**: the closed Lisp S-expression union (`Nil | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `core/parser`. Bare `List`, `Vec`, and `Struct` hold `Expr` elements/fields; nominal `struct`/`type`/`enum` values do **not** silently decay into `Struct` or `Expr`.
+- **`Nil`**: the single-value type and literal value for side-effecting operations (`core/io` `print`/`println`, `core/os` `exit`, `impl`, 1-armed `if`, `with_finally` cleanup thunks). `Nil` is not a nullable sentinel or falsy value — use `Option` (`Some` / `None`) for optional values.
 
 ## Tagged Enums (`enum`) & Prelude `Option` / `Result`
 
-`enum` defines a nominal algebraic data type (concrete or parameterized) with named variants. Variants are **Elm-style module-scoped** (unique within their module, constructed and matched directly as `Point`, `(Circle 5)`, or via module alias `m/Point`, `(m/Circle 5)`), checked for **exhaustiveness** in `match`, and support inherent/protocol `impl`s and `derive [Eq]`:
+`enum` defines a nominal algebraic data type (concrete or parameterized) with named variants. Variants are **Elm-style module-scoped** (unique within their module, constructed and matched directly as `Point`, `(Circle 5)`, or via module alias `m/Point`, `(m/Circle 5)`), checked for **exhaustiveness** in `match`, and support inherent/protocol `impl`s and `derive [Eq ToStr]`:
 
 ```lisp
 derive [Eq]

@@ -279,13 +279,6 @@ func sortedStructKeys(s *ast.Struct) []string {
 // structurally by a struct pattern.
 func resolveStructPatternFields(p *ast.Struct, targetType ast.TypeAsserter) (fieldTypes map[string]ast.TypeAsserter, matchedType ast.TypeAsserter, coversTarget bool, err error) {
 	keys := sortedStructKeys(p)
-	if targetType == ast.AAnyType {
-		ft := make(map[string]ast.TypeAsserter, len(keys))
-		for _, k := range keys {
-			ft[k] = ast.AAnyType
-		}
-		return ft, nil, false, nil
-	}
 	if targetType == ast.ExpType || targetType == ast.AAnyStructType {
 		ft := make(map[string]ast.TypeAsserter, len(keys))
 		for _, k := range keys {

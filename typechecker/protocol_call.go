@@ -429,7 +429,7 @@ func expandUnionDispatchTuples(dispatchArgTypes []ast.TypeAsserter) [][]ast.Type
 }
 
 func unwrapUnionVariants(t ast.TypeAsserter) []ast.TypeAsserter {
-	if t == nil || t == ast.ExpType || t == ast.AAnyType {
+	if t == nil || t == ast.ExpType {
 		return nil
 	}
 	if u, ok := t.(*ast.Union); ok {

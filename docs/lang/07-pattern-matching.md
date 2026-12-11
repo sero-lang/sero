@@ -1,6 +1,6 @@
 # 7. Pattern Matching (`match`)
 
-`match` tests a value against clauses in order and evaluates the body of the first matching clause. Phase 2 enforces **compile-time exhaustiveness** on all targets — `enum`, `Union`, `Bool`, and `List` targets check every variant / boolean case / list length, and open types (`Int`, `Str`, `Any`, `(Vec T)`, `Keyword`, `Symbol`, unnamed `Struct`, etc.) require a catch-all `_`, lowercase binding, or irrefutable typed/structural pattern. Supported patterns include:
+`match` tests a value against clauses in order and evaluates the body of the first matching clause. Phase 2 enforces **compile-time exhaustiveness** on all targets — `enum`, `Union`, `Bool`, and `List` targets check every variant / boolean case / list length, and open types (`Int`, `Str`, `Expr`, `(Vec T)`, `Keyword`, `Symbol`, unnamed `Struct`, existential protocols, etc.) require a catch-all `_`, lowercase binding, or irrefutable typed/structural pattern. Supported patterns include:
 
 - **Literals**: integers (`1`), strings (`"hello"`), booleans (`true`/`false`), keywords (`:ok`), `Nil`, and quoted atom / empty-list literals (`'else`, `'.`, `'..`, `'()`, plus longhand `(quote ...)`)
 - **Enum variants**: unit variants (`Red`, `m/Red`, `None`) and payload variants (`(Rect w h)`, `(m/Circle r)`, `(Some val)`, `(Ok x)`, `(Error {:kind :not_found :msg m})`) with arbitrarily nested sub-patterns
@@ -67,4 +67,4 @@ match (check_status "ok")
         val
 ```
 
-> **Note:** Open types (`Int`, `Str`, `Any`, dynamic `Vec`, etc.) require a catch-all (`_` or binding) at compile time so well-typed `match` expressions never fail with a runtime match panic.
+> **Note:** Open types (`Int`, `Str`, `Expr`, dynamic `Vec`, existential protocols, etc.) require a catch-all (`_` or binding) at compile time so well-typed `match` expressions never fail with a runtime match panic. When downcasting a generic type against an existential protocol, specify concrete type arguments (`((Box Int) b)`) or a wildcard (`(Box _)`); likewise, wildcard enum payloads (such as `(Some _)` on bare `None`) must use `_` unless the target type is annotated.

@@ -233,7 +233,8 @@ func (t *EnumType) SetType(ta TypeAsserter) {}
 func (t *EnumType) GetType() TypeAsserter   { return t }
 
 // InstantiatedPayloads returns v.Payloads with Def.TypeParams substituted by t.TypeArgs.
-// Wildcard (nil) type arguments substitute to Any so pattern bindings remain valid types.
+// A payload whose type depends on a wildcard (nil) type argument is returned as nil,
+// signaling an unconstrained payload type.
 func (t *EnumType) InstantiatedPayloads(v *EnumVariant) []TypeAsserter {
 	if len(v.Payloads) == 0 {
 		return nil
@@ -242,15 +243,29 @@ func (t *EnumType) InstantiatedPayloads(v *EnumVariant) []TypeAsserter {
 		return append([]TypeAsserter(nil), v.Payloads...)
 	}
 	subst := make(map[string]TypeAsserter, len(t.Def.TypeParams))
+	wildcards := make(map[string]bool)
 	for i, name := range t.Def.TypeParams {
 		if i < len(t.TypeArgs) && t.TypeArgs[i] != nil {
 			subst[name] = t.TypeArgs[i]
 		} else {
-			subst[name] = AAnyType
+			wildcards[name] = true
 		}
 	}
 	out := make([]TypeAsserter, len(v.Payloads))
 	for i, p := range v.Payloads {
+		if len(wildcards) > 0 {
+			usesWildcard := false
+			for _, tv := range CollectTypeVars(p) {
+				if wildcards[tv] {
+					usesWildcard = true
+					break
+				}
+			}
+			if usesWildcard {
+				out[i] = nil
+				continue
+			}
+		}
 		out[i] = SubstituteType(p, subst)
 	}
 	return out
@@ -273,7 +288,7 @@ func (t *EnumType) AssertType(node Node) (Node, error) {
 	if len(t.TypeArgs) > 0 && len(ev.Args) > 0 {
 		payloads := t.InstantiatedPayloads(v)
 		for i, arg := range ev.Args {
-			if !MatchesValue(payloads[i], arg) {
+			if payloads[i] != nil && !MatchesValue(payloads[i], arg) {
 				return nil, fmt.Errorf("expected %s, got %s", t.String(), DescribeValueType(node))
 			}
 		}

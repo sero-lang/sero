@@ -128,7 +128,7 @@ func (i *VariadicType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected list but got %T", node)
 	}
-	if i.ElementType == nil || i.ElementType == AAnyType {
+	if i.ElementType == nil {
 		return args, nil
 	}
 	for _, arg := range args.Value {

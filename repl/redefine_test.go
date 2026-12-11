@@ -179,8 +179,8 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 	// Adding a new concrete impl later (`impl Printable Str`) is immediately visible to the
 	// committed blanket impl's runtime existential `match` (verifies constraint Protocol remapping).
 	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Str\n    msg show [s]\n        s"))
-	assert.Equal(t, "(Fn [Any] Str)", evalSession(session, `anno inspect [Any] Str`))
-	assert.Equal(t, "<fn inspect> : (Fn [Any] Str)", evalSession(session, "defn inspect [v]\n    match v\n        (Printable p)\n            p.show\n        _\n            \"no\""))
+	assert.Equal(t, "(Fn [(Union (Box Int) (Box Str))] Str)", evalSession(session, `anno inspect [(Union (Box Int) (Box Str))] Str`))
+	assert.Equal(t, "<fn inspect> : (Fn [(Union (Box Int) (Box Str))] Str)", evalSession(session, "defn inspect [v]\n    match v\n        (Printable p)\n            p.show\n        _\n            \"no\""))
 	assert.Equal(t, `"B2(hello)" : Str`, evalSession(session, `inspect (Box {:value "hello"})`))
 }
 

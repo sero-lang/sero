@@ -13,7 +13,7 @@ let {:args a :flags fl :kwargs kw} (parse_args raw)
 let {:profile {:city c}} user
 let [k v] ["env" "prod"]
 let (Flags items) fl
-let _ (println "ignored")
+let _ (println "ignored")        ; with import core/io [println]
 ```
 
 Refutable patterns (literals, union variants, dynamic `(Vec T)`) are rejected statically in `let` — use `match` for those.
@@ -31,7 +31,7 @@ if (tok.starts_with? "-")
 local [x 10
        y (+ x 5)
        {:name n} user]
-    concat n ":" (str (+ x y))
+    format "{}:{}" n (+ x y)
 ```
 
 ## `do`

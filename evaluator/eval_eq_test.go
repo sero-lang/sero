@@ -270,7 +270,9 @@ impl Eq User
     msg = [a b]
         (a :id).= (b :id)
 
-anno is_eq [Any] Bool
+alias EqProbe (Union Int (List Int) {:a Int} User Secret (Fn [Int] Int) {:f (Fn [Int] Int)} {:s Secret})
+
+anno is_eq [EqProbe] Bool
 defn is_eq [v]
     match v
         (Eq _)

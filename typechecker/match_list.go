@@ -145,7 +145,7 @@ func checkQuotePattern(p *ast.List, targetType ast.TypeAsserter) (patternMatchIn
 }
 
 func isSpreadCompatibleWithTarget(targetType ast.TypeAsserter) bool {
-	if targetType == ast.AAnyType || targetType == ast.ExpType {
+	if targetType == ast.ExpType {
 		return true
 	}
 	if u, ok := targetType.(*ast.Union); ok {
@@ -257,9 +257,6 @@ func patternCoversType(info patternMatchInfo, targetType ast.TypeAsserter) bool 
 }
 
 func resolveListPatternTypes(tok *tokens.Token, targetType ast.TypeAsserter) (elemType, restType, matchedList ast.TypeAsserter, coversTarget bool, err error) {
-	if targetType == ast.AAnyType {
-		return ast.AAnyType, &ast.ListType{Token: tok, ElementType: ast.AAnyType}, nil, false, nil
-	}
 	if targetType == ast.ExpType {
 		return ast.ExpType, ast.AListType, nil, false, nil
 	}

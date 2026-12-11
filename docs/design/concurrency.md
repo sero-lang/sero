@@ -50,7 +50,7 @@ All concurrency constructs plug into `lm`'s existing built-in parameterized type
     - `on_recv`, `on_send`, `on_after`, `select_run`
     - `sleep : (Fn [Int] Nil)` *(cancellation-aware)*
   - Cleanup:
-    - `with_finally : (Fn [(Fn [] Any) (Fn [] a)] a)` *(runs cleanup thunk on normal exit, `Error`, or cancellation, with cancellation shielded inside the cleanup thunk)*
+    - `with_finally : (Fn [(Fn [] Nil) (Fn [] a)] a)` *(runs cleanup thunk on normal exit, `Error`, or cancellation, with cancellation shielded inside the cleanup thunk)*
 - **Self-hosted `lm` macros & combinators (`core/conc/*.x`):**
   - Macros: `scope`, `spawn`, `try_spawn`, `spawn_ok`, `ensure`, `select`
   - Combinators: `first_ok`, `race`, `settle`, `all_or_errors`, `timeout`, `retry`, `pmap`
@@ -73,7 +73,7 @@ All concurrency constructs plug into `lm`'s existing built-in parameterized type
 - Calling `s.spawn` on an already-closed `Scope` handle is guarded at runtime (never leaks an orphan goroutine).
 
 ### 5. Elm-style no-panics & Haskell-style fail-fast `scope`
-- **Errors are values (`Result` only):** Close the remaining open-type `match` exhaustiveness hole in `typechecker/match.go` (require a catch-all `_` or binding when matching open types like `Int`, `Str`, `Any`) so user code cannot raise runtime panics as task failures. True runtime crashes (stack overflow, interpreter bugs) remain fatal process aborts.
+- **Errors are values (`Result` only):** Close the remaining open-type `match` exhaustiveness hole in `typechecker/match.go` (require a catch-all `_` or binding when matching open types like `Int`, `Str`, `Expr`) so user code cannot raise runtime panics as task failures. True runtime crashes (stack overflow, interpreter bugs) remain fatal process aborts.
 - **Single error type `e` per `(Scope e)`:** Every `spawn` in a scope shares one error type `e`. When children produce different error types (or when two children share `HttpError` and the caller needs to know which failed), wrap them explicitly at the `spawn` site using `Result.map_err` into a domain `enum`.
 - **Fail-fast by default (`.await : a`):**
   - Default `spawn expr` expects `expr : (Result a e)`. If any child (or the scope body) returns `Error e`, the scope immediately cancels all siblings, waits for them to clean up, and returns `Error e`.

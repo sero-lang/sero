@@ -13,7 +13,7 @@ func builtinMethodTypeTag(t ast.TypeAsserter) (string, bool) {
 }
 
 func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (string, bool) {
-	if t == nil || t == ast.ExpType || t == ast.AAnyType {
+	if t == nil || t == ast.ExpType {
 		return "", false
 	}
 	switch v := t.(type) {

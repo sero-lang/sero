@@ -328,7 +328,7 @@ u k
 			{
 				name: "untyped Struct field access rejected",
 				code: `
-anno take_struct [Struct] Any
+anno take_struct [Struct] Expr
 defn take_struct [s]
     s :id
 `,

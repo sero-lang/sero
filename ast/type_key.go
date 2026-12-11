@@ -16,9 +16,6 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 	if t == nil {
 		return "<nil>"
 	}
-	if t == AAnyType {
-		return "Any"
-	}
 	if t == ExpType {
 		return "Expr"
 	}
@@ -137,15 +134,10 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 	if t == nil {
 		return "<nil>"
 	}
-	if t == AAnyType {
-		return "Any"
-	}
 	if t == ExpType {
 		return "Expr"
 	}
 	switch v := t.(type) {
-	case *AnyType:
-		return "Any"
 	case *IntType:
 		return "Int"
 	case *StrType:
@@ -395,7 +387,7 @@ func IsExactDispatchType(t TypeAsserter) bool {
 // TypeSpecificity ranks types from most specific (highest) to most general (lowest)
 // for deterministic fallback dispatch resolution.
 func TypeSpecificity(t TypeAsserter) int {
-	if t == nil || t == AAnyType {
+	if t == nil {
 		return 0
 	}
 	if t == ExpType {
@@ -432,12 +424,12 @@ func TypeSpecificity(t TypeAsserter) int {
 	case *MapType:
 		return 65
 	case *ListType:
-		if v.ElementType == nil || v.ElementType == AAnyType || v.ElementType == ExpType {
+		if v.ElementType == nil || v.ElementType == ExpType {
 			return 40
 		}
 		return 60
 	case *VecType:
-		if v.ElementType == nil || v.ElementType == AAnyType || v.ElementType == ExpType {
+		if v.ElementType == nil || v.ElementType == ExpType {
 			return 40
 		}
 		return 60

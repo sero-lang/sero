@@ -89,7 +89,6 @@ var builtinTypeTypos = map[string]string{
 	"map":     "Map",
 	"struct":  "Struct",
 	"expr":    "Expr",
-	"any":     "Any",
 	"symbol":  "Symbol",
 	"keyword": "Keyword",
 	"fn":      "Fn",
@@ -106,14 +105,14 @@ func IsBuiltinTypeTypo(name string) (string, bool) {
 // SubstituteType replaces every *TypeVar in t matching a key in subst with its
 // mapped TypeAsserter. Safe on cyclic types such as ExpType or recursive unions.
 func SubstituteType(t TypeAsserter, subst map[string]TypeAsserter) TypeAsserter {
-	if t == nil || len(subst) == 0 || t == ExpType || t == AAnyType {
+	if t == nil || len(subst) == 0 || t == ExpType {
 		return t
 	}
 	return substituteTypeRec(t, subst, make(map[*Union]*Union), make(map[*Union]bool))
 }
 
 func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, unionMemo map[*Union]*Union, usedCyclic map[*Union]bool) TypeAsserter {
-	if t == nil || t == ExpType || t == AAnyType {
+	if t == nil || t == ExpType {
 		return t
 	}
 	switch v := t.(type) {
@@ -403,7 +402,7 @@ func CollectTypeVarsInto(t TypeAsserter, seenNames map[string]bool, out *[]strin
 }
 
 func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNames map[string]bool, out *[]string) {
-	if t == nil || t == ExpType || t == AAnyType {
+	if t == nil || t == ExpType {
 		return
 	}
 	switch v := t.(type) {

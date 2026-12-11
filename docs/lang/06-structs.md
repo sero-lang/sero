@@ -40,8 +40,8 @@ let cfg (Config {:name "app"})
 cfg :count
 ```
 
-- **Exact field sets for unnamed structs**: `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to `Struct` / `Expr`, while nominal `struct` values only match their own nominal type (or `Any` / protocols they `impl`).
-- **Unpacking to an unnamed struct (`unwrap`)**: `(unwrap u)` extracts a nominal `struct`'s underlying immutable unnamed record (`{:name Str :age Int}` for `User`, or `{:value Int}` for `(Box Int)`) in O(1) without copying — useful for passing to `Struct`-accepting primitives, inspecting `.entries`, or structural `Eq`:
+- **Exact field sets for unnamed structs**: `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to bare `Struct` / `Expr` (when all field types are assignable to `Expr`), while nominal `struct` values only match their own nominal type (or protocols they `impl`).
+- **Unpacking to an unnamed struct (`unwrap`)**: `(unwrap u)` extracts a nominal `struct`'s underlying immutable unnamed record (`{:name Str :age Int}` for `User`, or `{:value Int}` for `(Box Int)`) in O(1) without copying — useful for passing `Expr`-valued records to `Struct`-accepting primitives, inspecting `.entries`, or structural `Eq` / `ToStr`:
 
 ```lisp
 let u (User {:name "alice" :age 30})
@@ -49,17 +49,17 @@ let raw (unwrap u)        ; {:age 30 :name "alice"} : {:age Int :name Str}
 let rebuilt (User raw)    ; User
 ```
 
-- **Opt-in structural equality (`derive [Eq]`)**: nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` automatically. Wrap a definition in `derive [Eq]` (from `core/macros.x`, auto-imported in the REPL) to generate a structural `impl Eq` (with `where (Eq a)` constraints for parameterized types):
+- **Opt-in structural equality & string formatting (`derive [Eq ToStr]`)**: nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` or `ToStr` automatically. Wrap a definition in `derive [Eq]`, `derive [ToStr]`, or `derive [Eq ToStr]` (from `core/macros.x`, auto-imported in the REPL) to generate structural `impl` blocks (with `where (Eq a)` / `where (ToStr a)` constraints for parameterized types):
 
 ```lisp
 import core [derive]
 
-derive [Eq]
+derive [Eq ToStr]
     struct Output {
         :code Int
         :stdout Str
     }
 
-derive [Eq]
+derive [Eq ToStr]
     struct Box [a] {:val a}
 ```

@@ -89,10 +89,6 @@ func ParseImplHeader(first ast.Node, rest *ast.List, proto *ast.Protocol, env *T
 				"cannot implement protocol %s on unnamed struct %s; define a nominal 'struct' instead",
 				proto.Name.Value, ast.TypeName(ct))
 		}
-		if _, isAny := ct.(*ast.AnyType); isAny {
-			return nil, typeErr(nodeToken(rawTypeArgs[i], first.GetToken()),
-				"cannot implement protocol %s on Any", proto.Name.Value)
-		}
 		argTypes[i] = ct
 		ctNode, _ := ct.(ast.Node)
 		typeEnv.SetReplace(proto.TypeParams[i].Value, Binding{Kind: BindType, Type: ct, Def: ctNode})
@@ -231,12 +227,6 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		return false
 	}
 	if a == b {
-		return true
-	}
-	if _, ok := a.(*ast.AnyType); ok {
-		return true
-	}
-	if _, ok := b.(*ast.AnyType); ok {
 		return true
 	}
 	if tv, ok := a.(*ast.TypeVar); ok {

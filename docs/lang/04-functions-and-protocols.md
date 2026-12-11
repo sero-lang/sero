@@ -35,7 +35,7 @@ let add5 (make_adder 5)
 add5 37
 
 map (fn [{:name n}] n) users
--> user (fn [{:name n :age a}] (concat n ":" (str a)))
+-> user (fn [{:name n :age a}] (format "{}:{}" n a))
 ```
 
 - **First-class functions**: functions, built-ins, closures, and protocol methods live in the same lexical scope as variables and can be bound with `let` or passed as callbacks:
@@ -71,7 +71,7 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) "(" (str (u :age)) ")"
+        format "{}({})" (u :name) (u :age)
     anno greet [User Str] Str
     msg greet [u prefix]
         concat prefix ", " (u.label)
@@ -92,15 +92,15 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        str n
+        n.to_str
     msg describe [n prefix]
-        concat prefix ": Int(" (str n) ")"
+        format "{}: Int({})" prefix n
 
 impl Printable Str
     msg show [s]
         s
     msg describe [s prefix]
-        concat prefix ": Str(" s ")"
+        format "{}: Str({})" prefix s
 
 42.show
 "hello".describe "msg"
@@ -115,7 +115,7 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (str n)
+        concat s (n.to_str)
 
 "v".merge 2
 ```

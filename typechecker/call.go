@@ -141,7 +141,7 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 			}
 			expArgs := make([]ast.TypeAsserter, fixedCount+1)
 			copy(expArgs[:fixedCount], argTypes[:fixedCount])
-			var varElem ast.TypeAsserter = ast.AAnyType
+			var varElem ast.TypeAsserter
 			if len(argTypes) > fixedCount {
 				varElem = ast.CombineTypes(argTypes[fixedCount:]...)
 			}

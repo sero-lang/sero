@@ -122,18 +122,20 @@ impl Printable (Box a)
     msg show [b]
         concat "Box(" ((b :value).show) ")"
 
-anno describe_any [Any] Str
-defn describe_any [v]
+alias Sample (Union (Box Int) (Box (List Int)) (Box SecretId) (List SecretId))
+
+anno describe_sample [Sample] Str
+defn describe_sample [v]
     match v
         (Printable p)
             concat "P:" (p.show)
         _
             "not-printable"
 
-let r1 (describe_any (Box {:value 42}))
-let r2 (describe_any (Box {:value (list 1 2)}))
-let r3 (describe_any (Box {:value (SecretId 99)}))
-let r4 (describe_any (list (SecretId 99)))
+let r1 (describe_sample (Box {:value 42}))
+let r2 (describe_sample (Box {:value (list 1 2)}))
+let r3 (describe_sample (Box {:value (SecretId 99)}))
+let r4 (describe_sample (list (SecretId 99)))
 concat r1 " | " r2 " | " r3 " | " r4
 `
 		val, err := evalTestCode(t, env, nil, code)

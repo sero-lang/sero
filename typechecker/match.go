@@ -148,9 +148,6 @@ func remainingCovers(remaining, matched ast.TypeAsserter) bool {
 	if remaining == nil || matched == nil {
 		return false
 	}
-	if remaining == ast.AAnyType {
-		return matched == ast.AAnyType
-	}
 	return ast.IsAssignableTo(remaining, matched)
 }
 
@@ -256,13 +253,13 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 			}
 			if b.Kind == BindNominalDef {
 				def := b.Def.(*ast.NominalDef)
-				matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+				matchedType, _, inferred := resolveNominalDefPatternTypes(def, targetType)
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: inferred}, nil
 			}
 			if b.Kind == BindEnumDef {
 				def := b.Def.(*ast.EnumDef)
-				matchedType := resolveEnumDefPatternType(def, targetType)
-				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+				matchedType := resolveEnumDefMatchedType(def, targetType)
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: matchedType != nil}, nil
 			}
 			patType, err := EvalTypeExpr(nil, p, env)
 			if err != nil {
@@ -288,13 +285,13 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		}
 		if b, found := env.Get(p.Value); found && b.Kind == BindNominalDef {
 			def := b.Def.(*ast.NominalDef)
-			matchedType, _ := resolveNominalDefPatternTypes(def, targetType)
-			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+			matchedType, _, inferred := resolveNominalDefPatternTypes(def, targetType)
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: inferred}, nil
 		}
 		if b, found := env.Get(p.Value); found && b.Kind == BindEnumDef {
 			def := b.Def.(*ast.EnumDef)
-			matchedType := resolveEnumDefPatternType(def, targetType)
-			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+			matchedType := resolveEnumDefMatchedType(def, targetType)
+			return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: matchedType != nil}, nil
 		}
 		patType, err := EvalTypeExpr(nil, p, env)
 		if err != nil {
@@ -338,9 +335,17 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 			return patternMatchInfo{}, err
 		} else if found && b.Kind == BindNominalDef {
 			def := b.Def.(*ast.NominalDef)
-			matchedType, bindType := resolveNominalDefPatternTypes(def, targetType)
+			matchedType, bindType, inferred := resolveNominalDefPatternTypes(def, targetType)
 			if len(p.Value) == 1 {
-				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: inferred}, nil
+			}
+			if !inferred {
+				if sym, ok := p.Value[1].(*ast.Symbol); ok && sym.Value == "_" {
+					return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: nil, exhaustive: false}, nil
+				}
+				return patternMatchInfo{}, typeErr(nodeToken(p, nil),
+					"cannot infer type arguments for generic %s from %s; use an explicit type like ((%s ...) ...) or wildcard (%s _)",
+					def.Name.Value, ast.TypeName(targetType), def.Name.Value, def.Name.Value)
 			}
 			sub, err := checkPatternRec(p.Value[1], bindType, env, seen)
 			if err != nil {
@@ -352,9 +357,17 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 			return patternMatchInfo{bindings: sub.bindings, exhaustive: false}, nil
 		} else if found && b.Kind == BindEnumDef {
 			def := b.Def.(*ast.EnumDef)
-			matchedType := resolveEnumDefPatternType(def, targetType)
+			matchedType := resolveEnumDefMatchedType(def, targetType)
 			if len(p.Value) == 1 {
-				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: true}, nil
+				return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: matchedType, exhaustive: matchedType != nil}, nil
+			}
+			if matchedType == nil {
+				if sym, ok := p.Value[1].(*ast.Symbol); ok && sym.Value == "_" {
+					return patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, matchedType: nil, exhaustive: false}, nil
+				}
+				return patternMatchInfo{}, typeErr(nodeToken(p, nil),
+					"cannot infer type arguments for generic %s from %s; use an explicit type like ((%s ...) ...) or wildcard (%s _)",
+					def.Name.Value, ast.TypeName(targetType), def.Name.Value, def.Name.Value)
 			}
 			sub, err := checkPatternRec(p.Value[1], matchedType, env, seen)
 			if err != nil {
@@ -496,6 +509,14 @@ func checkEnumVariantPattern(
 	bindings := make(map[string]ast.TypeAsserter)
 	allSubExh := true
 	for i, argPat := range argPats {
+		if payloadTypes[i] == nil {
+			if sym, ok := argPat.(*ast.Symbol); ok && sym.Value == "_" {
+				continue
+			}
+			return patternMatchInfo{}, typeErr(nodeToken(argPat, tok),
+				"cannot bind payload of %s.%s: target type %s has wildcard type parameter; use '_' or annotate the target type",
+				def.Name.Value, variant.Name, ast.TypeName(targetType))
+		}
 		sub, err := checkPatternRec(argPat, payloadTypes[i], env, seen)
 		if err != nil {
 			return patternMatchInfo{}, err
@@ -517,7 +538,7 @@ func checkEnumVariantPattern(
 }
 
 func resolveEnumVariantPayloadTypes(tok *tokens.Token, def *ast.EnumDef, variant *ast.EnumVariant, targetType ast.TypeAsserter) ([]ast.TypeAsserter, error) {
-	if targetType == ast.AAnyType || targetType == ast.ExpType {
+	if targetType == ast.ExpType {
 		return def.WildcardType().InstantiatedPayloads(variant), nil
 	}
 	var matched []*ast.EnumType
@@ -547,15 +568,24 @@ func resolveEnumVariantPayloadTypes(tok *tokens.Token, def *ast.EnumDef, variant
 	}
 	n := len(variant.Payloads)
 	perPos := make([][]ast.TypeAsserter, n)
+	hasWildcard := make([]bool, n)
 	for _, et := range matched {
 		ps := et.InstantiatedPayloads(variant)
 		for i := 0; i < n; i++ {
-			perPos[i] = append(perPos[i], ps[i])
+			if ps[i] == nil {
+				hasWildcard[i] = true
+			} else {
+				perPos[i] = append(perPos[i], ps[i])
+			}
 		}
 	}
 	out := make([]ast.TypeAsserter, n)
 	for i := 0; i < n; i++ {
-		out[i] = ast.CombineTypes(perPos[i]...)
+		if hasWildcard[i] {
+			out[i] = nil
+		} else {
+			out[i] = ast.CombineTypes(perPos[i]...)
+		}
 	}
 	return out, nil
 }
@@ -585,21 +615,10 @@ func resolveEnumDefMatchedType(def *ast.EnumDef, targetType ast.TypeAsserter) as
 	return ast.CombineTypes(matched...)
 }
 
-func resolveEnumDefPatternType(def *ast.EnumDef, targetType ast.TypeAsserter) ast.TypeAsserter {
-	if m := resolveEnumDefMatchedType(def, targetType); m != nil {
-		return m
-	}
-	anyArgs := make([]ast.TypeAsserter, len(def.TypeParams))
-	for i := range anyArgs {
-		anyArgs[i] = ast.AAnyType
-	}
-	return &ast.EnumType{Token: def.Token, Def: def, TypeArgs: anyArgs}
-}
-
 // narrowContainerPattern extracts concrete *ListType (when isList) or *VecType/*VecLiteralType
 // variants from targetType so `(List xs)` on `(Union Int (List (Tree Int)))` binds `xs : (List (Tree Int))`.
 func narrowContainerPattern(targetType ast.TypeAsserter, isList bool) ast.TypeAsserter {
-	if targetType == nil || targetType == ast.AAnyType || targetType == ast.ExpType {
+	if targetType == nil || targetType == ast.ExpType {
 		return nil
 	}
 	var matched []ast.TypeAsserter
@@ -632,7 +651,9 @@ func narrowContainerPattern(targetType ast.TypeAsserter, isList bool) ast.TypeAs
 
 // resolveNominalDefPatternTypes infers the matched *NominalType(s) and binding type
 // for a bare generic nominal pattern such as `(Err e)` or `(Box b)` against targetType.
-func resolveNominalDefPatternTypes(def *ast.NominalDef, targetType ast.TypeAsserter) (matchedType ast.TypeAsserter, bindType ast.TypeAsserter) {
+// When targetType does not constrain def's type arguments (e.g. an existential protocol),
+// inferred is false and the caller must require either explicit type arguments or `_`.
+func resolveNominalDefPatternTypes(def *ast.NominalDef, targetType ast.TypeAsserter) (matchedType ast.TypeAsserter, bindType ast.TypeAsserter, inferred bool) {
 	var matched []*ast.NominalType
 	var collect func(t ast.TypeAsserter)
 	collect = func(t ast.TypeAsserter) {
@@ -653,15 +674,7 @@ func resolveNominalDefPatternTypes(def *ast.NominalDef, targetType ast.TypeAsser
 	collect(targetType)
 
 	if len(matched) == 0 {
-		anyArgs := make([]ast.TypeAsserter, len(def.TypeParams))
-		for i := range anyArgs {
-			anyArgs[i] = ast.AAnyType
-		}
-		fallback := &ast.NominalType{Token: def.Token, Def: def, TypeArgs: anyArgs}
-		if def.IsStruct {
-			return fallback, fallback
-		}
-		return fallback, fallback.InstantiatedBody()
+		return nil, nil, false
 	}
 
 	matchedAsserters := make([]ast.TypeAsserter, len(matched))
@@ -670,19 +683,19 @@ func resolveNominalDefPatternTypes(def *ast.NominalDef, targetType ast.TypeAsser
 	}
 	matchedType = ast.CombineTypes(matchedAsserters...)
 	if def.IsStruct {
-		return matchedType, matchedType
+		return matchedType, matchedType, true
 	}
 	bodies := make([]ast.TypeAsserter, len(matched))
 	for i, m := range matched {
 		bodies[i] = m.InstantiatedBody()
 	}
-	return matchedType, ast.CombineTypes(bodies...)
+	return matchedType, ast.CombineTypes(bodies...), true
 }
 
 // subtractMatchedType removes a matched concrete variant from a Union target so
 // subsequent catch-all bindings receive the narrowed residual type (e.g. `(Union Nil a)` minus `Nil` -> `a`).
 func subtractMatchedType(remaining, matched ast.TypeAsserter) ast.TypeAsserter {
-	if remaining == nil || matched == nil || remaining == ast.ExpType || remaining == ast.AAnyType {
+	if remaining == nil || matched == nil || remaining == ast.ExpType {
 		return remaining
 	}
 	variants := unwrapUnionVariants(remaining)
@@ -712,7 +725,7 @@ func checkLiteralPattern(tok *tokens.Token, litType, targetType ast.TypeAsserter
 }
 
 func isLiteralCompatibleWithTarget(litType, targetType ast.TypeAsserter) bool {
-	if targetType == ast.AAnyType || targetType == ast.ExpType {
+	if targetType == ast.ExpType {
 		return true
 	}
 	if ast.IsAssignableTo(litType, targetType) || ast.IsAssignableTo(targetType, litType) {
@@ -730,13 +743,6 @@ func isLiteralCompatibleWithTarget(litType, targetType ast.TypeAsserter) bool {
 
 func resolveVectorPatternTypes(vec *ast.Vector, targetType ast.TypeAsserter) ([]ast.TypeAsserter, bool, error) {
 	n := len(vec.Value)
-	if targetType == ast.AAnyType {
-		res := make([]ast.TypeAsserter, n)
-		for i := range res {
-			res[i] = ast.AAnyType
-		}
-		return res, false, nil
-	}
 	if targetType == ast.ExpType {
 		res := make([]ast.TypeAsserter, n)
 		for i := range res {

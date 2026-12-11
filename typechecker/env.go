@@ -108,7 +108,6 @@ func NewTypeEnv() *TypeEnv {
 			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
 			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
 			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
-			"Any":     {Kind: BindType, Type: ast.AAnyType, Def: ast.AAnyType},
 			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
 			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
 			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},

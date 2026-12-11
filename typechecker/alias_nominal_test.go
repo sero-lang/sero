@@ -242,17 +242,14 @@ take_expr (MyInt 1)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expected Expr, got MyInt")
 
-		anyAcceptsAll := `
-type MyInt Int
-struct User {:name Str}
+		anyRemoved := `
 anno take_any [Any] Int
 defn take_any [x]
     1
-+ (take_any (MyInt 1)) (take_any (User {:name "a"})) (take_any take_any)
 `
-		typ, err := checkGenericsCode(t, anyAcceptsAll)
-		require.NoError(t, err)
-		assert.Equal(t, "Int", ast.TypeName(typ))
+		_, err = checkGenericsCode(t, anyRemoved)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "Undeclared symbol Any")
 	})
 
 	t.Run("generic Result unification and match narrowing vs struct binding", func(t *testing.T) {

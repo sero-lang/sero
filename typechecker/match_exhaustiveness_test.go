@@ -61,9 +61,20 @@ defn kind [s]
 				wantErr: "non-exhaustive match on Symbol: add a catch-all '_' or binding clause",
 			},
 			{
-				name: "Any partial type arms without catch-all",
+				name: "existential protocol partial type arms without catch-all",
 				code: `
-anno describe [Any] Str
+protocol Printable [a]
+    anno show [a] Str
+
+impl Printable Int
+    msg show [n]
+        n.to_str
+
+impl Printable Str
+    msg show [s]
+        s
+
+anno describe [Printable] Str
 defn describe [x]
     match x
         (Int _)
@@ -71,7 +82,7 @@ defn describe [x]
         (Str _)
             "str"
 `,
-				wantErr: "non-exhaustive match on Any: add a catch-all '_' or binding clause",
+				wantErr: "non-exhaustive match on Printable: add a catch-all '_' or binding clause",
 			},
 			{
 				name: "dynamic Vec fixed-length pattern without catch-all",
@@ -87,7 +98,7 @@ defn first2 [v]
 			{
 				name: "unnamed Struct pattern without catch-all",
 				code: `
-anno read_x [Struct] Any
+anno read_x [Struct] Expr
 defn read_x [s]
     match s
         {:x v}
@@ -211,12 +222,131 @@ defn unwrap_port [p]
             n
 `,
 			},
+			{
+				name: "wildcard enum payload ignored with underscore",
+				code: `
+match None
+    None
+        0
+    (Some _)
+        1
+`,
+			},
+			{
+				name: "partial wildcard Result allows concrete Ok and wildcard Error",
+				code: `
+match (Ok 42)
+    (Ok n)
+        + n 1
+    (Error _)
+        0
+`,
+			},
+			{
+				name: "existential protocol matches concrete generic ((Box Int) b) and wildcard (Box _)",
+				code: `
+struct Box [a] {:v a}
+protocol Printable [a]
+    anno show [a] Str
+
+impl Printable (Box a)
+    where (Printable a)
+    msg show [b]
+        (b :v).show
+
+impl Printable Int
+    msg show [n]
+        n.to_str
+
+anno inspect_box [Printable] Int
+defn inspect_box [p]
+    match p
+        ((Box Int) b)
+            b :v
+        (Box _)
+            99
+        _
+            0
+`,
+			},
 		}
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := checkCode(t, tc.code)
 				require.NoError(t, err)
+			})
+		}
+	})
+
+	t.Run("rejects uninferred generic and wildcard enum payload bindings", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			code    string
+			wantErr string
+		}{
+			{
+				name: "bare generic nominal binding on existential protocol rejected",
+				code: `
+struct Box [a] {:v a}
+protocol Printable [a]
+    anno show [a] Str
+
+anno inspect_box [Printable] Str
+defn inspect_box [p]
+    match p
+        (Box b)
+            "box"
+        _
+            "other"
+`,
+				wantErr: "cannot infer type arguments for generic Box from Printable; use an explicit type like ((Box ...) ...) or wildcard (Box _)",
+			},
+			{
+				name: "bare generic enum binding on existential protocol rejected",
+				code: `
+protocol Printable [a]
+    anno show [a] Str
+
+anno inspect_opt [Printable] Str
+defn inspect_opt [p]
+    match p
+        (Option o)
+            "opt"
+        _
+            "other"
+`,
+				wantErr: "cannot infer type arguments for generic Option from Printable; use an explicit type like ((Option ...) ...) or wildcard (Option _)",
+			},
+			{
+				name: "wildcard Option payload binding rejected",
+				code: `
+match None
+    None
+        0
+    (Some x)
+        1
+`,
+				wantErr: "cannot bind payload of Option.Some: target type (Option _) has wildcard type parameter; use '_' or annotate the target type",
+			},
+			{
+				name: "wildcard Result Error payload binding rejected",
+				code: `
+match (Ok 1)
+    (Ok n)
+        n
+    (Error e)
+        0
+`,
+				wantErr: "cannot bind payload of Result.Error: target type (Result Int _) has wildcard type parameter; use '_' or annotate the target type",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := checkCode(t, tc.code)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
 			})
 		}
 	})

@@ -174,7 +174,7 @@ func (c *Checker) checkListWithExpected(rest *ast.List, expected ast.TypeAsserte
 		return ast.AEmptyListType, nil
 	}
 	var expElem ast.TypeAsserter
-	if lt, ok := expected.(*ast.ListType); ok && lt.ElementType != nil && lt.ElementType != ast.AAnyType {
+	if lt, ok := expected.(*ast.ListType); ok && lt.ElementType != nil {
 		expElem = lt.ElementType
 	}
 	elemTypes := make([]ast.TypeAsserter, len(rest.Value))

@@ -46,7 +46,7 @@ func (m *ListType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected list")
 	}
-	if m.ElementType == nil || m.ElementType == AAnyType {
+	if m.ElementType == nil {
 		return args, nil
 	}
 	for _, elem := range args.Value {
@@ -99,7 +99,7 @@ func (v *VecType) AssertType(node Node) (Node, error) {
 	if !ok {
 		return nil, fmt.Errorf("expected vector")
 	}
-	if v.ElementType == nil || v.ElementType == AAnyType {
+	if v.ElementType == nil {
 		return vecArgs, nil
 	}
 	for _, elem := range vecArgs.Value {

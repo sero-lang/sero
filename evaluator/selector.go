@@ -682,7 +682,7 @@ func runtimeBuiltinTypeTag(t ast.TypeAsserter) string {
 }
 
 func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) string {
-	if t == nil || t == ast.ExpType || t == ast.AAnyType {
+	if t == nil || t == ast.ExpType {
 		return ""
 	}
 	switch v := t.(type) {

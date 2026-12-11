@@ -1,6 +1,6 @@
 # Removing `Any` from `lm` (`ToStr`, `format`, `core/io`, & Typed AST Boundaries)
 
-**Status:** Proposed (designed, not yet implemented).
+**Status:** Implemented (Phases 1–6 complete across `ast/`, `typechecker/`, `evaluator/`, `repl/`, `core/`, and `docs/`).
 
 This document records the decision to remove `Any` completely from `lm` (both user-facing and compiler-internal), the replacements for every current `Any` surface, how dynamic external data like JSON fits without `Any`, and a staged implementation plan.
 

@@ -237,7 +237,7 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		if t := n.GetType(); t != nil {
 			return t
 		}
-		return ast.AAnyType
+		return ast.ExpType
 	}
 }
 
@@ -257,7 +257,7 @@ func inferNominalValueTypeArgs(v *ast.NominalValue) ast.TypeAsserter {
 		if bound, ok := subst[tp]; ok && !containsAnyFreshVar(bound, freshVars) {
 			args[i] = bound
 		} else {
-			args[i] = ast.AAnyType
+			args[i] = ast.ExpType
 		}
 	}
 	return &ast.NominalType{Token: v.Token, Def: def, TypeArgs: args}

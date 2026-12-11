@@ -25,7 +25,7 @@ xs.conj 5                       ; -> ( 5 10 20 30 ) (prepends; xs remains ( 10 2
 xs.map (fn [x] (+ x 1))         ; -> ( 11 21 31 )
 xs.filter (fn [x] (x.> 15))     ; -> ( 20 30 )
 xs.reduce 0 +                   ; -> 60
-xs.each println                 ; prints 10, 20, 30 -> Nil
+xs.each (fn [x] (println (x.to_str))) ; prints 10, 20, 30 -> Nil (with import core/io [println])
 xs.to_vec                       ; -> [ 10 20 30 ]
 ```
 
@@ -45,7 +45,7 @@ v.subvec 1 3                    ; -> (Some [ 20 30 ])
 v.map (fn [x] (x.* 2))          ; -> [ 20 40 60 ]
 v.filter (fn [x] (x.> 15))      ; -> [ 20 30 ]
 v.reduce 0 +                    ; -> 60
-v.each println                  ; prints 10, 20, 30 -> Nil
+v.each (fn [x] (println (x.to_str))) ; prints 10, 20, 30 -> Nil (with import core/io [println])
 v.to_list                       ; -> ( 10 20 30 )
 ```
 

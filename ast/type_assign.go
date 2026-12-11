@@ -45,9 +45,6 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	if actual == expected {
 		return true
 	}
-	if _, ok := expected.(*AnyType); ok {
-		return true
-	}
 	if wildcardPatternVars {
 		if _, ok := expected.(*TypeVar); ok {
 			return true
@@ -416,10 +413,6 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		if t == nil {
 			return
 		}
-		if _, ok := t.(*AnyType); ok {
-			seen["Any"] = true
-			return
-		}
 		if t == ExpType {
 			if !seen["Expr"] {
 				seen["Expr"] = true
@@ -442,9 +435,6 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 
 	for _, t := range types {
 		add(t)
-	}
-	if seen["Any"] {
-		return AAnyType
 	}
 	if len(flat) == 0 {
 		return ANilType
@@ -571,13 +561,10 @@ func MergeFnTypes(a, b *FnType) (*FnType, bool) {
 
 // MatchesValue is a pure, non-mutating runtime predicate checking whether a runtime
 // value node matches type t. Nominal values (*NominalValue) only match their own
-// NominalDef (or Any / a matching Protocol / a Union containing their type).
+// NominalDef (or a matching Protocol / a Union containing their type).
 func MatchesValue(t TypeAsserter, n Node) bool {
 	if t == nil || n == nil {
 		return false
-	}
-	if _, ok := t.(*AnyType); ok {
-		return true
 	}
 
 	switch target := t.(type) {
@@ -620,7 +607,7 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 		if len(target.TypeArgs) > 0 && len(ev.Args) > 0 {
 			payloads := target.InstantiatedPayloads(v)
 			for i, arg := range ev.Args {
-				if !MatchesValue(payloads[i], arg) {
+				if payloads[i] != nil && !MatchesValue(payloads[i], arg) {
 					return false
 				}
 			}
@@ -646,7 +633,7 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 		if !ok {
 			return false
 		}
-		if target.ElementType == nil || target.ElementType == AAnyType {
+		if target.ElementType == nil {
 			return true
 		}
 		for _, elem := range l.Value {
@@ -660,7 +647,7 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 		if !ok {
 			return false
 		}
-		if target.ElementType == nil || target.ElementType == AAnyType {
+		if target.ElementType == nil {
 			return true
 		}
 		for _, elem := range v.Value {

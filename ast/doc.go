@@ -13,7 +13,7 @@
 // (SetAnno / PopAnno), and a protocol registry. NewEnvironment pre-registers the
 // built-in type singletons from helpers.go. Module holds a module's Exports.
 //
-// Shared singletons (AIntType, AStrType, AListType, ExpType, AAnyType, ...) live
+// Shared singletons (AIntType, AStrType, AListType, ExpType, ...) live
 // in helpers.go. ConnectCircularReferences adds List/Vec/Struct to ExpType
 // (Expr); it is sync.Once-guarded and called by NewEnvironment, the parser and
 // LoadBuiltins.
@@ -27,7 +27,6 @@
 //	type_union.go            Union
 //	type_fn.go               FnType, VariadicType
 //	type_symbol.go           SymbolType, KeywordType
-//	any.go                   AnyType (the universal top type `Any`)
 //	alias.go                 TypeAlias (`alias`, transparent, erased at runtime)
 //	nominal.go               NominalDef / NominalType / NominalValue (`struct` and `type`)
 //	enum.go                  EnumDef / EnumType / EnumValue / EnumConstructor / MethodHost (`enum`)

@@ -6,7 +6,6 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-var AAnyType = &AnyType{Token: &tokens.Token{Type: "builtin", Literal: "Any"}}
 var ExpType = &Union{
 	Token:    &tokens.Token{Type: "builtin", Literal: "Expr"},
 	Variants: []TypeAsserter{ANilType, AIntType, AStrType, ABoolType, ASymbolType, AKeywordType},
