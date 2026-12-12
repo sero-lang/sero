@@ -1,9 +1,23 @@
-; External command execution module (stateless, argv-only).
-; Backed by a module-private Go primitive (__cmd_exec) injected by evaluator/cmd.go.
+; External command execution module (stateless, argv-only, concurrent OS pipes).
+; Backed by module-private Go primitives (__cmd_exec, __cmd_exec_stream) injected by evaluator/cmd.go.
 
-import core [derive]
+import core [derive format Empty]
 
-;; Specification for an external command to execute without a shell.
+;; Standard input source for a Command stage.
+derive [Eq ToStr]
+    enum Stdin [c]
+        ;; Inherit parent stdin in .exec ($); empty/null stdin in .run ($!).
+        Default
+        ;; Explicitly inherit the parent process's stdin.
+        Inherit
+        ;; Explicitly attach empty (/dev/null) stdin.
+        Null
+        ;; Feed raw immutable bytes to the command's stdin.
+        FromBytes Bytes
+        ;; Wire the upstream Command's stdout directly to this stage's stdin via an OS pipe.
+        FromPipe c
+
+;; Specification for an external command (or lazy OS pipeline via FromPipe) executed without a shell.
 derive [Eq ToStr]
     struct Command {
         ;; Executable name or path.
@@ -16,43 +30,67 @@ derive [Eq ToStr]
         :env (Vec [Str Str])
         ;; When true, starts with an empty environment instead of inheriting the parent's.
         :clear_env Bool
-        ;; Optional UTF-8 string piped to the process's standard input.
-        :stdin (Option Str)
+        ;; Standard input source (Default, Inherit, Null, FromBytes, or FromPipe upstream).
+        :stdin (Stdin Command)
         ;; Optional execution timeout in milliseconds.
         :timeout_ms (Option Int)
+        ;; When true, a non-zero exit status from this stage does not fail the command/pipeline.
+        :allow_nonzero Bool
     }
 
-;; Captured result of a completed command execution.
+;; Captured result of a completed command or pipeline execution.
 derive [Eq ToStr]
     struct Output {
         ;; Process exit status code (0 indicates success).
         :code Int
-        ;; Captured standard output.
-        :stdout Str
-        ;; Captured standard error.
-        :stderr Str
+        ;; Captured standard output bytes.
+        :stdout Bytes
+        ;; Captured standard error bytes (concatenated in stage order for pipelines).
+        :stderr Bytes
     }
 
-;; Structured error returned when a command fails to start, times out, or exits non-zero.
+;; Exhaustive error type returned when a command or pipeline fails to start, times out, or exits non-zero.
 derive [Eq ToStr]
-    struct ExecError {
-        ;; Machine-readable error category keyword (e.g. :not_found, :timeout, :exit).
-        :kind Keyword
-        ;; Human-readable description of the failure.
-        :message Str
-        ;; Process exit status code, or -1 if the process did not exit normally.
-        :code Int
-        ;; Captured standard output prior to failure.
-        :stdout Str
-        ;; Captured standard error prior to failure.
-        :stderr Str
-    }
+    enum ExecError
+        ;; Process ran and exited with a non-zero status code (stage program name + captured Output).
+        Exit Str Output
+        ;; Executable or working directory was not found.
+        NotFound Str
+        ;; Permission denied executing binary or accessing working directory.
+        PermissionDenied Str
+        ;; Command or pipeline exceeded :timeout_ms (carries partial captured Output).
+        Timeout Output
+        ;; Invalid command configuration (empty program, NUL byte, non-positive timeout, bad env/dir).
+        Invalid Str
+        ;; Other OS-level failure (pipe creation, fork, wait).
+        OsError Str
 
 impl Output
     ;; Returns true when the command exited with status code 0.
     anno ok? [Output] Bool
     msg ok? [{:code code}]
         = code 0
+
+impl ExecError
+    ;; Formats an ExecError into a concise human-readable error message.
+    anno message [ExecError] Str
+    msg message [e]
+        match e
+            (Exit prog {:code code :stderr stderr})
+                let err_txt ((stderr.to_utf8_lossy).trim)
+                if (err_txt.empty?)
+                    format "command '{}' exited with status {}" prog code
+                    format "command '{}' exited with status {}: {}" prog code err_txt
+            (NotFound msg)
+                format "command not found: {}" msg
+            (PermissionDenied msg)
+                format "permission denied: {}" msg
+            (Timeout _)
+                "command timed out"
+            (Invalid msg)
+                format "invalid command: {}" msg
+            (OsError msg)
+                format "os error: {}" msg
 
 impl Command
     ;; Returns a new Command with argument a appended to :args.
@@ -70,37 +108,144 @@ impl Command
     msg push_env [c k v]
         c :env ((c :env).conj [k v])
 
-    ;; Executes the command and captures stdout and stderr into an Output value.
+    ;; Returns a new Command piping upstream's stdout into downstream's leftmost stage stdin.
+    anno pipe [Command Command] Command
+    msg pipe [upstream downstream]
+        match (downstream :stdin)
+            (FromPipe prev)
+                downstream :stdin (FromPipe (upstream.pipe prev))
+            _
+                downstream :stdin (FromPipe upstream)
+
+    ;; Returns a new Command whose stdin is fed from raw Bytes.
+    anno stdin_bytes [Command Bytes] Command
+    msg stdin_bytes [c b]
+        c :stdin (FromBytes b)
+
+    ;; Returns a new Command whose stdin is fed from UTF-8 string bytes.
+    anno stdin_str [Command Str] Command
+    msg stdin_str [c s]
+        c :stdin (FromBytes (s.to_bytes))
+
+    ;; Executes the command or pipeline and captures stdout and stage-ordered stderr as Bytes.
     anno run [Command] (Result Output ExecError)
     msg run [c]
-        let res (__cmd_exec (unwrap c))
+        anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
+        defn flatten [stage]
+            let prev
+                match (stage :stdin)
+                    (FromPipe up)
+                        flatten up
+                    _
+                        []
+            let [mode data]
+                match (stage :stdin)
+                    Inherit
+                        [:inherit ("".to_bytes)]
+                    Null
+                        [:null ("".to_bytes)]
+                    (FromBytes b)
+                        [:bytes b]
+                    _
+                        [:default ("".to_bytes)]
+            prev.conj {
+                :program (stage :program)
+                :args (stage :args)
+                :dir (stage :dir)
+                :env (stage :env)
+                :clear_env (stage :clear_env)
+                :stdin_mode mode
+                :stdin_bytes data
+                :timeout_ms (stage :timeout_ms)
+                :allow_nonzero (stage :allow_nonzero)
+            }
+
+        let res (__cmd_exec (flatten c))
         if (res :ok)
             Ok (Output {
                 :code (res :code)
                 :stdout (res :stdout)
                 :stderr (res :stderr)
             })
-            Error (ExecError {
-                :kind (res :err_kind)
-                :message (res :err_msg)
-                :code (res :code)
-                :stdout (res :stdout)
-                :stderr (res :stderr)
-            })
+            match (res :err_kind)
+                :exit
+                    Error (Exit (res :err_prog) (Output {
+                        :code (res :code)
+                        :stdout (res :stdout)
+                        :stderr (res :stderr)
+                    }))
+                :not_found
+                    Error (NotFound (res :err_msg))
+                :permission_denied
+                    Error (PermissionDenied (res :err_msg))
+                :timeout
+                    Error (Timeout (Output {
+                        :code (res :code)
+                        :stdout (res :stdout)
+                        :stderr (res :stderr)
+                    }))
+                :invalid
+                    Error (Invalid (res :err_msg))
+                _
+                    Error (OsError (res :err_msg))
 
-    ;; Executes the command streaming stdout and stderr live, returning its exit code.
-    anno exec [Command] (Result Int ExecError)
+    ;; Executes the command or pipeline streaming stdout and stderr live.
+    anno exec [Command] (Result Nil ExecError)
     msg exec [c]
-        let res (__cmd_exec_stream (unwrap c))
+        anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
+        defn flatten [stage]
+            let prev
+                match (stage :stdin)
+                    (FromPipe up)
+                        flatten up
+                    _
+                        []
+            let [mode data]
+                match (stage :stdin)
+                    Inherit
+                        [:inherit ("".to_bytes)]
+                    Null
+                        [:null ("".to_bytes)]
+                    (FromBytes b)
+                        [:bytes b]
+                    _
+                        [:default ("".to_bytes)]
+            prev.conj {
+                :program (stage :program)
+                :args (stage :args)
+                :dir (stage :dir)
+                :env (stage :env)
+                :clear_env (stage :clear_env)
+                :stdin_mode mode
+                :stdin_bytes data
+                :timeout_ms (stage :timeout_ms)
+                :allow_nonzero (stage :allow_nonzero)
+            }
+
+        let res (__cmd_exec_stream (flatten c))
         if (res :ok)
-            Ok (res :code)
-            Error (ExecError {
-                :kind (res :err_kind)
-                :message (res :err_msg)
-                :code (res :code)
-                :stdout (res :stdout)
-                :stderr (res :stderr)
-            })
+            Ok Nil
+            match (res :err_kind)
+                :exit
+                    Error (Exit (res :err_prog) (Output {
+                        :code (res :code)
+                        :stdout (res :stdout)
+                        :stderr (res :stderr)
+                    }))
+                :not_found
+                    Error (NotFound (res :err_msg))
+                :permission_denied
+                    Error (PermissionDenied (res :err_msg))
+                :timeout
+                    Error (Timeout (Output {
+                        :code (res :code)
+                        :stdout (res :stdout)
+                        :stderr (res :stderr)
+                    }))
+                :invalid
+                    Error (Invalid (res :err_msg))
+                _
+                    Error (OsError (res :err_msg))
 
 ;; Builds a Command for program with the given argument vector and default options.
 anno command [Str (Vec Str)] Command
@@ -109,8 +254,9 @@ defn command [program cmd_args]
         :program program
         :args cmd_args
         :dir None
-        :stdin None
+        :stdin Default
         :timeout_ms None
+        :allow_nonzero false
     }
 
 ;; Runs program with cmd_args and captures its Output.
@@ -118,7 +264,7 @@ anno run [Str (Vec Str)] (Result Output ExecError)
 defn run [program cmd_args]
     (command program cmd_args).run
 
-;; Runs program with cmd_args streaming output live and returns its exit status code.
-anno exec [Str (Vec Str)] (Result Int ExecError)
+;; Runs program with cmd_args streaming output live.
+anno exec [Str (Vec Str)] (Result Nil ExecError)
 defn exec [program cmd_args]
     (command program cmd_args).exec

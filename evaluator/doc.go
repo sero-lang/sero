@@ -52,7 +52,7 @@
 //	symbol_keyword.go Go handlers for built-in Symbol and Keyword messages (name)
 //	struct_methods.go Go handlers for built-in unnamed Struct messages (entries, count) and Struct constructor from pairs
 //	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or, map, and_then, ok_or) and Result (ok?, error?, unwrap_or, map, and_then, map_err) messages
-//	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec / __cmd_exec_stream primitives)
+//	cmd.go           Native module preloader for core/cmd (concurrent OS-pipe __cmd_exec / __cmd_exec_stream primitives, Bytes stdio, pipefail + SIGPIPE handling)
 //	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally)
 //	conc_chan.go     Safe non-panicking typed channel runtime (chan, Chan.send/recv/close, cancellation-aware sleep)
 //	conc_select.go   Cancellation-aware select runtime (on_recv, on_send, on_after, select_run via reflect.Select)

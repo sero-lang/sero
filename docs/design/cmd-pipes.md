@@ -1,6 +1,6 @@
 # `core/cmd` OS Pipelines, `Bytes`, & Error Flow
 
-**Status:** Proposed (Design converged; ready for staged implementation).
+**Status:** Implemented (Stages 1 & 2 complete).
 
 This document specifies how external command execution (`core/cmd`), OS-level piping, binary stdio (`Bytes`), exit-code errors (`ExecError`), and general `lm` data/error flow (`->`, `Result`/`Option` combinators, and `try`) fit together without hacks or redundant abstractions.
 
@@ -43,12 +43,13 @@ Aligned with Stage 1 of [web-core.md](web-core.md):
 Keep **one** core type (`Command`) — no separate `Pipeline` type and no extra `cmd` macro:
 
 ```lisp
-enum Stdin
-    Default
-    Inherit
-    Null
-    FromBytes Bytes
-    FromPipe Command
+derive [Eq ToStr]
+    enum Stdin [c]
+        Default
+        Inherit
+        Null
+        FromBytes Bytes
+        FromPipe c
 
 derive [Eq ToStr]
     struct Command {
@@ -57,7 +58,7 @@ derive [Eq ToStr]
         :dir (Option Str)
         :env (Vec [Str Str])
         :clear_env Bool
-        :stdin Stdin
+        :stdin (Stdin Command)
         :timeout_ms (Option Int)
         :allow_nonzero Bool
     }

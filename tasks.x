@@ -1,5 +1,5 @@
-import core [Empty format]
-import core/cmd [$!]
+import core [Empty format try]
+import core/cmd [$! ExecError]
 import core/io [eprintln]
 import task [deftask $]
 
@@ -46,24 +46,14 @@ deftask vet
 
 deftask check
     :doc "Run formatting, vet, Go tests, and lm tests"
-    match ($! gofmt -l ".")
-        (Error e)
-            Error (e :message)
-        (Ok out)
-            let unformatted ((out :stdout).trim)
-            if (unformatted.empty?)
-                match (run_vet)
-                    (Error e)
-                        Error e
-                    (Ok _)
-                        match (run_go_tests)
-                            (Error e)
-                                Error e
-                            (Ok _)
-                                run_lm_tests []
-                do
-                    eprintln (format "Unformatted files:\n{}" unformatted)
-                    Error "gofmt check failed"
+    try [out (($! gofmt -l ".").map_err ExecError.message)
+        ,raw (((out :stdout).to_utf8).map_err Utf8Error.message)
+        ,_   (if ((raw.trim).empty?)
+                 (Ok Nil)
+                 (do (eprintln (format "Unformatted files:\n{}" (raw.trim))) (Error "gofmt check failed")))
+        ,_   (run_vet)
+        ,_   (run_go_tests)]
+        run_lm_tests []
 
 deftask clean
     :doc "Remove built binary"

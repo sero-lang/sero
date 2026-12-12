@@ -269,7 +269,7 @@ let base (command %q ["-test.run=TestHelperProcess" "--" "echo" "cleaned"])
 let c (base.push_env "GO_WANT_HELPER_PROCESS" "1")
 match (c.run)
     (Ok out)
-        out :stdout
+        (out :stdout).to_utf8_lossy
     (Error _)
         "failed"
 `, helperBin)
@@ -280,7 +280,7 @@ match (c.run)
 		assert.Equal(t, "cleaned", val.String())
 	})
 
-	t.Run("core/cmd own :timeout_ms still returns :timeout ExecError on uncancelled TaskCtx", func(t *testing.T) {
+	t.Run("core/cmd own :timeout_ms still returns Timeout ExecError on uncancelled TaskCtx", func(t *testing.T) {
 		helperBin := os.Args[0]
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -289,14 +289,16 @@ match (c.run)
 		defer tc.Release()
 
 		code := fmt.Sprintf(`
-import core/cmd [command]
+import core/cmd [command Timeout]
 let base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "2000" "out" "err"])
 let c ((base.push_env "GO_WANT_HELPER_PROCESS" "1") :timeout_ms (Some 40))
 match (c.run)
     (Ok _)
         :ok
-    (Error err)
-        err :kind
+    (Error (Timeout _))
+        :timeout
+    (Error _)
+        :other
 `, helperBin)
 		val, err := evalWithTaskCtxCode(t, env, code, tc)
 		require.NoError(t, err)

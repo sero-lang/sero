@@ -109,18 +109,19 @@ Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../.
 
 ## External Command Module (`core/cmd`)
 
-Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/cmd.x), [core/cmd/macros.x](../../core/cmd/macros.x)). Executes external processes directly via argv (no shell interpolation) and keeps working directory / environment stateless and explicit per command:
+Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/cmd.x), [core/cmd/macros.x](../../core/cmd/macros.x)). Executes external processes and concurrent OS pipelines directly via argv and kernel `os.Pipe`s (no shell interpolation), using raw immutable `Bytes` for stdio and fail-fast `ExecError` results:
 
 | Name | Signature / Purpose |
 |---|---|
-| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Option Str) :timeout_ms (Option Int)}` (with `Eq`, `ToStr` impls); set fields directly via immutable `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, append with bound messages `push_arg`, `push_args`, `push_env`, capture silently with `run : [Command] (Result Output ExecError)`, or stream stdio live with `exec : [Command] (Result Int ExecError)` |
-| `Output` | `struct Output {:code Int :stdout Str :stderr Str}` (with `Eq`, `ToStr` impls); bound message `ok? : [Output] Bool` (`= (o :code) 0`). Non-zero exit codes return `(Ok Output)` (not `Error`) |
-| `ExecError` | `struct ExecError {:kind Keyword :message Str :code Int :stdout Str :stderr Str}` (with `Eq`, `ToStr` impls); `:kind` is one of `:invalid`, `:not_found`, `:permission_denied`, `:timeout`, `:os_error` |
-| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `.push_arg`, `.push_args`, `.push_env`, `.run`, `.exec`) |
+| `Stdin` | `enum Stdin [c]` (`Default`, `Inherit`, `Null`, `FromBytes Bytes`, `FromPipe c`, with `Eq`, `ToStr` impls) — standard input source for a `Command` stage (`Default` inherits parent stdin in `.exec` and uses `/dev/null` in `.run`) |
+| `Command` | `struct Command {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Stdin Command) :timeout_ms (Option Int) :allow_nonzero Bool}` (with `Eq`, `ToStr` impls); configure fields via `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `:allow_nonzero`, append with `push_arg`, `push_args`, `push_env`, set stdin with `stdin_bytes`/`stdin_str`, chain OS pipes with `pipe : [Command Command] Command`, capture silently with `run : [Command] (Result Output ExecError)`, or stream live with `exec : [Command] (Result Nil ExecError)` |
+| `Output` | `struct Output {:code Int :stdout Bytes :stderr Bytes}` (with `Eq`, `ToStr` impls); bound message `ok? : [Output] Bool` (`= (o :code) 0`). In multi-stage `.run` pipelines, `:stderr` concatenates each stage's stderr in stage order |
+| `ExecError` | `enum ExecError` (`Exit Str Output`, `NotFound Str`, `PermissionDenied Str`, `Timeout Output`, `Invalid Str`, `OsError Str`, with `Eq`, `ToStr` impls) + `ExecError.message : (Fn [ExecError] Str)`. Non-zero exits fail fast with `(Error (Exit prog output))` (with `pipefail` and downstream-closed `SIGPIPE` exemption; opt out per stage via `:allow_nonzero true`) |
+| `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `:allow_nonzero`, `.stdin_str`, `.stdin_bytes`, `.push_arg`, `.push_args`, `.push_env`, `.pipe`, `.run`, `.exec`) |
 | `run` | `(Fn [Str (Vec Str)] (Result Output ExecError))` — shorthand for `(command prog args).run` (silent capture) |
-| `exec` | `(Fn [Str (Vec Str)] (Result Int ExecError))` — shorthand for `(command prog args).exec` (live stdio streaming) |
-| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command macro built on `command` + `.exec`, returning `(Result Int ExecError)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; `~expr` interpolates a value via `ToStr.to_str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
-| `$!` | `defmacro $! [..tokens]` — silent capture counterpart to `$`, built on `command` + `.run`, returning `(Result Output ExecError)` |
+| `exec` | `(Fn [Str (Vec Str)] (Result Nil ExecError))` — shorthand for `(command prog args).exec` (live stdio streaming) |
+| `$` | `defmacro $ [..tokens]` — ergonomic live-streaming command & bare-`\|` OS pipeline macro built on `command` + `.pipe` + `.exec`, returning `(Result Nil ExecError)`. Bare words (including flags, ints, strings, and dot-chains like `main.go`, `.gitignore`, `./script.sh`) become literal string args; bare unquoted `\|` splits concurrent OS pipeline stages (quoted `"a\|b"` stays literal); `~expr` interpolates via `ToStr.to_str`; `~..expr` splices a `(Vec Str)`; `~prog` supports a dynamic program |
+| `$!` | `defmacro $! [..tokens]` — silent capture counterpart to `$`, supporting inline bare `\|` OS pipes via `command` + `.pipe` + `.run`, returning `(Result Output ExecError)` |
 
 ## Process & OS Module (`core/os`)
 
