@@ -354,6 +354,11 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 			if m, exists := n.Def.Methods[memberSym.Value]; exists {
 				return m.Fn, nil
 			}
+			if tag := runtimeBuiltinTypeTag(n); tag != "" {
+				if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+					return m.BuiltIn, nil
+				}
+			}
 			return resolveRuntimeTypeProtocolFn(dotTok, n, n.Def, memberSym.Value, env)
 
 		case *ast.TypeAlias:
@@ -677,6 +682,8 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "Vec"
 	case *ast.String:
 		return "Str"
+	case *ast.Bytes:
+		return "Bytes"
 	case *ast.Number:
 		return "Int"
 	case *ast.Boolean:
@@ -693,6 +700,11 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "Task"
 	case *ast.ChanValue:
 		return "Chan"
+	case *ast.NominalValue:
+		if v.Def == ast.Utf8ErrorDef {
+			return "Utf8Error"
+		}
+		return ""
 	case *ast.EnumValue:
 		if v.Def == ast.OptionDef {
 			return "Option"
@@ -721,6 +733,8 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "Vec"
 	case *ast.StrType:
 		return "Str"
+	case *ast.BytesType:
+		return "Bytes"
 	case *ast.IntType:
 		return "Int"
 	case *ast.BoolType:
@@ -737,6 +751,11 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "Task"
 	case *ast.ChanType:
 		return "Chan"
+	case *ast.NominalType:
+		if v.Def == ast.Utf8ErrorDef {
+			return "Utf8Error"
+		}
+		return ""
 	case *ast.EnumType:
 		if v.Def == ast.OptionDef {
 			return "Option"

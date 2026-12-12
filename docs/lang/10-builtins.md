@@ -5,9 +5,9 @@
 | Name | Signature / Purpose |
 |---|---|
 | `+` | `(Fn [..Int] Int)` — integer addition |
-| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)` and `(Result t e) where (Eq t) (Eq e)`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
+| `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)`, `(Result t e) where (Eq t) (Eq e)`, `Utf8Error`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
-| `ToStr` | Built-in `protocol ToStr [a]` declaring `anno to_str [a] Str`, pre-implemented for `Int`, `Str` (identity / unquoted), `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, unnamed `Struct`, prelude `(Option a) where (ToStr a)` and `(Result t e) where (ToStr t) (ToStr e)`, `Expr`, and unions whose variants satisfy `ToStr`; extensible via `impl ToStr MyType` or `derive [ToStr]` (`x.to_str`, `ToStr.to_str`) |
+| `ToStr` | Built-in `protocol ToStr [a]` declaring `anno to_str [a] Str`, pre-implemented for `Int`, `Str` (identity / unquoted), `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, unnamed `Struct`, prelude `(Option a) where (ToStr a)`, `(Result t e) where (ToStr t) (ToStr e)`, `Utf8Error`, `Expr`, and unions whose variants satisfy `ToStr`; extensible via `impl ToStr MyType` or `derive [ToStr]` (`x.to_str`, `ToStr.to_str`) |
 | `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `List.count` | `(Fn [(List a)] Int)` — number of elements in a list (`xs.count`) |
 | `List.nth` | `(Fn [(List a) Int] (Option a))` — indexed lookup (`xs.nth i`; `None` if out of bounds) |
@@ -46,6 +46,16 @@
 | `Str.join` | `(Fn [Str (Vec Str)] Str)` — join a vector of strings with receiver separator (`",".join xs`) |
 | `Str.reverse` | `(Fn [Str] Str)` — Unicode rune-safe string reversal |
 | `Str.parse_int` | `(Fn [Str] (Option Int))` — strict base-10 integer parse (`None` on invalid input or overflow) |
+| `Str.to_bytes` | `(Fn [Str] Bytes)` — UTF-8 byte representation of a string |
+| `bytes` | `(Fn [(Vec Int)] (Result Bytes Str))` — construct immutable `Bytes` from integer byte values (`0..255`) |
+| `Bytes.count` | `(Fn [Bytes] Int)` — byte length (`b.count`) |
+| `Bytes.nth` | `(Fn [Bytes Int] (Option Int))` — O(1) indexed byte lookup (`0..255`; `None` if out of bounds) |
+| `Bytes.slice` | `(Fn [Bytes Int Int] (Option Bytes))` — O(1) zero-copy half-open slice `[start, end)` (`None` if out of bounds) |
+| `Bytes.concat` | `(Fn [Bytes Bytes] Bytes)` — binary byte concatenation |
+| `Bytes.index_of` | `(Fn [Bytes Bytes] (Option Int))` — byte offset of first matching subsequence (`None` if absent) |
+| `Bytes.to_utf8` | `(Fn [Bytes] (Result Str Utf8Error))` — strict UTF-8 decoding returning `Utf8Error` (`:offset`, `.message`) on invalid bytes |
+| `Bytes.to_utf8_lossy` | `(Fn [Bytes] Str)` — UTF-8 decoding replacing invalid bytes with `U+FFFD` |
+| `Utf8Error` / `Utf8Error.message` | Built-in prelude `struct Utf8Error {:offset Int}` with inherent `message : (Fn [Utf8Error] Str)` |
 | `Int.+` / `-` / `*` | `(Fn [Int Int] Int)` — binary integer addition, subtraction, and multiplication messages (`a.+ b`, `a.- b`, `a.* b`) |
 | `Int.quot` / `rem` / `mod` | `(Fn [Int Int] (Option Int))` — integer division truncating toward zero (`quot`), dividend-sign remainder (`rem`), and divisor-sign modulus (`mod`); returns `None` on divide-by-zero |
 | `Int.<` / `<=` / `>` / `>=` | `(Fn [Int Int] Bool)` — integer ordering comparison messages (`a.< b`, etc.) |
@@ -57,16 +67,16 @@
 | `source_loc` | `(Fn [Expr] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
 | `gensym` | `(Fn [Str] Symbol)` — generate a unique lowercase-initial symbol for macro hygiene (`(gensym "opts")`) |
 | `Option` / `None` / `Some` | Built-in prelude `enum Option [a]` with variants `None` and `Some a` |
-| `Option.some?` / `none?` / `unwrap_or` | `(Fn [(Option a)] Bool)` / `(Fn [(Option a)] Bool)` / `(Fn [(Option a) a] a)` — built-in inherent messages on `Option` |
+| `Option.some?` / `none?` / `unwrap_or` / `map` / `and_then` / `ok_or` | Built-in inherent messages on `Option` (`some?`, `none?`, `unwrap_or`, `map : [(Option a) (Fn [a] b)] (Option b)`, `and_then : [(Option a) (Fn [a] (Option b))] (Option b)`, `ok_or : [(Option a) e] (Result a e)`) |
 | `Result` / `Ok` / `Error` | Built-in prelude `enum Result [t e]` with variants `Ok t` and `Error e` |
-| `Result.ok?` / `error?` / `unwrap_or` / `map_err` | `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e)] Bool)` / `(Fn [(Result t e) t] t)` / `(Fn [(Result t e) (Fn [e] f)] (Result t f))` — built-in inherent messages on `Result` |
+| `Result.ok?` / `error?` / `unwrap_or` / `map` / `and_then` / `map_err` | Built-in inherent messages on `Result` (`ok?`, `error?`, `unwrap_or`, `map : [(Result t e) (Fn [t] u)] (Result u e)`, `and_then : [(Result t e) (Fn [t] (Result u e))] (Result u e)`, `map_err : [(Result t e) (Fn [e] f)] (Result t f)`) |
 | `Expr` | Closed S-expression union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ## Auto-Imported from `core/` in the REPL
 
-- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `concat`)
-- **Prelude Enums & Protocols** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Eq` (`=`), `ToStr` (`to_str`)
-- **Protocols** ([core/empty.x](../../core/empty.x), [core/list.x](../../core/list.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, and unnamed `Struct`)
+- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `concat`), `try` (monadic `Result` short-circuiting bindings mirroring `local`)
+- **Prelude Types & Protocols** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Utf8Error`, `Eq` (`=`), `ToStr` (`to_str`)
+- **Protocols** ([core/empty.x](../../core/empty.x), [core/list.x](../../core/list.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, `Bytes`, and unnamed `Struct`)
 
 ## Standard I/O Module (`core/io`)
 

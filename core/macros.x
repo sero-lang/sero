@@ -296,3 +296,36 @@ defmacro format [tmpl ..args]
             scan 0 "" '() args
         _
             __macro_error "format: first argument must be a string literal"
+
+;; Monadic Result short-circuiting bindings, mirroring `local [pat expr ...] body...`.
+;; Expands in Phase 1 into nested `match` forms that unwrap `(Ok pat)` and immediately
+;; return `(Error e)` on the first error, remaining 100% statically type-checked.
+defmacro try [bindings ..body]
+    match body
+        (list)
+            __macro_error "try: requires a body expression"
+        _
+            match bindings
+                (Vec vec)
+                    let n (vec.count)
+                    if (= ((n.rem 2).unwrap_or 0) 1)
+                        __macro_error "try: binding vector requires an even number of elements [pat expr ...]"
+                        do
+                            let final_body
+                                match body
+                                    (list single)
+                                        single
+                                    _
+                                        `(do ~..body)
+                            anno build [Int] Expr
+                            defn build [i]
+                                if (= i n)
+                                    final_body
+                                    local [pat ((vec.nth i).unwrap_or '_)
+                                           expr ((vec.nth (+ i 1)).unwrap_or 'Nil)
+                                           err_sym (gensym "try_err")
+                                           rest_body (build (+ i 2))]
+                                        `(match ~expr ((Ok ~pat) ~rest_body) ((Error ~err_sym) (Error ~err_sym)))
+                            build 0
+                _
+                    __macro_error "try: first argument must be a binding vector [pat expr ...]"

@@ -199,6 +199,8 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		return ast.AIntType
 	case *ast.String:
 		return ast.AStrType
+	case *ast.Bytes:
+		return ast.ABytesType
 	case *ast.Boolean:
 		return ast.ABoolType
 	case *ast.Nil:

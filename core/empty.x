@@ -2,3 +2,7 @@
 protocol Empty [a]
     ;; Returns true when the value contains no elements.
     anno empty? [a] Bool
+
+impl Empty Bytes
+    msg empty? [b]
+        = (b.count) 0

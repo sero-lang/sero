@@ -142,6 +142,8 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Int"
 	case *StrType:
 		return "Str"
+	case *BytesType:
+		return "Bytes"
 	case *BoolType:
 		return "Bool"
 	case *NilType:
@@ -318,6 +320,8 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Int", true
 	case *String:
 		return "Str", true
+	case *Bytes:
+		return "Bytes", true
 	case *Boolean:
 		return "Bool", true
 	case *Nil:
@@ -355,6 +359,8 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 		return "Int", true
 	case *StrType:
 		return "Str", true
+	case *BytesType:
+		return "Bytes", true
 	case *BoolType:
 		return "Bool", true
 	case *NilType:
@@ -410,7 +416,7 @@ func TypeSpecificity(t TypeAsserter) int {
 			return 85
 		}
 		return 95
-	case *IntType, *StrType, *BoolType, *NilType, *SymbolType, *KeywordType:
+	case *IntType, *StrType, *BytesType, *BoolType, *NilType, *SymbolType, *KeywordType:
 		return 80
 	case *VecLiteralType:
 		return 75

@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 
@@ -27,6 +28,29 @@ func strEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.No
 		return boolNode(false), nil
 	}
 	return boolNode(a.Value == b.Value), nil
+}
+
+func bytesEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	a, okA := args[0].(*ast.Bytes)
+	b, okB := args[1].(*ast.Bytes)
+	if !okA || !okB {
+		return boolNode(false), nil
+	}
+	return boolNode(bytes.Equal(a.Value, b.Value)), nil
+}
+
+func utf8ErrorEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	a, okA := args[0].(*ast.NominalValue)
+	b, okB := args[1].(*ast.NominalValue)
+	if !okA || !okB || a.Def != ast.Utf8ErrorDef || b.Def != ast.Utf8ErrorDef {
+		return boolNode(false), nil
+	}
+	offA, errA := utf8ErrorOffset(a)
+	offB, errB := utf8ErrorOffset(b)
+	if errA != nil || errB != nil {
+		return boolNode(false), nil
+	}
+	return boolNode(offA == offB), nil
 }
 
 func boolEqNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
@@ -156,17 +180,19 @@ func structEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (
 
 func builtinEqHandlers() *ast.BuiltinEqHandlers {
 	return &ast.BuiltinEqHandlers{
-		Int:     intEqNative,
-		Str:     strEqNative,
-		Bool:    boolEqNative,
-		Nil:     nilEqNative,
-		Symbol:  symbolEqNative,
-		Keyword: keywordEqNative,
-		List:    listEqNative,
-		Vec:     vecEqNative,
-		Struct:  structEqNative,
-		Option:  enumEqNative,
-		Result:  enumEqNative,
+		Int:       intEqNative,
+		Str:       strEqNative,
+		Bytes:     bytesEqNative,
+		Bool:      boolEqNative,
+		Nil:       nilEqNative,
+		Symbol:    symbolEqNative,
+		Keyword:   keywordEqNative,
+		List:      listEqNative,
+		Vec:       vecEqNative,
+		Struct:    structEqNative,
+		Option:    enumEqNative,
+		Result:    enumEqNative,
+		Utf8Error: utf8ErrorEqNative,
 	}
 }
 

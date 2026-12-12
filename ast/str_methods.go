@@ -26,6 +26,7 @@ type BuiltinStrHandlers struct {
 	IndexOf    BuiltInEnvFn
 	Join       BuiltInEnvFn
 	Reverse    BuiltInEnvFn
+	ToBytes    BuiltInEnvFn
 }
 
 // NewBuiltinStrMethods builds the built-in inherent method table for `Str`.
@@ -146,5 +147,9 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: AStrType,
 		}, h.Reverse),
+		"to_bytes": makeMethod("to_bytes", &FnType{
+			Args:       []TypeAsserter{AStrType},
+			ReturnType: ABytesType,
+		}, h.ToBytes),
 	}
 }

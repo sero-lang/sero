@@ -23,6 +23,8 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "Vec", true
 	case *ast.StrType:
 		return "Str", true
+	case *ast.BytesType:
+		return "Bytes", true
 	case *ast.IntType:
 		return "Int", true
 	case *ast.BoolType:
@@ -39,6 +41,11 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "Task", true
 	case *ast.ChanType:
 		return "Chan", true
+	case *ast.NominalType:
+		if v.Def == ast.Utf8ErrorDef {
+			return "Utf8Error", true
+		}
+		return "", false
 	case *ast.EnumType:
 		if v.Def == ast.OptionDef {
 			return "Option", true

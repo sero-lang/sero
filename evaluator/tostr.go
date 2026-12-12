@@ -57,6 +57,26 @@ func strToStrNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast
 	return strValNode(s.Value), nil
 }
 
+func bytesToStrNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	b, ok := args[0].(*ast.Bytes)
+	if !ok {
+		return nil, fmt.Errorf("to_str: expected Bytes, got %s", ast.DescribeValueType(args[0]))
+	}
+	return strValNode(b.String()), nil
+}
+
+func utf8ErrorToStrNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	nv, ok := args[0].(*ast.NominalValue)
+	if !ok || nv.Def != ast.Utf8ErrorDef {
+		return nil, fmt.Errorf("to_str: expected Utf8Error, got %s", ast.DescribeValueType(args[0]))
+	}
+	offset, err := utf8ErrorOffset(nv)
+	if err != nil {
+		return nil, err
+	}
+	return strValNode(fmt.Sprintf("(Utf8Error {:offset %d})", offset)), nil
+}
+
 func boolToStrNative(_ *ast.ProtocolFn, args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	b, ok := args[0].(*ast.Boolean)
 	if !ok {
@@ -182,16 +202,18 @@ func enumToStrNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) 
 
 func builtinToStrHandlers() *ast.BuiltinToStrHandlers {
 	return &ast.BuiltinToStrHandlers{
-		Int:     intToStrNative,
-		Str:     strToStrNative,
-		Bool:    boolToStrNative,
-		Nil:     nilToStrNative,
-		Symbol:  symbolToStrNative,
-		Keyword: keywordToStrNative,
-		List:    listToStrNative,
-		Vec:     vecToStrNative,
-		Struct:  structToStrNative,
-		Option:  enumToStrNative,
-		Result:  enumToStrNative,
+		Int:       intToStrNative,
+		Str:       strToStrNative,
+		Bytes:     bytesToStrNative,
+		Bool:      boolToStrNative,
+		Nil:       nilToStrNative,
+		Symbol:    symbolToStrNative,
+		Keyword:   keywordToStrNative,
+		List:      listToStrNative,
+		Vec:       vecToStrNative,
+		Struct:    structToStrNative,
+		Option:    enumToStrNative,
+		Result:    enumToStrNative,
+		Utf8Error: utf8ErrorToStrNative,
 	}
 }

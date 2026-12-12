@@ -102,24 +102,26 @@ func NewTypeEnv() *TypeEnv {
 	toStrProto := ast.NewBuiltinToStrProtocol(nil)
 	env := &TypeEnv{
 		bindings: map[string]Binding{
-			"Int":     {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
-			"Str":     {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
-			"Bool":    {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
-			"Nil":     {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
-			"Symbol":  {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
-			"Keyword": {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
-			"Expr":    {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
-			"List":    {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
-			"Vec":     {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
-			"Struct":  {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
-			"Option":  {Kind: BindEnumDef, Def: ast.OptionDef},
-			"None":    {Kind: BindValue, Type: ast.OptionDef.WildcardType(), Def: ast.NoneValue()},
-			"Some":    {Kind: BindValue, Type: ast.SomeConstructor().Type, Def: ast.SomeConstructor()},
-			"Result":  {Kind: BindEnumDef, Def: ast.ResultDef},
-			"Ok":      {Kind: BindValue, Type: ast.OkConstructor().Type, Def: ast.OkConstructor()},
-			"Error":   {Kind: BindValue, Type: ast.ErrorConstructor().Type, Def: ast.ErrorConstructor()},
-			"Eq":      {Kind: BindProtocol, Type: eqProto, Def: eqProto},
-			"ToStr":   {Kind: BindProtocol, Type: toStrProto, Def: toStrProto},
+			"Int":       {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
+			"Str":       {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
+			"Bytes":     {Kind: BindType, Type: ast.ABytesType, Def: ast.ABytesType},
+			"Bool":      {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
+			"Nil":       {Kind: BindType, Type: ast.ANilType, Def: ast.ANilType},
+			"Symbol":    {Kind: BindType, Type: ast.ASymbolType, Def: ast.ASymbolType},
+			"Keyword":   {Kind: BindType, Type: ast.AKeywordType, Def: ast.AKeywordType},
+			"Expr":      {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
+			"List":      {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
+			"Vec":       {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
+			"Struct":    {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
+			"Option":    {Kind: BindEnumDef, Def: ast.OptionDef},
+			"None":      {Kind: BindValue, Type: ast.OptionDef.WildcardType(), Def: ast.NoneValue()},
+			"Some":      {Kind: BindValue, Type: ast.SomeConstructor().Type, Def: ast.SomeConstructor()},
+			"Result":    {Kind: BindEnumDef, Def: ast.ResultDef},
+			"Ok":        {Kind: BindValue, Type: ast.OkConstructor().Type, Def: ast.OkConstructor()},
+			"Error":     {Kind: BindValue, Type: ast.ErrorConstructor().Type, Def: ast.ErrorConstructor()},
+			"Utf8Error": {Kind: BindType, Type: ast.Utf8ErrorType(), Def: ast.Utf8ErrorType()},
+			"Eq":        {Kind: BindProtocol, Type: eqProto, Def: eqProto},
+			"ToStr":     {Kind: BindProtocol, Type: toStrProto, Def: toStrProto},
 		},
 		state: &typeEnvState{
 			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto, toStrProto: toStrProto},
@@ -131,6 +133,8 @@ func NewTypeEnv() *TypeEnv {
 	env.RegisterBuiltinMethods("List", ast.NewBuiltinListMethods(nil))
 	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(nil))
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(nil))
+	env.RegisterBuiltinMethods("Bytes", ast.NewBuiltinBytesMethods(nil))
+	env.RegisterBuiltinMethods("Utf8Error", ast.NewBuiltinUtf8ErrorMethods(nil))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(nil))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(nil))
 	env.RegisterBuiltinMethods("Symbol", ast.NewBuiltinSymbolMethods(nil))

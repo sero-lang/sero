@@ -13,6 +13,7 @@ var ExpType = &Union{
 var ANilType = &NilType{Token: &tokens.Token{Literal: "Nil"}}
 var AIntType = &IntType{Token: &tokens.Token{Literal: "Int"}}
 var AStrType = &StrType{Token: &tokens.Token{Literal: "Str"}}
+var ABytesType = &BytesType{Token: &tokens.Token{Literal: "Bytes"}}
 var ABoolType = &BoolType{Token: &tokens.Token{Literal: "Bool"}}
 var ASymbolType = &SymbolType{Token: &tokens.Token{Literal: "Symbol"}}
 var AKeywordType = &KeywordType{Token: &tokens.Token{Literal: "Keyword"}}

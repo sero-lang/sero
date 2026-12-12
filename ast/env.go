@@ -492,29 +492,31 @@ func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment
 }
 
 // NewEnvironment creates a root runtime Environment pre-populated with all built-in
-// type singletons (Int, Str, Bool, Nil, Symbol, Keyword, Expr, List, Vec, Struct)
-// and prelude algebraic data types (Option/None/Some, Result/Ok/Error),
+// type singletons (Int, Str, Bytes, Bool, Nil, Symbol, Keyword, Expr, List, Vec, Struct)
+// and prelude types (Option/None/Some, Result/Ok/Error, Utf8Error),
 // and ensures ConnectCircularReferences has wired Expr's recursive container variants.
 func NewEnvironment() *Environment {
 	ConnectCircularReferences()
 	return &Environment{
 		store: map[string]Node{
-			"Int":     AIntType,
-			"Str":     AStrType,
-			"Bool":    ABoolType,
-			"Nil":     NilValue(),
-			"Symbol":  ASymbolType,
-			"Keyword": AKeywordType,
-			"Expr":    ExpType,
-			"List":    AListType,
-			"Vec":     AVecType,
-			"Struct":  AAnyStructType,
-			"Option":  OptionDef,
-			"None":    NoneValue(),
-			"Some":    SomeConstructor(),
-			"Result":  ResultDef,
-			"Ok":      OkConstructor(),
-			"Error":   ErrorConstructor(),
+			"Int":       AIntType,
+			"Str":       AStrType,
+			"Bytes":     ABytesType,
+			"Bool":      ABoolType,
+			"Nil":       NilValue(),
+			"Symbol":    ASymbolType,
+			"Keyword":   AKeywordType,
+			"Expr":      ExpType,
+			"List":      AListType,
+			"Vec":       AVecType,
+			"Struct":    AAnyStructType,
+			"Option":    OptionDef,
+			"None":      NoneValue(),
+			"Some":      SomeConstructor(),
+			"Result":    ResultDef,
+			"Ok":        OkConstructor(),
+			"Error":     ErrorConstructor(),
+			"Utf8Error": Utf8ErrorType(),
 		},
 	}
 }

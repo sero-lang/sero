@@ -331,6 +331,17 @@ func strReverseBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return strNode(string(runes)), nil
 }
 
+func strToBytesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	s, err := requireStrArg("to_bytes", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	if len(s) == 0 {
+		return ast.NewBytesOwned(nil), nil
+	}
+	return ast.NewBytesOwned([]byte(s)), nil
+}
+
 func builtinStrHandlers() *ast.BuiltinStrHandlers {
 	return &ast.BuiltinStrHandlers{
 		Count:      strCountBuiltin,
@@ -353,5 +364,6 @@ func builtinStrHandlers() *ast.BuiltinStrHandlers {
 		IndexOf:    strIndexOfBuiltin,
 		Join:       strJoinBuiltin,
 		Reverse:    strReverseBuiltin,
+		ToBytes:    strToBytesBuiltin,
 	}
 }

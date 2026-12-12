@@ -155,6 +155,9 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *StrType:
 		_, ok := actual.(*StrType)
 		return ok
+	case *BytesType:
+		_, ok := actual.(*BytesType)
+		return ok
 	case *BoolType:
 		_, ok := actual.(*BoolType)
 		return ok
@@ -574,6 +577,9 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	case *StrType:
 		_, ok := n.(*String)
 		return ok
+	case *BytesType:
+		_, ok := n.(*Bytes)
+		return ok
 	case *BoolType:
 		_, ok := n.(*Boolean)
 		return ok
@@ -789,6 +795,8 @@ func DescribeValueType(n Node) string {
 		return "Int"
 	case *String:
 		return "Str"
+	case *Bytes:
+		return "Bytes"
 	case *Boolean:
 		return "Bool"
 	case *Nil:

@@ -61,6 +61,15 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.ASymbolType,
 		},
 	})
+	env.SetReplace("bytes", Binding{
+		Kind: BindValue,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AIntType},
+			},
+			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
+		},
+	})
 	// Register Empty protocol + impl Empty (Vec a) matching core/vec.x
 	emptyTok := &tokens.Token{Type: "builtin", Literal: "Empty"}
 	emptyMethodTok := &tokens.Token{Type: "builtin", Literal: "empty?"}

@@ -80,6 +80,7 @@ func IsLowercaseIdent(name string) bool {
 var builtinTypeTypos = map[string]string{
 	"int":     "Int",
 	"str":     "Str",
+	"bytes":   "Bytes",
 	"bool":    "Bool",
 	"nil":     "Nil",
 	"option":  "Option",

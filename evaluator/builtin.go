@@ -90,6 +90,8 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.RegisterBuiltinMethods("List", ast.NewBuiltinListMethods(builtinListHandlers()))
 	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(builtinVecHandlers()))
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(builtinStrHandlers()))
+	env.RegisterBuiltinMethods("Bytes", ast.NewBuiltinBytesMethods(builtinBytesHandlers()))
+	env.RegisterBuiltinMethods("Utf8Error", ast.NewBuiltinUtf8ErrorMethods(builtinUtf8ErrorHandlers()))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(builtinIntHandlers()))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(builtinBoolHandlers()))
 	env.RegisterBuiltinMethods("Symbol", ast.NewBuiltinSymbolMethods(builtinSymbolHandlers()))
@@ -149,6 +151,16 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AStrType},
 			ReturnType: ast.ASymbolType,
+		},
+	})
+	env.Set("bytes", &ast.BuiltIn{
+		Token:     &tokens.Token{Type: "builtin", Literal: "bytes"},
+		EnvEvalFn: bytesBuiltin,
+		Type: &ast.FnType{
+			Args: []ast.TypeAsserter{
+				&ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AIntType},
+			},
+			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
 		},
 	})
 	return env, nil

@@ -20,6 +20,8 @@ func FormatValue(node ast.Node) string {
 		return "Nil"
 	case *ast.String:
 		return strconv.Quote(v.Value)
+	case *ast.Bytes:
+		return v.String()
 	case *ast.Number:
 		return v.String()
 	case *ast.Boolean:

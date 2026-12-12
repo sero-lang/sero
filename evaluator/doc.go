@@ -39,18 +39,19 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, inherent impls, bound methods
-//	builtin.go       LoadBuiltins: Eq ToStr = concat + source_loc gensym and built-in methods
+//	builtin.go       LoadBuiltins: Eq ToStr = concat + source_loc gensym bytes and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader
 //	list.go          Go handlers for built-in List messages (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec, map, filter, reduce, each)
 //	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each)
-//	str.go           Go handlers for built-in Str messages (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, ...)
+//	str.go           Go handlers for built-in Str messages (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, to_bytes, ...)
+//	bytes.go         Go handlers for built-in Bytes messages (count, nth, slice, concat, index_of, to_utf8, to_utf8_lossy), bytes constructor, and Utf8Error.message
 //	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg)
 //	bool.go          Go handlers for built-in Bool messages (not)
 //	symbol_keyword.go Go handlers for built-in Symbol and Keyword messages (name)
 //	struct_methods.go Go handlers for built-in unnamed Struct messages (entries, count) and Struct constructor from pairs
-//	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or) and Result (ok?, error?, unwrap_or, map_err) messages
+//	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or, map, and_then, ok_or) and Result (ok?, error?, unwrap_or, map, and_then, map_err) messages
 //	cmd.go           Native module preloader for core/cmd (stateless private __cmd_exec / __cmd_exec_stream primitives)
 //	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally)
 //	conc_chan.go     Safe non-panicking typed channel runtime (chan, Chan.send/recv/close, cancellation-aware sleep)

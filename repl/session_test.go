@@ -31,9 +31,11 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	assert.Equal(t, `:id : Keyword`, eval(`:id`))
 	assert.Equal(t, `{:age 30 :name "alice"} : {:age Int :name Str}`, eval(`{:name "alice" :age 30}`))
 
-	// Threading macros -> and ->> are auto-imported in REPL sessions
+	// Threading macros -> and ->> and try are auto-imported in REPL sessions
 	assert.Equal(t, "10 : Int", eval(`-> 1 (+ 2) (+ 7)`))
 	assert.Equal(t, `"a-b-c" : Str`, eval(`->> "c" (concat "b-") (concat "a-")`))
+	assert.Equal(t, `Bytes[68 69] : Bytes`, eval(`"hi".to_bytes`))
+	assert.Equal(t, `(Ok 42) : (Result Int Str)`, eval("try [n ((\"42\".parse_int).ok_or \"bad\")]\n    Ok n"))
 
 	// Define anno + buggy defn, call it, then fix defn without repeating anno
 	assert.Equal(t, "(Fn [Int Int] Int)", eval("anno add [Int Int] Int"))

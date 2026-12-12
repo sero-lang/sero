@@ -1,4 +1,4 @@
-import core [cond -> ->> and or derive format]
+import core [cond -> ->> and or derive format try]
 import core/os [exit]
 import core/testing [describe test all eq neq ok is_false is_none]
 
@@ -331,3 +331,37 @@ describe "core/macros"
                 eq (format "{{}} = {{{}}}" 7) "{} = {7}"
                 eq (format "shape={}" (Rect 2 5)) "shape=(Rect 2 5)"
                 eq (format "nums={}" ([1 2 3].map ToStr.to_str)) "nums=[ 1 2 3 ]"
+
+    describe "try"
+        test "unwraps sequential Results, supports destructuring, and short-circuits on first Error"
+            anno step_parse [Str] (Result Int Str)
+            defn step_parse [s]
+                (s.parse_int).ok_or (format "bad int: {}" s)
+
+            anno step_pair [Int] (Result [Int Int] Str)
+            defn step_pair [n]
+                if (n.> 0) (Ok [n (n.* 2)]) (Error "non-positive")
+
+            anno run_steps [Str Str] (Result Str Str)
+            defn run_steps [a b]
+                try [x     (step_parse a)
+                    ,[p q] (step_pair x)
+                    ,y     (step_parse b)]
+                    Ok (format "{}:{}:{}" p q y)
+
+            let empty_try
+                try []
+                    Ok 99
+
+            let multi_body
+                try [x (step_parse "10")]
+                    let doubled (x.* 2)
+                    Ok (+ doubled 1)
+
+            all
+                eq (run_steps "5" "7") (Ok "5:10:7")
+                eq (run_steps "nope" "7") (Error "bad int: nope")
+                eq (run_steps "-2" "nope") (Error "non-positive")
+                eq (run_steps "5" "bad") (Error "bad int: bad")
+                eq empty_try (Ok 99)
+                eq multi_body (Ok 21)
