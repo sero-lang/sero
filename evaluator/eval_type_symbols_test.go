@@ -89,7 +89,7 @@ defn describe [k]
 
 let t1 (Tag :ok)
 let kw (unwrap t1)
-if (= :a :a) (concat (describe kw) ":" (:id.show)) "fail"
+if (= :a :a) (":".join [(describe kw) (:id.show)]) "fail"
 `
 		p := parser.NewParser(code)
 		p.Parse()

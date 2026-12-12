@@ -67,7 +67,7 @@ let utf8_err_msg
         (Ok s)
             s
         (Error e)
-            concat (e.message) "@" ((e :offset).to_str)
+            "@".join [(e.message) ((e :offset).to_str)]
 let valid_b (raw_ok.unwrap_or ("".to_bytes))
 let sliced ((valid_b.slice 1 4).unwrap_or ("".to_bytes))
 [

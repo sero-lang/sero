@@ -84,7 +84,7 @@ func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
 
 	// Changing signature with new anno + defn in one block (even with a stale pending anno first).
 	assert.Equal(t, "(Fn [Bool] Bool)", evalSession(session, `anno add [Bool] Bool`))
-	assert.Equal(t, "<fn add> : (Fn [Str Str] Str)", evalSession(session, "anno add [Str Str] Str\ndefn add [a b]\n    concat a b"))
+	assert.Equal(t, "<fn add> : (Fn [Str Str] Str)", evalSession(session, "anno add [Str Str] Str\ndefn add [a b]\n    a.concat b"))
 	assert.Equal(t, `"hi lm" : Str`, evalSession(session, `add "hi " "lm"`))
 	assert.Empty(t, session.Env.LocalAnnos())
 
@@ -101,7 +101,7 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	proto1 := "protocol Printable [a]\n    anno show [a] Str\n    anno describe [a Str] Str"
 	assert.Equal(t, "<protocol Printable>", evalSession(session, proto1))
 
-	impl1 := "impl Printable Int\n    msg show [n]\n        concat \"v1:\" (n.to_str)\n    msg describe [n p]\n        concat p (n.to_str)"
+	impl1 := "impl Printable Int\n    msg show [n]\n        \"v1:\".concat (n.to_str)\n    msg describe [n p]\n        p.concat (n.to_str)"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl1))
 
 	// Bind both existential function and first-class protocol method alias before replacing impl.
@@ -112,7 +112,7 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	assert.Equal(t, `"v1:42" : Str`, evalSession(session, `my_show 42`))
 
 	// Replace impl in place; existing render and my_show pointers see v2 immediately!
-	impl2 := "impl Printable Int\n    msg show [n]\n        concat \"v2:\" (n.to_str)\n    msg describe [n p]\n        concat p \"=\" (n.to_str)"
+	impl2 := "impl Printable Int\n    msg show [n]\n        \"v2:\".concat (n.to_str)\n    msg describe [n p]\n        \"=\".join [p (n.to_str)]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl2))
 	assert.Equal(t, `"v2:42" : Str`, evalSession(session, `42.show`))
 	assert.Equal(t, `"v2:42" : Str`, evalSession(session, `render 42`))
@@ -130,7 +130,7 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	assert.Equal(t, `"v2:42" : Str`, evalSession(session, `42.show`))
 
 	// Redefining protocol itself clears stale methods (`describe`) and allows pasting protocol + impl together.
-	redefBoth := "protocol Printable [a]\n    anno show [a] Str\nimpl Printable Int\n    msg show [n]\n        concat \"v3:\" (n.to_str)"
+	redefBoth := "protocol Printable [a]\n    anno show [a] Str\nimpl Printable Int\n    msg show [n]\n        \"v3:\".concat (n.to_str)"
 	assert.Equal(t, "Nil : Nil", evalSession(session, redefBoth))
 	assert.Contains(t, evalSession(session, `42.describe "num"`), "TypeError")
 	assert.Equal(t, `"v3:7" : Str`, evalSession(session, `7.show`))
@@ -138,14 +138,14 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	// Multi-param protocol impl replacement including changing the return type param.
 	mergeProto := "protocol Merge [a b out]\n    anno merge [a b] out"
 	assert.Equal(t, "<protocol Merge>", evalSession(session, mergeProto))
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Merge Str Int Str\n    msg merge [s n]\n        concat s (n.to_str)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Merge Str Int Str\n    msg merge [s n]\n        s.concat (n.to_str)"))
 	assert.Equal(t, `"v2" : Str`, evalSession(session, `"v".merge 2`))
 
 	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Merge Str Int Int\n    msg merge [s n]\n        + n 10"))
 	assert.Equal(t, "12 : Int", evalSession(session, `"v".merge 2`))
 
 	// Macro-generated impl replacement works too (Phase 1 expands before staging).
-	macroDef := "defmacro derive_show [t prefix]\n    `(impl Printable ~t (msg show [x] (concat ~prefix (x.to_str))))"
+	macroDef := "defmacro derive_show [t prefix]\n    `(impl Printable ~t (msg show [x] ((. ~prefix concat) (x.to_str))))"
 	assert.Equal(t, "<macro derive_show>", evalSession(session, macroDef))
 	assert.Equal(t, "Nil : Nil", evalSession(session, `derive_show Int "m1:"`))
 	assert.Equal(t, `"m1:9" : Str`, evalSession(session, `9.show`))
@@ -162,7 +162,7 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        n.to_str"))
 
 	// Define blanket impl on (Box a) with `where (Printable a)`.
-	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    msg show [b]\n        concat \"B1(\" ((b :value).show) \")\""
+	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    msg show [b]\n        \"\".join [\"B1(\" ((b :value).show) \")\"]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, boxImpl1))
 	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
@@ -172,7 +172,7 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
 	// Replacing the blanket impl itself (even with alpha-renamed type variable `x`) succeeds cleanly.
-	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    msg show [b]\n        concat \"B2(\" ((b :value).show) \")\""
+	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    msg show [b]\n        \"\".join [\"B2(\" ((b :value).show) \")\"]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, boxImpl2))
 	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
@@ -192,7 +192,7 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `(User {:age 30 :name "alice"}) : User`, evalSession(session, `let u (User {:name "alice" :age 30})`))
 
 	// Define inherent messages on User.
-	impl1 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        concat prefix \", \" (u :name)\n    anno label [User] Str\n    msg label [u]\n        u :name"
+	impl1 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        \", \".join [prefix (u :name)]\n    anno label [User] Str\n    msg label [u]\n        u :name"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl1))
 	assert.Equal(t, `"hi, alice" : Str`, evalSession(session, `u.greet "hi"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
@@ -204,7 +204,7 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
 	// Redefining a single inherent message updates it while preserving untouched sibling methods.
-	impl2 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        concat prefix \"! \" (u :name)"
+	impl2 := "impl User\n    anno greet [User Str] Str\n    msg greet [u prefix]\n        \"! \".join [prefix (u :name)]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl2))
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
@@ -239,7 +239,7 @@ func TestREPLEnumDefinitionAndImplRedefinition(t *testing.T) {
 	assert.Equal(t, `"red" : Str`, evalSession(session, `c.label`))
 
 	// Successful edit replaces inherent impl.
-	impl2 := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Red\n                \"RED\"\n            (Rgb r _ _)\n                concat \"R=\" (r.to_str)"
+	impl2 := "impl Color\n    anno label [Color] Str\n    msg label [c]\n        match c\n            Red\n                \"RED\"\n            (Rgb r _ _)\n                \"R=\".concat (r.to_str)"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl2))
 	assert.Equal(t, `"RED" : Str`, evalSession(session, `c.label`))
 	assert.Equal(t, `"R=1" : Str`, evalSession(session, `rgb.label`))

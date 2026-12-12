@@ -30,11 +30,11 @@ defn classify [xs]
         (list)
             "empty"
         (list x)
-            concat "one:" (x.to_str)
+            "one:".concat (x.to_str)
         (list x y)
-            concat "two:" (x.to_str) "," (y.to_str)
+            "".join ["two:" (x.to_str) "," (y.to_str)]
         (list x y ..rest)
-            concat "many:" (x.to_str) "," (y.to_str) ":" (rest.to_str)
+            "".join ["many:" (x.to_str) "," (y.to_str) ":" (rest.to_str)]
 
 [ (classify '())
 , (classify (list 7))
@@ -143,9 +143,9 @@ anno tag [Expr] Str
 defn tag [e]
     match e
         [a b]
-            concat "vec:" (a.to_str) "," (b.to_str)
+            "".join ["vec:" (a.to_str) "," (b.to_str)]
         (list a b)
-            concat "list:" (a.to_str) "," (b.to_str)
+            "".join ["list:" (a.to_str) "," (b.to_str)]
         []
             "empty-vec"
         (list)
@@ -171,7 +171,7 @@ defn first_opt [xs]
         (list None .._)
             "none"
         (list (Some v) .._)
-            concat "some:" (v.to_str)
+            "some:".concat (v.to_str)
         _
             "unreachable"
 
@@ -179,11 +179,11 @@ anno head_kind [Expr] Str
 defn head_kind [e]
     match e
         (list (Keyword kw) .._)
-            concat "kw:" (kw.to_str)
+            "kw:".concat (kw.to_str)
         (list (list '. m) ..args)
-            concat "dot:" (m.to_str) ":" (args.to_str)
+            ":".join ["dot" (m.to_str) (args.to_str)]
         (list [k v] .._)
-            concat "pair:" (k.to_str) "=" (v.to_str)
+            "".join ["pair:" (k.to_str) "=" (v.to_str)]
         _
             "other"
 
@@ -241,9 +241,9 @@ anno check [(Union Int (List Int))] Str
 defn check [v]
     match v
         (Int n)
-            concat "int:" (n.to_str)
+            "int:".concat (n.to_str)
         (List xs)
-            concat "list:" (xs.to_str)
+            "list:".concat (xs.to_str)
 
 [ (check 5) (check (list 1 2 3)) ]
 `

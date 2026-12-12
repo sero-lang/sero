@@ -31,12 +31,12 @@ impl Printable (List a)
             None
                 ""
             (Some head)
-                concat (head.show) "," ((cdr xs).show)
+                ",".join [(head.show) ((cdr xs).show)]
 
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" ((b :value).show) ")"
+        "".join ["Box(" ((b :value).show) ")"]
 
 anno show_nested [(Box (List a))] Str
     where (Printable a)
@@ -58,7 +58,7 @@ let s4 ((list (Box {:value "hi"})).show)
 let s5 (show_nested (Box {:value (list 7 8)}))
 let s6 (render_box Box.show (Box {:value 9}))
 let s7 (render_existential (Box {:value (list 1 2)}))
-concat s1 s2 s3 s4 s5 s6 s7
+"".join [s1 s2 s3 s4 s5 s6 s7]
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -84,7 +84,7 @@ impl Printable (List a)
             None
                 ""
             (Some head)
-                concat (head.show) ((cdr xs).show)
+                (head.show).concat ((cdr xs).show)
 
 impl Printable (Box a)
     where (Printable a)
@@ -347,7 +347,7 @@ impl Printable (List a)
             None
                 ""
             (Some head)
-                concat (head.show) ((cdr xs).show)
+                (head.show).concat ((cdr xs).show)
 
 protocol Merge [a b out]
     anno merge [a b] out

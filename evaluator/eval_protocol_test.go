@@ -34,29 +34,29 @@ impl Printable Int
     msg show [n]
         n.to_str
     msg describe [n prefix]
-        concat prefix ": Int(" (n.to_str) ")"
+        "".join [prefix ": Int(" (n.to_str) ")"]
 
 impl Printable Str
     msg show [s]
         s
     msg describe [s prefix]
-        concat prefix ": Str(" s ")"
+        "".join [prefix ": Str(" s ")"]
 
 impl Printable User
     msg show [u]
         u :name
     msg describe [u prefix]
-        concat prefix ": User(" (u :name) ")"
+        "".join [prefix ": User(" (u :name) ")"]
 
 impl Printable UserId
     msg show [id]
-        concat "User#" ((unwrap id).to_str)
+        "User#".concat ((unwrap id).to_str)
     msg describe [id prefix]
-        concat prefix ": " (id.show)
+        ": ".join [prefix (id.show)]
 
 let u (User {:name "Alice" :age 30})
 let id (UserId 42)
-concat (7.describe "n") " | " ("hi".describe "s") " | " (u.describe "u") " | " (id.describe "id")
+" | ".join [(7.describe "n") ("hi".describe "s") (u.describe "u") (id.describe "id")]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -95,7 +95,7 @@ impl Printable SecretId
     msg show [s]
         "***"
 
-concat (42.show) " / " ((SecretId 42).show)
+" / ".join [(42.show) ((SecretId 42).show)]
 `
 		val, err := evalTestCode(t, env, nil, optIn)
 		require.NoError(t, err)
@@ -140,11 +140,11 @@ impl Combinable Int
 
 impl Combinable Str
     msg combine [x y]
-        concat x y
+        x.concat y
     msg is_empty [x]
         = x ""
 
-concat ((10.combine 32).to_str) ":" ("a".combine "b") ":" ((0.is_empty).to_str) ":" (("x".is_empty).to_str)
+":".join [((10.combine 32).to_str) ("a".combine "b") ((0.is_empty).to_str) (("x".is_empty).to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -166,13 +166,13 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (n.to_str)
+        s.concat (n.to_str)
 
 impl Merge Int Str Str
     msg merge [n s]
-        concat (n.to_str) s
+        (n.to_str).concat s
 
-concat ("v".merge 2) "," (3.merge "x")
+",".join [("v".merge 2) (3.merge "x")]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -202,7 +202,7 @@ impl Printable Int
     msg show [n]
         n.to_str
     msg describe [n prefix]
-        concat prefix ":" (n.to_str)
+        ":".join [prefix (n.to_str)]
 `
 		_, err := evalTestCode(t, env, nil, setup)
 		require.NoError(t, err)
@@ -230,7 +230,7 @@ impl Printable Str
     msg show [s]
         s
     msg describe [s prefix]
-        concat prefix ":" s
+        ":".join [prefix s]
 
 "ok".describe "status"
 `
@@ -252,13 +252,13 @@ impl Printable Int
     msg show [n]
         n.to_str
     msg describe [n prefix]
-        concat prefix "=" (n.to_str)
+        "=".join [prefix (n.to_str)]
 
 impl Printable Str
     msg show [s]
         s
     msg describe [s prefix]
-        concat prefix "=" s
+        "=".join [prefix s]
 
 type SecretId Int
 
@@ -270,13 +270,13 @@ anno inspect_val [(Union Int Str SecretId)] Str
 defn inspect_val [v]
     match v
         (Printable p)
-            concat "printable:" (p.show)
+            "printable:".concat (p.show)
         (SecretId s)
             "secret-hidden"
         _
             "other"
 
-concat (render_labeled 99 "n") " | " (render_labeled "hi" "s") " | " (inspect_val 7) " | " (inspect_val (SecretId 7))
+" | ".join [(render_labeled 99 "n") (render_labeled "hi" "s") (inspect_val 7) (inspect_val (SecretId 7))]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -300,13 +300,13 @@ protocol Format [a]
 
 impl Format Good
     msg fmt_val [out]
-        concat "OK:" (unwrap out)
+        "OK:".concat (unwrap out)
 
 impl Format Bad
     msg fmt_val [err_vec]
         match (unwrap err_vec)
             [code msg]
-                concat "ERR(" (code.to_str) ")"
+                "".join ["ERR(" (code.to_str) ")"]
 
 anno make_res [Bool] (Union Bad Good)
 defn make_res [ok]
@@ -314,7 +314,7 @@ defn make_res [ok]
 
 let r1 (make_res true)
 let r2 (make_res false)
-concat (r1.fmt_val) " | " (r2.fmt_val)
+" | ".join [(r1.fmt_val) (r2.fmt_val)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -332,11 +332,11 @@ protocol Printable [a]
 
 defmacro derive_printable [type_name prefix]
     ` + "`" + `(impl Printable ~type_name
-        (msg show [x] (concat ~prefix ((unwrap x).to_str)))
-        (msg describe [x label] (concat label "=" ~prefix ((unwrap x).to_str))))
+        (msg show [x] ("".join [~prefix ((unwrap x).to_str)]))
+        (msg describe [x label] ("".join [label "=" ~prefix ((unwrap x).to_str)])))
 
 defmacro show_pair [a b]
-    ` + "`" + `(concat ((. ~a show)) "+" ((. ~b show)))
+    ` + "`" + `("+".join [((. ~a show)) ((. ~b show))])
 
 type UserId Int
 type OrderId Int
@@ -344,7 +344,7 @@ type OrderId Int
 derive_printable UserId "U#"
 derive_printable OrderId "O#"
 
-concat (show_pair (UserId 1) (OrderId 2)) " | " ((UserId 1).describe "id")
+" | ".join [(show_pair (UserId 1) (OrderId 2)) ((UserId 1).describe "id")]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -391,7 +391,7 @@ defn apply_any_fmt [f x]
     f x
 
 let f Printable.show
-concat (f 10) "," (f "ten") "," (apply_int_fmt Int.show 20) "," (apply_int_fmt Printable.show 21) "," (apply_any_fmt Printable.show "hi")
+",".join [(f 10) (f "ten") (apply_int_fmt Int.show 20) (apply_int_fmt Printable.show 21) (apply_any_fmt Printable.show "hi")]
 `
 		val, err := evalTestCode(t, env, mod, code)
 		require.NoError(t, err)

@@ -98,7 +98,7 @@ impl Describable Str
     msg describe [x]
         "a str"
 
-concat (42.describe) " and " ("hi".describe)
+" and ".join [(42.describe) ("hi".describe)]
 `
 		p := parser.NewParser(code)
 		p.Parse()

@@ -8,7 +8,6 @@
 | `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)`, `(Result t e) where (Eq t) (Eq e)`, `Utf8Error`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `ToStr` | Built-in `protocol ToStr [a]` declaring `anno to_str [a] Str`, pre-implemented for `Int`, `Str` (identity / unquoted), `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, unnamed `Struct`, prelude `(Option a) where (ToStr a)`, `(Result t e) where (ToStr t) (ToStr e)`, `Utf8Error`, `Expr`, and unions whose variants satisfy `ToStr`; extensible via `impl ToStr MyType` or `derive [ToStr]` (`x.to_str`, `ToStr.to_str`) |
-| `concat` | `(Fn [..Str] Str)` — string concatenation |
 | `List.count` | `(Fn [(List a)] Int)` — number of elements in a list (`xs.count`) |
 | `List.nth` | `(Fn [(List a) Int] (Option a))` — indexed lookup (`xs.nth i`; `None` if out of bounds) |
 | `List.first` / `rest` / `last` | `(Fn [(List a)] (Option a))` / `(Fn [(List a)] (List a))` / `(Fn [(List a)] (Option a))` — head, tail (`'()` on empty), and last element |
@@ -43,7 +42,7 @@
 | `Str.upper_case` / `lower_case` | `(Fn [Str] Str)` — uppercase / lowercase conversion |
 | `Str.concat` | `(Fn [Str Str] Str)` — binary string concatenation (`a.concat b`) |
 | `Str.index_of` | `(Fn [Str Str] (Option Int))` — rune index of first occurrence (`None` if absent) |
-| `Str.join` | `(Fn [Str (Vec Str)] Str)` — join a vector of strings with receiver separator (`",".join xs`) |
+| `Str.join` | `(Fn [Str (Vec Str)] Str)` — join a vector of strings with receiver separator (`",".join xs`, `"".join [a b c]`) |
 | `Str.reverse` | `(Fn [Str] Str)` — Unicode rune-safe string reversal |
 | `Str.parse_int` | `(Fn [Str] (Option Int))` — strict base-10 integer parse (`None` on invalid input or overflow) |
 | `Str.to_bytes` | `(Fn [Str] Bytes)` — UTF-8 byte representation of a string |
@@ -74,7 +73,7 @@
 
 ## Auto-Imported from `core/` in the REPL
 
-- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `concat`), `try` (monadic `Result` short-circuiting bindings mirroring `local`)
+- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `"".join`), `try` (monadic `Result` short-circuiting bindings mirroring `local`)
 - **Prelude Types & Protocols** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Utf8Error`, `Eq` (`=`), `ToStr` (`to_str`)
 - **Protocols** ([core/empty.x](../../core/empty.x), [core/list.x](../../core/list.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, `Bytes`, and unnamed `Struct`)
 

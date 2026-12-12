@@ -35,20 +35,20 @@ let oob_neg (orig.assoc neg_one 99)
 let oob_hi (orig.assoc 10 99)
 
 ; Verify orig was never mutated by conj or assoc, and branching conjs do not alias
-let immut (concat (orig.to_str) "|" (pushed.to_str) "|" (pushed2.to_str) "|" (updated.to_str) "|" (oob_neg.to_str) "|" (oob_hi.to_str))
+let immut ("|".join [(orig.to_str) (pushed.to_str) (pushed2.to_str) (updated.to_str) (oob_neg.to_str) (oob_hi.to_str)])
 
 ; count, nth, empty? across empty and non-empty vectors
 let empty_vec []
-let checks (concat
-    ((orig.count).to_str) ":"
-    ((empty_vec.count).to_str) ":"
-    ((orig.empty?).to_str) ":"
-    ((empty_vec.empty?).to_str) ":"
-    ((orig.nth 0).to_str) ":"
-    ((orig.nth 2).to_str) ":"
-    ((orig.nth neg_one).to_str) ":"
-    ((orig.nth 3).to_str) ":"
-    ((empty_vec.nth 0).to_str))
+let checks (":".join [
+    ((orig.count).to_str)
+    ((empty_vec.count).to_str)
+    ((orig.empty?).to_str)
+    ((empty_vec.empty?).to_str)
+    ((orig.nth 0).to_str)
+    ((orig.nth 2).to_str)
+    ((orig.nth neg_one).to_str)
+    ((orig.nth 3).to_str)
+    ((empty_vec.nth 0).to_str)])
 
 ; Unbound, bound, pipeline, and bare 0-arg invocations
 let conj_orig orig.conj
@@ -65,7 +65,7 @@ let bare_bound_empty
 let piped (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
 let piped2 (-> [1 2] (Vec.conj 3) (Vec.empty?))
 
-concat immut " || " checks " || " ((conj_orig 50).to_str) ":" (bare_count.to_str) ":" (bare_bound_count.to_str) ":" (bare_empty.to_str) ":" (bare_bound_empty.to_str) ":" (piped.to_str) ":" (piped2.to_str)
+" || ".join [immut checks (":".join [((conj_orig 50).to_str) (bare_count.to_str) (bare_bound_count.to_str) (bare_empty.to_str) (bare_bound_empty.to_str) (piped.to_str) (piped2.to_str)])]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -146,7 +146,7 @@ let b_full (Box {:items [1 2]})
 let xs (Ints [5 6])
 let xs2 (Ints.conj xs 7)
 
-concat (counts.to_str) "|" (empties.to_str) "|" (vec_empties.to_str) "|" ((is_empty_any []).to_str) "|" ((is_empty_any [1]).to_str) "|" ((is_empty_any b_empty).to_str) "|" ((is_empty_any b_full).to_str) "|" ((Ints.count xs2).to_str) ":" (xs2.to_str)
+"|".join [(counts.to_str) (empties.to_str) (vec_empties.to_str) ((is_empty_any []).to_str) ((is_empty_any [1]).to_str) ((is_empty_any b_empty).to_str) ((is_empty_any b_full).to_str) (":".join [((Ints.count xs2).to_str) (xs2.to_str)])]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -205,7 +205,7 @@ protocol Printable [a]
     anno show [a] Str
 impl Printable Int
     msg show [n]
-        concat "#" (n.to_str)
+        "#".concat (n.to_str)
 
 anno inc [Int] Int
 defn inc [x] (+ x 1)

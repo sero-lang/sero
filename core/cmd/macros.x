@@ -12,9 +12,9 @@ defn build_cmd_ast [tokens]
             (Str s)
                 s
             (list '. first_part)
-                concat "." (lit_str first_part)
+                ".".concat (lit_str first_part)
             (list '. first_part second_part .._)
-                concat (lit_str first_part) "." (lit_str second_part)
+                ".".join [(lit_str first_part) (lit_str second_part)]
             other
                 other.to_str
 

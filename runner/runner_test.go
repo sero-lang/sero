@@ -185,18 +185,18 @@ defmacro defcmd [cmd_name ..clauses]
                         None
                             first.upper_case
                         (Some rest)
-                            concat (first.upper_case) rest
+                            (first.upper_case).concat rest
     let pad_right
         fn [self s width]
             if ((s.count).< width)
-                self self (concat s " ") width
+                self self (s.concat " ") width
                 s
 
     let cmd_str (cmd_name.to_str)
-    let struct_sym (Symbol (concat (capitalize_str cmd_str) "Opts"))
-    let parse_sym (Symbol (concat "parse_" cmd_str))
-    let help_sym (Symbol (concat cmd_str "_help"))
-    let run_sym (Symbol (concat "run_" cmd_str))
+    let struct_sym (Symbol ((capitalize_str cmd_str).concat "Opts"))
+    let parse_sym (Symbol ("parse_".concat cmd_str))
+    let help_sym (Symbol (cmd_str.concat "_help"))
+    let run_sym (Symbol ("run_".concat cmd_str))
     let opts_tmp (gensym "opts")
 
     let find_doc
@@ -279,16 +279,16 @@ defmacro defcmd [cmd_name ..clauses]
                     let label
                         match short_sym
                             None
-                                concat "    " flag_name
+                                "    ".concat flag_name
                             (Some s)
-                                concat "  " (s.to_str) ", " flag_name
-                    concat (pad_right pad_right label 16) fdoc "\n" (self self (fs.rest))
+                                "".join ["  " (s.to_str) ", " flag_name]
+                    "".join [(pad_right pad_right label 16) fdoc "\n" (self self (fs.rest))]
 
     let build_step_if
         fn [self fs tok_sym next_sym acc_sym idx_sym loop_sym]
             match (fs.first)
                 None
-                    ` + "`" + `(Error (concat "unknown flag: " ~tok_sym))
+                    ` + "`" + `(Error ("unknown flag: ".concat ~tok_sym))
                 (Some f)
                     let flag_name ((unwrap_some (f.first)).to_str)
                     let flag_type (unwrap_some ((f.rest).first))
@@ -302,7 +302,7 @@ defmacro defcmd [cmd_name ..clauses]
                                 ""
                             (Some s)
                                 s.to_str
-                    let eq_prefix (concat flag_name "=")
+                    let eq_prefix (flag_name.concat "=")
                     let match_flag
                         if (= short_str "")
                             ` + "`" + `(= ~tok_sym ~flag_name)
@@ -319,21 +319,21 @@ defmacro defcmd [cmd_name ..clauses]
                                         (None (Error "bad flag"))
                                         ((Some [k v])
                                             (match ((. v parse_int))
-                                                (None (Error (concat "invalid int for " ~flag_name ": " v)))
+                                                (None (Error ("".join ["invalid int for " ~flag_name ": " v])))
                                                 ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
                                     ~rest_expr)
                             ` + "`" + `(if ~match_flag
                                 (match ~next_sym
-                                    (None (Error (concat "missing value for " ~flag_name)))
+                                    (None (Error ("missing value for ".concat ~flag_name)))
                                     ((Some raw)
                                         (match ((. raw parse_int))
-                                            (None (Error (concat "invalid int for " ~flag_name ": " raw)))
+                                            (None (Error ("".join ["invalid int for " ~flag_name ": " raw])))
                                             ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
                                 ~eq_branch)
 
     let struct_body (Struct (build_struct_fields build_struct_fields flags))
     let default_body (Struct (build_defaults build_defaults flags))
-    let help_str (concat "Usage: " cmd_str " [flags]\n\n" doc_text "\n\nFlags:\n" (build_help_lines build_help_lines flags))
+    let help_str ("".join ["Usage: " cmd_str " [flags]\n\n" doc_text "\n\nFlags:\n" (build_help_lines build_help_lines flags)])
     let step_body (build_step_if build_step_if flags 'tok 'next 'acc 'i 'step)
 
     ` + "`" + `(do
@@ -362,7 +362,7 @@ defmacro defcmd [cmd_name ..clauses]
                     (exit 0))
                 (match (~parse_sym argv)
                     ((Error msg)
-                        (eprintln (concat "error: " msg))
+                        (eprintln ("error: ".concat msg))
                         (exit 2))
                     ((Ok ~opts_tmp)
                         ((fn [(~struct_sym ~run_param)] ~..run_body) ~opts_tmp))))))

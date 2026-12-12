@@ -107,7 +107,7 @@ let num
         (Ok _)
             0
 
-concat name ":" ((u :age).to_str) ":" (num.to_str) ":" (eq1.to_str) ":" (eq2.to_str) ":" (eq3.to_str) ":" (eq4.to_str)
+":".join [name ((u :age).to_str) (num.to_str) (eq1.to_str) (eq2.to_str) (eq3.to_str) (eq4.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -152,7 +152,7 @@ defn and_then [f r]
 
 anno shout [Str] Str
 defn shout [s]
-    concat s "!"
+    s.concat "!"
 
 anno check [Bool] (Result Str Str)
 defn check [flag]
@@ -162,17 +162,17 @@ anno render [(Result Str Str)] Str
 defn render [r]
     match r
         (Error e)
-            concat "ERR:" e
+            "ERR:".concat e
         (Ok s)
-            concat "OK:" s
+            "OK:".concat s
 
 anno render_ok_first [(Result Str Str)] Str
 defn render_ok_first [r]
     match r
         (Ok s)
-            concat "OK:" s
+            "OK:".concat s
         (Error e)
-            concat "ERR:" e
+            "ERR:".concat e
 
 struct IoErr {:path Str}
 struct ParseErr {:line Int}
@@ -191,13 +191,13 @@ defn show_chain [r]
         (Error e)
             match e
                 (IoErr ie)
-                    concat "IO:" (ie :path)
+                    "IO:".concat (ie :path)
                 (ParseErr pe)
-                    concat "PARSE:" ((pe :line).to_str)
+                    "PARSE:".concat ((pe :line).to_str)
         (Ok n)
-            concat "NUM:" (n.to_str)
+            "NUM:".concat (n.to_str)
 
-concat (render (map_ok shout (check true))) " | " (render (map_ok shout (check false))) " | " (render_ok_first (check true)) " | " (render_ok_first (check false)) " | " (show_chain (and_then step2 (step1 true))) " | " (show_chain (and_then step2 (step1 false)))
+" | ".join [(render (map_ok shout (check true))) (render (map_ok shout (check false))) (render_ok_first (check true)) (render_ok_first (check false)) (show_chain (and_then step2 (step1 true))) (show_chain (and_then step2 (step1 false)))]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -215,7 +215,7 @@ match (get_cfg true)
     (Error msg)
         msg
     (Ok cfg)
-        concat (cfg :host) ":" ((cfg :port).to_str)
+        ":".join [(cfg :host) ((cfg :port).to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -257,7 +257,7 @@ let tag_val (Tag "hi")
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `concat (unwrap tag_val) ":" ((+ (b :value) 1).to_str)`)
+		val, err := evalTestCode(t, env, nil, `":".join [(unwrap tag_val) ((+ (b :value) 1).to_str)]`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

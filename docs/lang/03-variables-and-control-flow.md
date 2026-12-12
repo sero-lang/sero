@@ -80,7 +80,7 @@ cond
 
 ->> (list 1 2 3)
     map Int.show
-    reduce concat ""
+    reduce (fn [a b] (a.concat b)) ""
 ```
 
 Inside `->`, leading `.msg` steps desugar directly to bound receiver message sends (`(.push_arg "-s")` → `((. x push_arg) "-s")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.msg` without an attached receiver is rejected statically by the typechecker.

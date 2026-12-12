@@ -19,7 +19,7 @@ match v
     (Int n)
         + n 1
     (Str s)
-        concat "str: " s
+        "str: ".concat s
 ```
 
 Vector destructuring:
@@ -62,7 +62,7 @@ defn check_status [status]
 
 match (check_status "ok")
     (Error e)
-        concat "error: " e
+        "error: ".concat e
     (Ok val)
         val
 ```

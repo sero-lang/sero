@@ -35,7 +35,7 @@ let (User {:age age}) (User {:name "bob" :age 5 :profile (Profile {:city "Rome"}
 let [k v] ["env" "prod"]
 let (Flags items) (Flags ["v" "q"])
 let _ (+ x y)
-concat n ":" c ":" k "=" v ":" ((+ x y age (items.count)).to_str)
+"".join [n ":" c ":" k "=" v ":" ((+ x y age (items.count)).to_str)]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "alice:Paris:env=prod:37", got.String())
@@ -131,22 +131,19 @@ anno describe_res [Res] Str
 defn describe_res [r]
     match r
         (Error {:kind :not_found :msg m})
-            concat "404:" m
+            "404:".concat m
         (Error {:msg m})
-            concat "ERR:" m
+            "ERR:".concat m
         (Ok {:code 0 :stdout s})
-            concat "OK:" s
+            "OK:".concat s
         (Ok (Output {:code c :stdout s}))
-            concat "FAIL:" (c.to_str) ":" s
+            ":".join ["FAIL" (c.to_str) s]
 
-concat
-    , (describe_res (Error (MyErr {:kind :not_found :msg "cmd"})))
-    , "|"
-    , (describe_res (Error (MyErr {:kind :timeout :msg "slow"})))
-    , "|"
-    , (describe_res (Ok (Output {:code 0 :stdout "hi"})))
-    , "|"
-    , (describe_res (Ok (Output {:code 2 :stdout "oops"})))
+"|".join
+    , [(describe_res (Error (MyErr {:kind :not_found :msg "cmd"})))
+      , (describe_res (Error (MyErr {:kind :timeout :msg "slow"})))
+      , (describe_res (Ok (Output {:code 0 :stdout "hi"})))
+      , (describe_res (Ok (Output {:code 2 :stdout "oops"})))]
 `
 	got := mustEvalDestructure(t, code, env)
 	assert.Equal(t, "404:cmd|ERR:slow|OK:hi|FAIL:2:oops", got.String())
@@ -229,10 +226,10 @@ let rebuilt (User raw)
 let first_entry
     match ((raw.entries).first)
         (Some [k (Int v)])
-            concat "(Some [ " (k.to_str) " " (v.to_str) " ])"
+            "".join ["(Some [ " (k.to_str) " " (v.to_str) " ])"]
         _
             "none"
-concat (raw :name) ":" ((raw :age).to_str) ":" ((raw_box :val).to_str) ":" ((= raw (unwrap rebuilt)).to_str) ":" first_entry
+":".join [(raw :name) ((raw :age).to_str) ((raw_box :val).to_str) ((= raw (unwrap rebuilt)).to_str) first_entry]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, `alice:30:42:true:(Some [ :age 30 ])`, got.String())
@@ -253,7 +250,7 @@ protocol Labelable [a]
 
 impl Labelable User
     msg label [{:name n :profile {:city c}}]
-        concat n "@" c
+        "@".join [n c]
 
 impl Flags
     anno count_all [Flags] Int
@@ -262,7 +259,7 @@ impl Flags
 
 anno summarize [User [Str Int] (Tag Str) Str ..Int] Str
 defn summarize [(User {:name n}) [k v] (Tag t) _ ..rest]
-    concat n "|" k "=" (v.to_str) "|" t "|" (rest.to_str)
+    "".join [n "|" k "=" (v.to_str) "|" t "|" (rest.to_str)]
 
 anno map_list [(Fn [a] b) (List a)] (List b)
 defn map_list [f xs]
@@ -275,16 +272,16 @@ defn map_list [f xs]
 struct Handler {:on_user (Fn [User] Str)}
 
 let u (User {:name "ada" :profile (Profile {:city "London"})})
-let h (Handler {:on_user (fn [{:name n :profile {:city c}}] (concat n " in " c))})
+let h (Handler {:on_user (fn [{:name n :profile {:city c}}] (" in ".join [n c]))})
 let fl (Flags ["v" "q"])
 let from_defn (summarize u ["port" 8080] (Tag "prod") "skip" 1 2)
 let from_proto (u.label)
 let from_inherent (fl.count_all)
-let from_hof (map_list (fn [(Tag s)] (concat "#" s)) (list (Tag "a") (Tag "b")))
-let from_iife (-> u (fn [{:name n}] (concat "hi:" n)))
+let from_hof (map_list (fn [(Tag s)] ("#".concat s)) (list (Tag "a") (Tag "b")))
+let from_iife (-> u (fn [{:name n}] ("hi:".concat n)))
 let from_handler ((h :on_user) u)
 let from_var_iife ((fn [_ ..xs] (xs.to_str)) "ignored" 7 8)
-concat from_defn " / " from_proto " / " (from_inherent.to_str) " / " (from_hof.to_str) " / " from_iife " / " from_handler " / " from_var_iife
+" / ".join [from_defn from_proto (from_inherent.to_str) (from_hof.to_str) from_iife from_handler from_var_iife]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "ada|port=8080|prod|( 1 2 ) / ada@London / 2 / ( #a #b ) / hi:ada / ada in London / ( 7 8 )", got.String())

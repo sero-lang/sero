@@ -20,13 +20,6 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.AIntType,
 		},
 	})
-	env.SetReplace("concat", Binding{
-		Kind: BindValue,
-		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AStrType}},
-			ReturnType: ast.AStrType,
-		},
-	})
 	eqProto := env.BuiltinEqProtocol()
 	env.SetReplace("=", Binding{
 		Kind: BindValue,
@@ -148,7 +141,7 @@ defn bad [x]
 		code := `
 anno greet [Str] Int
 defn greet [name]
-    concat "hi " name
+    "hi ".concat name
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
@@ -179,7 +172,7 @@ fetch "ok"
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
     if (= k "ok") (Ok "data") (Error "fail")
-concat "res: " (fetch "ok")
+"res: ".concat (fetch "ok")
 `
 		_, err = checkCode(t, bad)
 		require.Error(t, err)
@@ -277,7 +270,7 @@ apply_int to_str 41
 let pair [10 "ten"]
 match pair
     [n s]
-        concat s ": " ((+ n 1).to_str)
+        ": ".join [s ((+ n 1).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)

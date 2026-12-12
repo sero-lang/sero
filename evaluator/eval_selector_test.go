@@ -20,10 +20,10 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) "(" ((u :age).to_str) ")"
+        "".join [(u :name) "(" ((u :age).to_str) ")"]
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix sep (u.label)
+        "".join [prefix sep (u.label)]
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -43,13 +43,13 @@ defn join [xs]
                 None
                     head
                 (Some _)
-                    concat head "," (join (xs.rest))
+                    ",".join [head (join (xs.rest))]
 
 let a (User {:name "alice" :age 30})
 let b (User {:name "bob" :age 25})
 let greet_a a.greet
 let labels (join (map User.label (list a b)))
-concat (a.greet "hi") " | " (greet_a "yo") " | " labels
+" | ".join [(a.greet "hi") (greet_a "yo") labels]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -64,10 +64,10 @@ struct User {:id Int :username Str}
 impl User
     anno username [User] Str
     msg username [u]
-        concat "@" (u :username)
+        "@".concat (u :username)
 
 let u (User {:id 1 :username "blah"})
-concat ((u :id).to_str) "|" (u :username) "|" (u.username)
+"|".join [((u :id).to_str) (u :username) (u.username)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -89,8 +89,8 @@ impl (Box t)
 
 let b1 (Box {:val 20})
 let b2 (b1.map_box (fn [x] (+ x 22)))
-let b3 (b2.map_box (fn [x] (concat "n=" (x.to_str))))
-concat ((b1.get).to_str) "|" ((b2.get).to_str) "|" (b3.get)
+let b3 (b2.map_box (fn [x] ("n=".concat (x.to_str))))
+"|".join [((b1.get).to_str) ((b2.get).to_str) (b3.get)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -109,8 +109,8 @@ let u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
 
 let u1_updated ((u1 :name "bob") :profile ((u1 :profile) :city "Tokyo"))
 
-let btn (Button {:label "Save" :on_click (fn [arg] (concat "saved:" arg))})
-concat (u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_updated :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))
+let btn (Button {:label "Save" :on_click (fn [arg] ("saved:".concat arg))})
+"".join [(u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_updated :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -130,7 +130,7 @@ defn filter [pred xs]
 
 let eq1 1.=
 let ones (filter 1.= (list 1 2 1 3 1))
-concat ((1.= 1).to_str) ":" ((1.= 2).to_str) ":" (("a".= "a").to_str) ":" ((eq1 1).to_str) ":" (ones.to_str)
+":".join [((1.= 1).to_str) ((1.= 2).to_str) (("a".= "a").to_str) ((eq1 1).to_str) (ones.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -154,7 +154,7 @@ impl Display Int
 
 impl Debug Str
     msg fmt [s]
-        concat "[" s "]"
+        "".join ["[" s "]"]
 
 impl Display User
     msg fmt [u]
@@ -162,10 +162,10 @@ impl Display User
 
 impl Debug User
     msg fmt [u]
-        concat "User(" (u :name) ")"
+        "".join ["User(" (u :name) ")"]
 
 let u (User {:name "alice"})
-concat (42.fmt) "|" ("hi".fmt) "|" (Display.fmt u) "|" (Debug.fmt u)
+"|".join [(42.fmt) ("hi".fmt) (Display.fmt u) (Debug.fmt u)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -197,7 +197,7 @@ func TestSelectorCrossModuleMessages(t *testing.T) {
 
 impl Printable Int
     msg show [n]
-        concat "Int#" (n.to_str)
+        "Int#".concat (n.to_str)
 `
 	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.x"), []byte(protoSrc), 0644))
 
@@ -208,11 +208,11 @@ struct User {:name Str}
 impl User
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix " " (u :name)
+        " ".join [prefix (u :name)]
 
 impl Printable User
     msg show [u]
-        concat "User:" (u :name)
+        "User:".concat (u :name)
 
 struct Box [t] {:val t}
 
@@ -247,7 +247,7 @@ defn map [f xs]
 let u1 (User {:name "alice"})
 let u2 (User {:name "bob"})
 let shown (map User.show (list u1 u2))
-concat (u1.greet "hi") " | " (u1.show) " | " (shown.to_str)
+" | ".join [(u1.greet "hi") (u1.show) (shown.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -273,12 +273,12 @@ defn describe_shape [s]
         m/Point
             "pt"
         (m/Circle r)
-            concat "r=" (r.to_str)
+            "r=".concat (r.to_str)
 
 let u (m/make_user "alice")
 let b (m/Box {:val u})
 let piped (c/-> 10 (.+ 5))
-concat (read_user u) "|" ((b :val).show) "|" ((b.get).show) "|" (m/User.greet u "yo") "|" (42.show) "|" (p/Printable.show 7) "|" (describe_shape m/Point) "|" (describe_shape (m/Circle 9)) "|" (piped.to_str)
+"|".join [(read_user u) ((b :val).show) ((b.get).show) (m/User.greet u "yo") (42.show) (p/Printable.show 7) (describe_shape m/Point) (describe_shape (m/Circle 9)) (piped.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

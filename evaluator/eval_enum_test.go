@@ -92,7 +92,7 @@ impl Show (Opt a)
             Vacant
                 "Vacant"
             (Full v)
-                concat "Full(" (v.show) ")"
+                "".join ["Full(" (v.show) ")"]
 
 let a (Vacant.unwrap_or 5)
 let b ((Full 12).unwrap_or 0)

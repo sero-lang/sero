@@ -170,9 +170,9 @@ defmacro derive [protos def_form]
                        xs (gen_syms v_payloads "x")
                        pat (xs.conj v_name)
                        payload_parts (build_tostr_enum_parts xs)
-                       open_lit (concat "(" v_label " ")
+                       open_lit ("".join ["(" v_label " "])
                        all_parts ((payload_parts.concat (list ")")).conj open_lit)]
-                    (build_tostr_enum_clauses rest).conj `(~pat (concat ~..all_parts))
+                    (build_tostr_enum_clauses rest).conj `(~pat ("".join [~..all_parts]))
             (list v_name ..rest)
                 local [v_label (v_name.to_str)]
                     (build_tostr_enum_clauses rest).conj `(~v_name ~v_label)
@@ -183,7 +183,7 @@ defmacro derive [protos def_form]
             (list)
                 list "})"
             (list [kw _] ..rest)
-                local [prefix (if is_first (concat "{" (kw.to_str) " ") (concat " " (kw.to_str) " "))
+                local [prefix (if is_first ("".join ["{" (kw.to_str) " "]) ("".join [" " (kw.to_str) " "]))
                        tail (build_tostr_struct_fields recv rest false)]
                     (tail.conj `((. ToStr to_str) (~recv ~kw))).conj prefix
             (list _ ..rest)
@@ -201,14 +201,14 @@ defmacro derive [protos def_form]
                     (Some (Struct fields_ast))
                         local [entries (fields_ast.entries)]
                             if (= (entries.count) 0)
-                                (concat "(" type_label " {})")
+                                ("".join ["(" type_label " {})"])
                                 local [field_parts (build_tostr_struct_fields a entries true)
-                                       all_parts (field_parts.conj (concat "(" type_label " "))]
-                                    `(concat ~..all_parts)
+                                       all_parts (field_parts.conj ("".join ["(" type_label " "]))]
+                                    `("".join [~..all_parts])
                     _
-                        (concat "(" type_label " {})")
+                        ("".join ["(" type_label " {})"])
             else
-                `(concat ~(concat "(" type_label " ") ((. ToStr to_str) (unwrap ~a)) ")")
+                `("".join [~("".join ["(" type_label " "]) ((. ToStr to_str) (unwrap ~a)) ")"])
 
     anno build_impl [Expr] Expr
     defn build_impl [proto]
@@ -234,7 +234,7 @@ defmacro derive [protos def_form]
                         local [where_form ((map_constraints 'ToStr param_list).conj 'where)]
                             `(impl ToStr ~target ~where_form ~msg_form)
             else
-                __macro_error (concat "derive: unsupported protocol " (proto.to_str))
+                __macro_error ("derive: unsupported protocol ".concat (proto.to_str))
 
     anno build_all [Int] (List Expr)
     defn build_all [i]
@@ -267,16 +267,16 @@ defmacro format [tmpl ..args]
                                     (list single)
                                         single
                                     _
-                                        `(concat ~..final_parts)
+                                        `("".join [~..final_parts])
                         _
-                            __macro_error (concat "format: too many arguments (" ((rem_args.count).to_str) " unused)")
+                            __macro_error ("".join ["format: too many arguments (" ((rem_args.count).to_str) " unused)"])
                     local [ch ((s.subs i (+ i 1)).unwrap_or "")
                            next_ch (if ((+ i 1).< n) ((s.subs (+ i 1) (+ i 2)).unwrap_or "") "")]
                         cond
                             (= ch "{")
                                 cond
                                     (= next_ch "{")
-                                        scan (+ i 2) (concat buf "{") parts rem_args
+                                        scan (+ i 2) (buf.concat "{") parts rem_args
                                     (= next_ch "}")
                                         match rem_args
                                             (list)
@@ -289,10 +289,10 @@ defmacro format [tmpl ..args]
                                         __macro_error "format: unmatched '{' in format string (use '{{' for a literal '{')"
                             (= ch "}")
                                 if (= next_ch "}")
-                                    scan (+ i 2) (concat buf "}") parts rem_args
+                                    scan (+ i 2) (buf.concat "}") parts rem_args
                                     __macro_error "format: unmatched '}' in format string (use '}}' for a literal '}')"
                             else
-                                scan (+ i 1) (concat buf ch) parts rem_args
+                                scan (+ i 1) (buf.concat ch) parts rem_args
             scan 0 "" '() args
         _
             __macro_error "format: first argument must be a string literal"

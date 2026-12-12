@@ -23,7 +23,7 @@ func TestEvalComments(t *testing.T) {
 anno greet [Str] Str ; signature
 defn greet [name]
     ; body comment
-    concat "Hello " name ; build greeting
+    "Hello ".concat name ; build greeting
 ; call it
 greet "lm"
 `,
@@ -52,7 +52,7 @@ xs
 		},
 		{
 			name:     "semicolon inside a string is kept",
-			code:     `concat "a;" "b" ; joins`,
+			code:     `"a;".concat "b" ; joins`,
 			expected: "a;b",
 		},
 	}

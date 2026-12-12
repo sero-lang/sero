@@ -66,7 +66,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Built-in `ToStr` protocol, `format` macro, & `core/io`:**
   - `protocol ToStr [a]` with `anno to_str [a] Str`, Go-backed built-in impls for primitives (`Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`), `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, `(Option a) where (ToStr a)`, `(Result t e) where (ToStr t) (ToStr e)`, unnamed `Struct`, `Expr`, and unions whose variants satisfy `ToStr`.
   - Nominal `struct`/`type`/`enum` opt in via `impl ToStr MyType` or `derive [ToStr]` (`derive [Eq ToStr]`).
-  - Pure `format` macro in `core/macros.x` (auto-imported in REPL) validates `{}` placeholder counts at Phase 1 and expands to static `(arg.to_str)` calls + `concat`.
+  - Pure `format` macro in `core/macros.x` (auto-imported in REPL) validates `{}` placeholder counts at Phase 1 and expands to static `(arg.to_str)` calls + `"".join`.
   - Explicit I/O writers (`print`, `println`, `eprint`, `eprintln : (Fn [Str] Nil)`) live in `core/io`, replacing global variadic `str`/`print`/`println` and `core/os` `eprint`/`eprintln`.
 
 ---

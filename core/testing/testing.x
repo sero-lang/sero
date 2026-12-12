@@ -198,7 +198,7 @@ defn prefix_all [prefix fs]
         None
             '()
         (Some head)
-            (prefix_all prefix (fs.rest)).conj (Failure {:msg (concat prefix ": " (head :msg)) :line (head :line) :col (head :col)})
+            (prefix_all prefix (fs.rest)).conj (Failure {:msg (": ".join [prefix (head :msg)]) :line (head :line) :col (head :col)})
 
 ;; Prefixes every failure message in a Check with msg.
 anno label [Str Check] Check
@@ -227,7 +227,7 @@ anno join_path [Str Str] Str
 defn join_path [prefix name]
     if (= prefix "")
         name
-        concat prefix "/" name
+        "/".join [prefix name]
 
 anno map_concat [(Fn [a] (List b)) (List a)] (List b)
 defn map_concat [f xs]

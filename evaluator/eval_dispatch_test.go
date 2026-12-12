@@ -94,22 +94,22 @@ anno join_with_prefix [Str ..Str] Str
 defn join_with_prefix [prefix ..parts]
     match (parts.first)
         (Some first)
-            concat prefix ":" first
+            ":".join [prefix first]
         None
             prefix
 
-concat ((+).to_str) "," (concat) "," ((head_or_zero 9 8 7).to_str) "," (join_with_prefix "tag" "a" "b") "," (join_with_prefix "empty")
+",".join [((+).to_str) ("".join []) ((head_or_zero 9 8 7).to_str) (join_with_prefix "tag" "a" "b") (join_with_prefix "empty")]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
 		assert.Equal(t, "0,,9,tag:a,empty", val.String())
 	})
 
-	t.Run("legacy global str, print, and println builtins are removed in favor of ToStr and core/io", func(t *testing.T) {
+	t.Run("legacy global str, print, println, and concat builtins are removed in favor of ToStr, Str.join, and core/io", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		val, err := evalTestCode(t, env, nil, `concat "n=" (42.to_str)`)
+		val, err := evalTestCode(t, env, nil, `"".join ["n=" (42.to_str)]`)
 		require.NoError(t, err)
 		assert.Equal(t, "n=42", val.String())
 		assert.Equal(t, ast.AStrType, val.GetType())
@@ -120,6 +120,12 @@ concat ((+).to_str) "," (concat) "," ((head_or_zero 9 8 7).to_str) "," (join_wit
 		assert.False(t, hasPrint)
 		_, hasPrintln := env.Get("println")
 		assert.False(t, hasPrintln)
+		_, hasConcat := env.Get("concat")
+		assert.False(t, hasConcat)
+
+		_, err = evalTestCode(t, env, nil, `concat "a" "b"`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "Undeclared function concat")
 	})
 
 	t.Run("arity errors caught without panics", func(t *testing.T) {

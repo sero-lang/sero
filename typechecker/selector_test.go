@@ -30,7 +30,7 @@ impl User
         u :name
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix ", " (u.label)
+        ", ".join [prefix (u.label)]
 
 let u (User {:name "alice" :age 30})
 u.greet "hello"
@@ -167,9 +167,9 @@ struct User {:name Str}
 impl User
     anno name [User] Str
     msg name [u]
-        concat "@" (u :name)
+        "@".concat (u :name)
 let u (User {:name "alice"})
-concat (u :name) ":" (u.name)
+":".join [(u :name) (u.name)]
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, codeInherent)
 		require.NoError(t, err)
@@ -181,9 +181,9 @@ protocol Named [a]
     anno name [a] Str
 impl Named User
     msg name [u]
-        concat "#" (u :name)
+        "#".concat (u :name)
 let u (User {:name "alice"})
-concat (u :name) ":" (u.name)
+":".join [(u :name) (u.name)]
 `
 		got, err = checkSelectorCode(t, newTestTypeEnv(), nil, codeProto)
 		require.NoError(t, err)
@@ -246,10 +246,10 @@ impl Display User
 
 impl Debug User
     msg fmt [u]
-        concat "User(" (u :name) ")"
+        "".join ["User(" (u :name) ")"]
 
 let u (User {:name "alice"})
-concat (42.fmt) "|" ("hi".fmt) "|" (Display.fmt u) "|" (Debug.fmt u)
+"|".join [(42.fmt) ("hi".fmt) (Display.fmt u) (Debug.fmt u)]
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, codeOK)
 		require.NoError(t, err)
@@ -268,7 +268,7 @@ impl Display User
 
 impl Debug User
     msg fmt [u]
-        concat "User(" (u :name) ")"
+        "".join ["User(" (u :name) ")"]
 
 let u (User {:name "alice"})
 u.fmt
@@ -382,7 +382,7 @@ impl User
         u :name
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix (u :name)
+        prefix.concat (u :name)
 
 protocol Show [a]
     anno show [a] Str
@@ -408,13 +408,13 @@ defn take_int_show [f]
     f 99
 
 let u (User {:name "alice"})
-let btn (Button {:on_click (fn [s] (concat "clicked:" s))})
-let btn2 (btn :on_click (fn [s] (concat "updated:" s)))
+let btn (Button {:on_click (fn [s] ("clicked:".concat s))})
+let btn2 (btn :on_click (fn [s] ("updated:".concat s)))
 let f0 u.label
 let f1 u.greet
 let u_greet User.greet
 let i_show Int.show
-concat (take_bound_0 f0) (take_bound_1 f1) (take_unbound u_greet u) (take_int_show i_show) ((btn2 :on_click) "ok")
+"".join [(take_bound_0 f0) (take_bound_1 f1) (take_unbound u_greet u) (take_int_show i_show) ((btn2 :on_click) "ok")]
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, code)
 		require.NoError(t, err)
@@ -477,7 +477,7 @@ defn get_box [b]
 
 let u (m/User {:name "alice"})
 let b (m/Box {:val (m/add 20 22)})
-concat (get_name u) ":" ((get_box b).to_str)
+":".join [(get_name u) ((get_box b).to_str)]
 `
 	got, err := checkSelectorCode(t, newTestTypeEnv(), loader, code)
 	require.NoError(t, err)

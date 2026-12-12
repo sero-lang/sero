@@ -57,7 +57,7 @@ describe "prelude Option and Result"
             eq (-> bad (.unwrap_or 12)) 12
             eq (good.map_err Tag) (Ok 42)
             eq (bad.map_err Tag) (Error (Tag "bad"))
-            eq (bad.map_err (fn [e] (concat "err:" e))) (Error "err:bad")
+            eq (bad.map_err (fn [e] ("err:".concat e))) (Error "err:bad")
             eq (-> bad (.map_err Tag)) (Error (Tag "bad"))
             eq (Result.map_err bad Tag) (Error (Tag "bad"))
             eq ok_flags (list true false)

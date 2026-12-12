@@ -16,7 +16,7 @@ anno greet [Str] Str
 defn greet [name]
     let greeting
         if (= name "alice") "Yo" "Hello"
-    concat greeting " " name
+    " ".join [greeting name]
 
 greet "alice"
     `

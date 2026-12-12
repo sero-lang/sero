@@ -55,7 +55,7 @@ impl User
     ;; Greet the user.
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix (u :name)
+        prefix.concat (u :name)
 
     anno label [User] Str
     ;; Label directly on msg.

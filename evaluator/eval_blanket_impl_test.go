@@ -36,17 +36,17 @@ defn join_shown [xs]
                 None
                     head.show
                 (Some _)
-                    concat (head.show) ", " (join_shown rest)
+                    ", ".join [(head.show) (join_shown rest)]
 
 impl Printable (List a)
     where (Printable a)
     msg show [xs]
-        concat "[" (join_shown xs) "]"
+        "".join ["[" (join_shown xs) "]"]
 
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" ((b :value).show) ")"
+        "".join ["Box(" ((b :value).show) ")"]
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -65,7 +65,7 @@ let s2 ((list (list 1 2) (list 3)).show)
 let s3 ((Box {:value (list 1 2)}).show)
 let s4 (show_empty_int_list '())
 let s5 ((map Printable.show (list (Box {:value 1}) (Box {:value 2}))).show)
-concat s1 " | " s2 " | " s3 " | " s4 " | " s5
+" | ".join [s1 s2 s3 s4 s5]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -87,8 +87,8 @@ impl Foldable (List a) a
                 (xs.rest).fold (f acc head) f
 
 let total ((list 10 20 30).fold 0 (fn [acc x] (+ acc x)))
-let joined ((list "a" "b").fold "start" (fn [acc s] (concat acc "-" s)))
-concat (total.to_str) ":" joined
+let joined ((list "a" "b").fold "start" (fn [acc s] ("-".join [acc s])))
+":".join [(total.to_str) joined]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -115,12 +115,12 @@ impl Printable (List a)
             None
                 "[]"
             (Some head)
-                concat (head.show) ":" ((xs.rest).show)
+                ":".join [(head.show) ((xs.rest).show)]
 
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" ((b :value).show) ")"
+        "".join ["Box(" ((b :value).show) ")"]
 
 alias Sample (Union (Box Int) (Box (List Int)) (Box SecretId) (List SecretId))
 
@@ -128,7 +128,7 @@ anno describe_sample [Sample] Str
 defn describe_sample [v]
     match v
         (Printable p)
-            concat "P:" (p.show)
+            "P:".concat (p.show)
         _
             "not-printable"
 
@@ -136,7 +136,7 @@ let r1 (describe_sample (Box {:value 42}))
 let r2 (describe_sample (Box {:value (list 1 2)}))
 let r3 (describe_sample (Box {:value (SecretId 99)}))
 let r4 (describe_sample (list (SecretId 99)))
-concat r1 " | " r2 " | " r3 " | " r4
+" | ".join [r1 r2 r3 r4]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -160,7 +160,7 @@ impl Printable (List a)
             None
                 ""
             (Some head)
-                concat (head.show) ((xs.rest).show)
+                (head.show).concat ((xs.rest).show)
 
 protocol Merge [a b out]
     anno merge [a b] out

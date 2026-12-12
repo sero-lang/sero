@@ -344,7 +344,7 @@ Vec.map [] inc
 			},
 			{
 				name: "reduce changing accumulator type to Str",
-				code: `[1 2 3].reduce "" (fn [acc x] (concat acc (x.to_str)))`,
+				code: `[1 2 3].reduce "" (fn [acc x] (acc.concat (x.to_str)))`,
 				want: "Str",
 			},
 			{

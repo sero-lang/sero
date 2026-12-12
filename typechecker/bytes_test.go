@@ -127,7 +127,7 @@ anno pipeline [Str] (Result Str Str)
 defn pipeline [s]
     let r1 ((parse_pos s).and_then double_ok)
     let r2 (r1.map (fn [n] (n.to_str)))
-    r2.map_err (fn [e] (concat "err: " e))
+    r2.map_err (fn [e] ("err: ".concat e))
 
 pipeline "21"
 `

@@ -64,7 +64,7 @@ impl User
     ;; Greet the user with a prefix.
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix (u :name)
+        prefix.concat (u :name)
 
     anno raw_name [User] Str
     ;; Return the user's raw name.

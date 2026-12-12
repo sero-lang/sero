@@ -19,14 +19,14 @@ impl Printable Int
     msg show [n]
         n.to_str
     msg describe [n prefix]
-        concat prefix ": " (n.to_str)
+        ": ".join [prefix (n.to_str)]
 
 type UserId Int
 impl Printable UserId
     msg show [u]
-        concat "User#" ((unwrap u).to_str)
+        "User#".concat ((unwrap u).to_str)
     msg describe [u prefix]
-        concat prefix ": " (u.show)
+        ": ".join [prefix (u.show)]
 
 (UserId 42).describe "id"
 `
@@ -111,11 +111,11 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (n.to_str)
+        s.concat (n.to_str)
 
 impl Merge Int Str Str
     msg merge [n s]
-        concat (n.to_str) s
+        (n.to_str).concat s
 
 "v".merge 2
 `
@@ -129,7 +129,7 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (n.to_str)
+        s.concat (n.to_str)
 
 impl Merge Str Int Int
     msg merge [s n]
@@ -150,13 +150,13 @@ impl Printable Int
     msg show [n]
         n.to_str
     msg describe [n prefix]
-        concat prefix ": " (n.to_str)
+        ": ".join [prefix (n.to_str)]
 
 impl Printable Str
     msg show [s]
         s
     msg describe [s prefix]
-        concat prefix ": " s
+        ": ".join [prefix s]
 
 anno render [Printable Str] Str
 defn render [x label]

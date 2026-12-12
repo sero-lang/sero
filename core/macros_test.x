@@ -23,26 +23,30 @@ derive [Eq ToStr]
 impl User
     anno label [User] Str
     msg label [u]
-        concat (u :name) ":" ((u :age).to_str)
+        ":".join [(u :name) ((u :age).to_str)]
 
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix " " (u :name)
+        " ".join [prefix (u :name)]
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
     msg show [n]
-        concat "#" (n.to_str)
+        "#".concat (n.to_str)
+
+anno cat [Str Str] Str
+defn cat [a b]
+    a.concat b
 
 anno shout [Str] Str
 defn shout [s]
-    concat s "!"
+    s.concat "!"
 
 anno wrap [Str Str Str] Str
 defn wrap [s left right]
-    concat left s right
+    "".join [left s right]
 
 anno classify [Int] Str
 defn classify [n]
@@ -142,8 +146,8 @@ describe "core/macros"
             let multiline
                 -> u
                     User.label
-                    (fn [s] (concat "label=" s))
-            let inline (-> u User.label (fn [s] (concat "inline=" s)))
+                    (fn [s] ("label=".concat s))
+            let inline (-> u User.label (fn [s] ("inline=".concat s)))
             all
                 eq multiline "label=alice:30"
                 eq inline "inline=alice:30"
@@ -193,17 +197,17 @@ describe "core/macros"
         test "handles single value and inline pipelines"
             all
                 eq (->> 99) 99
-                eq (->> "c" (concat "b-") (concat "a-")) "a-b-c"
+                eq (->> "c" (cat "b-") (cat "a-")) "a-b-c"
         test "threads list pipelines through filter, map, reduce, type messages, and protocol methods"
             let via_type
                 ->> (list 1 2 3 4)
                     filter not_two
                     map Int.show
-                    reduce concat ""
+                    reduce cat ""
             let via_proto
                 ->> (list 7 8)
                     map Printable.show
-                    reduce concat ""
+                    reduce cat ""
             let via_fn
                 ->> (list 1 2 3)
                     map (fn [n] (+ n 10))
@@ -260,7 +264,7 @@ describe "core/macros"
                        {:name n :profile {:city c}} (User {:name "ada" :age outer :profile (Profile {:city "London"})})
                        (Tag t) (Tag "v1")
                        [k v] ["env" "prod"]]
-                    concat n "@" c ":" t ":" k "=" v ":" (outer.to_str)
+                    "".join [n "@" c ":" t ":" k "=" v ":" (outer.to_str)]
             all
                 eq outer 100
                 eq res "ada@London:v1:env=prod:10"
@@ -270,7 +274,7 @@ describe "core/macros"
             let city_check
                 match u
                     {:name "alice" :profile {:city c}}
-                        concat "alice-in-" c
+                        "alice-in-".concat c
                     {:name n}
                         n
             eq city_check "alice-in-Paris"
@@ -288,7 +292,7 @@ describe "core/macros"
         test "parameter destructuring works uniformly in defn, msg, and anonymous fn"
             anno user_summary [User] Str
             defn user_summary [{:name n :profile {:city c}}]
-                concat n "@" c
+                "@".join [n c]
 
             anno swap_pair [[a b]] [b a]
             defn swap_pair [[a b]]
@@ -296,12 +300,12 @@ describe "core/macros"
 
             anno tag_label [(Tag Str)] Str
             defn tag_label [(Tag s)]
-                concat "#" s
+                "#".concat s
 
             let u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
             let cities (map (fn [{:profile {:city c}}] c) (list u))
             let unwrapped_tags (map (fn [(Tag s)] s) (list (Tag "a") (Tag "b")))
-            let piped (-> u (fn [{:name n :age a}] (concat n ":" (a.to_str))))
+            let piped (-> u (fn [{:name n :age a}] (":".join [n (a.to_str)])))
             all
                 eq (user_summary u) "ada@London"
                 eq (swap_pair ["k" 1]) [1 "k"]

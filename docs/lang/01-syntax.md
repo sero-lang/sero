@@ -6,7 +6,7 @@ Any expression starting at column 1 (no leading whitespace) begins a new top-lev
 
 ```lisp
 + 1 2
-concat "Hello " "world"
+"".join ["Hello " "world"]
 ```
 
 ## Indentation and Nested Lists
@@ -18,7 +18,7 @@ anno greet [Str] Str
 defn greet [name]
     let greeting
         if (= name "alice") "Yo" "Hello"
-    concat greeting " " name
+    " ".join [greeting name]
 ```
 
 The block above parses equivalently to:
@@ -28,7 +28,7 @@ The block above parses equivalently to:
 (defn greet [name]
   (let greeting
     (if (= name "alice") "Yo" "Hello"))
-  (concat greeting " " name))
+  ((. " " join) [greeting name]))
 ```
 
 ## Inline Classic Lists

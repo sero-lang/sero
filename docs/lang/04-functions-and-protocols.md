@@ -17,7 +17,7 @@ add 2 3
 ```lisp
 anno full_name [User] Str
 defn full_name [{:first f :last l}]
-    concat f " " l
+    " ".join [f l]
 
 impl Flags
     anno count [Flags Str] Int
@@ -75,7 +75,7 @@ impl User
         format "{}({})" (u :name) (u :age)
     anno greet [User Str] Str
     msg greet [u prefix]
-        concat prefix ", " (u.label)
+        ", ".join [prefix (u.label)]
 
 let u (User {:name "alice" :age 30})
 u.greet "hello"
@@ -116,7 +116,7 @@ protocol Merge [a b out]
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (n.to_str)
+        s.concat (n.to_str)
 
 "v".merge 2
 ```
@@ -130,7 +130,7 @@ struct Box [t] {:value t}
 impl Printable (Box a)
     where (Printable a)
     msg show [b]
-        concat "Box(" ((b :value).show) ")"
+        "".join ["Box(" ((b :value).show) ")"]
 
 impl Printable (List a)
     where (Printable a)
@@ -139,7 +139,7 @@ impl Printable (List a)
             None
                 ""
             (Some head)
-                concat (head.show) " " ((xs.rest).show)
+                " ".join [(head.show) ((xs.rest).show)]
 
 (Box {:value (list 1 2 3)}).show
 ```
@@ -204,10 +204,10 @@ anno join_tagged [Str ..Str] Str
 defn join_tagged [tag ..parts]
     match (parts.first)
         (Some first)
-            concat tag ":" first
+            ":".join [tag first]
         None
             tag
 
 + 1 2 3 4
-concat "a" "b" "c"
+join_tagged "env" "prod" "us-east"
 ```

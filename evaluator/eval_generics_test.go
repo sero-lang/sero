@@ -33,7 +33,7 @@ let a (+ (id 40) 2)
 let b (first_of "ok" 999)
 let c (unwrap_or ((list 10 20).first) 0)
 let d (unwrap_or None 7)
-concat (a.to_str) ":" b ":" (c.to_str) ":" (d.to_str)
+":".join [(a.to_str) b (c.to_str) (d.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -84,9 +84,9 @@ let nums (list 1 2 3)
 let bumped (map inc nums)
 let same (map id bumped)
 let sum (reduce + 0 same)
-let joined (reduce concat "" (list "a" "b" "c"))
+let joined (reduce Str.concat "" (list "a" "b" "c"))
 let twos (filter is_two (list 1 2 3 2))
-concat (sum.to_str) "|" joined "|" (twos.to_str)
+"|".join [(sum.to_str) joined (twos.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -102,7 +102,7 @@ protocol Printable [a]
 
 impl Printable Int
     msg show [n]
-        concat "#" (n.to_str)
+        "#".concat (n.to_str)
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -120,7 +120,7 @@ defn reduce [f acc xs]
         (Some head)
             reduce f (f acc head) (xs.rest)
 
-concat (reduce concat "" (map Printable.show (list 1 2 3))) "|" (reduce concat "" (map Int.show (list 4 5)))
+"|".join [(reduce Str.concat "" (map Printable.show (list 1 2 3))) (reduce Str.concat "" (map Int.show (list 4 5)))]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -140,7 +140,7 @@ impl Combinable Int
 
 impl Combinable Str
     msg combine [x y]
-        concat x y
+        x.concat y
 
 anno double [a] a
     where (Combinable a)
@@ -157,14 +157,14 @@ protocol Printable [a]
 
 impl Printable Str
     msg show [s]
-        concat "[" s "]"
+        "".join ["[" s "]"]
 
 protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
     msg merge [s n]
-        concat s (n.to_str)
+        s.concat (n.to_str)
 
 anno merge_and_show [a b] Str
     where (Merge a b out) (Printable out)
@@ -174,7 +174,7 @@ defn merge_and_show [x y]
 let n (+ (quadruple 5) 2)
 let s (double "ha")
 let m (merge_and_show "v" 7)
-concat (n.to_str) ":" s ":" m
+":".join [(n.to_str) s m]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -221,11 +221,11 @@ impl Foldable IntList Int
 
 anno append_num [Str Int] Str
 defn append_num [acc n]
-    concat acc (n.to_str)
+    acc.concat (n.to_str)
 
 let s1 ((IntList (list 10 20 12)).fold 0 +)
 let s2 ((IntList (list 1 2 3)).fold "nums:" append_num)
-concat ((same_ord 4 4).to_str) "|" (s1.to_str) "|" s2
+"|".join [((same_ord 4 4).to_str) (s1.to_str) s2]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -246,7 +246,7 @@ impl Combinable Int
 
 impl Combinable Str
     msg combine [x y]
-        concat x y
+        x.concat y
 
 anno double [a] a (where (Combinable a))
 defn double [x]
@@ -263,7 +263,7 @@ defn double [x]
 		assert.Equal(t, "42", v1.String())
 
 		// Separate Eval call #3 (simulating REPL line 3 with Str)
-		v2, err := evalTestCode(t, env, nil, `concat (double "ab") "!"`)
+		v2, err := evalTestCode(t, env, nil, `(double "ab").concat "!"`)
 		require.NoError(t, err)
 		assert.Equal(t, "abab!", v2.String())
 
@@ -286,7 +286,7 @@ impl Printable Int
 
 anno render_ex [Printable Str] Str
 defn render_ex [x prefix]
-    concat prefix ":" (x.show)
+    ":".join [prefix (x.show)]
 
 anno render_gen [a Str] Str
     where (Printable a)
@@ -313,7 +313,7 @@ let fallback
         _
             "other"
 
-concat (render_gen (apply_int id picked) "val") "|" fallback
+"|".join [(render_gen (apply_int id picked) "val") fallback]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

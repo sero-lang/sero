@@ -148,7 +148,7 @@ defn map [f xs]
         (Some head)
             cons (f head) (map f (cdr xs))
 
-map (fn [x] (concat x "!")) (list 1 2 3)
+map (fn [x] ("!".concat x)) (list 1 2 3)
 `
 		_, err = checkGenericsCode(t, badBodyInGeneric)
 		require.Error(t, err)

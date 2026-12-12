@@ -273,7 +273,7 @@ defn make_user [ok]
     if ok (Ok (User {:name "alice"})) (Error "missing")
 
 let r (map_ok get_name (make_user true))
-let r_lambda (map_ok (fn [s] (concat s "!")) r)
+let r_lambda (map_ok (fn [s] (s.concat "!")) r)
 match r_lambda
     (Error msg)
         msg
@@ -322,9 +322,9 @@ defn same_type_res [ok]
 let m1
     match (same_type_res true)
         (Ok s)
-            concat "OK:" s
+            "OK:".concat s
         (Error e)
-            concat "ERR:" e
+            "ERR:".concat e
 
 let from_ok (unwrap_or (Ok 10) 0)
 let from_err (unwrap_or (Error "boom") 5)

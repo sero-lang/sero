@@ -21,7 +21,7 @@ let (User {:age age}) (User {:name "bob" :age 40 :profile (Profile {:city "Rome"
 let [k v] ["env" "prod"]
 let (Flags items) (Flags ["v" "q"])
 let _ (+ x age)
-concat n ":" c ":" y ":" k ":" v ":" ((items.count).to_str)
+":".join [n c y k v ((items.count).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -35,7 +35,7 @@ type Wrap [a] a
 
 let {:val n} (Box {:val 42})
 let (Wrap s) (Wrap "ok")
-concat s ":" ((+ n 1).to_str)
+":".join [s ((+ n 1).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -173,7 +173,7 @@ anno label [Item] Str
 defn label [it]
     match it
         (Case {:name n :score s})
-            concat n "=" (s.to_str)
+            "=".join [n (s.to_str)]
         {:title t}
             t
 `
@@ -192,9 +192,9 @@ anno handle [(Res MyErr Int)] Str
 defn handle [r]
     match r
         (Fail {:kind :not_found :msg m})
-            concat "missing:" m
+            "missing:".concat m
         (Fail {:msg m})
-            concat "other:" m
+            "other:".concat m
         n
             (+ n 1).to_str
 `
@@ -209,9 +209,9 @@ anno describe_pair [[Int [Str Int]]] Str
 defn describe_pair [p]
     match p
         [0 [label _]]
-            concat "zero:" label
+            "zero:".concat label
         [n [label k]]
-            concat label ":" ((+ n k).to_str)
+            ":".join [label ((+ n k).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -281,7 +281,7 @@ protocol Labelable [a]
 
 impl Labelable User
     msg label [{:name n :profile {:city c}}]
-        concat n "@" c
+        "@".join [n c]
 
 impl Flags
     anno count_items [Flags] Int
@@ -290,7 +290,7 @@ impl Flags
 
 anno combine [User [Str Int] (Box Int) Str ..Int] Str
 defn combine [(User {:name n}) [k v] (Box b) _ .._]
-    concat n ":" k ":" ((+ v b).to_str)
+    ":".join [n k ((+ v b).to_str)]
 
 anno apply_pair [(Fn [[Int Int]] Int) [Int Int]] Int
 defn apply_pair [f p]
@@ -309,9 +309,9 @@ let r1 (combine u ["p" 10] (Box 5) "ignored" 1 2 3)
 let r2 (u.label)
 let r3 (apply_pair (fn [[a b]] (+ a b)) [2 3])
 let r4 (apply_flags (fn [(Flags xs)] (xs.count)) (Flags ["a" "b"]))
-let r5 ((fn [{:name n} ..rest] (concat n ":" (rest.to_str))) u 9)
+let r5 ((fn [{:name n} ..rest] (":".join [n (rest.to_str)])) u 9)
 let fns (make_fns)
-concat r1 "|" r2 "|" (r3.to_str) "|" (r4.to_str) "|" r5 "|" ((fns.count).to_str)
+"|".join [r1 r2 (r3.to_str) (r4.to_str) r5 ((fns.count).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)

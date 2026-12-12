@@ -141,9 +141,9 @@ let ok_res (run %q ["-test.run=^TestHelperProcess$" "--" "streams" "hello-out" "
 let ok_summary
     match ok_res
         (Error e)
-            concat "ERR:" (e.message)
+            "ERR:".concat (e.message)
         (Ok out)
-            concat ((out.ok?).to_str) "|" ((out :code).to_str) "|" ((out :stdout).to_utf8_lossy) "|" ((out :stderr).to_utf8_lossy)
+            "|".join [((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
 
 let fail_res
     -> (command %q ["-test.run=^TestHelperProcess$" "--"])
@@ -154,9 +154,9 @@ let fail_res
 let fail_summary
     match fail_res
         (Error (Exit _ out))
-            concat "EXIT|" ((out.ok?).to_str) "|" ((out :code).to_str) "|" ((out :stdout).to_utf8_lossy) "|" ((out :stderr).to_utf8_lossy)
+            "|".join ["EXIT" ((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
         (Error e)
-            concat "OTHER:" (e.message)
+            "OTHER:".concat (e.message)
         (Ok _)
             "UNEXPECTED_OK"
 
@@ -168,11 +168,11 @@ let allowed_res
 let allowed_summary
     match allowed_res
         (Error e)
-            concat "ERR:" (e.message)
+            "ERR:".concat (e.message)
         (Ok out)
-            concat "ALLOW|" ((out.ok?).to_str) "|" ((out :code).to_str) "|" ((out :stdout).to_utf8_lossy) "|" ((out :stderr).to_utf8_lossy)
+            "|".join ["ALLOW" ((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
 
-concat ok_summary " || " fail_summary " || " allowed_summary
+" || ".join [ok_summary fail_summary allowed_summary]
 `, helperBin, helperBin, helperBin)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -228,7 +228,7 @@ let push_arg "pwd"
 let ok_wd
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) .run)
         (Error e)
-            concat "ERR:" (e.message)
+            "ERR:".concat (e.message)
         (Ok out)
             (out :stdout).to_utf8_lossy
 
@@ -246,7 +246,7 @@ let file_kind
         _
             "UNEXPECTED"
 
-concat ok_wd "|" missing_kind "|" file_kind
+"|".join [ok_wd missing_kind file_kind]
 `, tmpDir, helperBin, helperBin, missingDir, helperBin, tmpFile)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -279,18 +279,18 @@ let cleared
 let s1
     match layered
         (Error e)
-            concat "ERR:" (e.message)
+            "ERR:".concat (e.message)
         (Ok out)
             (out :stdout).to_utf8_lossy
 
 let s2
     match cleared
         (Error e)
-            concat "ERR:" (e.message)
+            "ERR:".concat (e.message)
         (Ok out)
             (out :stdout).to_utf8_lossy
 
-concat s1 " || " s2
+" || ".join [s1 s2]
 `, helperBin, helperBin)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -312,7 +312,7 @@ let res
 
 match res
     (Error (Timeout out))
-        concat "timeout|" ((out :code).to_str) "|" ((out :stdout).to_utf8_lossy) "|" ((out :stderr).to_utf8_lossy)
+        "|".join ["timeout" ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
     _
         "UNEXPECTED"
 `, helperBin)
@@ -345,7 +345,7 @@ let k_eq_env_key (tag_err (-> (command %q []) (.push_env "A=B" "v") .run))
 let k_empty_dir (tag_err (-> (command %q []) (:dir (Some "")) .run))
 let k_not_found (tag_err (run "lm_definitely_nonexistent_binary_9f8e7d6c" []))
 
-concat k_empty "|" k_zero_timeout "|" k_empty_env_key "|" k_eq_env_key "|" k_empty_dir "|" k_not_found
+"|".join [k_empty k_zero_timeout k_empty_env_key k_eq_env_key k_empty_dir k_not_found]
 `, helperBin, helperBin, helperBin, helperBin)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -393,7 +393,7 @@ import core/cmd [run]
 
 match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
     (Error e)
-        concat "ERR:" (e.message)
+        "ERR:".concat (e.message)
     (Ok out)
         (out :stdout).to_utf8_lossy
 `, helperBin))
@@ -483,7 +483,7 @@ import core/cmd [$!]
 let res ($! %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" "a|b" "|" main.go app.tar.gz .gitignore ./script.sh "~")
 match res
     (Error e)
-        concat "ERR:" (e.message)
+        "ERR:".concat (e.message)
     (Ok out)
         (out :stdout).to_utf8_lossy
 `, helperBin)
@@ -510,7 +510,7 @@ let empty_flags []
 let res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
 match res
     (Error e)
-        concat "ERR:" (e.message)
+        "ERR:".concat (e.message)
     (Ok out)
         (out :stdout).to_utf8_lossy
 `, helperBin)
@@ -591,7 +591,7 @@ defmacro run_helper [bin arg]
 
 match (run_helper %q hello-from-macro)
     (Error e)
-        concat "ERR:" (e.message)
+        "ERR:".concat (e.message)
     (Ok out)
         (out :stdout).to_utf8_lossy
 `, helperBin)

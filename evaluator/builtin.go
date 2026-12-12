@@ -7,21 +7,6 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-func Concat(params *ast.List) (ast.Node, error) {
-	final := &ast.String{Value: "", Type: ast.AStrType}
-	for _, node := range ast.Car(params).(*ast.List).Value {
-		val, ok := node.(*ast.String)
-		if !ok {
-			return nil, &EvalError{
-				ErrorMsg: "expected a string",
-				Token:    node.GetToken(),
-			}
-		}
-		final.Value += val.Value
-	}
-	return final, nil
-}
-
 func Add(l *ast.List) (ast.Node, error) {
 	final := &ast.Number{Value: 0, Type: ast.AIntType}
 	for _, node := range ast.Car(l).(*ast.List).Value {
@@ -107,21 +92,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},
 		CtxEvalFn: evalEqBuiltin(eqProto),
 		Type:      ast.NewBuiltinEqFnType(eqProto),
-	})
-	// string
-	// type concat (Fn [..Str] Str)
-	env.Set("concat", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "concat"},
-		EvalFn: Concat,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VariadicType{
-					Token:       &tokens.Token{Literal: ".."},
-					ElementType: ast.AStrType,
-				},
-			},
-			ReturnType: ast.AStrType,
-		},
 	})
 	// match
 	env.Set("+", &ast.BuiltIn{

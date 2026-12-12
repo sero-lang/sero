@@ -9,7 +9,7 @@ impl Eq Score
 
 impl ToStr Score
     msg to_str [(Score n)]
-        concat "(Score " (n.to_str) ")"
+        "".join ["(Score " (n.to_str) ")"]
 
 anno result_names [(List CaseResult)] (List Str)
 defn result_names [xs]

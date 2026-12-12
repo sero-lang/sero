@@ -41,12 +41,12 @@ anno make_tagger [Str] (Fn [Str] Str)
 defn make_tagger [tag]
     anno inner [Str] Str
     defn inner [msg]
-        concat "[" tag "] " msg
+        "".join ["[" tag "] " msg]
     inner
 
 let info (make_tagger "INFO")
 let warn (make_tagger "WARN")
-concat (info "started") " | " (warn "low mem")
+" | ".join [(info "started") (warn "low mem")]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -105,7 +105,7 @@ let label_str
             s
         None
             "none"
-concat (total.to_str) ":" label_str
+":".join [(total.to_str) label_str]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -139,7 +139,7 @@ let sum_all (make_head_var)
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `concat (always_hi 0) ":" ((+ (add 20 15) (sum_all 7 99)).to_str)`)
+		val, err := evalTestCode(t, env, nil, `":".join [(always_hi 0) ((+ (add 20 15) (sum_all 7 99)).to_str)]`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

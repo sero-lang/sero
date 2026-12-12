@@ -24,7 +24,7 @@ func TestRunFileResolvesModulesRelativeToSymlinkedScriptAndCwd(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.x"), []byte(`anno greet [Str] Str
 defn greet [name]
-    concat "hello " name
+    "hello ".concat name
 `), 0o644))
 
 	require.NoError(t, os.WriteFile(filepath.Join(localModDir, "local.x"), []byte(`let target "world"

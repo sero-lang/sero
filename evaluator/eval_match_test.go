@@ -146,7 +146,7 @@ defn do-something [switch]
 
 match (do-something "ok")
     (Error e)
-        concat "error: " e
+        "error: ".concat e
     (Ok val) val
 `
 
@@ -157,7 +157,7 @@ defn do-something [switch]
 
 match (do-something "not ok")
     (Error e)
-        concat "error: " e
+        "error: ".concat e
     (Ok val) val
 `
 		tests := []struct {

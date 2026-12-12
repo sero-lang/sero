@@ -33,7 +33,7 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 
 	// Threading macros -> and ->> and try are auto-imported in REPL sessions
 	assert.Equal(t, "10 : Int", eval(`-> 1 (+ 2) (+ 7)`))
-	assert.Equal(t, `"a-b-c" : Str`, eval(`->> "c" (concat "b-") (concat "a-")`))
+	assert.Equal(t, `"a-b-c" : Str`, eval(`->> "c" ("b-".concat) ("a-".concat)`))
 	assert.Equal(t, `Bytes[68 69] : Bytes`, eval(`"hi".to_bytes`))
 	assert.Equal(t, `(Ok 42) : (Result Int Str)`, eval("try [n ((\"42\".parse_int).ok_or \"bad\")]\n    Ok n"))
 
@@ -53,10 +53,10 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 
 	// Define protocol and impl, then edit impl in place
 	assert.Equal(t, "<protocol Printable>", eval("protocol Printable [a]\n    anno show [a] Str"))
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        concat \"bad:\" (n.to_str)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        \"bad:\".concat (n.to_str)"))
 	assert.Equal(t, `"bad:42" : Str`, eval("42.show"))
 
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        concat \"ok:\" (n.to_str)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        \"ok:\".concat (n.to_str)"))
 	assert.Equal(t, `"ok:42" : Str`, eval("42.show"))
 
 	// Verify REPL definitions do NOT pollute core module Exports

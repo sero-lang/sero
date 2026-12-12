@@ -72,6 +72,8 @@ describe "core/str & built-in messages"
                 eq ("🚀abc".index_of "b") (Some 2)
                 eq ("".index_of "") (Some 0)
                 is_none ("hello".index_of "z")
+                eq ("".join ["a" "b" "c"]) "abc"
+                eq ("".join []) ""
                 eq (",".join ["a" "b" "c"]) "a,b,c"
                 eq ("-".join []) ""
                 eq ("-".join ["only"]) "only"

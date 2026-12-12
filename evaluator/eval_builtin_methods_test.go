@@ -110,7 +110,7 @@ defn fetch [flag]
 
 let mapped_ok ((fetch true).map_err UserFailed)
 let mapped_err ((fetch false).map_err UserFailed)
-let mapped_fn ((fetch false).map_err (fn [e] (concat "wrapped:" e)))
+let mapped_fn ((fetch false).map_err (fn [e] ("wrapped:".concat e)))
 let piped
     -> (Error 500)
         .map_err OrdersFailed

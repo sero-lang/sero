@@ -253,7 +253,7 @@ anno fetch [Bool] (Result Int Str)
 defn fetch [ok_flag]
     if ok_flag (Ok 1) (Error "bad")
 
-(fetch false).map_err (fn [e] (concat "err: " e))
+(fetch false).map_err (fn [e] ("err: ".concat e))
 `,
 				wantType: "(Result Int Str)",
 			},

@@ -124,7 +124,7 @@ true.show`,
     anno describe [a Str] Str
 impl Printable Int
     msg describe [n prefix]
-        concat prefix (n.to_str)
+        prefix.concat (n.to_str)
 42.describe 99`,
 			startLine: 1,
 			wantLine:  6,
