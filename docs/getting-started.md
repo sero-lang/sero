@@ -1,25 +1,45 @@
 # Getting Started
 
+> **Status: Alpha** — Sero's syntax, standard library, and CLI APIs are not yet stable and may change in breaking ways between alpha releases (`v0.x.y-alpha.N`).
+
 Sero compiles into a single self-contained Go binary with all `core/*` standard library modules embedded inside it.
 
 ## Install
+
+### Prebuilt binaries (Linux & macOS)
+
+Download the archive for your OS and architecture (`linux`/`darwin`, `amd64`/`arm64`) from the GitHub Releases page, extract `sero`, and place it on your `PATH`:
+
+```bash
+tar -xzf sero_<version>_<os>_<arch>.tar.gz
+chmod +x sero
+mv sero ~/.local/bin/sero
+```
+
+On macOS, prebuilt alpha binaries are ad-hoc signed (not Apple-notarized). If downloaded through a browser, clear the quarantine attribute before running:
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/sero
+```
+
+### Build from source
 
 ```bash
 # Install onto PATH ($(go env GOPATH)/bin)
 go install .
 
 # Or build a static, stripped standalone binary
-CGO_ENABLED=0 go build -ldflags="-s -w" -o ~/.local/bin/sero .
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ~/.local/bin/sero .
 
 # Cross-compile for another OS/arch
-GOOS=linux  GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/sero-linux-amd64 .
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/sero-darwin-arm64 .
+GOOS=linux  GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/sero-linux-amd64 .
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/sero-darwin-arm64 .
 ```
 
 Verify from outside the repo:
 
 ```bash
-cd /tmp && sero --help
+cd /tmp && sero --version && sero --help
 ```
 
 ## CLI Commands
@@ -31,6 +51,7 @@ sero run [file.sr] [args...]      # execute a file, or pkg.xdn's `main` entrypoi
 sero run -- --port 8080           # pass flags directly to pkg.xdn's `main` entrypoint
 sero test [-v] [-run re] [paths]  # discover and run *_test.sr suites
 sero pkg <cmd> [args...]          # init | add | remove | sync | update | list
+sero version                      # print version and build metadata
 ```
 
 ## Interactive REPL

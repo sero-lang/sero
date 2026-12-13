@@ -21,7 +21,11 @@ deftask build
     :doc "Build the executable"
     :default
     :kwarg out Str {:long "out" :short "o" :default default_app :desc "Output binary path"}
-    $ go build -o ~out main.go
+    $ go build -trimpath -o ~out .
+
+deftask release_snapshot
+    :doc "Build local GoReleaser snapshot archives (Linux & macOS)"
+    $ goreleaser release --snapshot --clean
 
 deftask run
     :doc "Start the interactive REPL"

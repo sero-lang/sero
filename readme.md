@@ -1,5 +1,7 @@
 # Sero
 
+> **Status: Alpha** — Sero is in active early development. Language syntax, standard library modules, and CLI APIs are not yet stable and may change between `v0.x.y-alpha.N` releases.
+
 A statically typed Lisp in Go where **4-space indentation replaces outer parentheses** — named after *serotonin*. Source files use `.sr`; data manifests (`pkg.xdn`) use **XDN** (*Expressive Data Notation*).
 
 ```clojure

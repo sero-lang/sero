@@ -1,0 +1,51 @@
+version: 2
+
+project_name: sero
+
+builds:
+  - id: sero
+    main: .
+    binary: sero
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.Date}}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - readme.md
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-alpha.next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  prerelease: auto
+  header: |
+    > **Alpha Release:** Sero is currently in **alpha**. Language syntax, standard library modules, and CLI APIs are not yet stable and may change without notice.
+  footer: |
+    ### Verification & macOS Note
+    - Verify downloads with `sha256sum -c checksums.txt` (or `shasum -a 256 -c checksums.txt` on macOS).
+    - macOS binaries are ad-hoc signed (not Apple-notarized). If downloaded via a browser, clear the quarantine attribute with `xattr -d com.apple.quarantine ./sero`.

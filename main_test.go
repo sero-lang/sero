@@ -44,8 +44,29 @@ func TestDispatchCLI(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		code := dispatchCLI([]string{"--help"}, &stdout, &stderr)
 		assert.Equal(t, 0, code)
+		assert.Contains(t, stdout.String(), "alpha")
 		assert.Contains(t, stdout.String(), "sero <file> [args...]")
 		assert.Contains(t, stdout.String(), "sero pkg <cmd>")
+		assert.Contains(t, stdout.String(), "sero version")
+	})
+
+	t.Run("version command and flags report alpha version and build metadata", func(t *testing.T) {
+		origVer, origCommit, origDate := version, commit, date
+		defer func() {
+			version, commit, date = origVer, origCommit, origDate
+		}()
+
+		version = "0.1.0-alpha.1"
+		commit = "abc1234"
+		date = "2026-12-14T00:00:00Z"
+
+		for _, arg := range []string{"version", "-v", "--version"} {
+			var stdout, stderr bytes.Buffer
+			code := dispatchCLI([]string{arg}, &stdout, &stderr)
+			assert.Equal(t, 0, code)
+			assert.Empty(t, stderr.String())
+			assert.Equal(t, "sero 0.1.0-alpha.1 (alpha — unstable APIs; commit abc1234; built 2026-12-14T00:00:00Z)\n", stdout.String())
+		}
 	})
 
 	t.Run("end-to-end sero pkg workflow with local bare git repo runs strictly offline", func(t *testing.T) {
