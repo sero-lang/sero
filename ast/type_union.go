@@ -3,7 +3,7 @@ package ast
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // Union combines multiple existing types into a single untagged union type.

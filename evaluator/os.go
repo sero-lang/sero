@@ -6,12 +6,12 @@ import (
 	"os"
 	"sync"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // ExitSignal is panicked by core/os.exit and recovered cleanly by CLI runners
-// (lm run, REPL, testrunner) without terminating the host Go process.
+// (sero run, REPL, testrunner) without terminating the host Go process.
 type ExitSignal struct {
 	Code int
 }

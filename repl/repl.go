@@ -9,13 +9,13 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/evaluator"
+	"github.com/sero-lang/sero/parser"
 	"golang.org/x/term"
 )
 
-// Session holds the state of an interactive lm REPL session.
+// Session holds the state of an interactive sero REPL session.
 type Session struct {
 	Env      *ast.Environment
 	nextLine int
@@ -44,7 +44,7 @@ func countCodeLines(code string) int {
 	return strings.Count(code, "\n") + 1
 }
 
-// NewSession initializes an lm REPL environment pre-loaded with core macros,
+// NewSession initializes a sero REPL environment pre-loaded with core macros,
 // core types, builtins, and top-level redefinition enabled.
 func NewSession() (*Session, error) {
 	coreMod, err := evaluator.LoadModule("core")
@@ -67,7 +67,7 @@ func printParserError(out io.Writer, errs []*parser.ParserError) {
 	}
 }
 
-// EvalInput parses and evaluates a single- or multi-line lm snippet in the session
+// EvalInput parses and evaluates a single- or multi-line sero snippet in the session
 // starting at s.NextLine(), writing formatted output or diagnostics to out.
 // Panics are recovered cleanly so interactive sessions never crash.
 func (s *Session) EvalInput(code string, out io.Writer) {

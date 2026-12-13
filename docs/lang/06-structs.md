@@ -49,7 +49,7 @@ let raw (unwrap u)        ; {:age 30 :name "alice"} : {:age Int :name Str}
 let rebuilt (User raw)    ; User
 ```
 
-- **Opt-in structural equality & string formatting (`derive [Eq ToStr]`)**: nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` or `ToStr` automatically. Wrap a definition in `derive [Eq]`, `derive [ToStr]`, or `derive [Eq ToStr]` (from `core/macros.x`, auto-imported in the REPL) to generate structural `impl` blocks (with `where (Eq a)` / `where (ToStr a)` constraints for parameterized types):
+- **Opt-in structural equality & string formatting (`derive [Eq ToStr]`)**: nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` or `ToStr` automatically. Wrap a definition in `derive [Eq]`, `derive [ToStr]`, or `derive [Eq ToStr]` (from `core/macros.sr`, auto-imported in the REPL) to generate structural `impl` blocks (with `where (Eq a)` / `where (ToStr a)` constraints for parameterized types):
 
 ```lisp
 import core [derive]

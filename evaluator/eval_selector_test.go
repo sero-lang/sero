@@ -199,7 +199,7 @@ impl Printable Int
     defn show [n]
         "Int#".concat (n.to_str)
 `
-	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.x"), []byte(protoSrc), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.sr"), []byte(protoSrc), 0644))
 
 	modelSrc := `import ` + protoModName + ` [Printable]
 
@@ -229,7 +229,7 @@ anno make_user [Str] User
 defn make_user [name]
     User {:name name}
 `
-	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "user.x"), []byte(modelSrc), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "user.sr"), []byte(modelSrc), 0644))
 
 	t.Run("importing only [User] carries inherent and protocol messages without importing Printable", func(t *testing.T) {
 		env := setupTestEnv(t)

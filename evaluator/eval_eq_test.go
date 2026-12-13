@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -320,7 +320,7 @@ anno same_dot [a a] Bool
 defn same_dot [x y]
     x.= y
 `
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "eq_mod.x"), []byte(modSrc), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "eq_mod.sr"), []byte(modSrc), 0644))
 
 	t.Run("imported nominal Eq impl works locally and imported generic helpers dispatch to caller-defined Eq impls", func(t *testing.T) {
 		env := setupTestEnv(t)

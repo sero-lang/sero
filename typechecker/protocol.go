@@ -1,6 +1,6 @@
 package typechecker
 
-import "github.com/sero-lang/lm/ast"
+import "github.com/sero-lang/sero/ast"
 
 func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	protoDoc, _, _, err := consumePendingDoc(env, "protocol", "")

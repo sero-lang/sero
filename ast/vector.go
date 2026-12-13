@@ -3,7 +3,7 @@ package ast
 import (
 	"strings"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 type Vector struct {

@@ -3,7 +3,7 @@ package ast
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // ProtocolMethodSpec stores the raw signature template for one method declared in a protocol.

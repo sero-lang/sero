@@ -9,16 +9,16 @@ import (
 	"strings"
 )
 
-const testFileSuffix = "_test.x"
+const testFileSuffix = "_test.sr"
 
 // Discover resolves Go-style test patterns relative to baseDir and returns a
 // sorted, deduplicated slice of absolute paths to matching test files.
 //
 // Supported patterns:
-//   - empty patterns slice or "./..." / "...": recursively find *_test.x under baseDir
-//   - "<dir>/...": recursively find *_test.x under <dir>
-//   - "<dir>": find *_test.x directly inside <dir>
-//   - "<file.x>": run that specific file directly
+//   - empty patterns slice or "./..." / "...": recursively find *_test.sr under baseDir
+//   - "<dir>/...": recursively find *_test.sr under <dir>
+//   - "<dir>": find *_test.sr directly inside <dir>
+//   - "<file.sr>": run that specific file directly
 func Discover(baseDir string, patterns []string) ([]string, error) {
 	absBase, err := filepath.Abs(baseDir)
 	if err != nil {

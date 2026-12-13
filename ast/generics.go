@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // TypeVar represents a quantified or rigid generic type variable (e.g. a, b, item).

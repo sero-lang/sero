@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // NominalDef defines a nominal type declared via either:

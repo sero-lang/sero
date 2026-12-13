@@ -1,8 +1,8 @@
 package typechecker
 
 import (
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // checkGenericCall performs two-pass call-site unification, constraint checking,

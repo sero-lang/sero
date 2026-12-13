@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // BuiltinListHandlers holds optional Go-backed implementations for built-in `List`
 // inherent messages. When nil (e.g. standalone static typechecker environments),

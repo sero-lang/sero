@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // BuiltinToStrHandlers holds optional Go-backed implementations for the built-in
 // `ToStr` protocol. When nil (e.g. standalone static typechecker environments),

@@ -1,8 +1,8 @@
 package typechecker
 
 import (
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // builtinMethodTypeTag returns the built-in type tag (e.g. "Vec") for t if t

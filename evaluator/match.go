@@ -3,8 +3,8 @@ package evaluator
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/typechecker"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/typechecker"
 )
 
 // matchPattern tests runtime value against a match pattern (literals, wildcards `_`,

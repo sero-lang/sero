@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // Nil is the sole runtime value (`Nil`) of the 1-value Nil type, used for
 // side-effecting / void expressions (e.g. println, 1-armed if, empty do).

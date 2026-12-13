@@ -3,7 +3,7 @@ package typechecker
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,12 +16,12 @@ func TestBuiltinStrIntBoolStructMethods(t *testing.T) {
 	}{
 		{name: "Str.count call", code: `"hello".count`, want: "Int"},
 		{name: "Str.starts_with? call", code: `"--port".starts_with? "--"`, want: "Bool"},
-		{name: "Str.ends_with? call", code: `"foo.x".ends_with? ".x"`, want: "Bool"},
+		{name: "Str.ends_with? call", code: `"foo.sr".ends_with? ".sr"`, want: "Bool"},
 		{name: "Str.includes? call", code: `"a=b".includes? "="`, want: "Bool"},
 		{name: "Str.blank? call", code: `" ".blank?`, want: "Bool"},
 		{name: "Str.trim call", code: `" hi ".trim`, want: "Str"},
 		{name: "Str.trim_prefix call", code: `"--port".trim_prefix "--"`, want: "Str"},
-		{name: "Str.trim_suffix call", code: `"a.x".trim_suffix ".x"`, want: "Str"},
+		{name: "Str.trim_suffix call", code: `"a.sr".trim_suffix ".sr"`, want: "Str"},
 		{name: "Str.replace call", code: `"dry-run".replace "-" "_"`, want: "Str"},
 		{name: "Str.split call", code: `"a,b".split ","`, want: "(Vec Str)"},
 		{name: "Str.split_once call", code: `"a=b".split_once "="`, want: "(Option [Str Str])"},

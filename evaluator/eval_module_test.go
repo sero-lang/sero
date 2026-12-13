@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,9 +34,9 @@ func TestLoadModuleSkipsTestFiles(t *testing.T) {
 		_ = os.RemoveAll(modDir)
 	}()
 
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.x"), []byte("let answer 42\n"), 0o644))
-	// Intentional syntax/unbound error in *_test.x must be ignored by LoadModule.
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib_test.x"), []byte("undeclared_boom\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.sr"), []byte("let answer 42\n"), 0o644))
+	// Intentional syntax/unbound error in *_test.sr must be ignored by LoadModule.
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib_test.sr"), []byte("undeclared_boom\n"), 0o644))
 
 	mod, err := LoadModule(modName)
 	require.NoError(t, err)

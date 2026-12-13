@@ -17,7 +17,7 @@
 
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // rename it to Obj?
 type Node interface {

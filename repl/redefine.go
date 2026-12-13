@@ -1,9 +1,9 @@
 package repl
 
 import (
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/typechecker"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/evaluator"
+	"github.com/sero-lang/sero/typechecker"
 )
 
 type stagedProtocol struct {

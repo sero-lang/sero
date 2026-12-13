@@ -3,7 +3,7 @@ package evaluator
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 func boolNotBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {

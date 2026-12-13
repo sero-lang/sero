@@ -10,8 +10,8 @@ package evaluator
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 type EvalError struct {

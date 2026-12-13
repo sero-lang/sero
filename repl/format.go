@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 // FormatValue pretty-prints a runtime AST node for REPL display without mutating

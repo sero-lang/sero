@@ -1,7 +1,7 @@
-; Pure functional testing module for lm.
+; Pure functional testing module for sero.
 ; Assertions capture their call-site line/col via &form + source_loc and return a
 ; nominal Check (empty list = pass; non-empty = Failure records). Tests wrap lazy
-; thunks in TestCase/Suite trees, and `run`/`report` execute suites in lm.
+; thunks in TestCase/Suite trees, and `run`/`report` execute suites in sero.
 
 import core [derive format]
 import core/io [println]
@@ -221,7 +221,7 @@ anno describe [Str ..Test] Suite
 defn describe [name ..items]
     Suite {:name name :items items}
 
-; --- Pure lm Runner ---
+; --- Pure sero Runner ---
 
 anno join_path [Str Str] Str
 defn join_path [prefix name]

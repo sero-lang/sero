@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 type StructField struct {

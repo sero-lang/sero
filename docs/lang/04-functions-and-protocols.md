@@ -159,7 +159,7 @@ defn render_labeled [x label]
 
 ## Generics & `where` Constraints
 
-`lm` supports **Elm-style rank-1 erased generics** (checked statically in Phase 2 with zero runtime overhead):
+`sero` supports **Elm-style rank-1 erased generics** (checked statically in Phase 2 with zero runtime overhead):
 
 - **Capitalization rule**: `type`, `struct`, `enum`, `alias`, and `protocol` names must start with an uppercase letter (`A-Z`); lowercase symbols (`a-z`) in `anno` automatically introduce generic type variables.
 - **Protocol constraints (`where`)**: constrain type variables with one or more `(Protocol ...)` clauses (indented or inline):

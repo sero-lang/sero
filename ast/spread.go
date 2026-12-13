@@ -1,7 +1,7 @@
 package ast
 
 import (
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 type Spread struct {

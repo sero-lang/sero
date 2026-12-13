@@ -4,8 +4,8 @@ import (
 	"io/fs"
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/core"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/core"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -123,9 +123,9 @@ let _ (ch.send 9)
 
 	t.Run("core/conc files are embedded in core.FS for standalone scripts", func(t *testing.T) {
 		for _, path := range []string{
-			"conc/conc.x",
-			"conc/macros.x",
-			"conc/ops.x",
+			"conc/conc.sr",
+			"conc/macros.sr",
+			"conc/ops.sr",
 		} {
 			data, err := fs.ReadFile(core.FS, path)
 			require.NoError(t, err, "embedded core.FS should contain %s", path)

@@ -21,7 +21,7 @@ describe "core/str & built-in messages"
             all
                 ok ("--port".starts_with? "--")
                 is_false ("port".starts_with? "--")
-                ok ("app.x".ends_with? ".x")
+                ok ("app.sr".ends_with? ".sr")
                 ok ("a=b=c".includes? "=")
                 is_false ("abc".includes? "z")
                 ok ("".blank?)
@@ -30,7 +30,7 @@ describe "core/str & built-in messages"
                 eq ("  hi \t\n ".trim) "hi"
                 eq ("--port".trim_prefix "--") "port"
                 eq ("port".trim_prefix "--") "port"
-                eq ("app.x".trim_suffix ".x") "app"
+                eq ("app.sr".trim_suffix ".sr") "app"
                 eq kw :dry_run
 
         test "split, split_once, split_lines, subs, case, and parse_int"

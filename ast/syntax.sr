@@ -1,5 +1,5 @@
 ; comment
-; file_a.x
+; file_a.sr
 ; struct creates a multi function with same name as field
 type User {
     :name Str

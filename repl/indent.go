@@ -56,7 +56,7 @@ func isBlankOrCommentLine(line []rune) bool {
 }
 
 // scanDelimiters tracks unmatched (), [], {}, and string literals across lines.
-// Matches lm's lexer string rule where '"' starts/ends strings without backslash escapes.
+// Matches sero's lexer string rule where '"' starts/ends strings without backslash escapes.
 // Everything after a `;` (outside a string) up to the end of the line is a comment and ignored.
 func scanDelimiters(lines [][]rune) (paren, bracket, brace int, inString bool) {
 	for _, line := range lines {
@@ -214,7 +214,7 @@ func isInsideMatchPattern(lines [][]rune, row int) bool {
 	return false
 }
 
-// lineOpensBlock reports whether lines[row] begins an lm construct that expects
+// lineOpensBlock reports whether lines[row] begins a sero construct that expects
 // an indented body on subsequent lines.
 func lineOpensBlock(lines [][]rune, row int) bool {
 	if row < 0 || row >= len(lines) || isBlankLine(lines[row]) || isCommaContinuationLine(lines[row]) {

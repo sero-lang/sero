@@ -1,6 +1,6 @@
 package typechecker
 
-import "github.com/sero-lang/lm/ast"
+import "github.com/sero-lang/sero/ast"
 
 // FromEnv constructs an isolated TypeEnv snapshot from a runtime ast.Environment.
 // All *ast.Protocol and *ast.ProtocolFn dispatch tables are cloned so static type

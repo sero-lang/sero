@@ -1,6 +1,6 @@
-# lm
+# Sero
 
-A statically typed Lisp implemented in Go where **indentation replaces outer parentheses**.
+A statically typed Lisp implemented in Go where **indentation replaces outer parentheses** — named after *serotonin*, designed to make writing and reading code a joy. Source files use `.sr`, and pure AST data files use **XDN** (*Expressive Data Notation*, `.xdn`).
 
 - **Indentation-based syntax**: 4-space indentation creates nested lists; inline `(...)` lists are still allowed.
 - **3-phase static pipeline**: macro expansion (`MacroExpand`) → separate static evaluator (`typechecker/`) → lean runtime evaluator (`evaluator/`).
@@ -13,7 +13,7 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
   - `Nil` represents side-effect return values (never nullability or falsiness), optionality uses `Option`, and `if` requires a strict `Bool` condition (with 1-armed `Nil` `if`)
   - Closed Lisp S-expression `Expr` (for macros, strictly isolated from nominal types), built-in `Eq` and `ToStr` protocols, rank-1 erased generics with `where` constraints, lexical closures (`fn`), and coherent blanket `protocol`/`impl` polymorphism (no universal `Any` top type).
 - **Clean separation of struct fields, type/protocol functions, and modules**: struct fields use `:keyword` keys (`u :name`, `u :name "bob"`), `x.y` dot-selectors (desugared to `(. x y)`) invoke or partially apply type functions and protocol functions — type functions (`impl User` with `anno` + `defn`), protocol implementations (`impl Printable User` with `defn`), qualified type/protocol functions (`User.greet`, `Int.=`, `Printable.show`, `m/User.greet`), and value-bound partial applications (`u.greet`, `xs.count`, `1.=`) — and `<module>/<member>` (`os/args`, `m/User`, `m/Point`, `m/User.greet`, `c/->`) handles module qualification, eliminating field/function/module collisions with zero OOP inheritance or flat-namespace pollution.
-- **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked. Includes `cond`, `->`, and `->>` in [core/macros.x](core/macros.x).
+- **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked. Includes `cond`, `->`, and `->>` in [core/macros.sr](core/macros.sr).
 
 ---
 
@@ -23,17 +23,17 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
 # Run the interactive REPL
 go run main.go                  # or: lake run
 
-# Build the binary (outputs ./lisp-pic)
-go build -o lisp-pic main.go    # or: lake build
+# Build the binary (outputs ./sero)
+go build -o sero main.go        # or: lake build
 
 # Run Go tests
 go test ./...                   # or: lake test
 
-# Run an lm source file directly or via `lm run` (trailing args passed verbatim to core/os/args)
-go run main.go run path/to/app.x --port 8080
-go run main.go path/to/script.x --port 8080
+# Run a sero source file directly or via `sero run` (trailing args passed verbatim to core/os/args)
+go run main.go run path/to/app.sr --port 8080
+go run main.go path/to/script.sr --port 8080
 
-# Run self-hosted lm tests (*_test.x)
+# Run self-hosted sero tests (*_test.sr)
 go run main.go test [-v] [-run regexp] [paths...]
 
 # List or run project tasks with lake (reads ./tasks.x)
@@ -41,18 +41,18 @@ lake --help
 lake check
 ```
 
-## Building & Installing Standalone `lm`
+## Building & Installing Standalone `sero`
 
-`lm` compiles into a single self-contained native binary. All built-in `core/` standard library modules are embedded in the binary via `go:embed` ([core/embed.go](core/embed.go)), so the installed executable runs from any directory with no external runtime dependencies and no need for this repository on disk.
+`sero` compiles into a single self-contained native binary. All built-in `core/` standard library modules are embedded in the binary via `go:embed` ([core/embed.go](core/embed.go)), so the installed executable runs from any directory with no external runtime dependencies and no need for this repository on disk.
 
 ### Build a standalone binary
 
 ```bash
 # Standard build
-go build -o lm .
+go build -o sero .
 
 # Static, stripped binary (recommended for distribution / copying to another machine)
-CGO_ENABLED=0 go build -ldflags="-s -w" -o lm .
+CGO_ENABLED=0 go build -ldflags="-s -w" -o sero .
 ```
 
 ### Install onto `PATH`
@@ -62,9 +62,9 @@ Choose either option:
 ```bash
 # Option 1: Install to ~/.local/bin (make sure ~/.local/bin is in your PATH)
 mkdir -p ~/.local/bin
-CGO_ENABLED=0 go build -ldflags="-s -w" -o ~/.local/bin/lm .
+CGO_ENABLED=0 go build -ldflags="-s -w" -o ~/.local/bin/sero .
 
-# Option 2: Install via Go (places `lm` in $(go env GOPATH)/bin)
+# Option 2: Install via Go (places `sero` in $(go env GOPATH)/bin)
 go install .
 ```
 
@@ -72,40 +72,40 @@ Verify the installation from outside the repo:
 
 ```bash
 cd /tmp
-which lm
-lm --help
+which sero
+sero --help
 ```
 
 ### Cross-compiling
 
-Because `lm` is pure Go, you can build standalone binaries for other platforms with `GOOS`/`GOARCH`:
+Because `sero` is pure Go, you can build standalone binaries for other platforms with `GOOS`/`GOARCH`:
 
 ```bash
-GOOS=linux  GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/lm-linux-amd64 .
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/lm-darwin-arm64 .
+GOOS=linux  GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/sero-linux-amd64 .
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/sero-darwin-arm64 .
 ```
 
-### Using standalone `lm`
+### Using standalone `sero`
 
-Once `lm` is on your `PATH`, you can run it from anywhere:
+Once `sero` is on your `PATH`, you can run it from anywhere:
 
 ```bash
-lm                           # interactive multi-line REPL
-lm script.x arg1 arg2        # run a script directly
-lm run script.x arg1 arg2    # explicit run subcommand
-lm test                      # run *_test.x suites in the current directory
+sero                           # interactive multi-line REPL
+sero script.sr arg1 arg2       # run a script directly
+sero run script.sr arg1 arg2   # explicit run subcommand
+sero test                      # run *_test.sr suites in the current directory
 ```
 
 Executable scripts with a shebang also work from any directory:
 
 ```lisp
-#!/usr/bin/env lm
+#!/usr/bin/env sero
 import core/io [println]
 
-println "hello from standalone lm"
+println "hello from standalone sero"
 ```
 
-> **Note:** When running from inside a directory containing a local `core/` folder with `.x` files, `lm` loads `core/` from disk (useful when developing `lm` itself); everywhere else it transparently falls back to the embedded `core/` modules. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.
+> **Note:** When running from inside a directory containing a local `core/` folder with `.sr` files, `sero` loads `core/` from disk (useful when developing `sero` itself); everywhere else it transparently falls back to the embedded `core/` modules. The interactive REPL supports multi-line 4-space-indented forms with cumulative `[line]` prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` locations.
 
 ---
 

@@ -3,14 +3,14 @@ package lexer
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestShebangLine(t *testing.T) {
 	t.Run("skips leading shebang and preserves line numbers", func(t *testing.T) {
-		input := "#!/usr/bin/env lm\n+ 1 2"
+		input := "#!/usr/bin/env sero\n+ 1 2"
 		l := NewLexer(input)
 
 		tok1 := l.NextToken()
@@ -41,7 +41,7 @@ func TestShebangLine(t *testing.T) {
 	})
 
 	t.Run("shebang-only file produces clean EOF", func(t *testing.T) {
-		l := NewLexer("#!/usr/bin/env lm")
+		l := NewLexer("#!/usr/bin/env sero")
 		eof := l.NextToken()
 		require.NotNil(t, eof)
 		assert.Equal(t, tokens.EOF, eof.Type)
@@ -49,7 +49,7 @@ func TestShebangLine(t *testing.T) {
 	})
 
 	t.Run("shebang only applies at byte 0", func(t *testing.T) {
-		l := NewLexer("\n#!/usr/bin/env lm")
+		l := NewLexer("\n#!/usr/bin/env sero")
 		tok := l.NextToken()
 		require.NotNil(t, tok)
 		assert.Equal(t, tokens.SYMBOL, tok.Type)

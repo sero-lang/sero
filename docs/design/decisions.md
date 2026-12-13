@@ -1,6 +1,6 @@
-# `lm` Design Decisions & Rationale
+# Sero Design Decisions & Rationale
 
-Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this before proposing fundamental changes to the lexer, parser, macro expander, typechecker, or evaluator.
+Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.sr` source files, `.xdn` Expressive Data Notation). Read this before proposing fundamental changes to the lexer, parser, macro expander, typechecker, or evaluator.
 
 ---
 
@@ -16,7 +16,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Internal evaluator enables macros:** Phase 1 macro expansion invokes Go's internal `evalRuntime` to execute `defmacro` bodies at expansion time; there is no runtime `eval` special form in user code, so compiled binaries never need to embed an interpreter.
 - **Core & stdlib implementation principles:**
   - **Use `?` for predicate checks** in Lisp style (e.g. `empty?`).
-  - **Prefer defining type/protocol functions in `lm` itself (`core/*.x`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `= (v.count) 0` in `core/vec.x` rather than in Go).
+  - **Prefer defining type/protocol functions in `sero` itself (`core/*.sr`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `= (v.count) 0` in `core/vec.sr` rather than in Go).
   - **Keep the core minimal — ask "do we need it right now?":** Removing a type function, function, or feature later is far harder than adding it later.
 
 ---
@@ -66,7 +66,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 - **Built-in `ToStr` protocol, `format` macro, & `core/io`:**
   - `protocol ToStr [a]` with `anno to_str [a] Str`, Go-backed built-in impls for primitives (`Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`), `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, `(Option a) where (ToStr a)`, `(Result t e) where (ToStr t) (ToStr e)`, unnamed `Struct`, `Expr`, and unions whose variants satisfy `ToStr`.
   - Nominal `struct`/`type`/`enum` opt in via `impl ToStr MyType` or `derive [ToStr]` (`derive [Eq ToStr]`).
-  - Pure `format` macro in `core/macros.x` (auto-imported in REPL) validates `{}` placeholder counts at Phase 1 and expands to static `(arg.to_str)` calls + `"".join`.
+  - Pure `format` macro in `core/macros.sr` (auto-imported in REPL) validates `{}` placeholder counts at Phase 1 and expands to static `(arg.to_str)` calls + `"".join`.
   - Explicit I/O writers (`print`, `println`, `eprint`, `eprintln : (Fn [Str] Nil)`) live in `core/io`, replacing global variadic `str`/`print`/`println` and `core/os` `eprint`/`eprintln`.
 
 ---
@@ -96,8 +96,8 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   user :name "alicia" ; set -> returns an updated shallow copy without mutating user
   ```
 - **Collections (`List`, `Vec`, and planned fixed-size `Array`):**
-  - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`first`, `rest`, `conj`, `concat`, `peek`, `pop`, `count`, `nth`, `last`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`, plus `Empty.empty?` in `core/list.x`).
-  - **`(Vec T)` / `[...]`** is `lm`'s dynamically sized, immutable, O(1)-indexed collection with Clojure-aligned primitives (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` in `core/vec.x` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
+  - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`first`, `rest`, `conj`, `concat`, `peek`, `pop`, `count`, `nth`, `last`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`, plus `Empty.empty?` in `core/list.sr`).
+  - **`(Vec T)` / `[...]`** is `sero`'s dynamically sized, immutable, O(1)-indexed collection with Clojure-aligned primitives (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` in `core/vec.sr` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
   - **Planned fixed-size `(Array T N)`:** When fixed-size arrays are added (e.g. for buffers, matrices, and Go `[N]T` codegen), they will use `(Array T N)` (element type first, compile-time non-negative integer literal `N` or size variable `n` second, e.g. `(Array Int 3)`, `(Array a n)`):
     - Fixed-size arrays are strictly non-growable (`get`, `set`, `len`), zero-initialized to `N` zero-filled elements, and do not guard recursive `struct`/`type` cycles when `N > 0`.
     - `Vec` will provide a `.to_array` type function (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
@@ -106,8 +106,8 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 ## Mutability, Value Semantics & Performance
 
-- **Decision — Immutable by default:** `lm` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
-- **Why immutable by default fits `lm`:**
+- **Decision — Immutable by default:** `sero` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
+- **Why immutable by default fits `sero`:**
   - **AST-as-value & macro safety:** Because quoted AST nodes are runtime values, immutability guarantees user code can never accidentally corrupt quoted code.
   - **Type system simplicity & soundness:** Eliminates mutable-container variance bugs and aliasing hazards without needing borrow checking, lifetimes, or `mut`/`readonly` qualifiers.
   - **Concurrency & `Eq`:** Immutable values are automatically race-free across goroutines/threads and keep structural equality (`Eq`), future map keys, and REPL inspection predictable.
@@ -121,10 +121,10 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   | **Exclusive mutability (ownership)** | Rust | Aliasing XOR mutability (`&T` / `&mut T`) | O(1) in place, no GC | Compile-time proof | Very high (fights Lisp closures/macros) |
   | **Immutable + COW / FBIP** | Swift, Roc, Koka, Lean | Values never change | O(1) when unshared (`rc == 1`) | Race-free by default (atomic `rc`) | Low for users; refcounted runtime |
 
-  - **Copy-on-Write (COW) / Functional-But-In-Place (FBIP):** Preserves 100% immutable user-facing semantics while checking reference count at update time: when `rc == 1` (unshared, e.g. single-threaded pipelines/loops with last-use ownership transfer), the runtime mutates in place with zero allocation; when `rc > 1` (shared locally or across threads), it clones before writing so other holders never observe mutation. Because the user-facing semantics match Elm/Clojure identically, COW/FBIP can be adopted later in a refcounted VM or native backend without changing `.x` code.
+  - **Copy-on-Write (COW) / Functional-But-In-Place (FBIP):** Preserves 100% immutable user-facing semantics while checking reference count at update time: when `rc == 1` (unshared, e.g. single-threaded pipelines/loops with last-use ownership transfer), the runtime mutates in place with zero allocation; when `rc > 1` (shared locally or across threads), it clones before writing so other holders never observe mutation. Because the user-facing semantics match Elm/Clojure identically, COW/FBIP can be adopted later in a refcounted VM or native backend without changing `.sr` code.
 - **Go host & staged performance strategy:**
   - Go uses a non-generational, non-moving GC (relying on escape analysis rather than a generational nursery like HotSpot), so heavy short-lived heap churn from persistent trees (HAMT/RRB) in a Go tree-walker adds unnecessary GC pressure early on.
-  - Because Phase 1 finishes macros and Phase 2 proves static types, Phase 3 can evolve independently without breaking `.x` semantics:
+  - Because Phase 1 finishes macros and Phase 2 proves static types, Phase 3 can evolve independently without breaking `.sr` semantics:
     1. **Near term:** Shallow copy-on-update for `Struct` (O(fields), cheap for records), nested update macros (`assoc-in` / `update`), tail-call optimization (TCO), and an explicit `Atom`/`Ref` escape hatch for intentional shared state.
     2. **Medium term (faster interpreter/VM):** Replace `map[string]Node` frames and map-backed structs with indexed local/field slots, compact unboxed `Value` representation, or a typed bytecode VM (capable of beating tree-walking Clojure interpreters like Babashka/SCI while keeping ~ms startup and low RAM).
     3. **Long term (compiled backend):** Compile post-Phase-2 typed AST to Go (value-copy Go structs + stack escape analysis) or native code (with COW/FBIP), matching Go's performance and memory footprint while keeping the interpreter for REPL and Phase 1 macro expansion.
@@ -160,7 +160,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   - **Line-leading exact `;;` doc comments** (chosen over in-body Python/Common Lisp strings because indentation turns in-body strings into 1-element lists and in-body strings cannot unify `protocol`, `struct`, `enum`, `type`, `alias`, and `let`; chosen over Go-style plain `;` comments so Lisp macros, `derive`, and `; TODO` notes stay unambiguous):
     - Consecutive `;;` lines at the same indent merge into a `DOC_COMMENT` token, stripping `;;` and at most one leading space per line.
     - Outside `{...}`, the parser lowers `DOC_COMMENT` to `(doc "...")` (a core special form in `ast.SpecialForms`) so macros can inspect/generate docs as plain lists; inside `{...}`, it attaches to the following `:keyword` field on `StructField.Doc` → `FieldType.Doc`.
-    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`) and query/CLI tooling (`lm doc`, REPL inspection) are intentionally left for a follow-up pass.
+    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`) and query/CLI tooling (`sero doc`, REPL inspection) are intentionally left for a follow-up pass.
 
 ---
 
@@ -178,13 +178,13 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Planned / Open TODOs
 
 - **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`) and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` and tail-call optimization (TCO) for recursive loops are implemented; Clojure-style `loop`/`recur` remains deferred to keep core syntax minimal).
-- **Higher-level concurrency libraries:** Optional self-hosted `lm` actor/supervisor and reactive stream layers on top of `core/conc` (core structured concurrency `core/conc` — `(Scope e)`, `(Task a)`, `(Chan a)`, `SelectCase`, `scope`/`spawn`/`try_spawn`/`spawn_ok`/`ensure`/`select`, and combinators `settle`/`all_or_errors`/`first_ok`/`race`/`timeout`/`retry`/`pmap` — is implemented; see [concurrency.md](concurrency.md)).
-- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.x` beyond `Eq` and `ToStr` (`derive [Eq ToStr]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
+- **Higher-level concurrency libraries:** Optional self-hosted `sero` actor/supervisor and reactive stream layers on top of `core/conc` (core structured concurrency `core/conc` — `(Scope e)`, `(Task a)`, `(Chan a)`, `SelectCase`, `scope`/`spawn`/`try_spawn`/`spawn_ok`/`ensure`/`select`, and combinators `settle`/`all_or_errors`/`first_ok`/`race`/`timeout`/`retry`/`pmap` — is implemented; see [concurrency.md](concurrency.md)).
+- **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.sr` beyond `Eq` and `ToStr` (`derive [Eq ToStr]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
 - **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/option`, `core/result` with `map`, `filter`, `reduce`, `and_then` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
-- **Go transpilation backend** (`lm run <file.x> [args...]` CLI `.x` file execution is implemented in `runner/`).
+- **Go transpilation backend** (`sero run <file.sr> [args...]` CLI `.sr` file execution is implemented in `runner/`).
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
-- **Runtime `Map`, `Float`, `Bytes`, networking/HTTP, and external git modules:** Core primitives (`Bytes`, `Hash`/`Ord`, runtime `(Map k v)`, `Float`, `Option`/`Result` combinators + `try`, `(Atom a)`, `core/io` streams, `core/net`, `core/tls`, `core/http`, pure-`lm` `core/json`, `core/time`, `core/os` signals, `core/crypto`, and Go-style `lm.mod` modules) are specified in [web-core.md](web-core.md) (see also [remove-any.md](remove-any.md)).
+- **Runtime `Map`, `Float`, `Bytes`, networking/HTTP, and external git packages:** Core primitives (`Bytes`, `Hash`/`Ord`, runtime `(Map k v)`, `Float`, `Option`/`Result` combinators + `try`, `(Atom a)`, `core/io` streams, `core/net`, `core/tls`, `core/http`, pure-`sero` `core/json`, `core/time`, `core/os` signals, `core/crypto`) are specified in [web-core.md](web-core.md) (see also [remove-any.md](remove-any.md)), and the git-backed package system (`pkg.xdn` / `pkg.lock.xdn`, MVS, `sero pkg` CLI, relative imports, `internal/` visibility, and cross-package protocol orphan rules) is specified in [packages.md](packages.md).
 
 ---
 

@@ -1,8 +1,8 @@
 package typechecker
 
 import (
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // isAnonymousFnNode checks whether node is an anonymous `(fn ...)` expression,
@@ -25,7 +25,7 @@ func isAnonymousFnNode(node ast.Node) (*ast.List, bool) {
 
 // hasUnannotatedFnParam reports whether an anonymous `(fn [...] ...)` form takes
 // at least one parameter (whose types are always inferred bidirectionally from
-// an expected FnType — inline parameter type annotations are not used in lm).
+// an expected FnType — inline parameter type annotations are not used in sero).
 func hasUnannotatedFnParam(fnForm *ast.List) bool {
 	if len(fnForm.Value) < 2 {
 		return false

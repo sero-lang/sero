@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 type If struct {
 	Token     *tokens.Token

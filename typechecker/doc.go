@@ -1,4 +1,4 @@
-// Package typechecker implements Phase 2 of the lm pipeline: a static checker
+// Package typechecker implements Phase 2 of the sero pipeline: a static checker
 // that runs after macro expansion (evaluator.MacroExpand) and before runtime
 // evaluation. It maps names to static types and never executes side effects.
 //

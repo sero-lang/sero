@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -130,7 +130,7 @@ defn wrap_pair [label f]
 defmacro named_num [label first ..rest]
     ` + "`(~wrap_pair ~label (fn [] ~first ~..rest))" + `
 `
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.x"), []byte(modSrc), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.sr"), []byte(modSrc), 0o644))
 
 	t.Run("splices module helper without caller importing it and resists shadowing", func(t *testing.T) {
 		env := ast.NewEnvironment()

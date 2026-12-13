@@ -3,7 +3,7 @@ package ast
 import (
 	"context"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 type BuiltInFn = func(*List) (Node, error)

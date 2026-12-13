@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sero-lang/lm/repl"
-	"github.com/sero-lang/lm/runner"
-	"github.com/sero-lang/lm/testrunner"
+	"github.com/sero-lang/sero/repl"
+	"github.com/sero-lang/sero/runner"
+	"github.com/sero-lang/sero/testrunner"
 )
 
 func main() {
@@ -41,7 +41,7 @@ func looksLikeScript(arg string) bool {
 	if strings.HasPrefix(arg, "-") {
 		return false
 	}
-	if strings.HasSuffix(arg, ".x") || strings.ContainsRune(arg, '/') || strings.ContainsRune(arg, os.PathSeparator) {
+	if strings.HasSuffix(arg, ".sr") || strings.ContainsRune(arg, '/') || strings.ContainsRune(arg, os.PathSeparator) {
 		return true
 	}
 	info, err := os.Stat(arg)
@@ -50,8 +50,8 @@ func looksLikeScript(arg string) bool {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  lm                         Start the interactive REPL")
-	fmt.Fprintln(w, "  lm <file> [args...]        Execute an lm script directly (supports #! shebang)")
-	fmt.Fprintln(w, "  lm run <file.x> [args...]  Execute an lm source file")
-	fmt.Fprintln(w, "  lm test [flags] [paths...] Run self-hosted lm test files (*_test.x)")
+	fmt.Fprintln(w, "  sero                         Start the interactive REPL")
+	fmt.Fprintln(w, "  sero <file> [args...]        Execute a sero script directly (supports #! shebang)")
+	fmt.Fprintln(w, "  sero run <file.sr> [args...] Execute a sero source file")
+	fmt.Fprintln(w, "  sero test [flags] [paths...] Run self-hosted sero test files (*_test.sr)")
 }

@@ -1,6 +1,6 @@
 # 11. Concurrency (`core/conc`)
 
-`lm` provides **colorless structured concurrency** and **safe typed channels** in [`core/conc`](../../core/conc/conc.x) with **zero new special forms** — everything is built from built-in parameterized types (`Scope`, `Task`, `Chan`, `SelectCase`), concrete error enums (`SendError`, `TimeoutError`), Go-backed primitives, and Phase 1 macros.
+`sero` provides **colorless structured concurrency** and **safe typed channels** in [`core/conc`](../../core/conc/conc.sr) with **zero new special forms** — everything is built from built-in parameterized types (`Scope`, `Task`, `Chan`, `SelectCase`), concrete error enums (`SendError`, `TimeoutError`), Go-backed primitives, and Phase 1 macros.
 
 ```lisp
 import core/conc [
@@ -124,7 +124,7 @@ The result binding on `recv`/`send` may be omitted (`(recv ch)` / `(send ch val)
 
 ## Self-Hosted Pipelines, Actors & Combinators
 
-Because `defn` supports proper tail-call optimization (TCO) and `lm` values are immutable, long-running pipelines and Gleam-style typed actors run in O(1) stack with zero shared-memory data races:
+Because `defn` supports proper tail-call optimization (TCO) and `sero` values are immutable, long-running pipelines and Gleam-style typed actors run in O(1) stack with zero shared-memory data races:
 
 ```lisp
 enum CounterMsg
@@ -143,7 +143,7 @@ defn counter_actor [inbox state]
             counter_actor inbox state
 ```
 
-`core/conc` also ships self-hosted combinators written in pure `lm` ([`core/conc/ops.x`](../../core/conc/ops.x)):
+`core/conc` also ships self-hosted combinators written in pure `sero` ([`core/conc/ops.sr`](../../core/conc/ops.sr)):
 
 | Combinator | Signature | Behavior |
 |---|---|---|

@@ -1,10 +1,10 @@
-// Package runner executes standalone lm source files (`lm run <file.x> [args...]`).
+// Package runner executes standalone sero source files (`sero run <file.sr> [args...]`).
 //
-// RunCLI stops flag parsing at the first positional `<file.x>` argument so all
+// RunCLI stops flag parsing at the first positional `<file.sr>` argument so all
 // trailing flags and arguments (including `--help` and `--`) are passed verbatim
 // to the script via evaluator.ProcessContext (`core/os.args`).
 //
-// Scripts use explicit `import` declarations (consistent with modules and `lm test`),
+// Scripts use explicit `import` declarations (consistent with modules and `sero test`),
 // do not auto-print their final expression value, write diagnostics to stderr on
 // parse/type/runtime errors (exit code 1), and honor `core/os.exit` cleanly via
 // evaluator.ExitSignal.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 const IndentWidth = 4
@@ -519,7 +519,7 @@ func (l *lexer) readString(startLine, startCol int) (string, bool) {
 	return string(buf), true
 }
 
-// IsValidSymbol reports whether s is a valid lm symbol name (matching the lexer's
+// IsValidSymbol reports whether s is a valid sero symbol name (matching the lexer's
 // symbol rules: non-empty, not starting with a digit, not Nil/true/false, and all
 // bytes allowed in symbols).
 func IsValidSymbol(s string) bool {
@@ -534,7 +534,7 @@ func IsValidSymbol(s string) bool {
 	return true
 }
 
-// IsValidKeywordName reports whether s (without the leading ':') is a valid lm
+// IsValidKeywordName reports whether s (without the leading ':') is a valid sero
 // keyword name matching the lexer's ':' scanning rules.
 func IsValidKeywordName(s string) bool {
 	if len(s) == 0 {

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/evaluator"
+	"github.com/sero-lang/sero/parser"
 )
 
 const testingModuleName = "core/testing"
@@ -45,7 +45,7 @@ func (c CaseOutcome) Passed() bool {
 	return len(c.Failures) == 0 && c.Panic == ""
 }
 
-// FileReport aggregates the outcomes for a single *_test.x file.
+// FileReport aggregates the outcomes for a single *_test.sr file.
 type FileReport struct {
 	Path        string
 	Error       string
@@ -81,7 +81,7 @@ func (r FileReport) Passed() bool {
 	return r.Error == "" && r.FailedCount() == 0
 }
 
-// RunCLI implements the `lm test` CLI subcommand and returns the process exit code.
+// RunCLI implements the `sero test` CLI subcommand and returns the process exit code.
 func RunCLI(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -90,9 +90,9 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&opts.Verbose, "v", false, "verbose output: log every test case as it runs")
 	fs.StringVar(&opts.RunPattern, "run", "", "run only tests whose full name matches the regular expression")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: lm test [-v] [-run regexp] [paths...]")
+		fmt.Fprintln(stderr, "Usage: sero test [-v] [-run regexp] [paths...]")
 		fmt.Fprintln(stderr, "")
-		fmt.Fprintln(stderr, "Discover and run self-hosted lm test files (*_test.x).")
+		fmt.Fprintln(stderr, "Discover and run self-hosted sero test files (*_test.sr).")
 		fmt.Fprintln(stderr, "Paths accept directories (core), recursive patterns (./..., core/...), or files.")
 		fmt.Fprintln(stderr, "")
 		fs.PrintDefaults()
@@ -127,7 +127,7 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if len(files) == 0 {
-		fmt.Fprintln(stderr, "no *_test.x files found")
+		fmt.Fprintln(stderr, "no *_test.sr files found")
 		return 1
 	}
 
@@ -147,7 +147,7 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// RunFiles discovers and runs all matching *_test.x files relative to baseDir.
+// RunFiles discovers and runs all matching *_test.sr files relative to baseDir.
 func RunFiles(baseDir string, patterns []string, opts Options) ([]FileReport, error) {
 	var filter *regexp.Regexp
 	if opts.RunPattern != "" {
@@ -171,7 +171,7 @@ func RunFiles(baseDir string, patterns []string, opts Options) ([]FileReport, er
 	return reports, nil
 }
 
-// RunFile executes a single *_test.x file in an isolated module environment.
+// RunFile executes a single *_test.sr file in an isolated module environment.
 func RunFile(filePath string, opts Options) FileReport {
 	var filter *regexp.Regexp
 	if opts.RunPattern != "" {

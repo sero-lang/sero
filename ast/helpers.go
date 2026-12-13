@@ -3,7 +3,7 @@ package ast
 import (
 	"sync"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 var ExpType = &Union{

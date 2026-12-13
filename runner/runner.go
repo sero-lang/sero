@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/evaluator"
+	"github.com/sero-lang/sero/parser"
 )
 
-// RunCLI implements the `lm run <file.x> [args...]` subcommand and returns the process exit code.
-// Runner flag parsing stops at the first positional <file.x> argument so all subsequent
+// RunCLI implements the `sero run <file.sr> [args...]` subcommand and returns the process exit code.
+// Runner flag parsing stops at the first positional <file.sr> argument so all subsequent
 // arguments (including --help, -p, and --) are passed verbatim to the script via core/os.args.
 func RunCLI(args []string, stdout, stderr io.Writer) int {
 	var filePath string
@@ -132,7 +132,7 @@ func writeLine(w io.Writer, msg string) {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  lm run <file.x> [args...]  Execute an lm source file")
+	fmt.Fprintln(w, "  sero run <file.sr> [args...]  Execute a sero source file")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "All arguments after <file.x> are passed verbatim to the script via core/os.args.")
+	fmt.Fprintln(w, "All arguments after <file.sr> are passed verbatim to the script via core/os.args.")
 }

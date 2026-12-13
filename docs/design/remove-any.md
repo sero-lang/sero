@@ -1,16 +1,16 @@
-# Removing `Any` from `lm` (`ToStr`, `format`, `core/io`, & Typed AST Boundaries)
+# Removing `Any` from `sero` (`ToStr`, `format`, `core/io`, & Typed AST Boundaries)
 
 **Status:** Implemented (Phases 1–6 complete across `ast/`, `typechecker/`, `evaluator/`, `repl/`, `core/`, and `docs/`).
 
-This document records the decision to remove `Any` completely from `lm` (both user-facing and compiler-internal), the replacements for every current `Any` surface, how dynamic external data like JSON fits without `Any`, and a staged implementation plan.
+This document records the decision to remove `Any` completely from `sero` (both user-facing and compiler-internal), the replacements for every current `Any` surface, how dynamic external data like JSON fits without `Any`, and a staged implementation plan.
 
 ---
 
 ## Motivation & Philosophy
 
-`lm` is a statically typed, Elm-inspired Lisp aimed at systems programming, CLI tooling, and services, with a planned compiled Go/native backend ([decisions.md](decisions.md)).
+`sero` is a statically typed, Elm-inspired Lisp aimed at systems programming, CLI tooling, and services, with a planned compiled Go/native backend ([decisions.md](decisions.md)).
 
-### Why `lm` does not need `Any`
+### Why `sero` does not need `Any`
 - **External untyped data (JSON, YAML, TOML, wire protocols) is closed, not `Any`:** Neither Elm nor Rust uses `Any` for JSON. JSON has a closed 6-type grammar — modeled cleanly with a tagged `enum Json` (exhaustive `match` at compile time) and typed decoders / `derive` into domain structs.
 - **Systems I/O & concurrency don't need `Any`:** Files, processes, CLI parsing, sockets, and `core/conc` (`Scope`, `Task`, `Chan`, `Result`, `Option`) are strictly safer and faster without `Any`.
 - **Dynamic dispatch & downcasting already work without `Any`:** Existential 1-parameter protocols (e.g. `protocol Error [a]`, `protocol Closer [a]`) already support heterogeneous collections (`(Vec Closer)`) and runtime downcasting in `match` without accepting arbitrary `Int` or `Fn` values.
@@ -25,12 +25,12 @@ Every user-facing occurrence of `Any` in the codebase today falls into 6 surface
 
 | Current surface | Location | Replacement |
 |---|---|---|
-| `str`, `print`, `println`, `core/os/eprint`, `core/os/eprintln` (`[..Any]`) | `evaluator/builtin.go`, `core/os/os.x` | Built-in `ToStr` protocol + `format` macro (`core`) + `[Str] Nil` writers in new `core/io`; drop `str` |
+| `str`, `print`, `println`, `core/os/eprint`, `core/os/eprintln` (`[..Any]`) | `evaluator/builtin.go`, `core/os/os.sr` | Built-in `ToStr` protocol + `format` macro (`core`) + `[Str] Nil` writers in new `core/io`; drop `str` |
 | `eval : (Fn [Expr] Any)` | `typechecker/checker.go`, `evaluator/eval.go` | Remove runtime `eval` special form from user code (macros & REPL keep internal Go `evalRuntime`) |
 | `Struct.entries`, `(Struct pairs)`, bare `Struct` `match` | `ast/struct_methods.go`, `typechecker/call.go`, `typechecker/destructure.go` | Bare `Struct` = `Expr`-valued unnamed struct (`(List [Keyword Expr])`) |
 | `source_loc : (Fn [Any] {:line Int :col Int})` | `evaluator/builtin.go` | `(Fn [Expr] {:line Int :col Int})` |
 | `with_finally : (Fn [(Fn [] Any) (Fn [] a)] a)` | `evaluator/conc_preload.go` | Strict `(Fn [(Fn [] Nil) (Fn [] a)] a)` |
-| Macro helper annotations (`derive`, `$`/`$!`) | `core/macros.x`, `core/cmd/macros.x` | `Expr` / `(List Expr)` |
+| Macro helper annotations (`derive`, `$`/`$!`) | `core/macros.sr`, `core/cmd/macros.sr` | `Expr` / `(List Expr)` |
 
 ---
 
@@ -47,7 +47,7 @@ Every user-facing occurrence of `Any` in the codebase today falls into 6 surface
 ### 2. Remove the runtime `eval` special form
 - Remove `"eval"` from `ast.SpecialForms` (`ast/special_forms.go`) and the three synchronized switches (`evaluator/eval.go`, `typechecker/checker.go`, `evaluator/macro_expand.go`).
 - **`defmacro` is unaffected:** Phase 1 macro expansion calls Go's internal `evalRuntime` directly (`evaluator/macro_expand.go`); no macro in `core/` invokes the `eval` special form.
-- **`core/parser/parse` stays:** parsing `lm` source into `(Result (List Expr) Str)` remains available for linters, formatters, and macro/AST tooling without forcing compiled binaries to embed an interpreter.
+- **`core/parser/parse` stays:** parsing `sero` source into `(Result (List Expr) Str)` remains available for linters, formatters, and macro/AST tooling without forcing compiled binaries to embed an interpreter.
 
 ### 3. Built-in `ToStr` protocol & drop variadic `str`
 - Add built-in **`protocol ToStr [a]`** to the prelude (mirroring `Eq` in `ast/eq.go` and `evaluator/eq.go`):
@@ -55,18 +55,18 @@ Every user-facing occurrence of `Any` in the codebase today falls into 6 surface
   protocol ToStr [a]
       anno to_str [a] Str
   ```
-- **Naming consistency:** Matches `lm`'s `Str` type and conversion messages (`List.to_vec`, `Vec.to_list`, planned `Vec.to_array`). Everyday calls use dot syntax (`x.to_str`); passing as a higher-order callback or disambiguating uses `ToStr.to_str` (matching `Empty.empty?`).
+- **Naming consistency:** Matches `sero`'s `Str` type and conversion messages (`List.to_vec`, `Vec.to_list`, planned `Vec.to_array`). Everyday calls use dot syntax (`x.to_str`); passing as a higher-order callback or disambiguating uses `ToStr.to_str` (matching `Empty.empty?`).
 - **Built-in Go-backed impls:**
   - Primitives: `Int`, `Str` (identity / unquoted so `format "hi {}" "world"` produces `"hi world"`), `Bool`, `Nil`, `Symbol`, `Keyword`.
   - Parameterized containers & prelude enums: `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, `(Option a) where (ToStr a)`, `(Result t e) where (ToStr t) (ToStr e)`.
   - Unnamed `Struct` (formatting fields via `ToStr.to_str`), `Expr`, and untagged unions whose variants satisfy `ToStr`.
-- **`derive [ToStr]`:** Extend `derive` in `core/macros.x` so nominal `struct`, `type`, and `enum` (concrete and parameterized, with automatic `where (ToStr a)` constraints) opt in with `derive [Eq ToStr]` or `derive [ToStr]`.
+- **`derive [ToStr]`:** Extend `derive` in `core/macros.sr` so nominal `struct`, `type`, and `enum` (concrete and parameterized, with automatic `where (ToStr a)` constraints) opt in with `derive [Eq ToStr]` or `derive [ToStr]`.
   - For nominal `struct`, `derive` iterates over the compile-time AST `{:field Type ...}` via `.entries` and emits static field-access code (`(u :name).to_str`), requiring zero runtime reflection.
-- **Drop variadic `str`:** Remove `str : (Fn [..Any] Str)` from `evaluator/builtin.go`. Update `$` / `$!` in `core/cmd/macros.x` to interpolate `~expr` via `to_str` (static dispatch, no `Any`).
+- **Drop variadic `str`:** Remove `str : (Fn [..Any] Str)` from `evaluator/builtin.go`. Update `$` / `$!` in `core/cmd/macros.sr` to interpolate `~expr` via `to_str` (static dispatch, no `Any`).
 
 ### 4. Pure `format` macro (`core`) & new `core/io` module
 - **`format` macro in `core` (auto-imported in REPL, no `!` suffix):**
-  - Follows `lm`'s macro naming convention (none of `cond`, `->`, `derive`, `eq`, `scope`, `spawn` use `!`).
+  - Follows `sero`'s macro naming convention (none of `cond`, `->`, `derive`, `eq`, `scope`, `spawn` use `!`).
   - Supports `{}` positional placeholders and `{{` / `}}` literal brace escapes.
   - Parses the format-string literal at **Phase 1 (macro expansion)**, statically checking that the placeholder count matches the argument count, and expands directly to static `(arg.to_str)` calls + `concat`:
     ```lisp
@@ -102,7 +102,7 @@ Every user-facing occurrence of `Any` in the codebase today falls into 6 surface
 ### 7. Remaining builtin & stdlib cleanups
 - **`source_loc`:** narrow `(Fn [Any] {:line Int :col Int})` → **`(Fn [Expr] {:line Int :col Int})`** so compiled runtime values never need to retain source tokens.
 - **`core/conc/with_finally`:** narrow `(Fn [(Fn [] Any) (Fn [] a)] a)` → **`(Fn [(Fn [] Nil) (Fn [] a)] a)`**, matching `List.each`, `Vec.each`, and strict 1-armed `if` so fallible cleanups (e.g. `ch.send`, future `file.flush`) cannot have their `Result` silently discarded.
-- **`core/macros.x` & `core/cmd/macros.x`:** replace remaining `Any` annotations with `Expr` / `(List Expr)`.
+- **`core/macros.sr` & `core/cmd/macros.sr`:** replace remaining `Any` annotations with `Expr` / `(List Expr)`.
 
 ---
 
@@ -154,34 +154,34 @@ Once `(Map K V)` and `Float` are implemented, `core/json` will follow the Rust/E
 
 ## Staged Implementation Plan
 
-Each phase is self-contained and keeps `lake check` (`gofmt` + `go vet` + `go test ./...` + `lm test`) green:
+Each phase is self-contained and keeps `lake check` (`gofmt` + `go vet` + `go test ./...` + `sero test`) green:
 
 1. **Phase 1 — `ToStr` protocol, `derive [ToStr]`, and `format` macro:**
    - Add `ast/tostr.go` and `evaluator/tostr.go` (mirroring `ast/eq.go` + `evaluator/eq.go`), register in `LoadBuiltins` and `typechecker.NewTypeEnv()`.
-   - Extend `derive` in `core/macros.x` with `ToStr` support for `struct`, `type`, and `enum` (concrete & generic).
-   - Add pure-`lm` `format` macro to `core/macros.x` (and add `"format"` to REPL auto-imports in `repl/repl.go`).
-   - Add Go unit tests (`typechecker/tostr_test.go`, `evaluator/eval_tostr_test.go`) and self-hosted tests (`core/macros_test.x`).
+   - Extend `derive` in `core/macros.sr` with `ToStr` support for `struct`, `type`, and `enum` (concrete & generic).
+   - Add pure-`sero` `format` macro to `core/macros.sr` (and add `"format"` to REPL auto-imports in `repl/repl.go`).
+   - Add Go unit tests (`typechecker/tostr_test.go`, `evaluator/eval_tostr_test.go`) and self-hosted tests (`core/macros_test.sr`).
 
 2. **Phase 2 — New `core/io` module:**
-   - Add `evaluator/io.go` (native module preloader for `core/io` with `__io_print`, `__io_println`, `__io_eprint`, `__io_eprintln` taking `[Str] Nil`) and `core/io/io.x` (+ `core/io/io_test.x`).
-   - Update `core/os/os.x` and `evaluator/os.go` to remove `eprint`/`eprintln`, and remove global `print`/`println` from `evaluator/builtin.go`.
-   - Update callers in `core/testing/testing.x`, `tasks.x`, tests, and docs.
+   - Add `evaluator/io.go` (native module preloader for `core/io` with `__io_print`, `__io_println`, `__io_eprint`, `__io_eprintln` taking `[Str] Nil`) and `core/io/io.sr` (+ `core/io/io_test.sr`).
+   - Update `core/os/os.sr` and `evaluator/os.go` to remove `eprint`/`eprintln`, and remove global `print`/`println` from `evaluator/builtin.go`.
+   - Update callers in `core/testing/testing.sr`, `tasks.x`, tests, and docs.
 
 3. **Phase 3 — Migrate stdlib off `str` and drop variadic `str`:**
-   - Update `core/testing/testing.x` (`eq_at`/`neq_at` → `where (Eq a) (ToStr a)`, `is_none_at` → `"expected None, got Some"`).
+   - Update `core/testing/testing.sr` (`eq_at`/`neq_at` → `where (Eq a) (ToStr a)`, `is_none_at` → `"expected None, got Some"`).
    - Add `ToStr` impls / `derive [Eq ToStr]` to stdlib structs/enums (`core/testing`, `core/cmd`, `core/cli`, `core/conc`).
-   - Update `core/cmd/macros.x` (`$`/`$!`) to interpolate via `to_str`, and migrate `core/*_test.x` & Go tests from `str` to `.to_str` / `format`.
+   - Update `core/cmd/macros.sr` (`$`/`$!`) to interpolate via `to_str`, and migrate `core/*_test.sr` & Go tests from `str` to `.to_str` / `format`.
    - Remove `str` from `evaluator/builtin.go` and `typechecker/checker_test.go`.
 
 4. **Phase 4 — Tighten `Struct`, `source_loc`, `with_finally`, and macro annotations:**
    - Tighten `AAnyStructType` assignability in `ast/type_assign.go` (fields must be assignable to `Expr`), change `Struct.entries` & `(Struct pairs)` & `match` on bare `Struct` from `Any` to `Expr`.
    - Narrow `source_loc` to `(Fn [Expr] {:line Int :col Int})`.
    - Narrow `with_finally` in `evaluator/conc_preload.go` (and `typechecker/conc_test.go`, `evaluator/eval_conc_test.go`, `core/conc/`) to `(Fn [(Fn [] Nil) (Fn [] a)] a)`.
-   - Replace `Any` with `Expr` / `(List Expr)` in `core/macros.x` and `core/cmd/macros.x`.
+   - Replace `Any` with `Expr` / `(List Expr)` in `core/macros.sr` and `core/cmd/macros.sr`.
 
 5. **Phase 5 — Remove runtime `eval` special form:**
    - Remove `"eval"` from `ast/special_forms.go`, `typechecker/checker.go`, `evaluator/eval.go`, and `evaluator/macro_expand.go`.
-   - Update `core/parser/parser_test.x`, `evaluator/eval_parse_test.go`, and `typechecker/alias_nominal_test.go`.
+   - Update `core/parser/parser_test.sr`, `evaluator/eval_parse_test.go`, and `typechecker/alias_nominal_test.go`.
 
 6. **Phase 6 — Delete `Any` and `ast.AnyType` completely:**
    - Delete `ast/any.go` and remove `AAnyType` from `ast/`, `typechecker/`, and `evaluator/` (including rejecting unbound generic `match` patterns on existential protocols and wildcard enum payload bindings with clear `TypeError`s).

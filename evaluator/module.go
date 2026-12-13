@@ -8,13 +8,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/core"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/core"
+	"github.com/sero-lang/sero/parser"
 )
 
 // NativeModulePreloader injects module-private native bindings into a module's
-// lexical environment before its `.x` files are evaluated. Preloaded bindings
+// lexical environment before its `.sr` files are evaluated. Preloaded bindings
 // live only in modEnv (never in module.Exports).
 type NativeModulePreloader func(modEnv *ast.Environment) error
 
@@ -37,7 +37,7 @@ func init() {
 }
 
 // RegisterNativeModulePreloader registers a hook invoked by LoadModule for
-// moduleName after LoadBuiltins(modEnv) and before evaluating `.x` files.
+// moduleName after LoadBuiltins(modEnv) and before evaluating `.sr` files.
 // Stored separately from moduleRegistery so WithIsolatedModules re-invokes it.
 func RegisterNativeModulePreloader(moduleName string, fn NativeModulePreloader) {
 	moduleMu.Lock()
@@ -99,7 +99,7 @@ func readDiskModuleFiles(diskDir string) ([]moduleSourceFile, error) {
 	}
 	sources := make([]moduleSourceFile, 0, len(files))
 	for _, file := range files {
-		if !file.IsDir() && strings.HasSuffix(file.Name(), ".x") && !strings.HasSuffix(file.Name(), "_test.x") {
+		if !file.IsDir() && strings.HasSuffix(file.Name(), ".sr") && !strings.HasSuffix(file.Name(), "_test.sr") {
 			filePath := filepath.Join(diskDir, file.Name())
 			content, err := os.ReadFile(filePath)
 			if err != nil {
@@ -171,7 +171,7 @@ func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
 		if embedErr == nil {
 			sources := make([]moduleSourceFile, 0, len(entries))
 			for _, entry := range entries {
-				if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".x") && !strings.HasSuffix(entry.Name(), "_test.x") {
+				if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sr") && !strings.HasSuffix(entry.Name(), "_test.sr") {
 					relPath := entry.Name()
 					if embedDir != "." {
 						relPath = embedDir + "/" + entry.Name()
@@ -211,7 +211,7 @@ func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
 
 // LoadModule loads and caches a directory-based module relative to GetProjectRoot(),
 // falling back to embedded core/ sources when core/... is not present on disk.
-// Every non-test `.x` file (skipping `*_test.x`) in the directory is evaluated in a
+// Every non-test `.sr` file (skipping `*_test.sr`) in the directory is evaluated in a
 // single shared lexical environment so exported functions can capture sibling helpers.
 // Results are cached globally in moduleRegistery (shared across tests and REPL sessions).
 func LoadModule(moduleName string) (*ast.Module, error) {
@@ -252,7 +252,7 @@ func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.
 
 	module := ast.NewModule(moduleName)
 
-	// Share one lexical environment across all .x files in the module so exported
+	// Share one lexical environment across all .sr files in the module so exported
 	// functions lexically capture module-private helpers and sibling-file bindings.
 	modEnv := ast.NewEnvironment()
 	if _, err := LoadBuiltins(modEnv); err != nil {

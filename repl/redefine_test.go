@@ -85,7 +85,7 @@ func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
 	// Changing signature with new anno + defn in one block (even with a stale pending anno first).
 	assert.Equal(t, "(Fn [Bool] Bool)", evalSession(session, `anno add [Bool] Bool`))
 	assert.Equal(t, "<fn add> : (Fn [Str Str] Str)", evalSession(session, "anno add [Str Str] Str\ndefn add [a b]\n    a.concat b"))
-	assert.Equal(t, `"hi lm" : Str`, evalSession(session, `add "hi " "lm"`))
+	assert.Equal(t, `"hi sero" : Str`, evalSession(session, `add "hi " "sero"`))
 	assert.Empty(t, session.Env.LocalAnnos())
 
 	// Strictness is still enforced inside function bodies.

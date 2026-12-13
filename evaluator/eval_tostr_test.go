@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -250,7 +250,7 @@ anno render_bracket [a] Str
 defn render_bracket [x]
     format "[{}]" x
 `
-		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "mod.x"), []byte(modSrc), 0644))
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "mod.sr"), []byte(modSrc), 0644))
 
 		callerSrc := `import ` + modName + ` m
 import core [derive format]

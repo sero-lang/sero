@@ -6,7 +6,7 @@ import (
 )
 
 // Buffer holds a 2D rune grid for multi-line editing in the REPL.
-// Indentation is stored as 4-space groups matching lm's lexer.
+// Indentation is stored as 4-space groups matching sero's lexer.
 type Buffer struct {
 	lines [][]rune
 	row   int

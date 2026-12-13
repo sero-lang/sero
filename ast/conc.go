@@ -3,7 +3,7 @@ package ast
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // Concurrency built-in parameterized types and runtime value nodes:

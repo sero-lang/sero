@@ -20,11 +20,11 @@ func writeTempTestFile(t *testing.T, dir, relPath, content string) string {
 
 func TestDiscoverPatterns(t *testing.T) {
 	tmp := t.TempDir()
-	f1 := writeTempTestFile(t, tmp, "a_test.x", "")
-	f2 := writeTempTestFile(t, tmp, "sub/b_test.x", "")
-	f3 := writeTempTestFile(t, tmp, "sub/nested/c_test.x", "")
-	_ = writeTempTestFile(t, tmp, "sub/lib.x", "")
-	_ = writeTempTestFile(t, tmp, ".hidden/ignored_test.x", "")
+	f1 := writeTempTestFile(t, tmp, "a_test.sr", "")
+	f2 := writeTempTestFile(t, tmp, "sub/b_test.sr", "")
+	f3 := writeTempTestFile(t, tmp, "sub/nested/c_test.sr", "")
+	_ = writeTempTestFile(t, tmp, "sub/lib.sr", "")
+	_ = writeTempTestFile(t, tmp, ".hidden/ignored_test.sr", "")
 
 	t.Run("default empty pattern discovers recursively and skips hidden dirs", func(t *testing.T) {
 		got, err := Discover(tmp, nil)
@@ -32,7 +32,7 @@ func TestDiscoverPatterns(t *testing.T) {
 		assert.Equal(t, []string{f1, f2, f3}, got)
 	})
 
-	t.Run("exact directory discovers only direct *_test.x files", func(t *testing.T) {
+	t.Run("exact directory discovers only direct *_test.sr files", func(t *testing.T) {
 		got, err := Discover(tmp, []string{"sub"})
 		require.NoError(t, err)
 		assert.Equal(t, []string{f2}, got)
@@ -45,7 +45,7 @@ func TestDiscoverPatterns(t *testing.T) {
 	})
 
 	t.Run("single file path runs directly and deduplicates", func(t *testing.T) {
-		got, err := Discover(tmp, []string{"sub/b_test.x", "sub"})
+		got, err := Discover(tmp, []string{"sub/b_test.sr", "sub"})
 		require.NoError(t, err)
 		assert.Equal(t, []string{f2}, got)
 	})
@@ -61,7 +61,7 @@ func TestRunFileExecutionFailuresAndPanicIsolation(t *testing.T) {
 	tmp := t.TempDir()
 
 	t.Run("passing nested suite with -run filter and verbose formatting", func(t *testing.T) {
-		path := writeTempTestFile(t, tmp, "pass_test.x", `
+		path := writeTempTestFile(t, tmp, "pass_test.sr", `
 import core/testing [describe test all eq ok]
 
 describe "math"
@@ -99,7 +99,7 @@ describe "math"
 	})
 
 	t.Run("collects every failure from all and isolates panics per test case", func(t *testing.T) {
-		path := writeTempTestFile(t, tmp, "fail_and_panic_test.x", `
+		path := writeTempTestFile(t, tmp, "fail_and_panic_test.sr", `
 import core/testing [describe test all eq ok label]
 import core/os [exit]
 
@@ -161,7 +161,7 @@ describe "mixed"
 	})
 
 	t.Run("captures per-assertion locations in pipelines, helpers, and file boundaries", func(t *testing.T) {
-		path := writeTempTestFile(t, tmp, "locs_test.x", `import core [->]
+		path := writeTempTestFile(t, tmp, "locs_test.sr", `import core [->]
 import core/testing [describe test all eq eq_at Check]
 
 anno helper_eq [Int Int] Check
@@ -229,7 +229,7 @@ describe "locs"
 	})
 
 	t.Run("rejects file that does not evaluate to a core/testing Test", func(t *testing.T) {
-		path := writeTempTestFile(t, tmp, "non_test_test.x", `
+		path := writeTempTestFile(t, tmp, "non_test_test.sr", `
 + 1 2
 `)
 		report := RunFile(path, Options{})
@@ -238,7 +238,7 @@ describe "locs"
 	})
 
 	t.Run("surfaces Phase 2 static type error when test body does not return Check", func(t *testing.T) {
-		path := writeTempTestFile(t, tmp, "bad_type_test.x", `
+		path := writeTempTestFile(t, tmp, "bad_type_test.sr", `
 import core/testing [describe test]
 
 describe "bad"
@@ -254,14 +254,14 @@ describe "bad"
 
 func TestRunCLIExitCodes(t *testing.T) {
 	tmp := t.TempDir()
-	passFile := writeTempTestFile(t, tmp, "ok_test.x", `
+	passFile := writeTempTestFile(t, tmp, "ok_test.sr", `
 import core/testing [describe test eq]
 
 describe "cli"
     test "passes"
         eq 1 1
 `)
-	failFile := writeTempTestFile(t, tmp, "fail_test.x", `
+	failFile := writeTempTestFile(t, tmp, "fail_test.sr", `
 import core/testing [describe test eq]
 
 describe "cli"
@@ -285,7 +285,7 @@ describe "cli"
 	errBuf.Reset()
 	code = RunCLI([]string{"-h"}, &out, &errBuf)
 	assert.Equal(t, 0, code)
-	assert.Contains(t, errBuf.String(), "Usage: lm test")
+	assert.Contains(t, errBuf.String(), "Usage: sero test")
 
 	out.Reset()
 	errBuf.Reset()

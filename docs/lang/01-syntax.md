@@ -88,7 +88,7 @@ Because the comment swallows the rest of the line, `(+ 1 2 ; add)` is a syntax e
 
 `;` cannot appear inside a symbol name (`x;y` is the symbol `x` followed by a comment). A `;` inside a string (`"a;b"`) is part of the string.
 
-A leading Unix shebang line (`#!...`) at byte 0 (line 1, column 1) is also skipped while preserving line numbers so standalone scripts can be made executable with `#!/usr/bin/env lm`.
+A leading Unix shebang line (`#!...`) at byte 0 (line 1, column 1) is also skipped while preserving line numbers so standalone scripts can be made executable with `#!/usr/bin/env sero`.
 
 ## Doc Comments (`;;`)
 

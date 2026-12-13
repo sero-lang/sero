@@ -36,7 +36,7 @@ func NewEditor(in *os.File, out io.Writer, history *History) *Editor {
 }
 
 // ReadExpression puts the terminal into raw mode, reads a single- or multi-line
-// lm expression starting at 1-based startLine, and restores cooked terminal mode
+// sero expression starting at 1-based startLine, and restores cooked terminal mode
 // before returning so evaluation output (println, exec/$) works normally.
 // It returns the submitted code, the number of lines visibly rendered on screen, and any error.
 func (e *Editor) ReadExpression(startLine int) (string, int, error) {

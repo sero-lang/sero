@@ -3,7 +3,7 @@ package evaluator
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,7 +40,7 @@ let d (unwrap_or None 7)
 		assert.Equal(t, "42:ok:10:7", val.String())
 	})
 
-	t.Run("recursive map, filter, and reduce in pure lm", func(t *testing.T) {
+	t.Run("recursive map, filter, and reduce in pure sero", func(t *testing.T) {
 		env := setupTestEnv(t)
 
 		code := `

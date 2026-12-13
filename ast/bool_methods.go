@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // BuiltinBoolHandlers holds optional Go-backed implementations for built-in `Bool`
 // inherent messages (`not`).

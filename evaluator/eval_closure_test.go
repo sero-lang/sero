@@ -170,8 +170,8 @@ defn make_sum3 [a]
 			_ = os.RemoveAll(modDir)
 		})
 
-		helperFile := filepath.Join(modDir, "a_helper.x")
-		apiFile := filepath.Join(modDir, "b_api.x")
+		helperFile := filepath.Join(modDir, "a_helper.sr")
+		apiFile := filepath.Join(modDir, "b_api.sr")
 		require.NoError(t, os.WriteFile(helperFile, []byte("let secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0644))
 		require.NoError(t, os.WriteFile(apiFile, []byte("anno public_calc [Int] Int\ndefn public_calc [n]\n    helper_inc n\n"), 0644))
 

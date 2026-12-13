@@ -3,9 +3,9 @@ package typechecker
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/parser"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,7 +63,7 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
 		},
 	})
-	// Register Empty protocol + impl Empty (Vec a) matching core/vec.x
+	// Register Empty protocol + impl Empty (Vec a) matching core/vec.sr
 	emptyTok := &tokens.Token{Type: "builtin", Literal: "Empty"}
 	emptyMethodTok := &tokens.Token{Type: "builtin", Literal: "empty?"}
 	tvEmpty := &ast.TypeVar{Token: &tokens.Token{Literal: "a"}, Name: "a"}

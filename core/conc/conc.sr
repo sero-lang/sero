@@ -1,4 +1,4 @@
-; Structured concurrency primitives for lm.
+; Structured concurrency primitives for sero.
 ; Backed by Go runtime hooks (__conc_*) injected by evaluator/conc_preload.go.
 ; This module also exports built-in parameterized types and error enums:
 ;   Scope, Task, Chan, SelectCase, SendError (ChannelClosed), TimeoutError (TimedOut, Failed).

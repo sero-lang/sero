@@ -73,13 +73,13 @@
 
 ## Auto-Imported from `core/` in the REPL
 
-- **Macros** ([core/macros.x](../../core/macros.x)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `"".join`), `try` (monadic `Result` short-circuiting bindings mirroring `local`)
+- **Macros** ([core/macros.sr](../../core/macros.sr)): `cond`, `->`, `->>`, `and`, `or`, `derive` (`Eq`, `ToStr`), `format` (compile-time `{}` string interpolation with `{{`/`}}` escapes expanding to static `.to_str` + `"".join`), `try` (monadic `Result` short-circuiting bindings mirroring `local`)
 - **Prelude Types & Protocols** (built-in everywhere): `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Utf8Error`, `Eq` (`=`), `ToStr` (`to_str`)
-- **Protocols** ([core/empty.x](../../core/empty.x), [core/list.x](../../core/list.x), [core/str.x](../../core/str.x), [core/struct.x](../../core/struct.x), [core/vec.x](../../core/vec.x)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, `Bytes`, and unnamed `Struct`)
+- **Protocols** ([core/empty.sr](../../core/empty.sr), [core/list.sr](../../core/list.sr), [core/str.sr](../../core/str.sr), [core/struct.sr](../../core/struct.sr), [core/vec.sr](../../core/vec.sr)): `Empty` (`anno empty? [a] Bool`, implemented for `(List a)`, `(Vec a)`, `Str`, `Bytes`, and unnamed `Struct`)
 
 ## Standard I/O Module (`core/io`)
 
-Import explicitly via `import core/io [...]` ([core/io/io.x](../../core/io/io.x)). Plain `[Str] Nil` writers that compose cleanly with `format` and `ToStr.to_str`:
+Import explicitly via `import core/io [...]` ([core/io/io.sr](../../core/io/io.sr)). Plain `[Str] Nil` writers that compose cleanly with `format` and `ToStr.to_str`:
 
 | Name | Signature / Purpose |
 |---|---|
@@ -88,7 +88,7 @@ Import explicitly via `import core/io [...]` ([core/io/io.x](../../core/io/io.x)
 
 ## Standard Testing Module (`core/testing`)
 
-Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../../core/testing/testing.x)) and run co-located `*_test.x` suites with `go run main.go test` / `make test-lm`:
+Import explicitly via `import core/testing [...]` ([core/testing/testing.sr](../../core/testing/testing.sr)) and run co-located `*_test.sr` suites with `go run main.go test` / `lake test_sero`:
 
 | Name | Signature / Purpose |
 |---|---|
@@ -104,11 +104,11 @@ Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../.
 | `label` | `(Fn [Str Check] Check)` — prefixes `:msg` on each failure of a `Check` while preserving `:line` and `:col` |
 | `test` / `test_case` | `defmacro test [name first ..rest]` (hygienic lazy thunk sugar) and `test_case : (Fn [Str (Fn [] Check)] TestCase)` |
 | `describe` | `(Fn [Str ..Test] Suite)` — groups test cases and nested suites |
-| `run` / `report` | `(Fn [Test] Summary)` — execute a suite purely in `lm` (`report` prints `line:col: msg` for REPL use) |
+| `run` / `report` | `(Fn [Test] Summary)` — execute a suite purely in `sero` (`report` prints `line:col: msg` for REPL use) |
 
 ## External Command Module (`core/cmd`)
 
-Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/cmd.x), [core/cmd/macros.x](../../core/cmd/macros.x)). Executes external processes and concurrent OS pipelines directly via argv and kernel `os.Pipe`s (no shell interpolation), using raw immutable `Bytes` for stdio and fail-fast `ExecError` results:
+Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.sr](../../core/cmd/cmd.sr), [core/cmd/macros.sr](../../core/cmd/macros.sr)). Executes external processes and concurrent OS pipelines directly via argv and kernel `os.Pipe`s (no shell interpolation), using raw immutable `Bytes` for stdio and fail-fast `ExecError` results:
 
 | Name | Signature / Purpose |
 |---|---|
@@ -124,17 +124,17 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 
 ## Process & OS Module (`core/os`)
 
-Import explicitly via `import core/os [...]` ([core/os/os.x](../../core/os/os.x)). Provides script arguments (passed verbatim after `<file.x>` in `lm run <file.x> [args...]`), environment lookup, and clean process exit:
+Import explicitly via `import core/os [...]` ([core/os/os.sr](../../core/os/os.sr)). Provides script arguments (passed verbatim after `<file.sr>` in `sero run <file.sr> [args...]`), environment lookup, and clean process exit:
 
 | Name | Signature / Purpose |
 |---|---|
-| `args` | `(Fn [] (Vec Str))` — CLI arguments passed to the running script (empty in REPL/`lm test`) |
+| `args` | `(Fn [] (Vec Str))` — CLI arguments passed to the running script (empty in REPL/`sero test`) |
 | `env` | `(Fn [Str] (Option Str))` — lookup an environment variable (`None` when unset) |
 | `exit` | `(Fn [Int] Nil)` — terminate the script cleanly with the given exit status code |
 
 ## CLI Argument Parsing Module (`core/cli`)
 
-Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/cli.x)). Pure-`lm` Unix/GNU flag parser built on top of `core/os/args`, splitting raw argv into positional args, bare flags (`Flags`), and key-value options (`Kwargs`). Preserves flag names verbatim (e.g. `"dry-run"`), expands `-abc` clusters as bare flags only, treats `-` and negative numbers (`-5`, `-3.14`) as values/positionals, and stops flag parsing at `--`:
+Import explicitly via `import core/cli [...]` ([core/cli/cli.sr](../../core/cli/cli.sr)). Pure-`sero` Unix/GNU flag parser built on top of `core/os/args`, splitting raw argv into positional args, bare flags (`Flags`), and key-value options (`Kwargs`). Preserves flag names verbatim (e.g. `"dry-run"`), expands `-abc` clusters as bare flags only, treats `-` and negative numbers (`-5`, `-3.14`) as values/positionals, and stops flag parsing at `--`:
 
 | Name | Signature / Purpose |
 |---|---|
@@ -148,7 +148,7 @@ Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/c
 
 ## Filesystem Module (`core/fs`)
 
-Import explicitly via `import core/fs [...]` ([core/fs/fs.x](../../core/fs/fs.x)). Minimal filesystem inspection and file reading:
+Import explicitly via `import core/fs [...]` ([core/fs/fs.sr](../../core/fs/fs.sr)). Minimal filesystem inspection and file reading:
 
 | Name | Signature / Purpose |
 |---|---|
@@ -157,15 +157,15 @@ Import explicitly via `import core/fs [...]` ([core/fs/fs.x](../../core/fs/fs.x)
 
 ## Parser Module (`core/parser`)
 
-Import explicitly via `import core/parser [...]` ([core/parser/parser.x](../../core/parser/parser.x)). Parses `lm` source code into its AST while preserving original `line:col` tokens:
+Import explicitly via `import core/parser [...]` ([core/parser/parser.sr](../../core/parser/parser.sr)). Parses `sero` source code into its AST while preserving original `line:col` tokens:
 
 | Name | Signature / Purpose |
 |---|---|
-| `parse` | `(Fn [Str] (Result (List Expr) Str))` — parse `lm` source text into its top-level `(do ...)` AST list (suitable for AST inspection and tooling), or return `Error` with formatted parser errors |
+| `parse` | `(Fn [Str] (Result (List Expr) Str))` — parse `sero` source text into its top-level `(do ...)` AST list (suitable for AST inspection and tooling), or return `Error` with formatted parser errors |
 
 ## Concurrency Module (`core/conc`)
 
-Import explicitly via `import core/conc [...]` ([core/conc/conc.x](../../core/conc/conc.x), [core/conc/macros.x](../../core/conc/macros.x), [core/conc/ops.x](../../core/conc/ops.x)). Provides colorless structured concurrency, safe typed channels, `select`, shielded cleanup, and self-hosted combinators (see [11. Concurrency](11-concurrency.md)):
+Import explicitly via `import core/conc [...]` ([core/conc/conc.sr](../../core/conc/conc.sr), [core/conc/macros.sr](../../core/conc/macros.sr), [core/conc/ops.sr](../../core/conc/ops.sr)). Provides colorless structured concurrency, safe typed channels, `select`, shielded cleanup, and self-hosted combinators (see [11. Concurrency](11-concurrency.md)):
 
 | Name | Signature / Purpose |
 |---|---|
@@ -179,4 +179,4 @@ Import explicitly via `import core/conc [...]` ([core/conc/conc.x](../../core/co
 | `chan` / `sleep` / `with_finally` | `chan : (Fn [Int] (Chan a))` (bidirectional element inference), `sleep : (Fn [Int] Nil)` (cancellation-aware), `with_finally : (Fn [(Fn [] Nil) (Fn [] a)] a)` (shielded cleanup) |
 | `on_recv` / `on_send` / `on_after` / `select_run` | Underlying Go `select` case constructors and runner (`select_run : (Fn [..(SelectCase r)] r)`) |
 | `scope` / `spawn` / `try_spawn` / `spawn_ok` / `ensure` / `select` | Phase 1 macros for structured scopes (`scope`, `scope [s]`, `scope {:timeout_ms ms}`, `scope [s] {:timeout_ms ms}`), fail-fast/isolated/pure task spawning, shielded cleanup, and channel/timer multiplexing |
-| `settle` / `all_or_errors` / `first_ok` / `race` / `timeout` / `retry` / `pmap` | Self-hosted high-level concurrency combinators written in pure `lm` |
+| `settle` / `all_or_errors` / `first_ok` / `race` / `timeout` / `retry` / `pmap` | Self-hosted high-level concurrency combinators written in pure `sero` |

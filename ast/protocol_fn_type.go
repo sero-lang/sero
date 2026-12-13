@@ -3,7 +3,7 @@ package ast
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // ProtocolFnType represents the static type of a first-class protocol function

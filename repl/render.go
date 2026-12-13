@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sero-lang/lm/lexer"
+	"github.com/sero-lang/sero/lexer"
 )
 
 const (

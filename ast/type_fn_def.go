@@ -3,7 +3,7 @@ package ast
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // TypeFn holds a type function attached directly to a NominalDef or EnumDef

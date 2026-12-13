@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/parser"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

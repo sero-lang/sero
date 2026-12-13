@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 // collectProtocolFnsForType returns all candidate *ast.ProtocolFns with methodName

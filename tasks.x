@@ -3,7 +3,7 @@ import core/cmd [$! ExecError]
 import core/io [eprintln]
 import task [deftask $]
 
-let default_app "lisp-pic"
+let default_app "sero"
 
 anno run_vet [] (Result Nil Str)
 defn run_vet []
@@ -13,8 +13,8 @@ anno run_go_tests [] (Result Nil Str)
 defn run_go_tests []
     $ go test "./..."
 
-anno run_lm_tests [(Vec Str)] (Result Nil Str)
-defn run_lm_tests [paths]
+anno run_sero_tests [(Vec Str)] (Result Nil Str)
+defn run_sero_tests [paths]
     $ go run main.go test ~..paths
 
 deftask build
@@ -31,10 +31,10 @@ deftask test
     :doc "Run all Go tests"
     run_go_tests
 
-deftask test_lm
-    :doc "Run self-hosted lm test suites (*_test.x)"
+deftask test_sero
+    :doc "Run self-hosted sero test suites (*_test.sr)"
     :arg paths (Vec Str) "Optional test files or directories"
-    run_lm_tests paths
+    run_sero_tests paths
 
 deftask fmt
     :doc "Format all Go files"
@@ -45,7 +45,7 @@ deftask vet
     run_vet
 
 deftask check
-    :doc "Run formatting, vet, Go tests, and lm tests"
+    :doc "Run formatting, vet, Go tests, and sero tests"
     try [out (($! gofmt -l ".").map_err ExecError.message)
         ,raw (((out :stdout).to_utf8).map_err Utf8Error.message)
         ,_   (if ((raw.trim).empty?)
@@ -53,7 +53,7 @@ deftask check
                  (do (eprintln (format "Unformatted files:\n{}" (raw.trim))) (Error "gofmt check failed")))
         ,_   (run_vet)
         ,_   (run_go_tests)]
-        run_lm_tests []
+        run_sero_tests []
 
 deftask clean
     :doc "Remove built binary"

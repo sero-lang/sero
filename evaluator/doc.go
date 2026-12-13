@@ -1,5 +1,5 @@
 // Package evaluator runs Phase 1 (macro expansion) and Phase 3 (runtime) of the
-// lm pipeline, and hosts builtins and module loading.
+// sero pipeline, and hosts builtins and module loading.
 //
 //	Eval(node, env, module)          MacroExpand → typechecker.Check → evalRuntime
 //	EvalExpanded(node, env, module)  evalRuntime only (input already expanded + checked)
@@ -13,7 +13,7 @@
 // ProtocolFn, PartialFn, struct getters/setters (user :name / user :name v),
 // and type construction (MyInt 1, User {...}).
 //
-// Modules: LoadModule loads every non-test .x file (skipping *_test.x) into one
+// Modules: LoadModule loads every non-test .sr file (skipping *_test.sr) into one
 // shared env (invoking any registered NativeModulePreloader first to inject
 // module-private native primitives) and caches the result in moduleRegistery.
 // Non-core imports search (1) the active script's symlink-resolved directory

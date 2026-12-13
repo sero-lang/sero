@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -189,7 +189,7 @@ import core/cmd [command]
 
 let r1
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "stdin"])
-        .stdin_str "hello from lm"
+        .stdin_str "hello from sero"
         .run
         .map (fn [out] ((out :stdout).to_utf8_lossy))
 
@@ -205,7 +205,7 @@ let r2
 
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "[ (Ok stdin:hello from lm) (Ok true) ]", val.String())
+		assert.Equal(t, "[ (Ok stdin:hello from sero) (Ok true) ]", val.String())
 	})
 
 	t.Run("dir sets working directory and validates missing or non-directory paths", func(t *testing.T) {
@@ -255,25 +255,25 @@ let file_kind
 	})
 
 	t.Run("env layers over os.Environ and clear_env isolates environment", func(t *testing.T) {
-		t.Setenv("LM_CMD_INHERITED", "parent-val")
-		t.Setenv("LM_CMD_OVERRIDE", "old-val")
+		t.Setenv("SERO_CMD_INHERITED", "parent-val")
+		t.Setenv("SERO_CMD_OVERRIDE", "old-val")
 		env := setupTestEnv(t)
 		code := fmt.Sprintf(`
 import core [->]
 import core/cmd [command]
 
 let layered
-    -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "LM_CMD_INHERITED" "LM_CMD_OVERRIDE" "LM_CMD_ADDED"])
+    -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "SERO_CMD_INHERITED" "SERO_CMD_OVERRIDE" "SERO_CMD_ADDED"])
         .push_env "GO_WANT_HELPER_PROCESS" "1"
-        .push_env "LM_CMD_OVERRIDE" "new-val"
-        .push_env "LM_CMD_ADDED" "extra"
+        .push_env "SERO_CMD_OVERRIDE" "new-val"
+        .push_env "SERO_CMD_ADDED" "extra"
         .run
 
 let cleared
-    -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "LM_CMD_INHERITED" "LM_CMD_ADDED"])
+    -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "SERO_CMD_INHERITED" "SERO_CMD_ADDED"])
         :clear_env true
         .push_env "GO_WANT_HELPER_PROCESS" "1"
-        .push_env "LM_CMD_ADDED" "only-this"
+        .push_env "SERO_CMD_ADDED" "only-this"
         .run
 
 let s1
@@ -295,7 +295,7 @@ let s2
 
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "LM_CMD_INHERITED=parent-val|LM_CMD_OVERRIDE=new-val|LM_CMD_ADDED=extra || LM_CMD_INHERITED=|LM_CMD_ADDED=only-this", val.String())
+		assert.Equal(t, "SERO_CMD_INHERITED=parent-val|SERO_CMD_OVERRIDE=new-val|SERO_CMD_ADDED=extra || SERO_CMD_INHERITED=|SERO_CMD_ADDED=only-this", val.String())
 	})
 
 	t.Run("timeout_ms kills slow process with Timeout and preserves partial Bytes output", func(t *testing.T) {

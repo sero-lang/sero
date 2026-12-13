@@ -1,18 +1,18 @@
-# `lm` Concurrency Design
+# `sero` Concurrency Design
 
 **Status:** Implemented (Phases 1–5 complete in `ast/`, `typechecker/`, `evaluator/`, and `core/conc/`). See [11. Concurrency](../lang/11-concurrency.md) for the user-facing language reference.
 
-This document records the concurrency model chosen for `lm`, its rationale, alternatives considered, and the implementation prerequisites in the Go interpreter and typechecker.
+This document records the concurrency model chosen for `sero`, its rationale, alternatives considered, and the implementation prerequisites in the Go interpreter and typechecker.
 
 ---
 
 ## Goals & Target Workloads
 
-`lm`'s concurrency model is designed to cover all three common workloads cleanly under one mental model:
+`sero`'s concurrency model is designed to cover all three common workloads cleanly under one mental model:
 
 1. **I/O-bound scripting & tooling:** running external commands (`$` / `core/cmd`), filesystem work, and HTTP calls in parallel with fail-fast errors, timeouts, and cancellation.
 2. **Long-running services:** concurrent web/network servers, per-request orchestration DAGs, streaming pipelines with back-pressure, and graceful shutdown.
-3. **CPU-bound data parallelism:** bounded parallel map/reduce (`pmap`) across all cores, taking advantage of `lm`'s immutable-by-default values (automatically race-free).
+3. **CPU-bound data parallelism:** bounded parallel map/reduce (`pmap`) across all cores, taking advantage of `sero`'s immutable-by-default values (automatically race-free).
 
 ---
 
@@ -26,12 +26,12 @@ This document records the concurrency model chosen for `lm`, its rationale, alte
 - **Lifetimes:** `scope` / `spawn` / `.await` own task lifetimes, cancellation, timeouts, and error propagation.
 - **Communication:** Typed bounded/unbuffered channels `(Chan a)` plus `select` handle streaming pipelines, back-pressure, and multiplexing.
 - **No raw `go`:** Unowned fire-and-forget goroutines are omitted so functions remain leak-free black boxes. When controlled background work is needed (e.g. a server accepting requests or spawning a server-lifetime background job), pass a longer-lived `(Scope e)` handle explicitly or send jobs over a bounded `(Chan Job)`.
-- **Higher-level paradigms stay self-hosted in `lm`:**
-  - **Actors** (`defactor` = spawned task looping over a `(Chan Msg)`, like Gleam's `Subject`) and **supervisors** can be written as pure `lm` libraries on top of `scope` + `Chan` (once TCO lands).
-  - **Reactive streams** (`map`, `filter`, `debounce`, `switch_map`) can live as an optional `lm` `Stream` library over `scope` + `Chan` + `select` (like Kotlin `Flow`), rather than coloring the whole language with `Mono`/`Flux`.
+- **Higher-level paradigms stay self-hosted in `sero`:**
+  - **Actors** (`defactor` = spawned task looping over a `(Chan Msg)`, like Gleam's `Subject`) and **supervisors** can be written as pure `sero` libraries on top of `scope` + `Chan` (once TCO lands).
+  - **Reactive streams** (`map`, `filter`, `debounce`, `switch_map`) can live as an optional `sero` `Stream` library over `scope` + `Chan` + `select` (like Kotlin `Flow`), rather than coloring the whole language with `Mono`/`Flux`.
 
 ### 3. Zero new special forms
-All concurrency constructs plug into `lm`'s existing built-in parameterized types, inherent methods, generic builtins, and Phase 1 macros — adding **zero entries** to `ast.SpecialForms`:
+All concurrency constructs plug into `sero`'s existing built-in parameterized types, inherent methods, generic builtins, and Phase 1 macros — adding **zero entries** to `ast.SpecialForms`:
 
 - **Go-backed primitives (`ast/` + `evaluator/`, exposed via `core/conc`):**
   - Built-in parameterized types: `(Scope e)`, `(Task a)`, `(Chan a)`, `(SelectCase r)`
@@ -51,7 +51,7 @@ All concurrency constructs plug into `lm`'s existing built-in parameterized type
     - `sleep : (Fn [Int] Nil)` *(cancellation-aware)*
   - Cleanup:
     - `with_finally : (Fn [(Fn [] Nil) (Fn [] a)] a)` *(runs cleanup thunk on normal exit, `Error`, or cancellation, with cancellation shielded inside the cleanup thunk)*
-- **Self-hosted `lm` macros & combinators (`core/conc/*.x`):**
+- **Self-hosted `sero` macros & combinators (`core/conc/*.sr`):**
   - Macros: `scope`, `spawn`, `try_spawn`, `spawn_ok`, `ensure`, `select`
   - Combinators: `first_ok`, `race`, `settle`, `all_or_errors`, `timeout`, `retry`, `pmap`
 
@@ -84,7 +84,7 @@ All concurrency constructs plug into `lm`'s existing built-in parameterized type
 - **Normal body exit (`Ok val`):** `scope` **waits for all spawned children to finish** before returning `Ok val` (matching Go `errgroup.Wait()`, Trio, Kotlin, Swift, Python `TaskGroup`). If any child fails while waiting, `scope` returns its `Error e`. Looping helpers (progress spinners, heartbeats, `first_ok` losers) are stopped explicitly via `s.cancel` without turning `Ok val` into an `Error`.
 - **Cancellation delivery:**
   1. **Blocking points:** `await`, `Chan.send`, `Chan.recv`, `select`, `sleep`, and I/O (`evaluator/cmd.go` already uses `exec.CommandContext`, so passing the task context cancels `$` subprocesses immediately).
-  2. **Pure CPU code:** `Apply` (and future TCO / loop back-edges) checks a cheap per-task `atomic.Bool` cancelled flag so pure CPU tasks (`pmap`, parsing, search) also stop promptly on timeout or sibling failure. Because `lm` values are immutable, aborting pure evaluation mid-way cannot leave corrupted shared state.
+  2. **Pure CPU code:** `Apply` (and future TCO / loop back-edges) checks a cheap per-task `atomic.Bool` cancelled flag so pure CPU tasks (`pmap`, parsing, search) also stop promptly on timeout or sibling failure. Because `sero` values are immutable, aborting pure evaluation mid-way cannot leave corrupted shared state.
 - **Shielded cleanup (`ensure`):** `ensure cleanup body...` (expanding to `with_finally`) guarantees cleanup such as `rows.close` or future file/socket/transaction handles runs on normal exit, `Error`, and cancellation, with cancellation masked during the cleanup thunk.
 
 ### 7. Safe & idempotent `(Chan a)`
@@ -137,7 +137,7 @@ scope
     Ok Nil
 ```
 
-### Combinator summary (all written in `lm` on top of `scope` + `Chan`)
+### Combinator summary (all written in `sero` on top of `scope` + `Chan`)
 | Combinator | Behavior | Return type |
 |---|---|---|
 | `scope` + `spawn` *(default)* | All must succeed; fail-fast cancels siblings | `(Result T E)` |

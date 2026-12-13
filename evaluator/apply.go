@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/lexer"
-	"github.com/sero-lang/lm/tokens"
-	"github.com/sero-lang/lm/typechecker"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/lexer"
+	"github.com/sero-lang/sero/tokens"
+	"github.com/sero-lang/sero/typechecker"
 )
 
 // Apply invokes fn with unevaluated argument list params.

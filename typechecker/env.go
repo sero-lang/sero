@@ -3,8 +3,8 @@ package typechecker
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // TypeError represents a static type checking error with source location.

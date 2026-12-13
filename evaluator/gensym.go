@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/lexer"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/lexer"
+	"github.com/sero-lang/sero/tokens"
 )
 
 var gensymCounter atomic.Uint64

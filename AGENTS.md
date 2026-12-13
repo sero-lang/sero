@@ -1,6 +1,6 @@
 # AI Agent Instructions
 
-An interpreter (Go) for a statically typed Lisp where **indentation replaces parentheses**. Go module: `github.com/sero-lang/lm`. Source files use the `.x` extension.
+An interpreter (Go) for **Sero**, a statically typed Lisp where **indentation replaces parentheses**. Go module: `github.com/sero-lang/sero`. Source files use the `.sr` extension; pure AST data files (such as `pkg.xdn` / `pkg.lock.xdn`) use **XDN** (*Expressive Data Notation*, `.xdn`).
 
 - Do not commit automatically. Leave commits to the user.
 - Read `docs/design/decisions.md` (design decisions, rationale, TODOs) before you propose fundamental changes to the lexer, parser, macro expander, typechecker, or evaluator. `readme.md` indexes the chapter-wise language reference in `docs/lang/`.
@@ -11,17 +11,17 @@ An interpreter (Go) for a statically typed Lisp where **indentation replaces par
 | Task | Command |
 |---|---|
 | REPL | `go run main.go` / `lake run` |
-| Build | `go build -o lisp-pic main.go` / `lake build` |
+| Build | `go build -o sero main.go` / `lake build` |
 | Tests | `go test ./...` / `lake test` |
-| Self-hosted tests | `go run main.go test` / `lake test_lm` |
+| Self-hosted tests | `go run main.go test` / `lake test_sero` |
 | Single test | `go test ./evaluator -run 'TestEval/quote'` |
 | Format | `go fmt ./...` / `lake fmt` |
-| Full check | `lake check` (`gofmt` + `go vet` + `go test` + `lm test`) |
+| Full check | `lake check` (`gofmt` + `go vet` + `go test` + `sero test`) |
 | Package overview | `go doc ./typechecker` (any package) |
 
-**Test baseline:** all packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.x` suites pass `go run main.go test`.
+**Test baseline:** all packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.sr` suites pass `go run main.go test`.
 
-**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `main.go`), and (3) `os.Getwd()`. `core/...` checks disk under `GetProjectRoot()` first and falls back to embedded `core.FS` (`core/embed.go`) so standalone `#!/usr/bin/env lm` scripts run from any directory.
+**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `main.go`), and (3) `os.Getwd()`. `core/...` checks disk under `GetProjectRoot()` first and falls back to embedded `core.FS` (`core/embed.go`) so standalone `#!/usr/bin/env sero` scripts run from any directory.
 
 ## Pipeline & layout
 ```
@@ -41,9 +41,9 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.x` | Lisp stdlib: `macros.x` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`), `types.x` (re-export doc for prelude `Option`/`Result`), `vec.x` (`Empty`, `empty?`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`) |
+| `core/*.sr` | Lisp stdlib: `macros.sr` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`), `types.sr` (re-export doc for prelude `Option`/`Result`), `vec.sr` (`Empty`, `empty?`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`) |
 
-`ast/syntax.x` is a scratch example and is never loaded.
+`ast/syntax.sr` is a scratch example and is never loaded.
 
 ## Core design constraints (do not violate)
 - **Clean up parentheses `()` so code reads like Python or Ruby.**
@@ -58,7 +58,7 @@ source → lexer → parser → (do ...) AST
 - **Single-definition, fixed-arity `defn`** (trailing variadic `[..xs]` allowed). `Environment.Set` rejects any redefinition in the same frame; only the REPL's staged mode allows top-level redefinition.
 - Naming: `snake_case` for values/functions; Capitalized types and protocols (enforced); lowercase type variables in `anno`; `?` suffix for predicates (e.g. `empty?`).
 - **Core / stdlib minimalism & self-hosting:**
-  - Define type/protocol functions in `lm` itself (`core/*.x`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.x` is `= (v.count) 0`).
+  - Define type/protocol functions in `sero` itself (`core/*.sr`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.sr` is `= (v.count) 0`).
   - Always ask *"do we need it right now?"* before adding a type function, function, or feature — removing it later is much harder than adding it later.
 - Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond ->]`. Top-level `let`, `defn`, `struct`, `type`, `alias`, `enum` (plus its variants), `protocol`, `defmacro` export automatically.
 

@@ -3,7 +3,7 @@ package repl
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/evaluator"
+	"github.com/sero-lang/sero/evaluator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

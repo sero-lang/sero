@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 func builtinOptionHandlers() *ast.BuiltinOptionHandlers {

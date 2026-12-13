@@ -14,7 +14,7 @@
 
 ## Core `List` Type Functions
 
-Lists are immutable sequential collections with Clojure-aligned type functions (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/list.x](../../core/list.x):
+Lists are immutable sequential collections with Clojure-aligned type functions (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/list.sr](../../core/list.sr):
 
 ```lisp
 let xs (list 10 20 30)
@@ -31,7 +31,7 @@ xs.to_vec                       ; -> [ 10 20 30 ]
 
 ## Core `Vec` Type Functions
 
-Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned type functions (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
+Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned type functions (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/vec.sr](../../core/vec.sr):
 
 ```lisp
 let v [10 20 30]

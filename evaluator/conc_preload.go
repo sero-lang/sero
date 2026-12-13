@@ -1,8 +1,8 @@
 package evaluator
 
 import (
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 func init() {
@@ -114,7 +114,7 @@ func concTypeExports() map[string]ast.Node {
 }
 
 // preloadCoreConc injects built-in concurrency types, error enums, and native
-// runtime primitives into core/conc's module environment before its `.x` files load.
+// runtime primitives into core/conc's module environment before its `.sr` files load.
 func preloadCoreConc(modEnv *ast.Environment) error {
 	for name, node := range concTypeExports() {
 		if _, err := modEnv.Set(name, node); err != nil {
@@ -138,7 +138,7 @@ func attachCoreConcExports(module *ast.Module) {
 }
 
 // loadConcPrimitivesIntoEnv binds all concurrency types, error enums, and runtime
-// primitives directly into env (used by evaluator unit tests before core/conc `.x` loads).
+// primitives directly into env (used by evaluator unit tests before core/conc `.sr` loads).
 func loadConcPrimitivesIntoEnv(env *ast.Environment) error {
 	for name, node := range concTypeExports() {
 		if _, err := env.Set(name, node); err != nil {

@@ -1,4 +1,4 @@
-// Package lexer turns lm source text into tokens.Token values. It is a byte-based
+// Package lexer turns sero source text into tokens.Token values. It is a byte-based
 // lexer created with NewLexer or NewLexerWithStartLine (the REPL uses the latter
 // so diagnostics carry cumulative line numbers).
 //

@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/evaluator"
+	"github.com/sero-lang/sero/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func TestRunCLIFlagsAndErrors(t *testing.T) {
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{"--help"}, &stdout, &stderr)
 		assert.Equal(t, 0, code)
-		assert.Contains(t, stdout.String(), "lm run <file.x> [args...]")
+		assert.Contains(t, stdout.String(), "sero run <file.sr> [args...]")
 		assert.Empty(t, stderr.String())
 	})
 
@@ -40,14 +40,14 @@ func TestRunCLIFlagsAndErrors(t *testing.T) {
 
 	t.Run("unknown flag before file exits 2", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
-		code := RunCLI([]string{"--bogus", "app.x"}, &stdout, &stderr)
+		code := RunCLI([]string{"--bogus", "app.sr"}, &stdout, &stderr)
 		assert.Equal(t, 2, code)
 		assert.Contains(t, stderr.String(), "Unknown flag: --bogus")
 	})
 
 	t.Run("nonexistent file exits 1", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
-		code := RunCLI([]string{"/nonexistent/path/app.x"}, &stdout, &stderr)
+		code := RunCLI([]string{"/nonexistent/path/app.sr"}, &stdout, &stderr)
 		assert.Equal(t, 1, code)
 		assert.Contains(t, stderr.String(), "cannot read file")
 	})
@@ -78,11 +78,11 @@ func TestRunCLIFlagsAndErrors(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				path := writeTempScript(t, "err.x", tc.src)
+				path := writeTempScript(t, "err.sr", tc.src)
 				if tc.withMod {
 					modDir := filepath.Join(filepath.Dir(path), "runner_panic_mod")
 					require.NoError(t, os.MkdirAll(modDir, 0o755))
-					require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.x"), []byte("anno boom [Int] Int\ndefn boom [x]\n    __boom x\n"), 0o644))
+					require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.sr"), []byte("anno boom [Int] Int\ndefn boom [x]\n    __boom x\n"), 0o644))
 				}
 				var stdout, stderr bytes.Buffer
 				code := RunCLI([]string{path}, &stdout, &stderr)
@@ -104,7 +104,7 @@ println (format "args={}" (args))
 eprintln "stderr-line"
 42
 `
-		path := writeTempScript(t, "echo_args.x", src)
+		path := writeTempScript(t, "echo_args.sr", src)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{path, "--help", "-p", "8080", "--", "--raw"}, &stdout, &stderr)
 		assert.Equal(t, 0, code)
@@ -121,7 +121,7 @@ eprintln "bad input"
 exit 42
 println "unreachable"
 `
-		path := writeTempScript(t, "exit_script.x", src)
+		path := writeTempScript(t, "exit_script.sr", src)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{path}, &stdout, &stderr)
 		assert.Equal(t, 42, code)
@@ -131,7 +131,7 @@ println "unreachable"
 
 	t.Run("supports -- separator before filename starting with dash", func(t *testing.T) {
 		src := "import core/io [println]\nprintln \"dash-file-ok\"\n"
-		path := writeTempScript(t, "-dash.x", src)
+		path := writeTempScript(t, "-dash.sr", src)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{"--", path}, &stdout, &stderr)
 		assert.Equal(t, 0, code)
@@ -142,12 +142,12 @@ println "unreachable"
 
 func TestRunCLIMiniDefcmdFoundationSmokeTest(t *testing.T) {
 	// Proves that all four foundation layers compose cleanly to implement a
-	// clap-derive-style declarative macro in pure lm that generates:
+	// clap-derive-style declarative macro in pure sero that generates:
 	//   - a nominal typed options struct (DeployOpts)
 	//   - formatted --help text with aligned docs and defaults
 	//   - typed argv parsing (--flag val, --flag=val, -s val, boolean flags)
 	//   - static Phase 2 checking of field accesses on `opts`
-	//   - direct execution via `lm run` + `core/os`
+	//   - direct execution via `sero run` + `core/os`
 	script := `
 import core [-> cond and or format]
 import core/os [args exit]
@@ -377,7 +377,7 @@ defcmd deploy
 run_deploy (args)
 `
 
-	path := writeTempScript(t, "deploy.x", script)
+	path := writeTempScript(t, "deploy.sr", script)
 
 	t.Run("--help displays name, doc, flags, and aligned flag docs", func(t *testing.T) {
 		var stdout, stderr bytes.Buffer
@@ -426,7 +426,7 @@ run_deploy (args)
 
 	t.Run("Phase 2 statically rejects invalid field access on generated DeployOpts", func(t *testing.T) {
 		badScript := script + "\nanno check_bad [DeployOpts] Int\ndefn check_bad [o]\n    o :nonexistent\n"
-		badPath := writeTempScript(t, "deploy_bad.x", badScript)
+		badPath := writeTempScript(t, "deploy_bad.sr", badScript)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{badPath}, &stdout, &stderr)
 		assert.Equal(t, 1, code)
@@ -463,7 +463,7 @@ println (format "args={}" pos)
 println (format "dry={} v={}" (fl.has? "dry-run") (fl.count "v"))
 println (format "env={} tags={} keys={} missing={}" env (kw.get_all "tag") (kw.keys) missing)
 `
-	path := writeTempScript(t, "cli_demo.x", script)
+	path := writeTempScript(t, "cli_demo.sr", script)
 
 	var stdout, stderr bytes.Buffer
 	code := RunCLI([]string{

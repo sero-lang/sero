@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // Unquote represents an unquoted value (`~expr`) inside a struct literal template
 // (e.g. `{:name ~expr}`).

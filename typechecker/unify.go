@@ -3,7 +3,7 @@ package typechecker
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 // ambientUnifyFrame exposes an enclosing generic call's fresh unification variables

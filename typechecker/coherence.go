@@ -3,8 +3,8 @@ package typechecker
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // ParsedImplHeader holds the validated head of an `impl` form (concrete or blanket/generic):

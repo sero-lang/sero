@@ -3,7 +3,7 @@ package typechecker
 import (
 	"sort"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 type boundPatternVar struct {

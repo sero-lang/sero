@@ -1,4 +1,4 @@
-// Package repl implements lm's interactive read-eval-print loop.
+// Package repl implements sero's interactive read-eval-print loop.
 //
 // Start picks a mode:
 //   - TTY: a raw-terminal multi-line editor (Editor) with cumulative "[N] " line

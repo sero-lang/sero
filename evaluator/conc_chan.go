@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // chanHandle backs `(Chan a)` without ever calling Go's close() on data.

@@ -3,7 +3,7 @@ package evaluator
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 func requireIntPair(method string, args []ast.Node) (int64, int64, error) {

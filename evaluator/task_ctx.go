@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/typechecker"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/typechecker"
 )
 
 // ErrTaskCancelled is returned internally when a running task is cooperatively

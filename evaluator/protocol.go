@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
-	"github.com/sero-lang/lm/typechecker"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
+	"github.com/sero-lang/sero/typechecker"
 )
 
 // evalProtocol defines a runtime *ast.Protocol and its *ast.ProtocolFn dispatchers

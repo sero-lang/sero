@@ -1,7 +1,7 @@
 package typechecker
 
 import (
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 // BuildEnumDef validates and constructs an *ast.EnumDef from an `enum` special form:

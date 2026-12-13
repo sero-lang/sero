@@ -1,4 +1,4 @@
-// Package ast defines lm's syntax tree, which is also its runtime value model and
+// Package ast defines sero's syntax tree, which is also its runtime value model and
 // its type model: there is no separate object layer.
 //
 //   - Node (TokenLiteral, String, GetToken, SetType, GetType) is implemented by
@@ -63,5 +63,5 @@
 //	                value / syntax nodes
 //	do.go if.go let.go import.go
 //	                unused legacy form nodes (forms are plain Lists dispatched by head symbol)
-//	syntax.x        scratch example, never loaded
+//	syntax.sr       scratch example, never loaded
 package ast

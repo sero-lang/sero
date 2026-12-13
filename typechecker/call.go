@@ -3,8 +3,8 @@ package typechecker
 import (
 	"fmt"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // checkCall type-checks any non-special-form list: bare indented values/0-arg calls,

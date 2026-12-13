@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 type selectBranchKind int

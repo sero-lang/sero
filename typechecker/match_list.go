@@ -3,8 +3,8 @@ package typechecker
 import (
 	"strings"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
 // listPatternCoverage records the length coverage contributed by a single

@@ -3,10 +3,10 @@ package typechecker_test
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/evaluator"
-	"github.com/sero-lang/lm/parser"
-	"github.com/sero-lang/lm/typechecker"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/evaluator"
+	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/typechecker"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

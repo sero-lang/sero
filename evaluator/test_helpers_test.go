@@ -3,7 +3,7 @@ package evaluator
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 )
 
 // mustLoadBuiltins is a test helper that loads builtins or fails the test.

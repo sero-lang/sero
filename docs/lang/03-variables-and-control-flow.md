@@ -55,7 +55,7 @@ if debug (println "debug mode")
 
 ## `cond`, `and`, `or`, `->`, and `->>`
 
-Multi-branch `cond` (with `else` catch-all support, or returning `Nil` for side-effecting branches), short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.x](../../core/macros.x) (auto-imported in the REPL):
+Multi-branch `cond` (with `else` catch-all support, or returning `Nil` for side-effecting branches), short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.sr](../../core/macros.sr) (auto-imported in the REPL):
 
 ```lisp
 cond

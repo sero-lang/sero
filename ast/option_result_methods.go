@@ -1,6 +1,6 @@
 package ast
 
-import "github.com/sero-lang/lm/tokens"
+import "github.com/sero-lang/sero/tokens"
 
 // BuiltinOptionHandlers holds optional Go-backed implementations for built-in `Option`
 // inherent messages (`some?`, `none?`, `unwrap_or`, `map`, `and_then`, `ok_or`). When nil

@@ -3,7 +3,7 @@ package evaluator
 import (
 	"testing"
 
-	"github.com/sero-lang/lm/ast"
+	"github.com/sero-lang/sero/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,13 +22,13 @@ list
     "café".subs 2 4
     "café".subs 0 99
     "--dry-run".starts_with? "--"
-    "app.x".ends_with? ".x"
+    "app.sr".ends_with? ".sr"
     "a=b".includes? "="
     "  \t\n".blank?
     "x".blank?
     "  hi\t".trim
     "--port".trim_prefix "--"
-    "app.x".trim_suffix ".x"
+    "app.sr".trim_suffix ".sr"
     "dry-run".replace "-" "_"
     "Hello".upper_case
     "Hello".lower_case

@@ -2,19 +2,19 @@
 
 **Status:** Implemented (Stages 1 & 2 complete).
 
-This document specifies how external command execution (`core/cmd`), OS-level piping, binary stdio (`Bytes`), exit-code errors (`ExecError`), and general `lm` data/error flow (`->`, `Result`/`Option` combinators, and `try`) fit together without hacks or redundant abstractions.
+This document specifies how external command execution (`core/cmd`), OS-level piping, binary stdio (`Bytes`), exit-code errors (`ExecError`), and general `sero` data/error flow (`->`, `Result`/`Option` combinators, and `try`) fit together without hacks or redundant abstractions.
 
 ---
 
 ## Motivation & Current Gaps
 
-Today's `core/cmd` ([core/cmd/cmd.x](../../core/cmd/cmd.x), [core/cmd/macros.x](../../core/cmd/macros.x), [evaluator/cmd.go](../../evaluator/cmd.go)) and `Result` flow have five concrete friction points:
+Today's `core/cmd` ([core/cmd/cmd.sr](../../core/cmd/cmd.sr), [core/cmd/macros.sr](../../core/cmd/macros.sr), [evaluator/cmd.go](../../evaluator/cmd.go)) and `Result` flow have five concrete friction points:
 
 1. **String-only stdio (`Str`, not `Bytes`):** `Command :stdin`, `Output :stdout`/`:stderr`, and `ExecError` all use UTF-8 `Str`. Unix processes exchange raw bytes on `fd 0/1/2` (`cat img.png | gzip`, non-UTF-8 files/filenames), which cannot safely live in rune-indexed `Str`.
 2. **No OS-level piping:** Commands execute strictly sequentially and buffer everything in RAM on `.run`. There is no way to wire two processes concurrently via kernel `os.Pipe` (O(1) RAM, kernel back-pressure, early termination like `cat 10GB.log | head -n 5`).
 3. **Non-zero exits return `Ok`:** `evaluator/cmd.go` converts Go's `*exec.ExitError` back into `ok = true` (contradicting `ExecError`'s doc comment), so failing commands flow silently down the `Ok` branch unless every call site manually checks `out.ok?` / `= code 0`.
 4. **Untyped `:kind Keyword` on `ExecError`:** Callers cannot exhaustively distinguish application non-zero exit codes from OS failures (`NotFound`, `PermissionDenied`, `Timeout`, `Invalid`, `OsError`), and OS failures carry dummy `:code -1` / empty output fields.
-5. **No `Result` combinators or `try` macro yet:** `Result` only provides `.ok?`, `.error?`, `.unwrap_or`, and `.map_err`, forcing nested `match` pyramids when sequencing commands and fallible `lm` calls (see [tasks.x](../../tasks.x)).
+5. **No `Result` combinators or `try` macro yet:** `Result` only provides `.ok?`, `.error?`, `.unwrap_or`, and `.map_err`, forcing nested `match` pyramids when sequencing commands and fallible `sero` calls (see [tasks.x](../../tasks.x)).
 
 ---
 
@@ -25,7 +25,7 @@ Today's `core/cmd` ([core/cmd/cmd.x](../../core/cmd/cmd.x), [core/cmd/macros.x](
 Aligned with Stage 1 of [web-core.md](web-core.md):
 
 - Add a built-in immutable `Bytes` core primitive backed directly by Go's `[]byte` (compact 1 byte/element storage, O(1) zero-copy slicing, race-free across `core/conc` tasks).
-- **Keep `lm`'s single `Int` type** (no `u8`/`i8`/`u32`/`u64` proliferation): single-byte access uses `Int` validated to `0..255` (following Elm, Gleam, Elixir, and Python).
+- **Keep `sero`'s single `Int` type** (no `u8`/`i8`/`u32`/`u64` proliferation): single-byte access uses `Int` validated to `0..255` (following Elm, Gleam, Elixir, and Python).
 - Core interop & helpers:
   - `bytes : (Fn [(Vec Int)] (Result Bytes Str))` (constructs `Bytes` from ints; rejects values outside `0..255`)
   - `Bytes.count : (Fn [Bytes] Int)`
@@ -158,7 +158,7 @@ derive [Eq ToStr]
   - **3-stage precedence (flat root-cause error, no nested wrapping):** All stages run to completion/wait; if any stage hit an OS error (`NotFound`, `PermissionDenied`, `Timeout`, `Invalid`, `OsError`), return the first such OS error; otherwise return the **first** (leftmost, root-cause) non-zero stage's `Exit` error.
   - **Opt-out:** Setting `:allow_nonzero true` on a `Command` stage allows that stage to exit non-zero without turning into `Error` (for commands like `grep` or `diff`), returning `(Ok Output)` with `:code` intact. Alternatively, callers can match `(Error (Exit _ {:code 1}))` directly on `$!`.
 
-### 6. General `lm` Data & Error Flow (`->`, `Result`/`Option`, & `try`)
+### 6. General `sero` Data & Error Flow (`->`, `Result`/`Option`, & `try`)
 
 - **Keep `->` and `->>` 100% pure syntactic Phase 1 macros** (no hidden `Result` unwrapping, no redundant `->?` macro).
 - **Add standard `Option` & `Result` combinators** (in `ast/option_result_methods.go`, `evaluator/option_result.go`, per [web-core.md](web-core.md)):
@@ -167,7 +167,7 @@ derive [Eq ToStr]
   - `Option.ok_or : (Fn [(Option a) e] (Result a e))`
   - `Result.map : (Fn [(Result t e) (Fn [t] u)] (Result u e))`
   - `Result.and_then : (Fn [(Result t e) (Fn [t] (Result u e))] (Result u e))`
-- **Add pure Phase 1 `try` macro in [core/macros.x](../../core/macros.x):**
+- **Add pure Phase 1 `try` macro in [core/macros.sr](../../core/macros.sr):**
   Mirrors `local [pat expr ...] body...`, expanding to nested `match` forms that short-circuit on the first `(Error e)` while remaining fully type-checked in Phase 2.
 
 Together, `->` handles linear transforms (mixing fallible `.and_then` and infallible `.map`), while `try` flattens multi-step sequences with named bindings:
@@ -191,15 +191,15 @@ try [out (($! gofmt -l ".").map_err ExecError.message)
 
 ## Staged Implementation Plan
 
-Each stage keeps `lake check` (`gofmt` + `go vet` + `go test ./...` + `lm test`) green:
+Each stage keeps `lake check` (`gofmt` + `go vet` + `go test ./...` + `sero test`) green:
 
 1. **Stage 1 — `Bytes` Core Primitive & `Option`/`Result` Flow:**
    - Implement immutable `Bytes` (`ast/`, `typechecker/`, `evaluator/`), `bytes`, `Utf8Error`, `Str.to_bytes`, `Bytes.to_utf8`, `Bytes.to_utf8_lossy`, and `Eq`/`ToStr`/`Empty` impls.
    - Add `Option.map`, `Option.and_then`, `Option.ok_or`, `Result.map`, `Result.and_then`.
-   - Add pure Phase 1 `try` macro in `core/macros.x` with full typechecker and evaluator test coverage.
+   - Add pure Phase 1 `try` macro in `core/macros.sr` with full typechecker and evaluator test coverage.
 
 2. **Stage 2 — `core/cmd` Redesign (`Bytes`, OS Pipes, `enum ExecError`, `|` in `$`/`$!`):**
-   - Update `core/cmd/cmd.x`: `enum Stdin`, `Command` (`:stdin Stdin`, `:allow_nonzero Bool`, `.pipe`, `.stdin_bytes`, `.stdin_str`), `Output` (`Bytes`), `enum ExecError` + `.message`, `.exec : [Command] (Result Nil ExecError)`.
+   - Update `core/cmd/cmd.sr`: `enum Stdin`, `Command` (`:stdin Stdin`, `:allow_nonzero Bool`, `.pipe`, `.stdin_bytes`, `.stdin_str`), `Output` (`Bytes`), `enum ExecError` + `.message`, `.exec : [Command] (Result Nil ExecError)`.
    - Implement concurrent multi-stage `os.Pipe` execution, `pipefail` + downstream-closed `SIGPIPE` exemption, stage-ordered `stderr` capture, and `TaskCtx`/timeout cleanup in `evaluator/cmd.go`.
-   - Update `$` and `$!` in `core/cmd/macros.x` to split bare `|` tokens into `.pipe` chains.
-   - Update `core/cmd/cmd_test.x`, `evaluator/eval_cmd_test.go`, `tasks.x`, and `docs/lang/10-builtins.md`.
+   - Update `$` and `$!` in `core/cmd/macros.sr` to split bare `|` tokens into `.pipe` chains.
+   - Update `core/cmd/cmd_test.sr`, `evaluator/eval_cmd_test.go`, `tasks.x`, and `docs/lang/10-builtins.md`.

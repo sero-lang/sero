@@ -22,22 +22,22 @@ func TestRunFileResolvesModulesRelativeToSymlinkedScriptAndCwd(t *testing.T) {
 	require.NoError(t, os.MkdirAll(binDir, 0o755))
 	require.NoError(t, os.MkdirAll(localModDir, 0o755))
 
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.x"), []byte(`anno greet [Str] Str
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.sr"), []byte(`anno greet [Str] Str
 defn greet [name]
     "hello ".concat name
 `), 0o644))
 
-	require.NoError(t, os.WriteFile(filepath.Join(localModDir, "local.x"), []byte(`let target "world"
+	require.NoError(t, os.WriteFile(filepath.Join(localModDir, "local.sr"), []byte(`let target "world"
 `), 0o644))
 
 	scriptPath := filepath.Join(pkgDir, "mytool")
-	require.NoError(t, os.WriteFile(scriptPath, []byte(`#!/usr/bin/env lm
+	require.NoError(t, os.WriteFile(scriptPath, []byte(`#!/usr/bin/env sero
 import core [format]
 import toollib [greet]
 import localmod [target]
 import core/fs [exists?]
 import core/io [println]
-println (format "{} exists={}" (greet target) (exists? "localmod/local.x"))
+println (format "{} exists={}" (greet target) (exists? "localmod/local.sr"))
 `), 0o755))
 
 	symlinkPath := filepath.Join(binDir, "mytool")

@@ -1,11 +1,11 @@
 package typechecker
 
 import (
-	"github.com/sero-lang/lm/ast"
-	"github.com/sero-lang/lm/tokens"
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/tokens"
 )
 
-// Checker is the static evaluator (Phase 2) for lm.
+// Checker is the static evaluator (Phase 2) for sero.
 // It maps expressions to static types without executing runtime side effects.
 type Checker struct {
 	LoadModule       ModuleLoader

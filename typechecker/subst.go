@@ -1,6 +1,6 @@
 package typechecker
 
-import "github.com/sero-lang/lm/ast"
+import "github.com/sero-lang/sero/ast"
 
 func resolveSubstTransitive(subst map[string]ast.TypeAsserter) {
 	for pass := 0; pass < len(subst)+1; pass++ {

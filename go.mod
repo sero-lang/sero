@@ -1,4 +1,4 @@
-module github.com/sero-lang/lm
+module github.com/sero-lang/sero
 
 go 1.21.6
 
