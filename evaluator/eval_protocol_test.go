@@ -31,27 +31,27 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg describe [n prefix]
+    defn describe [n prefix]
         "".join [prefix ": Int(" (n.to_str) ")"]
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
-    msg describe [s prefix]
+    defn describe [s prefix]
         "".join [prefix ": Str(" s ")"]
 
 impl Printable User
-    msg show [u]
+    defn show [u]
         u :name
-    msg describe [u prefix]
+    defn describe [u prefix]
         "".join [prefix ": User(" (u :name) ")"]
 
 impl Printable UserId
-    msg show [id]
+    defn show [id]
         "User#".concat ((unwrap id).to_str)
-    msg describe [id prefix]
+    defn describe [id prefix]
         ": ".join [prefix (id.show)]
 
 let u (User {:name "Alice" :age 30})
@@ -72,7 +72,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 type SecretId Int
@@ -87,12 +87,12 @@ type SecretId Int
 
 		_, err = evalTestCode(t, env, nil, `(SecretId 42).show`)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "SecretId does not implement message 'show' (protocol Printable)")
+		assert.Contains(t, err.Error(), "SecretId does not implement function 'show' (protocol Printable)")
 
 		// Explicitly opting in makes SecretId work without affecting Int
 		optIn := `
 impl Printable SecretId
-    msg show [s]
+    defn show [s]
         "***"
 
 " / ".join [(42.show) ((SecretId 42).show)]
@@ -113,7 +113,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable User
-    msg show [u]
+    defn show [u]
         u :name
 
 Printable.show {:name "Alice"}
@@ -133,15 +133,15 @@ protocol Combinable [a]
     anno is_empty [a] Bool
 
 impl Combinable Int
-    msg combine [x y]
+    defn combine [x y]
         + x y
-    msg is_empty [x]
+    defn is_empty [x]
         = x 0
 
 impl Combinable Str
-    msg combine [x y]
+    defn combine [x y]
         x.concat y
-    msg is_empty [x]
+    defn is_empty [x]
         = x ""
 
 ":".join [((10.combine 32).to_str) ("a".combine "b") ((0.is_empty).to_str) (("x".is_empty).to_str)]
@@ -165,11 +165,11 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    msg merge [s n]
+    defn merge [s n]
         s.concat (n.to_str)
 
 impl Merge Int Str Str
-    msg merge [n s]
+    defn merge [n s]
         (n.to_str).concat s
 
 ",".join [("v".merge 2) (3.merge "x")]
@@ -181,7 +181,7 @@ impl Merge Int Str Str
 		// Conflicting impl with same dispatch args [Str Int] and different return type must fail
 		conflict := `
 impl Merge Str Int Int
-    msg merge [s n]
+    defn merge [s n]
         n
 `
 		_, err = evalTestCode(t, env, nil, conflict)
@@ -199,9 +199,9 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg describe [n prefix]
+    defn describe [n prefix]
         ":".join [prefix (n.to_str)]
 `
 		_, err := evalTestCode(t, env, nil, setup)
@@ -210,9 +210,9 @@ impl Printable Int
 		// Second method has wrong return type -> entire impl Str must roll back cleanly
 		badImpl := `
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
-    msg describe [s prefix]
+    defn describe [s prefix]
         42
 `
 		_, err = evalTestCode(t, env, nil, badImpl)
@@ -227,9 +227,9 @@ impl Printable Str
 		// Now valid impl Str succeeds cleanly (no stale duplicate)
 		goodImpl := `
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
-    msg describe [s prefix]
+    defn describe [s prefix]
         ":".join [prefix s]
 
 "ok".describe "status"
@@ -249,15 +249,15 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg describe [n prefix]
+    defn describe [n prefix]
         "=".join [prefix (n.to_str)]
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
-    msg describe [s prefix]
+    defn describe [s prefix]
         "=".join [prefix s]
 
 type SecretId Int
@@ -299,11 +299,11 @@ protocol Format [a]
     anno fmt_val [a] Str
 
 impl Format Good
-    msg fmt_val [out]
+    defn fmt_val [out]
         "OK:".concat (unwrap out)
 
 impl Format Bad
-    msg fmt_val [err_vec]
+    defn fmt_val [err_vec]
         match (unwrap err_vec)
             [code msg]
                 "".join ["ERR(" (code.to_str) ")"]
@@ -332,8 +332,8 @@ protocol Printable [a]
 
 defmacro derive_printable [type_name prefix]
     ` + "`" + `(impl Printable ~type_name
-        (msg show [x] ("".join [~prefix ((unwrap x).to_str)]))
-        (msg describe [x label] ("".join [label "=" ~prefix ((unwrap x).to_str)])))
+        (defn show [x] ("".join [~prefix ((unwrap x).to_str)]))
+        (defn describe [x label] ("".join [label "=" ~prefix ((unwrap x).to_str)])))
 
 defmacro show_pair [a b]
     ` + "`" + `("+".join [((. ~a show)) ((. ~b show))])
@@ -354,8 +354,8 @@ derive_printable OrderId "O#"
 		badMacro := `
 defmacro bad_derive [type_name]
     ` + "`" + `(impl Printable ~type_name
-        (msg show [x] 123)
-        (msg describe [x label] label))
+        (defn show [x] 123)
+        (defn describe [x label] label))
 
 type BadId Int
 bad_derive BadId
@@ -375,11 +375,11 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
 
 anno apply_int_fmt [(Fn [Int] Str) Int] Str

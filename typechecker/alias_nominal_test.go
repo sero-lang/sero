@@ -152,7 +152,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable {:name Str}
-    msg show [u]
+    defn show [u]
         u :name
 `
 		_, err = checkGenericsCode(t, implUnnamed)
@@ -209,7 +209,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 alias Formatter [a] (Fn [a] Str)

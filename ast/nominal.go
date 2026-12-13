@@ -20,14 +20,14 @@ type NominalDef struct {
 	IsStruct        bool         // true for `struct`, false for nominal wrapper `type`
 	Body            TypeAsserter // *StructType when IsStruct; underlying TypeAsserter otherwise
 	ZeroType        *NominalType // canonical *NominalType when len(TypeParams) == 0
-	Methods         map[string]*InherentMethod
+	Methods         map[string]*TypeFn
 	ProtocolMethods map[string][]*ProtocolFn
 }
 
-// RegisterMethod attaches an inherent message to this NominalDef.
+// RegisterMethod attaches a type function to this NominalDef.
 func (d *NominalDef) DefName() *Symbol                             { return d.Name }
 func (d *NominalDef) DefTypeParams() []string                      { return d.TypeParams }
-func (d *NominalDef) GetMethods() map[string]*InherentMethod       { return d.Methods }
+func (d *NominalDef) GetMethods() map[string]*TypeFn               { return d.Methods }
 func (d *NominalDef) GetProtocolMethods() map[string][]*ProtocolFn { return d.ProtocolMethods }
 
 func (d *NominalDef) InstantiateWithArgs(tok *tokens.Token, args []TypeAsserter) TypeAsserter {
@@ -37,15 +37,15 @@ func (d *NominalDef) InstantiateWithArgs(tok *tokens.Token, args []TypeAsserter)
 	return &NominalType{Token: tok, Def: d, TypeArgs: args}
 }
 
-func (d *NominalDef) RegisterMethod(m *InherentMethod) {
+func (d *NominalDef) RegisterMethod(m *TypeFn) {
 	if d.Methods == nil {
-		d.Methods = make(map[string]*InherentMethod)
+		d.Methods = make(map[string]*TypeFn)
 	}
 	d.Methods[m.Name] = m
 }
 
-// RegisterProtocolFn links a protocol message onto this NominalDef so importing the
-// type automatically makes its implemented protocol messages reachable via `x.msg`.
+// RegisterProtocolFn links a protocol function onto this NominalDef so importing the
+// type automatically makes its implemented protocol functions reachable via `x.fn` and `Type.fn`.
 func (d *NominalDef) RegisterProtocolFn(name string, pf *ProtocolFn) {
 	if d.ProtocolMethods == nil {
 		d.ProtocolMethods = make(map[string][]*ProtocolFn)
@@ -58,10 +58,10 @@ func (d *NominalDef) RegisterProtocolFn(name string, pf *ProtocolFn) {
 	d.ProtocolMethods[name] = append(d.ProtocolMethods[name], pf)
 }
 
-// NominalMethodSnapshot stores a shallow copy of a NominalDef's method tables
+// NominalMethodSnapshot stores a shallow copy of a NominalDef's function tables
 // for transactional rollback (e.g. interactive REPL staging).
 type NominalMethodSnapshot struct {
-	Methods         map[string]*InherentMethod
+	Methods         map[string]*TypeFn
 	ProtocolMethods map[string][]*ProtocolFn
 }
 
@@ -69,7 +69,7 @@ type NominalMethodSnapshot struct {
 func (d *NominalDef) SnapshotMethods() NominalMethodSnapshot {
 	snap := NominalMethodSnapshot{}
 	if len(d.Methods) > 0 {
-		snap.Methods = make(map[string]*InherentMethod, len(d.Methods))
+		snap.Methods = make(map[string]*TypeFn, len(d.Methods))
 		for k, v := range d.Methods {
 			snap.Methods[k] = v
 		}

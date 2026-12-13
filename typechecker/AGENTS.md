@@ -17,5 +17,5 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./typechecker`).
 - `generics_test.go` — rank-1 generics, unification, `where` constraints
 - `protocol_test.go`, `blanket_impl_test.go`, `eq_test.go` — `protocol`, `impl`, coherence, blanket impls, `Eq`/`=`
 - `selector_test.go` — dot selectors, inherent `impl Type`, struct field access, module members
-- `vec_methods_test.go` — built-in `Vec` messages (`len`, `get`, `set`, `push`) and `Empty.empty?`
+- `vec_methods_test.go` — built-in `Vec` type functions (`count`, `nth`, `assoc`, `conj`, ...) and `Empty.empty?`
 - `location_test.go` — `line:col` diagnostic accuracy & custom start lines

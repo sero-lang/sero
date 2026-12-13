@@ -10,7 +10,7 @@ type BuiltinBoolHandlers struct {
 
 // NewBuiltinBoolMethods builds the built-in inherent method table for `Bool`:
 //   - not : (Fn [Bool] Bool)
-func NewBuiltinBoolMethods(handlers *BuiltinBoolHandlers) map[string]*InherentMethod {
+func NewBuiltinBoolMethods(handlers *BuiltinBoolHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinBoolHandlers
@@ -32,7 +32,7 @@ func NewBuiltinBoolMethods(handlers *BuiltinBoolHandlers) map[string]*InherentMe
 			Type:      sig,
 		}
 	}
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"not": {
 			Token:   tok,
 			Name:    "not",

@@ -41,8 +41,9 @@
 //	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams
 //	protocol.go              Protocol, ProtocolMethodSpec, ProtocolImplRule (incl. blanket impls)
 //	protocol_fn.go           ProtocolFn, ProtocolImpl, ProtocolNativeFn, runtime/static dispatch
-//	protocol_method_type.go  ProtocolMethodType, FindDispatchIndices
-//	message.go               InherentMethod (`impl Type` + `msg`), BoundMethod (`x.msg` values)
+//	protocol_fn_type.go      ProtocolFnType, FindDispatchIndices
+//	type_fn_def.go           TypeFn (`impl Type` + `defn`), PartialFn (`x.fn` partial values)
+//	dot_resolution.go        DotResolution, DotResolutionTable (Phase 2→3 static dot-call resolution cache)
 //	eq.go                    built-in Eq protocol signatures and impl rules
 //	tostr.go                 built-in ToStr protocol signatures and impl rules
 //	list_methods.go          built-in List inherent method signatures (`count`, `nth`, `first`, `rest`, `last`, `conj`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`)

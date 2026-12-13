@@ -68,7 +68,7 @@ protocol Foldable [c a]
     anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    msg fold [xs acc f]
+    defn fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             None

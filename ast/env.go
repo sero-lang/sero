@@ -76,31 +76,36 @@ type PendingDoc struct {
 }
 
 type Environment struct {
-	mu             sync.RWMutex
-	store          map[string]Node
-	annotations    map[string]TypeAsserter
-	pendingDoc     *PendingDoc
-	bindingDocs    map[string]string
-	protocols      []*Protocol
-	hiddenProtos   map[*Protocol]bool
-	builtinMethods map[string]map[string]*InherentMethod
-	outer          *Environment
+	mu               sync.RWMutex
+	store            map[string]Node
+	annotations      map[string]TypeAsserter
+	pendingDoc       *PendingDoc
+	bindingDocs      map[string]string
+	protocols        []*Protocol
+	hiddenProtos     map[*Protocol]bool
+	builtinMethods   map[string]map[string]*TypeFn
+	hasLocalBuiltins bool
+	root             *Environment
+	outer            *Environment
 }
 
-// RegisterBuiltinMethods attaches built-in inherent methods (e.g. `Vec.len`) onto
+// RegisterBuiltinMethods attaches built-in type functions (e.g. `Vec.count`) onto
 // this environment frame under typeTag without polluting the flat function namespace.
-func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]*InherentMethod) {
+func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]*TypeFn) {
 	if e == nil || typeTag == "" || len(methods) == 0 {
 		return
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.builtinMethods == nil {
-		e.builtinMethods = make(map[string]map[string]*InherentMethod)
+		e.builtinMethods = make(map[string]map[string]*TypeFn)
+	}
+	if e.root != nil && e.root != e {
+		e.hasLocalBuiltins = true
 	}
 	tbl, ok := e.builtinMethods[typeTag]
 	if !ok {
-		tbl = make(map[string]*InherentMethod, len(methods))
+		tbl = make(map[string]*TypeFn, len(methods))
 		e.builtinMethods[typeTag] = tbl
 	}
 	for name, m := range methods {
@@ -108,12 +113,26 @@ func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]
 	}
 }
 
-// GetBuiltinMethod looks up a built-in inherent method for typeTag walking outward
-// through enclosing environment frames.
-func (e *Environment) GetBuiltinMethod(typeTag, name string) (*InherentMethod, bool) {
+// GetBuiltinMethod looks up a built-in type function for typeTag.
+// When no child frame has registered local built-in methods (the normal case),
+// it checks the root frame directly in O(1) without walking the scope chain.
+func (e *Environment) GetBuiltinMethod(typeTag, name string) (*TypeFn, bool) {
+	if e == nil {
+		return nil, false
+	}
+	if r := e.root; r != nil && !e.hasLocalBuiltins {
+		r.mu.RLock()
+		var m *TypeFn
+		var exists bool
+		if tbl, ok := r.builtinMethods[typeTag]; ok {
+			m, exists = tbl[name]
+		}
+		r.mu.RUnlock()
+		return m, exists
+	}
 	for cur := e; cur != nil; {
 		cur.mu.RLock()
-		var m *InherentMethod
+		var m *TypeFn
 		var exists bool
 		if tbl, ok := cur.builtinMethods[typeTag]; ok {
 			m, exists = tbl[name]
@@ -128,17 +147,17 @@ func (e *Environment) GetBuiltinMethod(typeTag, name string) (*InherentMethod, b
 	return nil, false
 }
 
-// LocalBuiltinMethods returns a shallow snapshot of built-in method tables registered
+// LocalBuiltinMethods returns a shallow snapshot of built-in type function tables registered
 // directly on this frame.
-func (e *Environment) LocalBuiltinMethods() map[string]map[string]*InherentMethod {
+func (e *Environment) LocalBuiltinMethods() map[string]map[string]*TypeFn {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	if len(e.builtinMethods) == 0 {
 		return nil
 	}
-	out := make(map[string]map[string]*InherentMethod, len(e.builtinMethods))
+	out := make(map[string]map[string]*TypeFn, len(e.builtinMethods))
 	for tag, tbl := range e.builtinMethods {
-		cp := make(map[string]*InherentMethod, len(tbl))
+		cp := make(map[string]*TypeFn, len(tbl))
 		for name, m := range tbl {
 			cp[name] = m
 		}
@@ -477,11 +496,16 @@ func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment
 	if e == oldFrame {
 		return newFrame
 	}
+	newRoot := newFrame
+	if newFrame != nil && newFrame.root != nil {
+		newRoot = newFrame.root
+	}
 	for cur := e; cur != nil; {
 		cur.mu.Lock()
 		next := cur.outer
 		if next == oldFrame {
 			cur.outer = newFrame
+			cur.root = newRoot
 			cur.mu.Unlock()
 			break
 		}
@@ -497,7 +521,7 @@ func (e *Environment) ReplaceFrame(oldFrame, newFrame *Environment) *Environment
 // and ensures ConnectCircularReferences has wired Expr's recursive container variants.
 func NewEnvironment() *Environment {
 	ConnectCircularReferences()
-	return &Environment{
+	env := &Environment{
 		store: map[string]Node{
 			"Int":       AIntType,
 			"Str":       AStrType,
@@ -519,11 +543,24 @@ func NewEnvironment() *Environment {
 			"Utf8Error": Utf8ErrorType(),
 		},
 	}
+	env.root = env
+	return env
 }
 
 func ExtendEnvironment(env *Environment) *Environment {
+	var root *Environment
+	var hasLocalBuiltins bool
+	if env != nil {
+		root = env.root
+		if root == nil {
+			root = env
+		}
+		hasLocalBuiltins = env.hasLocalBuiltins
+	}
 	return &Environment{
-		store: make(map[string]Node),
-		outer: env,
+		store:            make(map[string]Node),
+		hasLocalBuiltins: hasLocalBuiltins,
+		root:             root,
+		outer:            env,
 	}
 }

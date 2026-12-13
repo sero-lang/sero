@@ -10,7 +10,7 @@
 // evalRuntime handles special forms (switch on the head symbol; keep it in sync
 // with typechecker/checker.go Check and macro_expand.go macroExpandRec) and
 // passes everything else to Apply/applyForm, which handles calls to Fn, BuiltIn,
-// ProtocolFn, BoundMethod, struct getters/setters (user :name / user :name v),
+// ProtocolFn, PartialFn, struct getters/setters (user :name / user :name v),
 // and type construction (MyInt 1, User {...}).
 //
 // Modules: LoadModule loads every non-test .x file (skipping *_test.x) into one
@@ -38,7 +38,7 @@
 //	dispatch.go      applyFn (TCO trampoline) / applyBuiltIn / applyProtocolFn / applyCallable
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
-//	selector.go      dot selectors, inherent impls, bound methods
+//	selector.go      dot selectors, type function impls, partial functions, ResolvedDots fast-path dispatch
 //	builtin.go       LoadBuiltins: Eq ToStr = + source_loc gensym bytes and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation

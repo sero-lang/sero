@@ -33,11 +33,11 @@ func TestREPLBuiltinToStrAndFormat(t *testing.T) {
 	assert.Equal(t, `"got (Item {:id 1 :name pen})" : Str`, evalSession(session, `format "got {}" (Item {:id 1 :name "pen"})`))
 
 	// Broken redefinition rolls back cleanly.
-	assert.Contains(t, evalSession(session, "impl ToStr Item\n    msg to_str [i]\n        i :id"), "return type mismatch")
+	assert.Contains(t, evalSession(session, "impl ToStr Item\n    defn to_str [i]\n        i :id"), "return type mismatch")
 	assert.Equal(t, `"(Item {:id 1 :name pen})" : Str`, evalSession(session, `(Item {:id 1 :name "pen"}).to_str`))
 
 	// Valid live redefinition takes effect immediately (including inside containers & format).
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl ToStr Item\n    msg to_str [i]\n        format \"#{}:{}\" (i :id) (i :name)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl ToStr Item\n    defn to_str [i]\n        format \"#{}:{}\" (i :id) (i :name)"))
 	assert.Equal(t, `"#1:pen" : Str`, evalSession(session, `(Item {:id 1 :name "pen"}).to_str`))
 	assert.Equal(t, `"[ #1:pen ]" : Str`, evalSession(session, `[(Item {:id 1 :name "pen"})].to_str`))
 

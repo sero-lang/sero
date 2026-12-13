@@ -246,14 +246,14 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 	}, nil
 }
 
-// evalImpl registers runtime message implementations for either a protocol
-// (`impl Proto Type`) or an inherent nominal type (`impl Type`, delegated to
+// evalImpl registers runtime function implementations for either a protocol
+// (`impl Proto Type`) or a nominal type (`impl Type`, delegated to
 // evalInherentImpl). Called by evalRuntime in Phase 3 after coherence & type checks pass.
-func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, res *ast.DotResolutionTable) (ast.Node, error) {
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: "impl requires a protocol or nominal type target and message definitions",
+			ErrorMsg: "impl requires a protocol or nominal type target and function definitions",
 		}
 	}
 
@@ -267,7 +267,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 		}
 	}
 	if proto == nil {
-		return evalInherentImpl(first, rest, env)
+		return evalInherentImpl(first, rest, env, res)
 	}
 
 	hdr, err := typechecker.ParseImplHeader(first, rest, proto, typechecker.FromEnvDirect(env))
@@ -277,7 +277,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 	if len(hdr.MethodClauses) == 0 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s requires message definitions", proto.Name.Value),
+			ErrorMsg: fmt.Sprintf("impl %s requires function definitions", proto.Name.Value),
 		}
 	}
 
@@ -289,8 +289,8 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 
 	seen := make(map[string]bool, len(proto.MethodList))
 	staged := make([]stagedMethod, 0, len(proto.MethodList))
-	var pendingMsgDoc string
-	var hasPendingMsgDoc bool
+	var pendingFnDoc string
+	var hasPendingFnDoc bool
 
 	for _, clause := range hdr.MethodClauses {
 		if dl, isDoc := typechecker.IsDocForm(clause); isDoc {
@@ -298,23 +298,23 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			if err != nil {
 				return nil, err
 			}
-			pendingMsgDoc = docText
-			hasPendingMsgDoc = true
+			pendingFnDoc = docText
+			hasPendingFnDoc = true
 			continue
 		}
 		clauseList, ok := clause.(*ast.List)
-		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
+		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
 			return nil, &EvalError{
 				Token:    clause.GetToken(),
-				ErrorMsg: fmt.Sprintf("impl %s clauses must be (msg name [args...] body...)", proto.Name.Value),
+				ErrorMsg: fmt.Sprintf("impl %s clauses must be (defn name [args...] body...)", proto.Name.Value),
 			}
 		}
-		msgRest := ast.Cdr(clauseList)
-		methodSym, ok := msgRest.Value[0].(*ast.Symbol)
+		fnRest := ast.Cdr(clauseList)
+		methodSym, ok := fnRest.Value[0].(*ast.Symbol)
 		if !ok {
 			return nil, &EvalError{
-				Token:    msgRest.Value[0].GetToken(),
-				ErrorMsg: fmt.Sprintf("expected a symbol for message name in impl, got %T", msgRest.Value[0]),
+				Token:    fnRest.Value[0].GetToken(),
+				ErrorMsg: fmt.Sprintf("expected a symbol for function name in impl, got %T", fnRest.Value[0]),
 			}
 		}
 		if _, exists := proto.Methods[methodSym.Value]; !exists {
@@ -332,7 +332,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 		seen[methodSym.Value] = true
 
 		sig := hdr.CallSigs[methodSym.Value]
-		argsNode := msgRest.Value[1]
+		argsNode := fnRest.Value[1]
 		paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, sig)
 		if err != nil {
 			return nil, &EvalError{
@@ -341,23 +341,24 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			}
 		}
 
-		var msgDoc string
-		if hasPendingMsgDoc {
-			msgDoc = pendingMsgDoc
-			pendingMsgDoc = ""
-			hasPendingMsgDoc = false
+		var fnDoc string
+		if hasPendingFnDoc {
+			fnDoc = pendingFnDoc
+			pendingFnDoc = ""
+			hasPendingFnDoc = false
 		}
 		fnNode := &ast.Fn{
-			Token:     clauseList.GetToken(),
-			Name:      methodSym.Value,
-			Doc:       msgDoc,
-			Args:      argsNode,
-			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
-			Env:       env,
-			Type:      sig,
-			ParamPats: paramPats,
-			NormArgs:  normArgs,
-			HasSpread: hasSpread,
+			Token:        clauseList.GetToken(),
+			Name:         methodSym.Value,
+			Doc:          fnDoc,
+			Args:         argsNode,
+			Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
+			Env:          env,
+			Type:         sig,
+			ParamPats:    paramPats,
+			NormArgs:     normArgs,
+			HasSpread:    hasSpread,
+			ResolvedDots: res,
 		}
 		pf := proto.Fns[methodSym.Value]
 		impl := pf.BuildProtocolImpl(fnNode, sig)

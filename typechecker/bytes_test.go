@@ -74,7 +74,7 @@ let s (Secret ("abc".to_bytes))
 s.count
 `)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "has no message 'count'")
+		assert.Contains(t, err.Error(), "has no function 'count'")
 
 		_, err = checkCode(t, `
 anno bad [bytes] Int

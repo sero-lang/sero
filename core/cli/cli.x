@@ -10,13 +10,13 @@ derive [Eq ToStr]
     type Flags (Vec Str)
 
 impl Empty Flags
-    msg empty? [(Flags items)]
+    defn empty? [(Flags items)]
         = (items.count) 0
 
 impl Flags
     ;; Reports whether flag name was passed at least once.
     anno has? [Flags Str] Bool
-    msg has? [(Flags items) name]
+    defn has? [(Flags items) name]
         anno go [Int] Bool
         defn go [i]
             match (items.nth i)
@@ -30,7 +30,7 @@ impl Flags
 
     ;; Returns the number of times flag name appeared (useful for repeated flags like `-vvv`).
     anno count [Flags Str] Int
-    msg count [(Flags items) name]
+    defn count [(Flags items) name]
         anno go [Int Int] Int
         defn go [i acc]
             match (items.nth i)
@@ -44,7 +44,7 @@ impl Flags
 
     ;; Returns all parsed flag names in the order they appeared.
     anno all [Flags] (Vec Str)
-    msg all [(Flags items)]
+    defn all [(Flags items)]
         items
 
 ;; Collection of parsed key-value CLI options (e.g. `--port 8080`, `--out=file.txt`).
@@ -52,13 +52,13 @@ derive [Eq ToStr]
     type Kwargs (Vec [Str Str])
 
 impl Empty Kwargs
-    msg empty? [(Kwargs items)]
+    defn empty? [(Kwargs items)]
         = (items.count) 0
 
 impl Kwargs
     ;; Returns the last value passed for option name, or None if not present.
     anno get [Kwargs Str] (Option Str)
-    msg get [(Kwargs items) name]
+    defn get [(Kwargs items) name]
         anno go [Int] (Option Str)
         defn go [i]
             if (i.< 0)
@@ -74,7 +74,7 @@ impl Kwargs
 
     ;; Returns all values passed for option name in order of appearance.
     anno get_all [Kwargs Str] (Vec Str)
-    msg get_all [(Kwargs items) name]
+    defn get_all [(Kwargs items) name]
         anno go [Int (Vec Str)] (Vec Str)
         defn go [i acc]
             match (items.nth i)
@@ -88,7 +88,7 @@ impl Kwargs
 
     ;; Returns the distinct option names in order of first appearance.
     anno keys [Kwargs] (Vec Str)
-    msg keys [(Kwargs items)]
+    defn keys [(Kwargs items)]
         anno seen? [(Vec Str) Str Int] Bool
         defn seen? [xs target i]
             match (xs.nth i)
@@ -111,7 +111,7 @@ impl Kwargs
 
     ;; Returns all [key value] option pairs in order of appearance.
     anno entries [Kwargs] (Vec [Str Str])
-    msg entries [(Kwargs items)]
+    defn entries [(Kwargs items)]
         items
 
 ;; Result of parsing raw argv tokens into positional arguments, flags, and key-value options.

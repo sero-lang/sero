@@ -1,3 +1,3 @@
 impl Empty (List a)
-    msg empty? [xs]
+    defn empty? [xs]
         = (xs.count) 0

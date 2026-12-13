@@ -30,7 +30,7 @@ type BuiltinStrHandlers struct {
 }
 
 // NewBuiltinStrMethods builds the built-in inherent method table for `Str`.
-func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMethod {
+func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinStrHandlers
@@ -47,7 +47,7 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 	optStr := OptionOf(AStrType)
 	optInt := OptionOf(AIntType)
 
-	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Str." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -58,7 +58,7 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -66,7 +66,7 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*InherentMeth
 		}
 	}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"count": makeMethod("count", &FnType{
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: AIntType,

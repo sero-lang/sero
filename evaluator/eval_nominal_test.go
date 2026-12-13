@@ -73,7 +73,7 @@ type MyInt Int
 type YourInt Int
 
 impl Eq MyInt
-    msg = [a b]
+    defn = [a b]
         (unwrap a).= (unwrap b)
 
 anno as_result_ok [Int] (Result Int Int)

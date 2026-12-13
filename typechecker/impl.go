@@ -21,14 +21,14 @@ type pendingImplMethod struct {
 
 // checkImpl statically validates an `impl` block. If the target is not a Protocol,
 // it delegates to checkInherentImpl (`impl Type`). For protocol impls, it checks
-// super-constraints, non-overlap coherence, method completeness, and body types,
-// rolling back protocol state via restoreProtocol if any method fails.
+// super-constraints, non-overlap coherence, function completeness, and body types,
+// rolling back protocol state via restoreProtocol if any function fails.
 func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "impl requires a protocol or nominal type target and message definitions")
+		return nil, typeErr(first.GetToken(), "impl requires a protocol or nominal type target and function definitions")
 	}
 
-	// Route `impl Type` / `impl (Box t)` (inherent messages) when the head is not a Protocol.
+	// Route `impl Type` / `impl (Box t)` (type functions) when the head is not a Protocol.
 	var proto *ast.Protocol
 	if b, found, err := resolveNamedBinding(rest.Value[0], env); err != nil {
 		return nil, err
@@ -67,36 +67,36 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	}
 
 	if len(hdr.MethodClauses) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires message definitions", proto.Name.Value)
+		return nil, typeErr(first.GetToken(), "impl %s requires function definitions", proto.Name.Value)
 	}
 
-	// Parse and validate every `msg` clause before registering anything.
+	// Parse and validate every `defn` clause before registering anything.
 	seen := make(map[string]bool, len(proto.MethodList))
 	pending := make([]*pendingImplMethod, 0, len(hdr.MethodClauses))
 
 	// Track any NominalDefs/EnumDefs at receiver position 0 so we check collisions and link ProtocolFns.
 	nominalReceivers := make(map[ast.MethodHost]bool)
-	var pendingMsgDoc *ast.PendingDoc
+	var pendingFnDoc *ast.PendingDoc
 	for _, clause := range hdr.MethodClauses {
 		if dl, isDoc := IsDocForm(clause); isDoc {
 			docText, docTok, err := ParseDocForm(dl)
 			if err != nil {
 				return nil, err
 			}
-			if pendingMsgDoc != nil {
+			if pendingFnDoc != nil {
 				return nil, typeErr(docTok, "duplicate doc comment in impl %s", proto.Name.Value)
 			}
-			pendingMsgDoc = &ast.PendingDoc{Text: docText, Token: docTok}
+			pendingFnDoc = &ast.PendingDoc{Text: docText, Token: docTok}
 			continue
 		}
 		clauseList, ok := clause.(*ast.List)
-		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "msg" {
-			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (msg name [args...] body...)", proto.Name.Value)
+		if !ok || len(clauseList.Value) < 4 || ast.Car(clauseList).TokenLiteral() != "defn" {
+			return nil, typeErr(nodeToken(clause, first.GetToken()), "impl %s clauses must be (defn name [args...] body...)", proto.Name.Value)
 		}
-		msgRest := ast.Cdr(clauseList)
-		methodSym, ok := msgRest.Value[0].(*ast.Symbol)
+		fnRest := ast.Cdr(clauseList)
+		methodSym, ok := fnRest.Value[0].(*ast.Symbol)
 		if !ok {
-			return nil, typeErr(msgRest.Value[0].GetToken(), "expected a symbol for message name in impl, got %T", msgRest.Value[0])
+			return nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for function name in impl, got %T", fnRest.Value[0])
 		}
 		spec, exists := proto.Methods[methodSym.Value]
 		if !exists {
@@ -109,29 +109,29 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 		bodySig := hdr.BodySigs[methodSym.Value]
 		callSig := hdr.CallSigs[methodSym.Value]
-		argsNode := msgRest.Value[1]
+		argsNode := fnRest.Value[1]
 		paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, bodySig)
 		if err != nil {
 			return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", proto.Name.Value, methodSym.Value, err)
 		}
 
 		pf := proto.Fns[methodSym.Value]
-		bodyExprs := ast.Cdr(ast.Cdr(msgRest))
+		bodyExprs := ast.Cdr(ast.Cdr(fnRest))
 		body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 		clauseTok := nodeToken(clauseList, first.GetToken())
 		retTok := clauseTok
 		if len(bodyExprs.Value) > 0 {
 			retTok = nodeToken(bodyExprs.Value[len(bodyExprs.Value)-1], clauseTok)
 		}
-		var msgDoc string
-		if pendingMsgDoc != nil {
-			msgDoc = pendingMsgDoc.Text
-			pendingMsgDoc = nil
+		var fnDoc string
+		if pendingFnDoc != nil {
+			fnDoc = pendingFnDoc.Text
+			pendingFnDoc = nil
 		}
 		fnNode := &ast.Fn{
 			Token:     clauseTok,
 			Name:      methodSym.Value,
-			Doc:       msgDoc,
+			Doc:       fnDoc,
 			Args:      argsNode,
 			Body:      body,
 			Type:      callSig,
@@ -148,7 +148,7 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 				nominalReceivers[host] = true
 			} else if tag, ok := builtinMethodTypeTag(impl.DispatchTypes[0]); ok {
 				if _, hasBuiltin := env.GetBuiltinMethod(tag, methodSym.Value); hasBuiltin {
-					return nil, typeErr(methodSym.GetToken(), "protocol message '%s' collides with built-in message '%s' on %s",
+					return nil, typeErr(methodSym.GetToken(), "protocol function '%s' collides with built-in function '%s' on %s",
 						methodSym.Value, methodSym.Value, tag)
 				}
 			}
@@ -176,8 +176,8 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 			retTok:    retTok,
 		})
 	}
-	if pendingMsgDoc != nil {
-		return nil, typeErr(pendingMsgDoc.Token, "dangling doc comment at end of impl %s", proto.Name.Value)
+	if pendingFnDoc != nil {
+		return nil, typeErr(pendingFnDoc.Token, "dangling doc comment at end of impl %s", proto.Name.Value)
 	}
 
 	// Completeness check: every protocol method must be implemented.

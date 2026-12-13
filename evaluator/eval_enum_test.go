@@ -71,7 +71,7 @@ enum Opt [a]
 
 impl (Opt a)
     anno unwrap_or [(Opt a) a] a
-    msg unwrap_or [o d]
+    defn unwrap_or [o d]
         match o
             Vacant
                 d
@@ -82,12 +82,12 @@ protocol Show [a]
     anno show [a] Str
 
 impl Show Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Show (Opt a)
     where (Show a)
-    msg show [o]
+    defn show [o]
         match o
             Vacant
                 "Vacant"

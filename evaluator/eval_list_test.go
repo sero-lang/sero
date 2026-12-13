@@ -94,7 +94,7 @@ import core/conc [Chan]
 protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    msg show [n]
+    defn show [n]
         "#".concat (n.to_str)
 
 anno inc [Int] Int

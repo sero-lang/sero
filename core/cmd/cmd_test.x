@@ -4,7 +4,7 @@ import core/testing [describe test all eq neq ok is_none]
 
 describe "core/cmd"
     describe "Command builders, .pipe, & Eq"
-        test "builds immutable Command values via ->, keyword fields, and leading .msg"
+        test "builds immutable Command values via ->, keyword fields, and leading .fn"
             let base (command "git" ["status"])
             let dir "."
             let c1

@@ -114,7 +114,7 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		return nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
 	}
 
-	// Commit protocol into env; protocol messages are invoked via `receiver.msg` / `Protocol.msg`
+	// Commit protocol into env; protocol functions are invoked via `receiver.fn` / `Protocol.fn` / `Type.fn`
 	// and do not pollute the flat function scope.
 	env.MarkLocalProtocol(proto)
 	if err := env.Set(nameSym.Value, Binding{Kind: BindProtocol, Type: proto, Def: proto}); err != nil {

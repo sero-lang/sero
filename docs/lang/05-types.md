@@ -42,7 +42,7 @@ area (Circle 5)
 ;     Error e
 ```
 
-Built-in inherent methods on `Option` and `Result`:
+Built-in type functions on `Option` and `Result`:
 
 ```lisp
 (Some 42).some?       ; -> true
@@ -59,7 +59,7 @@ None.unwrap_or 0      ; -> 0
 
 ## Nominal Wrapper Types (`type`) & `unwrap`
 
-`type` creates a distinct nominal single-value wrapper (like a Rust tuple newtype). Wrappers are strictly isolated from their underlying type — they do **not** auto-coerce or implicitly unwrap. Extract the inner value via destructuring (`(MyInt n)` in `let`/`local`/`match`/`defn`/`msg`/`fn`) or explicit `(unwrap x)` (which also unpacks any nominal `struct` to its underlying unnamed `{:field Type ...}` record in O(1) without copying):
+`type` creates a distinct nominal single-value wrapper (like a Rust tuple newtype). Wrappers are strictly isolated from their underlying type — they do **not** auto-coerce or implicitly unwrap. Extract the inner value via destructuring (`(MyInt n)` in `let`/`local`/`match`/`defn`/`fn`) or explicit `(unwrap x)` (which also unpacks any nominal `struct` to its underlying unnamed `{:field Type ...}` record in O(1) without copying):
 
 ```lisp
 type MyInt Int

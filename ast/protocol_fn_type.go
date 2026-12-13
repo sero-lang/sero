@@ -6,33 +6,33 @@ import (
 	"github.com/sero-lang/lm/tokens"
 )
 
-// ProtocolMethodType represents the static type of a first-class protocol method
-// reference (e.g. `let f show` or passing `show` to a higher-order function).
-type ProtocolMethodType struct {
+// ProtocolFnType represents the static type of a first-class protocol function
+// reference (e.g. `let f Printable.show` or passing `ToStr.to_str` to a higher-order function).
+type ProtocolFnType struct {
 	Fn *ProtocolFn
 }
 
-func (p *ProtocolMethodType) String() string {
-	return fmt.Sprintf("(ProtocolMethod %s.%s)", p.Fn.Protocol.Name.Value, p.Fn.Name)
+func (p *ProtocolFnType) String() string {
+	return fmt.Sprintf("(ProtocolFn %s.%s)", p.Fn.Protocol.Name.Value, p.Fn.Name)
 }
-func (p *ProtocolMethodType) TokenLiteral() string    { return p.Fn.Name }
-func (p *ProtocolMethodType) GetToken() *tokens.Token { return p.Fn.Token }
-func (p *ProtocolMethodType) SetType(t TypeAsserter)  {}
-func (p *ProtocolMethodType) GetType() TypeAsserter   { return p }
-func (p *ProtocolMethodType) ConstructType(n Node) error {
-	return fmt.Errorf("cannot construct protocol method type")
+func (p *ProtocolFnType) TokenLiteral() string    { return p.Fn.Name }
+func (p *ProtocolFnType) GetToken() *tokens.Token { return p.Fn.Token }
+func (p *ProtocolFnType) SetType(t TypeAsserter)  {}
+func (p *ProtocolFnType) GetType() TypeAsserter   { return p }
+func (p *ProtocolFnType) ConstructType(n Node) error {
+	return fmt.Errorf("cannot construct protocol function type")
 }
-func (p *ProtocolMethodType) ZeroValue() Node {
+func (p *ProtocolFnType) ZeroValue() Node {
 	return NilValue()
 }
-func (p *ProtocolMethodType) AssertType(n Node) (Node, error) {
+func (p *ProtocolFnType) AssertType(n Node) (Node, error) {
 	if pf, ok := n.(*ProtocolFn); ok && pf.Name == p.Fn.Name && pf.Protocol.Name.Value == p.Fn.Protocol.Name.Value {
 		return pf, nil
 	}
-	return nil, fmt.Errorf("expected protocol method %s, got %T", p.Fn.Name, n)
+	return nil, fmt.Errorf("expected protocol function %s, got %T", p.Fn.Name, n)
 }
 
-// FindDispatchIndices inspects a protocol method's raw argument type vector and returns
+// FindDispatchIndices inspects a protocol function's raw argument type vector and returns
 // the argument positions that reference any symbol in typeParamSet, along with arity info.
 func FindDispatchIndices(rawArgs *Vector, typeParamSet map[string]bool) (dispatchIndices []int, minArity int, isVariadic bool, err error) {
 	argIdx := 0

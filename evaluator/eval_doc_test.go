@@ -63,21 +63,21 @@ protocol Show [a]
 impl User
     ;; Greet the user with a prefix.
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         prefix.concat (u :name)
 
     anno raw_name [User] Str
     ;; Return the user's raw name.
-    msg raw_name [u]
+    defn raw_name [u]
         u :name
 
 impl Show User
     ;; Custom User formatting.
-    msg show [u]
+    defn show [u]
         u :name
 
 impl Show Light
-    msg show [l]
+    defn show [l]
         match l
             Red
                 "red"

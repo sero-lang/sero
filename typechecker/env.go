@@ -73,12 +73,14 @@ type Binding struct {
 }
 
 type nominalMethodTable struct {
-	methods      map[string]*ast.InherentMethod
+	methods      map[string]*ast.TypeFn
 	protoMethods map[string][]*ast.ProtocolFn
 }
 
 type typeEnvState struct {
 	clonedProtos  map[*ast.Protocol]*ast.Protocol // nil in read-only FromEnvDirect views
+	cloneToOrig   map[*ast.Protocol]*ast.Protocol // reverse map: Phase-2 clone -> live runtime *ast.Protocol
+	localHosts    map[ast.MethodHost]bool         // NominalDef/EnumDef created during this Phase-2 Check pass
 	nominalTables map[ast.MethodHost]*nominalMethodTable
 }
 
@@ -90,7 +92,7 @@ type TypeEnv struct {
 	constraints    []*ast.TypeConstraint
 	protocols      []*ast.Protocol
 	hiddenProtos   map[*ast.Protocol]bool
-	builtinMethods map[string]map[string]*ast.InherentMethod
+	builtinMethods map[string]map[string]*ast.TypeFn
 	state          *typeEnvState
 	outer          *TypeEnv
 }
@@ -125,6 +127,8 @@ func NewTypeEnv() *TypeEnv {
 		},
 		state: &typeEnvState{
 			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto, toStrProto: toStrProto},
+			cloneToOrig:   make(map[*ast.Protocol]*ast.Protocol),
+			localHosts:    make(map[ast.MethodHost]bool),
 			nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 		},
 	}
@@ -148,17 +152,17 @@ func NewTypeEnv() *TypeEnv {
 	return env
 }
 
-// RegisterBuiltinMethods records built-in inherent method signatures for typeTag on this TypeEnv frame.
-func (e *TypeEnv) RegisterBuiltinMethods(typeTag string, methods map[string]*ast.InherentMethod) {
+// RegisterBuiltinMethods records built-in type function signatures for typeTag on this TypeEnv frame.
+func (e *TypeEnv) RegisterBuiltinMethods(typeTag string, methods map[string]*ast.TypeFn) {
 	if e == nil || typeTag == "" || len(methods) == 0 {
 		return
 	}
 	if e.builtinMethods == nil {
-		e.builtinMethods = make(map[string]map[string]*ast.InherentMethod)
+		e.builtinMethods = make(map[string]map[string]*ast.TypeFn)
 	}
 	tbl, ok := e.builtinMethods[typeTag]
 	if !ok {
-		tbl = make(map[string]*ast.InherentMethod, len(methods))
+		tbl = make(map[string]*ast.TypeFn, len(methods))
 		e.builtinMethods[typeTag] = tbl
 	}
 	for name, m := range methods {
@@ -166,8 +170,8 @@ func (e *TypeEnv) RegisterBuiltinMethods(typeTag string, methods map[string]*ast
 	}
 }
 
-// GetBuiltinMethod looks up a built-in inherent method for typeTag walking outward through e.outer.
-func (e *TypeEnv) GetBuiltinMethod(typeTag, name string) (*ast.InherentMethod, bool) {
+// GetBuiltinMethod looks up a built-in type function for typeTag walking outward through e.outer.
+func (e *TypeEnv) GetBuiltinMethod(typeTag, name string) (*ast.TypeFn, bool) {
 	for cur := e; cur != nil; cur = cur.outer {
 		if tbl, ok := cur.builtinMethods[typeTag]; ok {
 			if m, exists := tbl[name]; exists {
@@ -202,10 +206,40 @@ func (e *TypeEnv) rootState() *typeEnvState {
 	}
 	st := &typeEnvState{
 		clonedProtos:  make(map[*ast.Protocol]*ast.Protocol),
+		cloneToOrig:   make(map[*ast.Protocol]*ast.Protocol),
+		localHosts:    make(map[ast.MethodHost]bool),
 		nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 	}
 	e.state = st
 	return st
+}
+
+// MarkLocalHost records a NominalDef/EnumDef created during this Phase-2 Check pass
+// so Phase 2 does not embed Phase-2-only host pointers into DotResolution.
+func (e *TypeEnv) MarkLocalHost(h ast.MethodHost) {
+	if h == nil || e == nil {
+		return
+	}
+	st := e.rootState()
+	if st != nil {
+		if st.localHosts == nil {
+			st.localHosts = make(map[ast.MethodHost]bool)
+		}
+		st.localHosts[h] = true
+	}
+}
+
+// LiveMethodHost returns h if it is a pre-existing live runtime MethodHost,
+// or nil if h was freshly created during this Phase-2 Check pass.
+func (e *TypeEnv) LiveMethodHost(h ast.MethodHost) ast.MethodHost {
+	if h == nil || e == nil {
+		return nil
+	}
+	st := e.rootState()
+	if st != nil && st.localHosts[h] {
+		return nil
+	}
+	return h
 }
 
 // MarkLocalProtocol records a protocol freshly created during this Phase-2 Check pass
@@ -218,6 +252,23 @@ func (e *TypeEnv) MarkLocalProtocol(p *ast.Protocol) {
 	if st != nil && st.clonedProtos != nil {
 		st.clonedProtos[p] = p
 	}
+}
+
+// LiveProtocol maps a Phase-2 protocol (typically a clone created by FromEnv/CloneProtocol)
+// back to its live runtime *ast.Protocol pointer. Returns nil if p was freshly created
+// during this Phase-2 Check pass (so Phase 3 resolves it by name in env).
+func (e *TypeEnv) LiveProtocol(p *ast.Protocol) *ast.Protocol {
+	if p == nil || e == nil {
+		return nil
+	}
+	st := e.rootState()
+	if st == nil || st.clonedProtos == nil {
+		return p
+	}
+	if orig, ok := st.cloneToOrig[p]; ok {
+		return orig
+	}
+	return nil
 }
 
 // CloneProtocol returns the Phase-2 isolated clone for proto (or proto itself in FromEnvDirect mode).
@@ -233,6 +284,9 @@ func (e *TypeEnv) CloneProtocol(p *ast.Protocol) *ast.Protocol {
 		return cp
 	}
 	// If p is already a clone created in this check, keep it as-is.
+	if _, isClone := st.cloneToOrig[p]; isClone {
+		return p
+	}
 	for _, cp := range st.clonedProtos {
 		if cp == p {
 			return p
@@ -240,6 +294,10 @@ func (e *TypeEnv) CloneProtocol(p *ast.Protocol) *ast.Protocol {
 	}
 	cp := p.Clone()
 	st.clonedProtos[p] = cp
+	if st.cloneToOrig == nil {
+		st.cloneToOrig = make(map[*ast.Protocol]*ast.Protocol)
+	}
+	st.cloneToOrig[cp] = p
 	return cp
 }
 
@@ -268,7 +326,7 @@ func (e *TypeEnv) nominalTable(def ast.MethodHost) *nominalMethodTable {
 	defMethods := def.GetMethods()
 	defProtoMethods := def.GetProtocolMethods()
 	tbl := &nominalMethodTable{
-		methods:      make(map[string]*ast.InherentMethod, len(defMethods)),
+		methods:      make(map[string]*ast.TypeFn, len(defMethods)),
 		protoMethods: make(map[string][]*ast.ProtocolFn, len(defProtoMethods)),
 	}
 	for k, m := range defMethods {
@@ -285,7 +343,7 @@ func (e *TypeEnv) nominalTable(def ast.MethodHost) *nominalMethodTable {
 	return tbl
 }
 
-func (e *TypeEnv) GetNominalMethod(def ast.MethodHost, name string) (*ast.InherentMethod, bool) {
+func (e *TypeEnv) GetNominalMethod(def ast.MethodHost, name string) (*ast.TypeFn, bool) {
 	tbl := e.nominalTable(def)
 	if tbl == nil {
 		return nil, false
@@ -294,7 +352,7 @@ func (e *TypeEnv) GetNominalMethod(def ast.MethodHost, name string) (*ast.Inhere
 	return m, ok
 }
 
-func (e *TypeEnv) SetNominalMethod(def ast.MethodHost, m *ast.InherentMethod) {
+func (e *TypeEnv) SetNominalMethod(def ast.MethodHost, m *ast.TypeFn) {
 	tbl := e.nominalTable(def)
 	if tbl == nil {
 		return
@@ -330,7 +388,7 @@ func (e *TypeEnv) SnapshotNominalTable(def ast.MethodHost) *nominalMethodTable {
 		return nil
 	}
 	snap := &nominalMethodTable{
-		methods:      make(map[string]*ast.InherentMethod, len(tbl.methods)),
+		methods:      make(map[string]*ast.TypeFn, len(tbl.methods)),
 		protoMethods: make(map[string][]*ast.ProtocolFn, len(tbl.protoMethods)),
 	}
 	for k, m := range tbl.methods {

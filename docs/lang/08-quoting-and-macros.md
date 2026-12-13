@@ -34,8 +34,8 @@ Macros work seamlessly with `protocol` and `impl` (for example, generating boile
 ```lisp
 defmacro derive_printable [type_name prefix]
     `(impl Printable ~type_name
-        (msg show [x] ("".join [~prefix ((unwrap x).to_str)]))
-        (msg describe [x label] ("".join [label "=" ~prefix ((unwrap x).to_str)])))
+        (defn show [x] ("".join [~prefix ((unwrap x).to_str)]))
+        (defn describe [x label] ("".join [label "=" ~prefix ((unwrap x).to_str)])))
 ```
 
 ### Call-Site Reflection & Dynamic AST Construction

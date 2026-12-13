@@ -11,8 +11,8 @@ add 2 3
 ```
 
 - **Single-definition & fixed-arity**: plain `defn` bindings cannot be redefined in the same scope (matching `let`), and each function has one fixed arity (or a trailing variadic parameter `[..xs]`).
-- **Doc comments (`;;`)**: write `;;` lines above `anno` (recommended) or directly above `defn` to attach documentation to the function (or above `anno`/`msg` inside `protocol` and `impl` blocks). See [Syntax Fundamentals — Doc Comments](01-syntax.md#doc-comments-).
-- **Parameter destructuring**: `defn`, `msg` (inside `impl`), and anonymous `fn` accept the exact same strictly irrefutable patterns as `let`/`local` — symbols, wildcards `_`, struct patterns `{:field pat ...}`, fixed-length tuple vectors `[a b]`, and nominal wrapper patterns `(Flags items)` / `(User {:name n})`. Inline parameter type annotations are not used in `defn`, `msg`, or `fn` — types always come from `anno` or bidirectional inference:
+- **Doc comments (`;;`)**: write `;;` lines above `anno` (recommended) or directly above `defn` to attach documentation to the function (including inside `protocol` and `impl` blocks). See [Syntax Fundamentals — Doc Comments](01-syntax.md#doc-comments-).
+- **Parameter destructuring**: `defn` (both top-level and inside `impl`) and anonymous `fn` accept the exact same strictly irrefutable patterns as `let`/`local` — symbols, wildcards `_`, struct patterns `{:field pat ...}`, fixed-length tuple vectors `[a b]`, and nominal wrapper patterns `(Flags items)` / `(User {:name n})`. Inline parameter type annotations are not used in `defn` or `fn` — types always come from `anno` or bidirectional inference:
 
 ```lisp
 anno full_name [User] Str
@@ -21,7 +21,7 @@ defn full_name [{:first f :last l}]
 
 impl Flags
     anno count [Flags Str] Int
-    msg count [(Flags items) name]
+    defn count [(Flags items) name]
         ...
 ```
 
@@ -39,7 +39,7 @@ map (fn [{:name n}] n) users
 -> user (fn [{:name n :age a}] (format "{}:{}" n a))
 ```
 
-- **First-class functions**: functions, built-ins, closures, and protocol methods live in the same lexical scope as variables and can be bound with `let` or passed as callbacks:
+- **First-class functions**: functions, built-ins, closures, type functions, partial applications, and protocol functions live in the same lexical scope as variables and can be bound with `let` or passed as callbacks:
 
 ```lisp
 anno apply_int [(Fn [Int] Int) Int] Int
@@ -54,37 +54,41 @@ let f inc
 apply_int f 41
 ```
 
-## Messages, Protocols & Implementations (`impl`, `msg`, `protocol`)
+## Type Functions, Protocols & Implementations (`impl`, `protocol`)
 
-Messages attach directly to types and are sent using dot-selector syntax `x.msg` (which parses to the plain Lisp list `(. x msg)`), strictly separate from keyword-based struct field access (`u :field` / `u :field val`):
+Type functions and protocol functions attach to types via `impl` using standard `defn` declarations and are referenced or invoked using dot-selector syntax (`[<module>/]<Type>.<func>`, `<Protocol>.<func>`, or `<val>.<func>`, which parse to the plain Lisp list `(. target func)`), strictly separate from keyword-based struct field access (`u :field` / `u :field val`):
 
-- **Message send with arguments**: `u.greet "hello"` (parses as `((. u greet) "hello")`)
-- **0-arg message send**: `u.show` at line start (indented form) or `(u.show)` inline; bare `u.show` in argument position produces a bound first-class `(Fn [] Str)` value
-- **Bound & unbound first-class messages**: `u.greet` (`(Fn [Str] Str)`), `1.=` (`(Fn [Int] Bool)`), `User.show` (`(Fn [User] Str)`), `Printable.show` (`(ProtocolMethod Printable.show)`)
+- **Qualified type / protocol function call**: `User.greet u "hello"`, `Int.= 3 4`, `Printable.show u`, `m/User.greet u "hello"`
+- **Value-first call (dot sugar)**: `u.greet "hello"` (fuses directly to `(User.greet u "hello")` with zero closure allocation), `3.= 4` (fuses to `(Int.= 3 4)`)
+- **0-arg bare-line / parenthesized call**: `u.show` at line start (indented form) or `(u.show)` inline; bare `u.show` in value position (e.g. `let f u.show`) binds a first-class partial application `(Fn [] Str)` that evaluates `u` once eagerly
+- **First-class partial & unbound functions**: `u.greet` (`(Fn [Str] Str)`), `1.=` (`(Fn [Int] Bool)`), `xs.count` (`(Fn [] Int)`), `User.show` (`(Fn [User] Str)`), `Printable.show` (`(ProtocolFn Printable.show)`)
 
-### Inherent Messages (`impl Type`)
+Phase 2 records a `DotResolutionTable` side-table mapping checked dot expressions directly to their static targets (and concrete `ExactKey` / `DispatchKey` impl keys), so Phase 3 dispatches type and protocol calls in O(1) without runtime protocol scans.
 
-Define messages directly on any nominal `struct`, `type`, or `enum` (concrete or generic) without needing a protocol. Each message inside `impl` is declared with `anno` + `msg` (receiver at argument 0):
+### Type Functions (`impl Type`)
+
+Define functions directly on any nominal `struct`, `type`, or `enum` (concrete or generic) without needing a protocol. Each function inside `impl Type` is declared with `anno` + `defn` (taking `Type` as argument 0):
 
 ```lisp
 struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         format "{}({})" (u :name) (u :age)
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         ", ".join [prefix (u.label)]
 
 let u (User {:name "alice" :age 30})
 u.greet "hello"
-map User.label (list u)
+User.greet u "hello"
+(list u).map User.label
 ```
 
 ### Protocols & Explicit Implementations (`protocol` / `impl Protocol Type`)
 
-Polymorphism across types is provided through `protocol` and `impl`. A `protocol` declares one or more type parameters and method signatures via `anno` (receiver always at argument 0). An `impl` block implements every declared message with `msg` without repeating `anno`. Protocol messages are scoped to their protocol and target types rather than polluting the flat lexical namespace:
+Polymorphism across types is provided through `protocol` and `impl`. A `protocol` declares one or more type parameters and function signatures via `anno` (target type always at argument 0). An `impl` block implements every declared function with `defn` without repeating `anno`. Protocol functions are scoped to their protocol and target types rather than polluting the flat lexical namespace:
 
 ```lisp
 protocol Printable [a]
@@ -92,36 +96,36 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg describe [n prefix]
+    defn describe [n prefix]
         format "{}: Int({})" prefix n
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
-    msg describe [s prefix]
+    defn describe [s prefix]
         format "{}: Str({})" prefix s
 
 42.show
-"hello".describe "msg"
-map Printable.show (list 1 2 3)
+"hello".describe "tag"
+(list 1 2 3).map Printable.show
 ```
 
-Multi-parameter protocols are also supported (dispatching on the argument positions that reference protocol type parameters, with receiver at argument 0):
+Multi-parameter protocols are also supported (dispatching on the argument positions that reference protocol type parameters, with the primary dispatch type at argument 0):
 
 ```lisp
 protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    msg merge [s n]
+    defn merge [s n]
         s.concat (n.to_str)
 
 "v".merge 2
 ```
 
-- **Strict nominal dispatch & no collisions**: a nominal `type` wrapping another type (e.g., `type SecretId Int`) does **not** inherit the underlying type's protocol implementations — it must opt in explicitly with `impl Printable SecretId`. Because struct fields use `:keyword` access (`u :name`) while messages use `.` (`u.name`), fields and messages live in separate namespaces and may share the same name; inherent messages and protocol messages still may not collide with each other, and if two *different* protocols implement the same message name on one type, disambiguate with `ProtoA.msg x`.
+- **Strict nominal dispatch & no collisions**: a nominal `type` wrapping another type (e.g., `type SecretId Int`) does **not** inherit the underlying type's protocol implementations — it must opt in explicitly with `impl Printable SecretId`. Because struct fields use `:keyword` access (`u :name`) while type/protocol functions use `.` (`u.name`), fields and functions live in separate namespaces and may share the same name; a type function and a protocol function on the same type may not collide, and if two *different* protocols implement the same function name on one type, disambiguate with `ProtoA.fn x`.
 - **Blanket / generic `impl` & coherence**: protocols support parameterized `impl` blocks with optional `where` constraints and recursive constraint discharge under strict non-overlap coherence (for example, `impl Printable (List a)` cannot coexist with an overlapping `impl Printable (List Int)`):
 
 ```lisp
@@ -129,12 +133,12 @@ struct Box [t] {:value t}
 
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         "".join ["Box(" ((b :value).show) ")"]
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         match (xs.first)
             None
                 ""

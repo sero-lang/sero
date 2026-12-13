@@ -17,7 +17,7 @@ defmacro cond [..body]
             `(if ~test (do ~..exprs) (cond ~..rest))
 
 ;; Thread-first pipeline macro.
-;; Inserts x as the first argument (or receiver for `.msg` / `:key` steps)
+;; Inserts x as the first argument (or target for `.fn` / `:key` steps)
 ;; into each subsequent form in sequence.
 defmacro -> [x ..forms]
     match forms
@@ -220,19 +220,19 @@ defmacro derive [protos def_form]
                                    (local [clauses (build_enum_clauses variant_forms)]
                                        `(match [~a ~b] ~..clauses))
                                    `(= (unwrap ~a) (unwrap ~b)))
-                       msg_form `(msg = [~a ~b] ~eq_body)]
+                       fn_form `(defn = [~a ~b] ~eq_body)]
                     if (= (type_params.count) 0)
-                        `(impl Eq ~target ~msg_form)
+                        `(impl Eq ~target ~fn_form)
                         local [where_form ((map_constraints 'Eq param_list).conj 'where)]
-                            `(impl Eq ~target ~where_form ~msg_form)
+                            `(impl Eq ~target ~where_form ~fn_form)
             (= proto 'ToStr)
                 local [a (gensym "a")
                        tostr_body (build_tostr_body a)
-                       msg_form `(msg to_str [~a] ~tostr_body)]
+                       fn_form `(defn to_str [~a] ~tostr_body)]
                     if (= (type_params.count) 0)
-                        `(impl ToStr ~target ~msg_form)
+                        `(impl ToStr ~target ~fn_form)
                         local [where_form ((map_constraints 'ToStr param_list).conj 'where)]
-                            `(impl ToStr ~target ~where_form ~msg_form)
+                            `(impl ToStr ~target ~where_form ~fn_form)
             else
                 __macro_error ("derive: unsupported protocol ".concat (proto.to_str))
 

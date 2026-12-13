@@ -47,7 +47,7 @@ type BuiltinVecHandlers struct {
 //   - filter  : (Fn [(Vec a) (Fn [a] Bool)] (Vec a))
 //   - reduce  : (Fn [(Vec a) b (Fn [b a] b)] b)
 //   - each    : (Fn [(Vec a) (Fn [a] Nil)] Nil)
-func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMethod {
+func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinVecHandlers
@@ -68,7 +68,7 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 	fnBAtoB := &FnType{Token: fnTok, Args: []TypeAsserter{tvB, tvA}, ReturnType: tvB}
 	fnAtoNil := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: ANilType}
 
-	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -79,7 +79,7 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -87,7 +87,7 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 		}
 	}
 
-	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -98,7 +98,7 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -106,7 +106,7 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*InherentMeth
 		}
 	}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"count": makeMethod("count", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{vecOfA},

@@ -133,7 +133,7 @@ defn is_empty_any [x]
 
 struct Box {:items (Vec Int)}
 impl Empty Box
-    msg empty? [b]
+    defn empty? [b]
         (b :items).empty?
 
 alias Ints (Vec Int)
@@ -204,7 +204,7 @@ import core/conc [Chan]
 protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    msg show [n]
+    defn show [n]
         "#".concat (n.to_str)
 
 anno inc [Int] Int

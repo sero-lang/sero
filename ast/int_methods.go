@@ -32,7 +32,7 @@ type BuiltinIntHandlers struct {
 //   - >=   : (Fn [Int Int] Bool)
 //   - abs  : (Fn [Int] Int)
 //   - neg  : (Fn [Int] Int)
-func NewBuiltinIntMethods(handlers *BuiltinIntHandlers) map[string]*InherentMethod {
+func NewBuiltinIntMethods(handlers *BuiltinIntHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinIntHandlers
@@ -42,7 +42,7 @@ func NewBuiltinIntMethods(handlers *BuiltinIntHandlers) map[string]*InherentMeth
 
 	optInt := OptionOf(AIntType)
 
-	makeMethod := func(name string, args []TypeAsserter, ret TypeAsserter, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, args []TypeAsserter, ret TypeAsserter, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Int." + name}
 		sig := &FnType{
 			Token:      tok,
@@ -57,7 +57,7 @@ func NewBuiltinIntMethods(handlers *BuiltinIntHandlers) map[string]*InherentMeth
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -68,7 +68,7 @@ func NewBuiltinIntMethods(handlers *BuiltinIntHandlers) map[string]*InherentMeth
 	intPair := []TypeAsserter{AIntType, AIntType}
 	intSingle := []TypeAsserter{AIntType}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"+":    makeMethod("+", intPair, AIntType, h.Add),
 		"-":    makeMethod("-", intPair, AIntType, h.Sub),
 		"*":    makeMethod("*", intPair, AIntType, h.Mul),

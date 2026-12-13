@@ -9,11 +9,19 @@ import (
 
 // checkProtocolCall resolves and type-checks a call to a ProtocolFn against concrete
 // impls, blanket impl rules, active `where` constraints, or union dispatch expansion.
-// Defers checking unannotated `fn` arguments until the target method signature is known
+// Defers checking unannotated `fn` arguments until the target function signature is known
 // so parameter types can be inferred bidirectionally.
 func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+	retType, _, err := c.checkProtocolCallWithImpl(callTok, pf, argNodes, argTypes, env)
+	return retType, err
+}
+
+// checkProtocolCallWithImpl is like checkProtocolCall but also returns the resolved
+// concrete *ast.ProtocolImpl when all dispatch arguments are statically concrete
+// (non-TypeVar, non-Union, non-Protocol, non-Expr) so Phase 2 can cache ExactKey/DispatchKey.
+func (c *Checker) checkProtocolCallWithImpl(callTok *tokens.Token, pf *ast.ProtocolFn, argNodes []ast.Node, argTypes []ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, *ast.ProtocolImpl, error) {
 	if err := pf.CheckArity(len(argTypes)); err != nil {
-		return nil, typeErr(callTok, "%v", err)
+		return nil, nil, typeErr(callTok, "%v", err)
 	}
 
 	dispatchArgTypes := make([]ast.TypeAsserter, len(pf.Spec.DispatchIndices))
@@ -50,15 +58,16 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 	// where `xs : IntList` uniquely determines `Foldable IntList Int`), resolve via non-nil positions.
 	if hasNilDispatch {
 		if !hasConcreteDispatch {
-			return nil, typeErr(callTok, "%s: cannot dispatch protocol %s on anonymous fn without expected types; define a typed function with 'anno' and 'defn'", pf.Name, pf.Protocol.Name.Value)
+			return nil, nil, typeErr(callTok, "%s: cannot dispatch protocol %s on anonymous fn without expected types; define a typed function with 'anno' and 'defn'", pf.Name, pf.Protocol.Name.Value)
 		}
 		if hasTypeVarDispatch {
 			sig, ok, err := c.resolveProtocolSigFromConstraintsPartial(pf, dispatchArgTypes, env)
 			if err != nil {
-				return nil, typeErr(callTok, "%v", err)
+				return nil, nil, typeErr(callTok, "%v", err)
 			}
 			if ok {
-				return resolveAndCheckSig(sig)
+				rt, rErr := resolveAndCheckSig(sig)
+				return rt, nil, rErr
 			}
 		}
 		var matches []*ast.ProtocolImpl
@@ -78,24 +87,26 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 			}
 		}
 		if len(matches) == 1 {
-			return resolveAndCheckSig(matches[0].Sig)
+			rt, rErr := resolveAndCheckSig(matches[0].Sig)
+			return rt, nil, rErr
 		}
 		if len(matches) == 0 {
-			return nil, typeErr(callTok, "%s: no implementation of protocol %s matching known arguments", pf.Name, pf.Protocol.Name.Value)
+			return nil, nil, typeErr(callTok, "%s: no implementation of protocol %s matching known arguments", pf.Name, pf.Protocol.Name.Value)
 		}
-		return nil, typeErr(callTok, "%s: ambiguous dispatch for protocol %s with anonymous fn; define a typed function with 'anno' and 'defn'", pf.Name, pf.Protocol.Name.Value)
+		return nil, nil, typeErr(callTok, "%s: ambiguous dispatch for protocol %s with anonymous fn; define a typed function with 'anno' and 'defn'", pf.Name, pf.Protocol.Name.Value)
 	}
 
 	// Case A0: Generic constraint dispatch (dispatch args contain rigid TypeVars from an enclosing generic fn).
 	// If no active constraint matches, fall through to Case B (e.g. recursive call inside a concrete impl
-	// whose method introduces a method-local TypeVar like `fold [(Fn [b Int] b) b IntList] b`).
+	// whose function introduces a local TypeVar like `fold [(Fn [b Int] b) b IntList] b`).
 	if hasTypeVarDispatch {
 		sig, ok, err := c.resolveProtocolSigFromConstraints(pf, dispatchArgTypes, env)
 		if err != nil {
-			return nil, typeErr(callTok, "%v", err)
+			return nil, nil, typeErr(callTok, "%v", err)
 		}
 		if ok {
-			return resolveAndCheckSig(sig)
+			rt, rErr := resolveAndCheckSig(sig)
+			return rt, nil, rErr
 		}
 	}
 
@@ -110,8 +121,8 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		}
 		if hasProtocolArg {
 			if len(pf.Spec.DispatchIndices) > 1 {
-				return nil, typeErr(callTok,
-					"%s: cannot call multi-position protocol method %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
+				return nil, nil, typeErr(callTok,
+					"%s: cannot call multi-position protocol function %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
 					pf.Name, pf.Protocol.Name.Value, pf.Name, pf.Protocol.Name.Value, pf.Protocol.Name.Value)
 			}
 			typeEnv := env.Extend()
@@ -123,9 +134,10 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 			})
 			abstractSig, err := EvalGenericFnType(callTok, &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, protoParamSet)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return resolveAndCheckSig(abstractSig)
+			rt, rErr := resolveAndCheckSig(abstractSig)
+			return rt, nil, rErr
 		}
 	}
 
@@ -135,34 +147,44 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 	if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 && needsCrossVariantEqCheck(dispatchArgTypes[0], dispatchArgTypes[1]) {
 		sig, err := resolveCrossVariantEqSig(callTok, pf, dispatchArgTypes, env)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return resolveAndCheckSig(sig)
+		rt, rErr := resolveAndCheckSig(sig)
+		return rt, nil, rErr
 	}
 
 	// Case B0b: Built-in ToStr on Unions (Expr, Tree, ...) or concrete unnamed Structs:
 	// verify every variant / field satisfies ToStr recursively.
 	if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && len(dispatchArgTypes) == 1 && isUnionOrConcreteStruct(dispatchArgTypes[0]) {
 		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{dispatchArgTypes[0]}, env); err != nil {
-			return nil, typeErr(argToken(argNodes, pf.Spec.DispatchIndices[0], callTok), "%s: %v", pf.Name, err)
+			return nil, nil, typeErr(argToken(argNodes, pf.Spec.DispatchIndices[0], callTok), "%s: %v", pf.Name, err)
 		}
-		return resolveAndCheckSig(&ast.FnType{
+		rt, rErr := resolveAndCheckSig(&ast.FnType{
 			Token:      callTok,
 			Args:       []ast.TypeAsserter{dispatchArgTypes[0]},
 			ReturnType: ast.AStrType,
 		})
+		return rt, nil, rErr
 	}
 
 	// Case B: Try direct static resolution first (covers concrete types AND explicit Union/Expr impls).
 	if impl, err := pf.ResolveStatic(dispatchArgTypes); err == nil {
-		return resolveAndCheckSig(impl.Sig)
+		rt, rErr := resolveAndCheckSig(impl.Sig)
+		if rErr != nil {
+			return nil, nil, rErr
+		}
+		if allConcreteForStaticImplKey(dispatchArgTypes) {
+			return rt, impl, nil
+		}
+		return rt, nil, nil
 	} else {
 		if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 {
 			sig, eqErr := resolveCrossVariantEqSig(callTok, pf, dispatchArgTypes, env)
 			if eqErr != nil {
-				return nil, eqErr
+				return nil, nil, eqErr
 			}
-			return resolveAndCheckSig(sig)
+			rt, rErr := resolveAndCheckSig(sig)
+			return rt, nil, rErr
 		}
 		dispatchErrTok := callTok
 		if len(pf.Spec.DispatchIndices) == 1 {
@@ -172,13 +194,13 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 		// variant combination against registered impls and combine their return types.
 		expanded := expandUnionDispatchTuples(dispatchArgTypes)
 		if expanded == nil {
-			return nil, typeErr(dispatchErrTok, "%v", err)
+			return nil, nil, typeErr(dispatchErrTok, "%v", err)
 		}
 		var retTypes []ast.TypeAsserter
 		for _, tuple := range expanded {
 			impl, uErr := pf.ResolveStatic(tuple)
 			if uErr != nil {
-				return nil, typeErr(dispatchErrTok, "%v", uErr)
+				return nil, nil, typeErr(dispatchErrTok, "%v", uErr)
 			}
 			if impl.Sig.IsGeneric() {
 				// Substitute the concrete variant tuple into a copy of argTypes for generic checking.
@@ -189,23 +211,52 @@ func (c *Checker) checkProtocolCall(callTok *tokens.Token, pf *ast.ProtocolFn, a
 				}
 				rt, gErr := c.checkGenericCall(callTok, pf.Name, impl.Sig, argNodes, variantArgTypes, env)
 				if gErr != nil {
-					return nil, gErr
+					return nil, nil, gErr
 				}
 				retTypes = append(retTypes, rt)
 				continue
 			}
 			resolvedArgs, fErr := c.fillDeferredFnArgs(impl.Sig, argNodes, argTypes, env)
 			if fErr != nil {
-				return nil, fErr
+				return nil, nil, fErr
 			}
 			// Check non-dispatch arguments against this impl's signature.
 			if err := checkNonDispatchArgs(callTok, pf, impl.Sig, argNodes, resolvedArgs, env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			retTypes = append(retTypes, impl.Sig.ReturnType)
 		}
-		return ast.CombineTypes(retTypes...), nil
+		return ast.CombineTypes(retTypes...), nil, nil
 	}
+}
+
+// isConcreteForStaticImplKey reports whether t is a statically concrete type whose
+// runtime value is guaranteed to dispatch to the single ProtocolImpl chosen by ResolveStatic.
+func isConcreteForStaticImplKey(t ast.TypeAsserter) bool {
+	if t == nil || t == ast.ExpType || ast.ContainsTypeVar(t) {
+		return false
+	}
+	if t == ast.AListType || t == ast.AVecType || t == ast.AAnyStructType {
+		return false
+	}
+	switch v := t.(type) {
+	case *ast.Union, *ast.Protocol:
+		return false
+	case *ast.EnumType:
+		if ast.HasWildcardTypeArgs(v) {
+			return false
+		}
+	}
+	return true
+}
+
+func allConcreteForStaticImplKey(types []ast.TypeAsserter) bool {
+	for _, t := range types {
+		if !isConcreteForStaticImplKey(t) {
+			return false
+		}
+	}
+	return len(types) > 0
 }
 
 func isUnionOrConcreteStruct(t ast.TypeAsserter) bool {
@@ -331,7 +382,7 @@ func (c *Checker) resolveProtocolSigFromConstraintsPartial(pf *ast.ProtocolFn, d
 			if dt == nil {
 				continue
 			}
-			if _, isPM := dt.(*ast.ProtocolMethodType); isPM {
+			if _, isPM := dt.(*ast.ProtocolFnType); isPM {
 				if _, isFn := inst.Args[idx].(*ast.FnType); !isFn {
 					matched = false
 					break

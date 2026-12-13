@@ -23,7 +23,7 @@ type BuiltinBytesHandlers struct {
 //   - index_of      : (Fn [Bytes Bytes] (Option Int))
 //   - to_utf8       : (Fn [Bytes] (Result Str Utf8Error))
 //   - to_utf8_lossy : (Fn [Bytes] Str)
-func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*InherentMethod {
+func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinBytesHandlers
@@ -35,7 +35,7 @@ func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*Inherent
 	optBytes := OptionOf(ABytesType)
 	resUtf8 := ResultOf(AStrType, Utf8ErrorType())
 
-	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Bytes." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -46,7 +46,7 @@ func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*Inherent
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -54,7 +54,7 @@ func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*Inherent
 		}
 	}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"count": makeMethod("count", &FnType{
 			Args:       []TypeAsserter{ABytesType},
 			ReturnType: AIntType,
@@ -94,7 +94,7 @@ type BuiltinUtf8ErrorHandlers struct {
 
 // NewBuiltinUtf8ErrorMethods builds the built-in inherent method table for `Utf8Error`:
 //   - message : (Fn [Utf8Error] Str)
-func NewBuiltinUtf8ErrorMethods(handlers *BuiltinUtf8ErrorHandlers) map[string]*InherentMethod {
+func NewBuiltinUtf8ErrorMethods(handlers *BuiltinUtf8ErrorHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinUtf8ErrorHandlers
@@ -116,7 +116,7 @@ func NewBuiltinUtf8ErrorMethods(handlers *BuiltinUtf8ErrorHandlers) map[string]*
 			Type:      sig,
 		}
 	}
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"message": {
 			Token:   tok,
 			Name:    "message",

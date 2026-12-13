@@ -13,7 +13,7 @@ import (
 func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodHost, targetType ast.TypeAsserter, typeParams []string, err error) {
 	if _, isNil := targetNode.(*ast.Nil); isNil {
 		return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-			"inherent impl requires a nominal struct, type, or enum, got Nil (use a protocol to add messages to built-in types)")
+			"inherent impl requires a nominal struct, type, or enum, got Nil (use a protocol to add functions to built-in types)")
 	}
 	if b, found, rErr := resolveNamedBinding(targetNode, env); rErr != nil {
 		return nil, nil, nil, rErr
@@ -27,7 +27,7 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodH
 				return bt.Def, bt, nil, nil
 			default:
 				return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-					"inherent impl requires a nominal struct, type, or enum, got %s (use a protocol to add messages to built-in types)",
+					"inherent impl requires a nominal struct, type, or enum, got %s (use a protocol to add functions to built-in types)",
 					ast.TypeName(b.Type))
 			}
 		case BindNominalDef:
@@ -99,7 +99,7 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodH
 }
 
 // EvalInherentMethodAnno validates one `anno` clause inside an inherent `impl Type` block.
-// Returns the message name symbol, bodySig (impl typeParams rigid), and callSig (impl typeParams quantified).
+// Returns the function name symbol, bodySig (impl typeParams rigid), and callSig (impl typeParams quantified).
 func EvalInherentMethodAnno(
 	clause *ast.List,
 	implTypeParams []string,
@@ -120,7 +120,7 @@ func EvalInherentMethodAnno(
 	}
 	nameSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
-		return nil, nil, nil, typeErr(sigParts[0].GetToken(), "expected a symbol for message name in anno, got %T", sigParts[0])
+		return nil, nil, nil, typeErr(sigParts[0].GetToken(), "expected a symbol for function name in anno, got %T", sigParts[0])
 	}
 
 	outerParamSet := make(map[string]bool, len(implTypeParams))
@@ -151,12 +151,12 @@ func EvalInherentMethodAnno(
 	}
 	if len(bodySig.Args) == 0 {
 		return nil, nil, nil, typeErr(nodeToken(argsNode, clause.GetToken()),
-			"impl %s.%s: message must take receiver %s as its first argument",
+			"impl %s.%s: function must take %s as its first argument",
 			ast.TypeName(targetType), nameSym.Value, ast.TypeName(targetType))
 	}
 	if _, isVar := bodySig.Args[0].(*ast.VariadicType); isVar || ast.TypeKey(bodySig.Args[0]) != ast.TypeKey(targetType) {
 		return nil, nil, nil, typeErr(nodeToken(argsNode, clause.GetToken()),
-			"impl %s.%s: first argument (receiver) must be %s, got %s",
+			"impl %s.%s: first argument must be %s, got %s",
 			ast.TypeName(targetType), nameSym.Value, ast.TypeName(targetType), ast.TypeName(bodySig.Args[0]))
 	}
 
@@ -189,7 +189,7 @@ func EvalInherentMethodAnno(
 }
 
 type pendingInherentMethod struct {
-	method    *ast.InherentMethod
+	method    *ast.TypeFn
 	bodySig   *ast.FnType
 	paramPats []ast.Node
 	body      *ast.List
@@ -205,7 +205,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 	defName := def.DefName().Value
 	clauses := rest.Value[1:]
 	if len(clauses) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires at least one message definition", defName)
+		return nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
 	}
 
 	var targetTypeArgs []ast.TypeAsserter
@@ -236,13 +236,13 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 	annos := make(map[string]pendingAnno)
 	seen := make(map[string]bool)
 	var pending []*pendingInherentMethod
-	var pendingMsgDoc *ast.PendingDoc
+	var pendingFnDoc *ast.PendingDoc
 
 	for _, clause := range clauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 {
 			return nil, typeErr(nodeToken(clause, first.GetToken()),
-				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName)
+				"impl %s clauses must be (anno ...) and (defn name [args...] body...)", defName)
 		}
 		head := ast.Car(clauseList).TokenLiteral()
 		switch head {
@@ -251,10 +251,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			if err != nil {
 				return nil, err
 			}
-			if pendingMsgDoc != nil {
+			if pendingFnDoc != nil {
 				return nil, typeErr(docTok, "duplicate doc comment in impl %s", defName)
 			}
-			pendingMsgDoc = &ast.PendingDoc{Text: docText, Token: docTok}
+			pendingFnDoc = &ast.PendingDoc{Text: docText, Token: docTok}
 
 		case "anno":
 			nameSym, bodySig, callSig, err := EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
@@ -265,49 +265,49 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				return nil, typeErr(nameSym.GetToken(), "duplicate unconsumed annotation for '%s' in impl %s", nameSym.Value, defName)
 			}
 			if seen[nameSym.Value] {
-				return nil, typeErr(nameSym.GetToken(), "duplicate message '%s' in impl %s", nameSym.Value, defName)
+				return nil, typeErr(nameSym.GetToken(), "duplicate function '%s' in impl %s", nameSym.Value, defName)
 			}
 			if err := checkNominalMemberCollision(nameSym.GetToken(), def, nameSym.Value, env, true); err != nil {
 				return nil, err
 			}
 			pa := pendingAnno{bodySig: bodySig, callSig: callSig, tok: nameSym.GetToken()}
-			if pendingMsgDoc != nil {
-				pa.doc = pendingMsgDoc.Text
+			if pendingFnDoc != nil {
+				pa.doc = pendingFnDoc.Text
 				pa.hasDoc = true
-				pendingMsgDoc = nil
+				pendingFnDoc = nil
 			}
 			annos[nameSym.Value] = pa
 
-		case "msg":
+		case "defn":
 			if len(clauseList.Value) < 4 {
-				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "impl %s msg requires (msg name [args...] body...)", defName)
+				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "impl %s defn requires (defn name [args...] body...)", defName)
 			}
-			msgRest := ast.Cdr(clauseList)
-			nameSym, ok := msgRest.Value[0].(*ast.Symbol)
+			fnRest := ast.Cdr(clauseList)
+			nameSym, ok := fnRest.Value[0].(*ast.Symbol)
 			if !ok {
-				return nil, typeErr(msgRest.Value[0].GetToken(), "expected a symbol for message name in impl, got %T", msgRest.Value[0])
+				return nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for function name in impl, got %T", fnRest.Value[0])
 			}
 			pa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
-				return nil, typeErr(nameSym.GetToken(), "Undeclared message %s.%s, define its type first using 'anno'", defName, nameSym.Value)
+				return nil, typeErr(nameSym.GetToken(), "Undeclared function %s.%s, define its type first using 'anno'", defName, nameSym.Value)
 			}
-			if pa.hasDoc && pendingMsgDoc != nil {
-				return nil, typeErr(pendingMsgDoc.Token, "duplicate doc comment for message '%s' in impl %s", nameSym.Value, defName)
+			if pa.hasDoc && pendingFnDoc != nil {
+				return nil, typeErr(pendingFnDoc.Token, "duplicate doc comment for function '%s' in impl %s", nameSym.Value, defName)
 			}
-			msgDoc := pa.doc
-			if pendingMsgDoc != nil {
-				msgDoc = pendingMsgDoc.Text
-				pendingMsgDoc = nil
+			fnDoc := pa.doc
+			if pendingFnDoc != nil {
+				fnDoc = pendingFnDoc.Text
+				pendingFnDoc = nil
 			}
 			delete(annos, nameSym.Value)
 			seen[nameSym.Value] = true
 
-			argsNode := msgRest.Value[1]
+			argsNode := fnRest.Value[1]
 			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, pa.bodySig)
 			if err != nil {
 				return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", defName, nameSym.Value, err)
 			}
-			bodyExprs := ast.Cdr(ast.Cdr(msgRest))
+			bodyExprs := ast.Cdr(ast.Cdr(fnRest))
 			body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 			clauseTok := nodeToken(clauseList, first.GetToken())
 			retTok := clauseTok
@@ -317,7 +317,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			fnNode := &ast.Fn{
 				Token:     clauseTok,
 				Name:      nameSym.Value,
-				Doc:       msgDoc,
+				Doc:       fnDoc,
 				Args:      argsNode,
 				Body:      body,
 				Type:      pa.callSig,
@@ -325,10 +325,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				NormArgs:  normArgs,
 				HasSpread: hasSpread,
 			}
-			method := &ast.InherentMethod{
+			method := &ast.TypeFn{
 				Token:      clauseTok,
 				Name:       nameSym.Value,
-				Doc:        msgDoc,
+				Doc:        fnDoc,
 				TypeParams: append([]string(nil), typeParams...),
 				Fn:         fnNode,
 				Sig:        pa.callSig,
@@ -344,21 +344,21 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 
 		default:
 			return nil, typeErr(nodeToken(clauseList, first.GetToken()),
-				"impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName)
+				"impl %s clauses must be (anno ...) and (defn name [args...] body...)", defName)
 		}
 	}
 
-	if pendingMsgDoc != nil {
-		return nil, typeErr(pendingMsgDoc.Token, "dangling doc comment at end of impl %s", defName)
+	if pendingFnDoc != nil {
+		return nil, typeErr(pendingFnDoc.Token, "dangling doc comment at end of impl %s", defName)
 	}
 
 	if len(annos) > 0 {
 		for name, pa := range annos {
-			return nil, typeErr(pa.tok, "unimplemented message annotation '%s' in impl %s", name, defName)
+			return nil, typeErr(pa.tok, "unimplemented function annotation '%s' in impl %s", name, defName)
 		}
 	}
 	if len(pending) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires at least one message definition", defName)
+		return nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
 	}
 
 	snap := env.SnapshotNominalTable(def)
@@ -398,19 +398,19 @@ func checkNominalMemberCollision(tok *tokens.Token, def ast.MethodHost, name str
 	defName := def.DefName().Value
 	if _, hasInherent := env.GetNominalMethod(def, name); hasInherent {
 		if isInherent {
-			return typeErr(tok, "redefinition of message '%s' on %s", name, defName)
+			return typeErr(tok, "redefinition of function '%s' on %s", name, defName)
 		}
-		return typeErr(tok, "protocol message '%s' collides with inherent message '%s' on %s", name, name, defName)
+		return typeErr(tok, "protocol function '%s' collides with type function '%s' on %s", name, name, defName)
 	}
 	if isInherent && len(env.GetNominalProtocolFns(def, name)) > 0 {
-		return typeErr(tok, "inherent message '%s' collides with protocol message '%s' on %s", name, name, defName)
+		return typeErr(tok, "type function '%s' collides with protocol function '%s' on %s", name, name, defName)
 	}
 	return nil
 }
 
-// InstantiateInherentMethodSig substitutes receiver type arguments into an inherent method's
-// impl-level TypeParams, keeping wildcard (`nil`) and method-local generic TypeParams quantified.
-func InstantiateInherentMethodSig(m *ast.InherentMethod, typeArgs []ast.TypeAsserter) *ast.FnType {
+// InstantiateInherentMethodSig substitutes receiver type arguments into a type function's
+// impl-level TypeParams, keeping wildcard (`nil`) and function-local generic TypeParams quantified.
+func InstantiateInherentMethodSig(m *ast.TypeFn, typeArgs []ast.TypeAsserter) *ast.FnType {
 	if m == nil || m.Sig == nil || len(m.TypeParams) == 0 || len(typeArgs) != len(m.TypeParams) {
 		return m.Sig
 	}

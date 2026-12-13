@@ -55,7 +55,7 @@ func TestBuiltinToStrPrimitivesAndContainers(t *testing.T) {
 		code := `
 struct User {:name Str :age Int}
 impl ToStr User
-    msg to_str [u]
+    defn to_str [u]
         "".join [(u :name) "(" ((u :age).to_str) ")"]
 
 let u (User {:name "alice" :age 30})
@@ -81,7 +81,7 @@ let mapped ([1 2 3].map ToStr.to_str)
 		code := `
 type Tag Str
 impl ToStr Tag
-    msg to_str [(Tag s)]
+    defn to_str [(Tag s)]
         "#".concat s
 
 anno render [ToStr] Str

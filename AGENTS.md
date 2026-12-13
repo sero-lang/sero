@@ -53,13 +53,13 @@ source → lexer → parser → (do ...) AST
 - **The AST is the runtime value.** There is no separate object layer. `Eval` takes and returns `ast.Node`. New value kinds implement `ast.Node` (`TokenLiteral, String, GetToken, SetType, GetType`); new types implement `ast.TypeAsserter` (`AssertType, ConstructType, ZeroValue`) and are Nodes too, so they live in the env.
 - **Keep the phase split.** Macros expand only in Phase 1. Type errors come from Phase 2 (`typechecker`), not from runtime checks in Phase 3. In the evaluator, `evalRuntime` handles forms and `Apply` handles function application.
 - **Macros work on plain lists.** That is why OCaml-style enums were rejected. Prefer Elm-like `Union` / `alias` / parameterized `type`, and follow Elm for type design.
-- **No OOP.** Records are `struct`s with `:keyword` fields: `user :name` reads, `user :name "x"` writes. Behaviour attaches via `impl Type` / `impl Protocol Type` with `msg`, called with dot selectors (`x.msg` → `(. x msg)`). Fields and messages are separate namespaces.
+- **No OOP.** Records are `struct`s with `:keyword` fields: `user :name` reads, `user :name "x"` writes. Type functions attach via `impl Type` (`anno` + `defn`) and protocol implementations via `impl Protocol Type` (`defn`), invoked with dot selectors (`x.fn` → `(. x fn)` or `Type.fn` / `Proto.fn`). Phase 2 records a `DotResolutionTable` side-table (`ResolvedDots`) so Phase 3 dispatches dot calls in O(1) without runtime protocol scans. Fields and type/protocol functions are separate namespaces.
 - **Polymorphism = `protocol` + `impl` + Elm-style rank-1 erased generics** (`anno f [a] a` with optional `where (Proto a)`). Nominal `type`/`struct` never inherit impls from the wrapped type and never auto-unwrap (use `unwrap` or `match`).
 - **Single-definition, fixed-arity `defn`** (trailing variadic `[..xs]` allowed). `Environment.Set` rejects any redefinition in the same frame; only the REPL's staged mode allows top-level redefinition.
 - Naming: `snake_case` for values/functions; Capitalized types and protocols (enforced); lowercase type variables in `anno`; `?` suffix for predicates (e.g. `empty?`).
 - **Core / stdlib minimalism & self-hosting:**
-  - Define messages/functions in `lm` itself (`core/*.x`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.x` is `= (v.len) 0`).
-  - Always ask *"do we need it right now?"* before adding a message, function, or feature — removing it later is much harder than adding it later.
+  - Define type/protocol functions in `lm` itself (`core/*.x`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.x` is `= (v.count) 0`).
+  - Always ask *"do we need it right now?"* before adding a type function, function, or feature — removing it later is much harder than adding it later.
 - Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond ->]`. Top-level `let`, `defn`, `struct`, `type`, `alias`, `enum` (plus its variants), `protocol`, `defmacro` export automatically.
 
 ## Special forms
@@ -68,7 +68,7 @@ Dispatched by head symbol in **three places that must stay in sync** (enforced b
 2. `typechecker/checker.go` `Check` (Phase 2)
 3. `evaluator/macro_expand.go` `macroExpandRec` (Phase 1: handled explicitly, or listed in `ast.MacroExpandPassThroughForms`)
 
-Current forms: `struct type enum alias unwrap anno protocol impl import do quote ` let local . fn defn if list defmacro match` (`msg` and `where` appear only inside `impl` / `anno` / `protocol`).
+Current forms: `struct type enum alias unwrap anno protocol impl import do quote ` let local . fn defn if list defmacro match` (`where` appears only inside `impl` / `anno` / `protocol`).
 
 ## Change recipes
 **Add or change a special form**
@@ -89,7 +89,7 @@ Current forms: `struct type enum alias unwrap anno protocol impl import do quote
 
 **Add a built-in protocol impl** (pattern used by `Eq`): signatures and impl rules in `ast/eq.go`, Go handlers in `evaluator/eq.go`, registration in `LoadBuiltins`.
 
-**Add built-in inherent messages** (pattern used by `Vec`): signatures in `ast/vec_methods.go`, Go handlers in `evaluator/vec.go`, registration via `RegisterBuiltinMethods` in `LoadBuiltins` and `typechecker.NewTypeEnv()`.
+**Add built-in type functions** (pattern used by `Vec`): signatures in `ast/vec_methods.go`, Go handlers in `evaluator/vec.go`, registration via `RegisterBuiltinMethods` in `LoadBuiltins` and `typechecker.NewTypeEnv()`.
 
 ## Testing conventions
 - `testify/assert` / `require`. Programs are Go raw strings parsed with `parser.NewParser(code)` + `p.Parse()`; assert `p.Errors` is empty, then `evaluator.Eval(p.Program, env, nil)` and compare `evaluated.String()`.

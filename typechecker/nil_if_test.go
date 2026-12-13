@@ -66,7 +66,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Nil
-    msg show [x]
+    defn show [x]
         "Nil"
 
 Nil.show
@@ -77,7 +77,7 @@ Nil.show
 		_, err = checkCode(t, `
 impl Nil
     anno show [Nil] Str
-    msg show [x]
+    defn show [x]
         "Nil"
 `)
 		require.Error(t, err)

@@ -12,9 +12,9 @@
 | List | `'(1 2 3)`, `(list 1 2 3)` | `List` |
 | Struct | `{:name "alice" :age 30}` | `Struct` |
 
-## Core `List` Messages
+## Core `List` Type Functions
 
-Lists are immutable sequential collections with Clojure-aligned messages (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/list.x](../../core/list.x):
+Lists are immutable sequential collections with Clojure-aligned type functions (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/list.x](../../core/list.x):
 
 ```lisp
 let xs (list 10 20 30)
@@ -29,9 +29,9 @@ xs.each (fn [x] (println (x.to_str))) ; prints 10, 20, 30 -> Nil (with import co
 xs.to_vec                       ; -> [ 10 20 30 ]
 ```
 
-## Core `Vec` Messages
+## Core `Vec` Type Functions
 
-Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned messages (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
+Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned type functions (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/vec.x](../../core/vec.x):
 
 ```lisp
 let v [10 20 30]
@@ -49,9 +49,9 @@ v.each (fn [x] (println (x.to_str))) ; prints 10, 20, 30 -> Nil (with import cor
 v.to_list                       ; -> ( 10 20 30 )
 ```
 
-## Core `Str`, `Int`, `Bool`, and `Struct` Messages
+## Core `Str`, `Int`, `Bool`, and `Struct` Type Functions
 
-Built-in primitives and unnamed structs expose inherent messages via dot-selectors (nominal `type`/`struct` wrappers never inherit them):
+Built-in primitives and unnamed structs expose type functions via dot-selectors (nominal `type`/`struct` wrappers never inherit them):
 
 ```lisp
 "café".count                ; -> 4 (Unicode rune count)

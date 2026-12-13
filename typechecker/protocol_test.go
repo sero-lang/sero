@@ -16,16 +16,16 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg describe [n prefix]
+    defn describe [n prefix]
         ": ".join [prefix (n.to_str)]
 
 type UserId Int
 impl Printable UserId
-    msg show [u]
+    defn show [u]
         "User#".concat ((unwrap u).to_str)
-    msg describe [u prefix]
+    defn describe [u prefix]
         ": ".join [prefix (u.show)]
 
 (UserId 42).describe "id"
@@ -40,7 +40,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 type SecretId Int
@@ -48,7 +48,7 @@ type SecretId Int
 `
 		_, err = checkCode(t, badNominal)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "SecretId does not implement message 'show' (protocol Printable)")
+		assert.Contains(t, err.Error(), "SecretId does not implement function 'show' (protocol Printable)")
 	})
 
 	t.Run("impl body return type mismatch caught statically", func(t *testing.T) {
@@ -57,7 +57,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         + n 1
 `
 		_, err := checkCode(t, code)
@@ -72,7 +72,7 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 `
 		_, err := checkCode(t, incomplete)
@@ -84,9 +84,9 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg extra [n]
+    defn extra [n]
         n.to_str
 `
 		_, err = checkCode(t, unknown)
@@ -110,11 +110,11 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    msg merge [s n]
+    defn merge [s n]
         s.concat (n.to_str)
 
 impl Merge Int Str Str
-    msg merge [n s]
+    defn merge [n s]
         (n.to_str).concat s
 
 "v".merge 2
@@ -128,11 +128,11 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge Str Int Str
-    msg merge [s n]
+    defn merge [s n]
         s.concat (n.to_str)
 
 impl Merge Str Int Int
-    msg merge [s n]
+    defn merge [s n]
         n
 `
 		_, err = checkCode(t, dup)
@@ -147,15 +147,15 @@ protocol Printable [a]
     anno describe [a Str] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
-    msg describe [n prefix]
+    defn describe [n prefix]
         ": ".join [prefix (n.to_str)]
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
-    msg describe [s prefix]
+    defn describe [s prefix]
         ": ".join [prefix s]
 
 anno render [Printable Str] Str
@@ -174,7 +174,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 let x (if true 1 false)
@@ -182,6 +182,6 @@ x.show
 `
 		_, err = checkCode(t, unionMissing)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "does not implement message 'show' (protocol Printable)")
+		assert.Contains(t, err.Error(), "does not implement function 'show' (protocol Printable)")
 	})
 }

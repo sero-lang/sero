@@ -307,7 +307,7 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 		switch act := actual.(type) {
 		case *FnType:
 			return fnTypesAssignable(act, exp, wildcardPatternVars, seen)
-		case *ProtocolMethodType:
+		case *ProtocolFnType:
 			return act.Fn.SatisfiesFnType(exp)
 		default:
 			return false
@@ -315,8 +315,8 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *TypeVar:
 		actTV, ok := actual.(*TypeVar)
 		return ok && actTV.Name == exp.Name
-	case *ProtocolMethodType:
-		actPM, ok := actual.(*ProtocolMethodType)
+	case *ProtocolFnType:
+		actPM, ok := actual.(*ProtocolFnType)
 		return ok && actPM.Fn == exp.Fn
 	default:
 		return false
@@ -823,7 +823,7 @@ func DescribeValueType(n Node) string {
 		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))
 	case *BuiltIn:
 		return fmt.Sprintf("BuiltIn(%s)", TypeName(n.GetType()))
-	case *BoundMethod:
+	case *PartialFn:
 		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))
 	case *ProtocolFn:
 		return "ProtocolFn"

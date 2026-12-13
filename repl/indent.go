@@ -225,7 +225,7 @@ func lineOpensBlock(lines [][]rune, row int) bool {
 		return false
 	}
 	switch toks[0] {
-	case "defn", "defmacro", "msg":
+	case "defn", "defmacro":
 		return len(toks) == 3
 	case "protocol", "enum":
 		return len(toks) <= 3
@@ -234,7 +234,7 @@ func lineOpensBlock(lines [][]rune, row int) bool {
 			return true
 		}
 		for _, tok := range toks[1:] {
-			if strings.HasPrefix(tok, "(msg") || strings.HasPrefix(tok, "(anno") {
+			if strings.HasPrefix(tok, "(defn") || strings.HasPrefix(tok, "(anno") {
 				return false
 			}
 		}

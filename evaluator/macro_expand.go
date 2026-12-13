@@ -207,14 +207,14 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				}, nil
 
 			case "impl":
-				// Keep protocol/type target & `anno` clauses verbatim; expand each `(msg ...)` body.
+				// Keep protocol/type target & `anno` clauses verbatim; expand each `(defn ...)` body.
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
 				for i, item := range rest.Value {
 					if clause, ok := item.(*ast.List); ok && len(clause.Value) >= 4 {
-						if headSym, isHeadSym := ast.Car(clause).(*ast.Symbol); isHeadSym && headSym.Value == "msg" {
+						if headSym, isHeadSym := ast.Car(clause).(*ast.Symbol); isHeadSym && headSym.Value == "defn" {
 							cVals := make([]ast.Node, len(clause.Value))
-							cVals[0] = clause.Value[0] // msg
+							cVals[0] = clause.Value[0] // defn
 							cVals[1] = clause.Value[1] // name
 							cVals[2] = clause.Value[2] // param vector
 							for j := 3; j < len(clause.Value); j++ {
@@ -424,7 +424,7 @@ func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, cal
 		// Bind implicit &form unless explicitly shadowed by a macro parameter.
 		_, _ = macroCallEnv.Set("&form", callForm)
 	}
-	res, err := evalRuntime(macro.Body, macroCallEnv, nil, nil, false)
+	res, err := evalRuntime(macro.Body, macroCallEnv, nil, nil, nil, false)
 	if err != nil {
 		if evalErr, ok := err.(*EvalError); ok && (evalErr.Token == nil || (evalErr.Token.Line == 0 && evalErr.Token.Col == 0)) {
 			evalErr.Token = errTok

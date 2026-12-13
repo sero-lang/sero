@@ -43,7 +43,7 @@ type BuiltinListHandlers struct {
 //   - filter  : (Fn [(List a) (Fn [a] Bool)] (List a))
 //   - reduce  : (Fn [(List a) b (Fn [b a] b)] b)
 //   - each    : (Fn [(List a) (Fn [a] Nil)] Nil)
-func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*InherentMethod {
+func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinListHandlers
@@ -64,7 +64,7 @@ func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*InherentMe
 	fnBAtoB := &FnType{Token: fnTok, Args: []TypeAsserter{tvB, tvA}, ReturnType: tvB}
 	fnAtoNil := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: ANilType}
 
-	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "List." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -75,7 +75,7 @@ func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*InherentMe
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -83,7 +83,7 @@ func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*InherentMe
 		}
 	}
 
-	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "List." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -94,7 +94,7 @@ func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*InherentMe
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -102,7 +102,7 @@ func NewBuiltinListMethods(handlers *BuiltinListHandlers) map[string]*InherentMe
 		}
 	}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"count": makeMethod("count", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{listOfA},

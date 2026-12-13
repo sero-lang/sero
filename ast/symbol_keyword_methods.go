@@ -10,7 +10,7 @@ type BuiltinSymbolHandlers struct {
 
 // NewBuiltinSymbolMethods builds the built-in inherent method table for `Symbol`:
 //   - name : (Fn [Symbol] Str)
-func NewBuiltinSymbolMethods(handlers *BuiltinSymbolHandlers) map[string]*InherentMethod {
+func NewBuiltinSymbolMethods(handlers *BuiltinSymbolHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinSymbolHandlers
@@ -32,7 +32,7 @@ func NewBuiltinSymbolMethods(handlers *BuiltinSymbolHandlers) map[string]*Inhere
 			Type:      sig,
 		}
 	}
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"name": {
 			Token:   tok,
 			Name:    "name",
@@ -50,7 +50,7 @@ type BuiltinKeywordHandlers struct {
 
 // NewBuiltinKeywordMethods builds the built-in inherent method table for `Keyword`:
 //   - name : (Fn [Keyword] Str)
-func NewBuiltinKeywordMethods(handlers *BuiltinKeywordHandlers) map[string]*InherentMethod {
+func NewBuiltinKeywordMethods(handlers *BuiltinKeywordHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinKeywordHandlers
@@ -72,7 +72,7 @@ func NewBuiltinKeywordMethods(handlers *BuiltinKeywordHandlers) map[string]*Inhe
 			Type:      sig,
 		}
 	}
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"name": {
 			Token:   tok,
 			Name:    "name",

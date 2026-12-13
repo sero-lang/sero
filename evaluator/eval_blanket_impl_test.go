@@ -17,11 +17,11 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
 
 anno join_shown [(List a)] Str
@@ -40,12 +40,12 @@ defn join_shown [xs]
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         "".join ["[" (join_shown xs) "]"]
 
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         "".join ["Box(" ((b :value).show) ")"]
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -79,7 +79,7 @@ protocol Foldable [c a]
     anno fold [c b (Fn [b a] b)] b
 
 impl Foldable (List a) a
-    msg fold [xs acc f]
+    defn fold [xs acc f]
         match (xs.first)
             None
                 acc
@@ -105,12 +105,12 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         match (xs.first)
             None
                 "[]"
@@ -119,7 +119,7 @@ impl Printable (List a)
 
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         "".join ["Box(" ((b :value).show) ")"]
 
 alias Sample (Union (Box Int) (Box (List Int)) (Box SecretId) (List SecretId))
@@ -150,12 +150,12 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         match (xs.first)
             None
                 ""
@@ -166,7 +166,7 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge (List a) (List a) (List a)
-    msg merge [xs ys]
+    defn merge [xs ys]
         xs.concat ys
 
 anno merge_and_show [a b] Str

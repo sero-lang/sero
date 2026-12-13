@@ -24,7 +24,7 @@ type BuiltinChanHandlers struct {
 	Close BuiltInCtxFn
 }
 
-func makeCtxInherentMethod(prefix, name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+func makeCtxTypeFn(prefix, name string, sig *FnType, fn BuiltInCtxFn) *TypeFn {
 	tok := &tokens.Token{Type: "builtin", Literal: prefix + "." + name}
 	sig.Token = tok
 	var bi *BuiltIn
@@ -35,7 +35,7 @@ func makeCtxInherentMethod(prefix, name string, sig *FnType, fn BuiltInCtxFn) *I
 			Type:      sig,
 		}
 	}
-	return &InherentMethod{
+	return &TypeFn{
 		Token:   tok,
 		Name:    name,
 		BuiltIn: bi,
@@ -46,7 +46,7 @@ func makeCtxInherentMethod(prefix, name string, sig *FnType, fn BuiltInCtxFn) *I
 // NewBuiltinScopeMethods builds the built-in inherent method table for `(Scope e)`:
 //   - spawn  : (Fn [(Scope e) (Fn [] (Result a e))] (Task a))
 //   - cancel : (Fn [(Scope e)] Nil)
-func NewBuiltinScopeMethods(handlers *BuiltinScopeHandlers) map[string]*InherentMethod {
+func NewBuiltinScopeMethods(handlers *BuiltinScopeHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinScopeHandlers
@@ -63,13 +63,13 @@ func NewBuiltinScopeMethods(handlers *BuiltinScopeHandlers) map[string]*Inherent
 		ReturnType: ResultOf(tvA, tvE),
 	}
 
-	return map[string]*InherentMethod{
-		"spawn": makeCtxInherentMethod("Scope", "spawn", &FnType{
+	return map[string]*TypeFn{
+		"spawn": makeCtxTypeFn("Scope", "spawn", &FnType{
 			TypeParams: []string{"e", "a"},
 			Args:       []TypeAsserter{scopeOfE, thunk},
 			ReturnType: TaskOf(tvA),
 		}, h.Spawn),
-		"cancel": makeCtxInherentMethod("Scope", "cancel", &FnType{
+		"cancel": makeCtxTypeFn("Scope", "cancel", &FnType{
 			TypeParams: []string{"e"},
 			Args:       []TypeAsserter{scopeOfE},
 			ReturnType: ANilType,
@@ -79,7 +79,7 @@ func NewBuiltinScopeMethods(handlers *BuiltinScopeHandlers) map[string]*Inherent
 
 // NewBuiltinTaskMethods builds the built-in inherent method table for `(Task a)`:
 //   - await : (Fn [(Task a)] a)
-func NewBuiltinTaskMethods(handlers *BuiltinTaskHandlers) map[string]*InherentMethod {
+func NewBuiltinTaskMethods(handlers *BuiltinTaskHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinTaskHandlers
@@ -88,8 +88,8 @@ func NewBuiltinTaskMethods(handlers *BuiltinTaskHandlers) map[string]*InherentMe
 	}
 
 	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
-	return map[string]*InherentMethod{
-		"await": makeCtxInherentMethod("Task", "await", &FnType{
+	return map[string]*TypeFn{
+		"await": makeCtxTypeFn("Task", "await", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{TaskOf(tvA)},
 			ReturnType: tvA,
@@ -101,7 +101,7 @@ func NewBuiltinTaskMethods(handlers *BuiltinTaskHandlers) map[string]*InherentMe
 //   - send  : (Fn [(Chan a) a] (Result Nil SendError))
 //   - recv  : (Fn [(Chan a)] (Option a))
 //   - close : (Fn [(Chan a)] Nil)
-func NewBuiltinChanMethods(handlers *BuiltinChanHandlers) map[string]*InherentMethod {
+func NewBuiltinChanMethods(handlers *BuiltinChanHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinChanHandlers
@@ -111,18 +111,18 @@ func NewBuiltinChanMethods(handlers *BuiltinChanHandlers) map[string]*InherentMe
 
 	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
 	chanOfA := ChanOf(tvA)
-	return map[string]*InherentMethod{
-		"send": makeCtxInherentMethod("Chan", "send", &FnType{
+	return map[string]*TypeFn{
+		"send": makeCtxTypeFn("Chan", "send", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{chanOfA, tvA},
 			ReturnType: ResultOf(ANilType, SendErrorType()),
 		}, h.Send),
-		"recv": makeCtxInherentMethod("Chan", "recv", &FnType{
+		"recv": makeCtxTypeFn("Chan", "recv", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{chanOfA},
 			ReturnType: OptionOf(tvA),
 		}, h.Recv),
-		"close": makeCtxInherentMethod("Chan", "close", &FnType{
+		"close": makeCtxTypeFn("Chan", "close", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{chanOfA},
 			ReturnType: ANilType,

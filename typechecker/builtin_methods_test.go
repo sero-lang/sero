@@ -141,32 +141,32 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 		{
 			name:    "nominal Int wrapper does not inherit Int.-",
 			code:    "type Port Int\n(Port 80).- (Port 1)",
-			wantSub: "type Port has no message '-'",
+			wantSub: "type Port has no function '-'",
 		},
 		{
 			name:    "nominal Str wrapper does not inherit Str.count",
 			code:    "type Label Str\n(Label \"a\").count",
-			wantSub: "type Label has no message 'count'",
+			wantSub: "type Label has no function 'count'",
 		},
 		{
 			name:    "nominal Bool wrapper does not inherit Bool.not",
 			code:    "type Flag Bool\n(Flag true).not",
-			wantSub: "type Flag has no message 'not'",
+			wantSub: "type Flag has no function 'not'",
 		},
 		{
 			name:    "nominal struct does not inherit Struct.entries",
 			code:    "struct User {:name Str}\n(User {:name \"a\"}).entries",
-			wantSub: "type User has no message 'entries'",
+			wantSub: "type User has no function 'entries'",
 		},
 		{
 			name:    "protocol impl colliding with built-in Int.- rejected",
-			code:    "protocol Sub [a]\n    anno - [a a] a\nimpl Sub Int\n    msg - [a b]\n        a.- b",
-			wantSub: "protocol message '-' collides with built-in message '-' on Int",
+			code:    "protocol Sub [a]\n    anno - [a a] a\nimpl Sub Int\n    defn - [a b]\n        a.- b",
+			wantSub: "protocol function '-' collides with built-in function '-' on Int",
 		},
 		{
 			name:    "protocol impl colliding with built-in Bool.not rejected",
-			code:    "protocol Invert [a]\n    anno not [a] a\nimpl Invert Bool\n    msg not [b]\n        b.not",
-			wantSub: "protocol message 'not' collides with built-in message 'not' on Bool",
+			code:    "protocol Invert [a]\n    anno not [a] a\nimpl Invert Bool\n    defn not [b]\n        b.not",
+			wantSub: "protocol function 'not' collides with built-in function 'not' on Bool",
 		},
 		{
 			name:    "Symbol rejects Int",
@@ -365,16 +365,16 @@ s.name`, "Str"},
 			{`:foo.name 1`, "expected 1 arguments, got 2"},
 			{`struct User {:name Str}
 let u (User {:name "a"})
-u.count`, "no message 'count'"},
+u.count`, "no function 'count'"},
 			{`type UserId Int
 let id (UserId 1)
-id.abs`, "no message 'abs'"},
+id.abs`, "no function 'abs'"},
 			{`type Tag Symbol
 let tg (Tag 'x)
-tg.name`, "no message 'name'"},
+tg.name`, "no function 'name'"},
 			{`type Key Keyword
 let k (Key :x)
-k.name`, "no message 'name'"},
+k.name`, "no function 'name'"},
 		}
 		for _, tc := range cases {
 			_, err := checkCode(t, tc.code)

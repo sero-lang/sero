@@ -53,7 +53,7 @@ func resolveRuntimeNamed(node ast.Node, env *ast.Environment) (ast.Node, bool, e
 	return nil, false, nil
 }
 
-func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
+func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment, res *ast.DotResolutionTable) (ast.Node, error) {
 	directTypeEnv := typechecker.FromEnvDirect(env)
 	def, targetType, typeParams, err := typechecker.ParseInherentImplTarget(rest.Value[0], directTypeEnv)
 	if err != nil {
@@ -64,7 +64,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 	if len(clauses) == 0 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s requires at least one message definition", defName),
+			ErrorMsg: fmt.Sprintf("impl %s requires at least one function definition", defName),
 		}
 	}
 
@@ -91,16 +91,16 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 		doc string
 	}
 	annos := make(map[string]stagedAnno)
-	var staged []*ast.InherentMethod
-	var pendingMsgDoc string
-	var hasPendingMsgDoc bool
+	var staged []*ast.TypeFn
+	var pendingFnDoc string
+	var hasPendingFnDoc bool
 
 	for _, clause := range clauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 {
 			return nil, &EvalError{
 				Token:    clause.GetToken(),
-				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName),
+				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (defn name [args...] body...)", defName),
 			}
 		}
 		switch ast.Car(clauseList).TokenLiteral() {
@@ -109,8 +109,8 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			if err != nil {
 				return nil, err
 			}
-			pendingMsgDoc = docText
-			hasPendingMsgDoc = true
+			pendingFnDoc = docText
+			hasPendingFnDoc = true
 
 		case "anno":
 			nameSym, _, callSig, err := typechecker.EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
@@ -118,45 +118,45 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 				return nil, err
 			}
 			sa := stagedAnno{sig: callSig}
-			if hasPendingMsgDoc {
-				sa.doc = pendingMsgDoc
-				pendingMsgDoc = ""
-				hasPendingMsgDoc = false
+			if hasPendingFnDoc {
+				sa.doc = pendingFnDoc
+				pendingFnDoc = ""
+				hasPendingFnDoc = false
 			}
 			annos[nameSym.Value] = sa
 
-		case "msg":
+		case "defn":
 			if len(clauseList.Value) < 4 {
 				return nil, &EvalError{
 					Token:    clauseList.GetToken(),
-					ErrorMsg: fmt.Sprintf("impl %s msg requires (msg name [args...] body...)", defName),
+					ErrorMsg: fmt.Sprintf("impl %s defn requires (defn name [args...] body...)", defName),
 				}
 			}
-			msgRest := ast.Cdr(clauseList)
-			nameSym, ok := msgRest.Value[0].(*ast.Symbol)
+			fnRest := ast.Cdr(clauseList)
+			nameSym, ok := fnRest.Value[0].(*ast.Symbol)
 			if !ok {
 				return nil, &EvalError{
-					Token:    msgRest.Value[0].GetToken(),
-					ErrorMsg: fmt.Sprintf("expected a symbol for message name in impl, got %T", msgRest.Value[0]),
+					Token:    fnRest.Value[0].GetToken(),
+					ErrorMsg: fmt.Sprintf("expected a symbol for function name in impl, got %T", fnRest.Value[0]),
 				}
 			}
 			sa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
 				return nil, &EvalError{
 					Token:    nameSym.GetToken(),
-					ErrorMsg: fmt.Sprintf("Undeclared message %s.%s, define its type first using 'anno'", defName, nameSym.Value),
+					ErrorMsg: fmt.Sprintf("Undeclared function %s.%s, define its type first using 'anno'", defName, nameSym.Value),
 				}
 			}
 			callSig := sa.sig
-			msgDoc := sa.doc
-			if hasPendingMsgDoc {
-				msgDoc = pendingMsgDoc
-				pendingMsgDoc = ""
-				hasPendingMsgDoc = false
+			fnDoc := sa.doc
+			if hasPendingFnDoc {
+				fnDoc = pendingFnDoc
+				pendingFnDoc = ""
+				hasPendingFnDoc = false
 			}
 			delete(annos, nameSym.Value)
 
-			argsNode := msgRest.Value[1]
+			argsNode := fnRest.Value[1]
 			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, callSig)
 			if err != nil {
 				return nil, &EvalError{
@@ -165,21 +165,22 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 				}
 			}
 			fnNode := &ast.Fn{
-				Token:     clauseList.GetToken(),
-				Name:      nameSym.Value,
-				Doc:       msgDoc,
-				Args:      argsNode,
-				Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(msgRest))),
-				Env:       env,
-				Type:      callSig,
-				ParamPats: paramPats,
-				NormArgs:  normArgs,
-				HasSpread: hasSpread,
+				Token:        clauseList.GetToken(),
+				Name:         nameSym.Value,
+				Doc:          fnDoc,
+				Args:         argsNode,
+				Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
+				Env:          env,
+				Type:         callSig,
+				ParamPats:    paramPats,
+				NormArgs:     normArgs,
+				HasSpread:    hasSpread,
+				ResolvedDots: res,
 			}
-			staged = append(staged, &ast.InherentMethod{
+			staged = append(staged, &ast.TypeFn{
 				Token:      clauseList.GetToken(),
 				Name:       nameSym.Value,
-				Doc:        msgDoc,
+				Doc:        fnDoc,
 				TypeParams: append([]string(nil), typeParams...),
 				Fn:         fnNode,
 				Sig:        callSig,
@@ -188,7 +189,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 		default:
 			return nil, &EvalError{
 				Token:    clauseList.GetToken(),
-				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (msg name [args...] body...)", defName),
+				ErrorMsg: fmt.Sprintf("impl %s clauses must be (anno ...) and (defn name [args...] body...)", defName),
 			}
 		}
 	}
@@ -300,8 +301,79 @@ func runtimeProtocolFnMatchesTypeRec(pf *ast.ProtocolFn, t ast.TypeAsserter, see
 	return false
 }
 
+// resolveRuntimeProtocolForDot locates the live runtime *ast.ProtocolFn from a Phase 2
+// DotResolution without scanning env.AllProtocols().
+func resolveRuntimeProtocolForDot(dotRes *ast.DotResolution, env *ast.Environment) *ast.ProtocolFn {
+	if dotRes == nil {
+		return nil
+	}
+	if dotRes.LiveProto != nil {
+		if pf, ok := dotRes.LiveProto.Fns[dotRes.Name]; ok {
+			return pf
+		}
+	}
+	if dotRes.BuiltinProto != "" {
+		if p := resolveRuntimeBuiltinProtocol(env, dotRes.BuiltinProto); p != nil {
+			if pf, ok := p.Fns[dotRes.Name]; ok {
+				return pf
+			}
+		}
+	}
+	if dotRes.ProtoName != "" {
+		if raw, ok := env.Get(dotRes.ProtoName); ok {
+			if p, isProto := raw.(*ast.Protocol); isProto {
+				if pf, exists := p.Fns[dotRes.Name]; exists {
+					return pf
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// invokeProtocolWithHint uses Phase 2's cached ExactKey or DispatchKey for a single
+// O(1) map lookup on pf, falling back to full applyProtocolFn if the key misses
+// (e.g. generic/existential/union dispatch, cross-module built-in protocol impls, or
+// alpha-renamed REPL blanket impl redefinitions).
+func invokeProtocolWithHint(pf *ast.ProtocolFn, exactKey, dispatchKey string, allArgs []ast.Node, callTok *tokens.Token, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
+	if tc != nil && tc.IsCancelled() {
+		return nil, ErrTaskCancelled
+	}
+	if exactKey != "" {
+		if impl, ok := pf.ExactImpls[exactKey]; ok {
+			return invokeProtocolImpl(pf, impl, allArgs, callTok, env, tc, tail)
+		}
+	} else if dispatchKey != "" {
+		if impl, ok := pf.ByDispatchKey[dispatchKey]; ok {
+			return invokeProtocolImpl(pf, impl, allArgs, callTok, env, tc, tail)
+		}
+	}
+	return applyProtocolFn(pf, allArgs, callTok, env, tc, tail)
+}
+
+func partialProtocolSig(pf *ast.ProtocolFn, exactKey, dispatchKey string, recv ast.Node) *ast.FnType {
+	if exactKey != "" {
+		if impl, ok := pf.ExactImpls[exactKey]; ok && impl.Sig != nil {
+			return ast.StripReceiverFnType(impl.Sig)
+		}
+	} else if dispatchKey != "" {
+		if impl, ok := pf.ByDispatchKey[dispatchKey]; ok && impl.Sig != nil {
+			return ast.StripReceiverFnType(impl.Sig)
+		}
+	}
+	if impl, err := pf.Dispatch([]ast.Node{recv}); err == nil && impl.Sig != nil {
+		return ast.StripReceiverFnType(impl.Sig)
+	}
+	for _, impl := range pf.AllImpls {
+		if runtimeImplMatchesArg0(pf, impl, recv) && impl.Sig != nil {
+			return ast.StripReceiverFnType(impl.Sig)
+		}
+	}
+	return nil
+}
+
 // evalDot evaluates a dot selector expression `(. target member)` in value position.
-func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
+func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, res *ast.DotResolutionTable) (ast.Node, error) {
 	if len(rest.Value) != 2 {
 		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "'.' selector requires a target and a member name"}
 	}
@@ -310,9 +382,92 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		return nil, &EvalError{Token: rest.Value[1].GetToken(), ErrorMsg: fmt.Sprintf("expected a symbol for member name after '.', got %T", rest.Value[1])}
 	}
 	dotTok := nodeToken(first, form.GetToken())
-
-	// 1. Type or Protocol unbound message expression (`User.show`, `User.greet`, `Box.get`, `Int.show`, `Printable.show`, `m/User.greet`).
 	target := rest.Value[0]
+
+	// Fast path: Phase 2 statically resolved this dot selector.
+	if dotRes := res.Get(form); dotRes != nil {
+		if dotRes.IsTypeTarget {
+			switch dotRes.Kind {
+			case ast.DotNominalFn:
+				if dotRes.Host != nil {
+					if m, exists := dotRes.Host.GetMethods()[dotRes.Name]; exists && m.Fn != nil {
+						return m.Fn, nil
+					}
+				}
+			case ast.DotBuiltinFn:
+				if m, exists := env.GetBuiltinMethod(dotRes.BuiltinTag, dotRes.Name); exists && m.BuiltIn != nil {
+					return m.BuiltIn, nil
+				}
+			case ast.DotProtocolFn:
+				if pf := resolveRuntimeProtocolForDot(dotRes, env); pf != nil {
+					return pf, nil
+				}
+			}
+		} else {
+			recv, err := evalRuntime(target, env, module, tc, res, false)
+			if err != nil {
+				return nil, err
+			}
+			switch dotRes.Kind {
+			case ast.DotNominalFn:
+				if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
+					if m, exists := nv.Def.Methods[dotRes.Name]; exists {
+						sig := m.Sig
+						if nv.Type != nil {
+							sig = typechecker.InstantiateInherentMethodSig(m, nv.Type.TypeArgs)
+						}
+						return &ast.PartialFn{
+							Token:    dotTok,
+							Name:     dotRes.Name,
+							Receiver: nv,
+							Fn:       m.Fn,
+							Type:     ast.StripReceiverFnType(sig),
+						}, nil
+					}
+				}
+				if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
+					if m, exists := ev.Def.Methods[dotRes.Name]; exists {
+						sig := m.Sig
+						if ev.Type != nil {
+							sig = typechecker.InstantiateInherentMethodSig(m, ev.Type.TypeArgs)
+						}
+						return &ast.PartialFn{
+							Token:    dotTok,
+							Name:     dotRes.Name,
+							Receiver: ev,
+							Fn:       m.Fn,
+							Type:     ast.StripReceiverFnType(sig),
+						}, nil
+					}
+				}
+			case ast.DotBuiltinFn:
+				if m, exists := env.GetBuiltinMethod(dotRes.BuiltinTag, dotRes.Name); exists && m.BuiltIn != nil {
+					return &ast.PartialFn{
+						Token:    dotTok,
+						Name:     dotRes.Name,
+						Receiver: recv,
+						BuiltIn:  m.BuiltIn,
+						Type:     ast.StripReceiverFnType(m.Sig),
+					}, nil
+				}
+			case ast.DotProtocolFn:
+				if pf := resolveRuntimeProtocolForDot(dotRes, env); pf != nil {
+					return &ast.PartialFn{
+						Token:       dotTok,
+						Name:        dotRes.Name,
+						Receiver:    recv,
+						ProtocolFn:  pf,
+						ExactKey:    dotRes.ExactKey,
+						DispatchKey: dotRes.DispatchKey,
+						Type:        partialProtocolSig(pf, dotRes.ExactKey, dotRes.DispatchKey, recv),
+					}, nil
+				}
+			}
+		}
+	}
+
+	// Dynamic fallback (untyped Phase 1 defmacro bodies and EvalExpanded without resolutions).
+	// 1. Type or Protocol unbound function expression (`User.show`, `User.greet`, `Box.get`, `Int.show`, `Printable.show`, `m/User.greet`).
 	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
 		return nil, err
 	} else if found {
@@ -323,7 +478,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		case *ast.Protocol:
 			pf, exists := n.Fns[memberSym.Value]
 			if !exists {
-				return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("protocol %s has no message '%s'", n.Name.Value, memberSym.Value)}
+				return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("protocol %s has no function '%s'", n.Name.Value, memberSym.Value)}
 			}
 			return pf, nil
 
@@ -396,19 +551,19 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	}
 
 	// 3. Value receiver (`u.greet`, `u.show`, `1.=`).
-	recv, err := evalRuntime(target, env, module, tc, false)
+	recv, err := evalRuntime(target, env, module, tc, res, false)
 	if err != nil {
 		return nil, err
 	}
 
-	// 3a. Inherent method bound to receiver.
+	// 3a. Type function partially applied to value.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
 			sig := m.Sig
 			if nv.Type != nil {
 				sig = typechecker.InstantiateInherentMethodSig(m, nv.Type.TypeArgs)
 			}
-			return &ast.BoundMethod{
+			return &ast.PartialFn{
 				Token:    dotTok,
 				Name:     memberSym.Value,
 				Receiver: nv,
@@ -423,7 +578,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 			if ev.Type != nil {
 				sig = typechecker.InstantiateInherentMethodSig(m, ev.Type.TypeArgs)
 			}
-			return &ast.BoundMethod{
+			return &ast.PartialFn{
 				Token:    dotTok,
 				Name:     memberSym.Value,
 				Receiver: ev,
@@ -433,10 +588,10 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		}
 	}
 
-	// 3a-builtin. Built-in inherent method bound to receiver.
+	// 3a-builtin. Built-in type function partially applied to value.
 	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
-			return &ast.BoundMethod{
+			return &ast.PartialFn{
 				Token:    dotTok,
 				Name:     memberSym.Value,
 				Receiver: recv,
@@ -446,7 +601,7 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 		}
 	}
 
-	// 3b. Protocol message bound to receiver.
+	// 3b. Protocol function partially applied to value.
 	candidates := collectRuntimeProtocolFns(recv, memberSym.Value, env)
 	var matched []*ast.ProtocolFn
 	for _, pf := range candidates {
@@ -457,34 +612,23 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	if len(matched) == 0 {
 		return nil, &EvalError{
 			Token:    memberSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("%s has no message '%s'", ast.DescribeValueType(recv), memberSym.Value),
+			ErrorMsg: fmt.Sprintf("%s has no function '%s'", ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
 	if len(matched) > 1 {
 		return nil, &EvalError{
 			Token:    memberSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("ambiguous message '%s' on %s; qualify with Protocol.%s", memberSym.Value, ast.DescribeValueType(recv), memberSym.Value),
+			ErrorMsg: fmt.Sprintf("ambiguous function '%s' on %s; qualify with Protocol.%s", memberSym.Value, ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
 
 	pf := matched[0]
-	var boundType *ast.FnType
-	if impl, err := pf.Dispatch([]ast.Node{recv}); err == nil && impl.Sig != nil {
-		boundType = ast.StripReceiverFnType(impl.Sig)
-	} else {
-		for _, impl := range pf.AllImpls {
-			if runtimeImplMatchesArg0(pf, impl, recv) && impl.Sig != nil {
-				boundType = ast.StripReceiverFnType(impl.Sig)
-				break
-			}
-		}
-	}
-	return &ast.BoundMethod{
+	return &ast.PartialFn{
 		Token:      dotTok,
 		Name:       memberSym.Value,
 		Receiver:   recv,
 		ProtocolFn: pf,
-		Type:       boundType,
+		Type:       partialProtocolSig(pf, "", "", recv),
 	}, nil
 }
 
@@ -533,9 +677,9 @@ func resolveRuntimeMethodHostProtocolFn(memberSym *ast.Symbol, host ast.MethodHo
 		return pfs[0], nil
 	}
 	if len(pfs) > 1 {
-		return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("ambiguous message '%s' on type %s; qualify with Protocol.%s", memberSym.Value, host.DefName().Value, memberSym.Value)}
+		return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("ambiguous function '%s' on type %s; qualify with Protocol.%s", memberSym.Value, host.DefName().Value, memberSym.Value)}
 	}
-	return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no message '%s'", host.DefName().Value, memberSym.Value)}
+	return nil, &EvalError{Token: memberSym.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no function '%s'", host.DefName().Value, memberSym.Value)}
 }
 
 func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter, def ast.MethodHost, methodName string, env *ast.Environment) (ast.Node, error) {
@@ -573,20 +717,91 @@ func resolveRuntimeTypeProtocolFn(tok *tokens.Token, targetType ast.TypeAsserter
 		matched = append(matched, builtinMatched[kind])
 	}
 	if len(matched) == 0 {
-		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no message '%s'", ast.TypeName(targetType), methodName)}
+		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ast.TypeName(targetType), methodName)}
 	}
 	if len(matched) > 1 {
-		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("ambiguous message '%s' on type %s; qualify with Protocol.%s", methodName, ast.TypeName(targetType), methodName)}
+		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("ambiguous function '%s' on type %s; qualify with Protocol.%s", methodName, ast.TypeName(targetType), methodName)}
 	}
 	return matched[0], nil
 }
 
 // applyDirectDotCall executes `((. target member) args...)` directly without allocating
-// an intermediate BoundMethod when invoking a message immediately.
-func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
+// an intermediate PartialFn when invoking a type or protocol function immediately.
+func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, res *ast.DotResolutionTable, tail bool) (ast.Node, error) {
 	target, memberSym, dotTok, _ := typechecker.IsDotList(dotForm)
 
-	// 1. Type or Protocol unbound message call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
+	// Fast path: Phase 2 statically resolved this dot selector.
+	if dotRes := res.Get(dotForm); dotRes != nil {
+		if dotRes.IsTypeTarget {
+			switch dotRes.Kind {
+			case ast.DotNominalFn:
+				if dotRes.Host != nil {
+					if m, exists := dotRes.Host.GetMethods()[dotRes.Name]; exists && m.Fn != nil {
+						evaledParams, err := evalParams(params, env, tc, res)
+						if err != nil {
+							return nil, err
+						}
+						return callFnOrBounce(m.Fn, evaledParams.Value, dotTok, env, tc, tail)
+					}
+				}
+			case ast.DotBuiltinFn:
+				if m, exists := env.GetBuiltinMethod(dotRes.BuiltinTag, dotRes.Name); exists && m.BuiltIn != nil {
+					evaledParams, err := evalParams(params, env, tc, res)
+					if err != nil {
+						return nil, err
+					}
+					return applyBuiltIn(m.BuiltIn, evaledParams.Value, dotTok, env, tc)
+				}
+			case ast.DotProtocolFn:
+				if pf := resolveRuntimeProtocolForDot(dotRes, env); pf != nil {
+					evaledParams, err := evalParams(params, env, tc, res)
+					if err != nil {
+						return nil, err
+					}
+					return invokeProtocolWithHint(pf, dotRes.ExactKey, dotRes.DispatchKey, evaledParams.Value, dotTok, env, tc, tail)
+				}
+			}
+		} else {
+			recv, err := evalRuntime(target, env, module, tc, res, false)
+			if err != nil {
+				return nil, err
+			}
+			evaledParams, err := evalParams(params, env, tc, res)
+			if err != nil {
+				return nil, err
+			}
+			allArgs := make([]ast.Node, 1+len(evaledParams.Value))
+			allArgs[0] = recv
+			copy(allArgs[1:], evaledParams.Value)
+
+			switch dotRes.Kind {
+			case ast.DotNominalFn:
+				if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
+					if m, exists := nv.Def.Methods[dotRes.Name]; exists {
+						return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
+					}
+				}
+				if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
+					if m, exists := ev.Def.Methods[dotRes.Name]; exists {
+						return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
+					}
+				}
+			case ast.DotBuiltinFn:
+				if m, exists := env.GetBuiltinMethod(dotRes.BuiltinTag, dotRes.Name); exists && m.BuiltIn != nil {
+					return applyBuiltIn(m.BuiltIn, allArgs, dotTok, env, tc)
+				}
+			case ast.DotProtocolFn:
+				if pf := resolveRuntimeProtocolForDot(dotRes, env); pf != nil {
+					return invokeProtocolWithHint(pf, dotRes.ExactKey, dotRes.DispatchKey, allArgs, dotTok, env, tc, tail)
+				}
+			}
+			// If a hint lookup missed unexpectedly, finish dynamically without re-evaluating target/params.
+			return dispatchDynamicValueDotCall(recv, allArgs, memberSym, dotTok, env, tc, tail)
+		}
+	}
+
+	// Dynamic fallback (untyped Phase 1 defmacro bodies, same-block local types, EvalExpanded without resolutions).
+	// 1. Type or Protocol unbound function call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
 	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
 		return nil, err
 	} else if found {
@@ -594,21 +809,21 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 		case *ast.Module:
 			return nil, &EvalError{Token: dotTok, ErrorMsg: fmt.Sprintf("cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)}
 		case *ast.Protocol, *ast.NominalDef, *ast.NominalType, *ast.EnumDef, *ast.EnumType, *ast.TypeAlias, ast.TypeAsserter:
-			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module, tc)
+			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module, tc, res)
 			if err != nil {
 				return nil, err
 			}
-			return applyResolved(callee, dotTok, params, env, module, tc, tail)
+			return applyResolved(callee, dotTok, params, env, module, tc, res, tail)
 		}
 	}
 
 	// 3. Value receiver call (`u.greet "hi"`, `u.show`, `1.= 2`).
-	recv, err := evalRuntime(target, env, module, tc, false)
+	recv, err := evalRuntime(target, env, module, tc, res, false)
 	if err != nil {
 		return nil, err
 	}
 
-	evaledParams, err := evalParams(params, env, tc)
+	evaledParams, err := evalParams(params, env, tc, res)
 	if err != nil {
 		return nil, err
 	}
@@ -616,7 +831,11 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	allArgs[0] = recv
 	copy(allArgs[1:], evaledParams.Value)
 
-	// 3a. Inherent method fast path.
+	return dispatchDynamicValueDotCall(recv, allArgs, memberSym, dotTok, env, tc, tail)
+}
+
+func dispatchDynamicValueDotCall(recv ast.Node, allArgs []ast.Node, memberSym *ast.Symbol, dotTok *tokens.Token, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
+	// 3a. Nominal/enum type function.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
 			return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
@@ -628,14 +847,14 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 		}
 	}
 
-	// 3a-builtin. Built-in inherent method fast path.
+	// 3a-builtin. Built-in type function.
 	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
 			return applyBuiltIn(m.BuiltIn, allArgs, dotTok, env, tc)
 		}
 	}
 
-	// 3b. Protocol message fast path.
+	// 3b. Protocol function.
 	candidates := collectRuntimeProtocolFns(recv, memberSym.Value, env)
 	var matched []*ast.ProtocolFn
 	for _, pf := range candidates {
@@ -646,32 +865,32 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	if len(matched) == 0 {
 		return nil, &EvalError{
 			Token:    memberSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("%s has no message '%s'", ast.DescribeValueType(recv), memberSym.Value),
+			ErrorMsg: fmt.Sprintf("%s has no function '%s'", ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
 	if len(matched) > 1 {
 		return nil, &EvalError{
 			Token:    memberSym.GetToken(),
-			ErrorMsg: fmt.Sprintf("ambiguous message '%s' on %s; qualify with Protocol.%s", memberSym.Value, ast.DescribeValueType(recv), memberSym.Value),
+			ErrorMsg: fmt.Sprintf("ambiguous function '%s' on %s; qualify with Protocol.%s", memberSym.Value, ast.DescribeValueType(recv), memberSym.Value),
 		}
 	}
 	return applyProtocolFn(matched[0], allArgs, dotTok, env, tc, tail)
 }
 
-func applyBoundMethod(bm *ast.BoundMethod, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
+func applyPartialFn(p *ast.PartialFn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
 	allArgs := make([]ast.Node, 1+len(evaledArgs))
-	allArgs[0] = bm.Receiver
+	allArgs[0] = p.Receiver
 	copy(allArgs[1:], evaledArgs)
-	if bm.Fn != nil {
-		return callFnOrBounce(bm.Fn, allArgs, callTok, env, tc, tail)
+	if p.Fn != nil {
+		return callFnOrBounce(p.Fn, allArgs, callTok, env, tc, tail)
 	}
-	if bm.BuiltIn != nil {
-		return applyBuiltIn(bm.BuiltIn, allArgs, callTok, env, tc)
+	if p.BuiltIn != nil {
+		return applyBuiltIn(p.BuiltIn, allArgs, callTok, env, tc)
 	}
-	if bm.ProtocolFn != nil {
-		return applyProtocolFn(bm.ProtocolFn, allArgs, callTok, env, tc, tail)
+	if p.ProtocolFn != nil {
+		return invokeProtocolWithHint(p.ProtocolFn, p.ExactKey, p.DispatchKey, allArgs, callTok, env, tc, tail)
 	}
-	return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("bound message %s has no target implementation", bm.Name)}
+	return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("partial function %s has no target implementation", p.Name)}
 }
 
 func runtimeBuiltinNodeTag(n ast.Node) string {

@@ -54,21 +54,21 @@ protocol Show [a]
 impl User
     ;; Greet the user.
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         prefix.concat (u :name)
 
     anno label [User] Str
     ;; Label directly on msg.
-    msg label [u]
+    defn label [u]
         u :name
 
 impl Show User
     ;; Show a user by name.
-    msg show [u]
+    defn show [u]
         u :name
 
 impl Show Color
-    msg show [c]
+    defn show [c]
         match c
             Red
                 "red"
@@ -85,7 +85,7 @@ do
         :x Int
     }
     impl Show Point
-        msg show [p]
+        defn show [p]
             "point"
 
 (doc "Explicit doc form.")
@@ -179,7 +179,7 @@ func TestDocErrors(t *testing.T) {
 		},
 		{
 			name:      "doc before impl block",
-			code:      "struct S {:x Int}\n;; Not allowed on impl.\nimpl S\n    anno f [S] Int\n    msg f [s]\n        s :x",
+			code:      "struct S {:x Int}\n;; Not allowed on impl.\nimpl S\n    anno f [S] Int\n    defn f [s]\n        s :x",
 			wantError: "doc comment must precede a declaration",
 		},
 		{
@@ -234,17 +234,17 @@ func TestDocErrors(t *testing.T) {
 		},
 		{
 			name:      "dangling doc in inherent impl",
-			code:      "struct S {:x Int}\nimpl S\n    anno f [S] Int\n    msg f [s]\n        s :x\n    ;; Dangling.",
+			code:      "struct S {:x Int}\nimpl S\n    anno f [S] Int\n    defn f [s]\n        s :x\n    ;; Dangling.",
 			wantError: "dangling doc comment at end of impl S",
 		},
 		{
 			name:      "duplicate doc on inherent impl anno and msg",
-			code:      "struct S {:x Int}\nimpl S\n    ;; On anno.\n    anno f [S] Int\n    ;; On msg.\n    msg f [s]\n        s :x",
-			wantError: "duplicate doc comment for message 'f' in impl S",
+			code:      "struct S {:x Int}\nimpl S\n    ;; On anno.\n    anno f [S] Int\n    ;; On msg.\n    defn f [s]\n        s :x",
+			wantError: "duplicate doc comment for function 'f' in impl S",
 		},
 		{
 			name:      "dangling doc in protocol impl",
-			code:      "protocol P [a]\n    anno f [a] Int\nimpl P Int\n    msg f [x]\n        x\n    ;; Dangling.",
+			code:      "protocol P [a]\n    anno f [a] Int\nimpl P Int\n    defn f [x]\n        x\n    ;; Dangling.",
 			wantError: "dangling doc comment at end of impl P",
 		},
 		{

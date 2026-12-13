@@ -461,9 +461,9 @@ func isAssignableInEnv(actual, expected ast.TypeAsserter, env *TypeEnv) bool {
 			return true
 		}
 	}
-	// Allow passing a protocol method (e.g. `show`) where a compatible concrete FnType is expected,
+	// Allow passing a protocol function (e.g. `Printable.show`) where a compatible concrete FnType is expected,
 	// including via blanket/generic protocol impls (e.g. `(Fn [(Box Int)] Str)`).
-	if actPM, ok := actual.(*ast.ProtocolMethodType); ok {
+	if actPM, ok := actual.(*ast.ProtocolFnType); ok {
 		if expFn, ok := expected.(*ast.FnType); ok && !expFn.IsGeneric() {
 			tmp := &Checker{}
 			if err := tmp.unifyProtocolMethodArg(expFn, actPM, make(map[string]ast.TypeAsserter), nil, env); err == nil {

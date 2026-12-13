@@ -73,7 +73,7 @@ struct Box [t] {
 impl (Box t)
     anno show [(Box t)] Str
         where (ToStr t)
-    msg show [b]
+    defn show [b]
         "=".join [(b :label) ((b :value).to_str)]
 
 let b1 (Box {:value 1 :label "a"})

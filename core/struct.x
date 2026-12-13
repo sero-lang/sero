@@ -1,3 +1,3 @@
 impl Empty Struct
-    msg empty? [s]
+    defn empty? [s]
         = (s.count) 0

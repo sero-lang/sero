@@ -12,7 +12,7 @@ A statically typed Lisp implemented in Go where **indentation replaces outer par
   - `alias` for transparent type aliases and open unions (`alias Tree [a] (Union a (List (Tree a)))`)
   - `Nil` represents side-effect return values (never nullability or falsiness), optionality uses `Option`, and `if` requires a strict `Bool` condition (with 1-armed `Nil` `if`)
   - Closed Lisp S-expression `Expr` (for macros, strictly isolated from nominal types), built-in `Eq` and `ToStr` protocols, rank-1 erased generics with `where` constraints, lexical closures (`fn`), and coherent blanket `protocol`/`impl` polymorphism (no universal `Any` top type).
-- **Clean separation of struct fields, messages, and modules**: struct fields use `:keyword` keys (`u :name`, `u :name "bob"`), `x.y` dot-selectors (desugared to `(. x y)`) are strictly for messages — inherent messages (`impl User` with `msg`), explicit protocol messages (`impl Printable User` with `msg`), and first-class bound/unbound message values (`u.greet`, `User.show`, `Printable.show`) — and `<module>/<member>` (`os/args`, `m/User`, `m/Point`, `m/User.greet`, `c/->`) handles module qualification, eliminating field/message/module collisions with zero OOP inheritance or flat-namespace pollution.
+- **Clean separation of struct fields, type/protocol functions, and modules**: struct fields use `:keyword` keys (`u :name`, `u :name "bob"`), `x.y` dot-selectors (desugared to `(. x y)`) invoke or partially apply type functions and protocol functions — type functions (`impl User` with `anno` + `defn`), protocol implementations (`impl Printable User` with `defn`), qualified type/protocol functions (`User.greet`, `Int.=`, `Printable.show`, `m/User.greet`), and value-bound partial applications (`u.greet`, `xs.count`, `1.=`) — and `<module>/<member>` (`os/args`, `m/User`, `m/Point`, `m/User.greet`, `c/->`) handles module qualification, eliminating field/function/module collisions with zero OOP inheritance or flat-namespace pollution.
 - **Lisp macros**: macros operate directly on plain AST lists using quasiquote and unquote, and their expanded output is statically type-checked. Includes `cond`, `->`, and `->>` in [core/macros.x](core/macros.x).
 
 ---
@@ -116,13 +116,13 @@ println "hello from standalone lm"
 | [1. Syntax Fundamentals](docs/lang/01-syntax.md) | Top-level expressions, 4-space indentation, inline lists, `,` continuation/grouping, `;` comments |
 | [2. Literals & Collections](docs/lang/02-literals-and-collections.md) | `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Vec`, `List`, `Struct` |
 | [3. Variables & Control Flow](docs/lang/03-variables-and-control-flow.md) | `let`, `local`, `do`, strict `Bool` `if`, `cond`, `->`, `->>` |
-| [4. Functions, Protocols & Polymorphism](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl`/`msg`/`protocol`, blanket impls, generics & `where`, variadic args |
+| [4. Functions, Protocols & Polymorphism](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl`/`protocol`, type functions, blanket impls, generics & `where`, variadic args |
 | [5. Type System](docs/lang/05-types.md) | `Expr` & nominal isolation, `enum` & prelude `Option`/`Result`, nominal `type` & `unwrap`, `alias` & recursive unions, collections & tuples |
 | [6. Structs](docs/lang/06-structs.md) | Nominal `struct` & unnamed `{...}`, `:keyword` get/set, zero-value defaults, `derive [Eq ToStr]` |
 | [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, quoted `'sym`/`'..`/`'()`, `enum` variants, exhaustiveness checking, typed/union bindings, list/vector/struct destructuring |
 | [8. Quoting & Macros](docs/lang/08-quoting-and-macros.md) | `quote`, `'`, quasiquote `` ` `` / `~` / `~..`, `defmacro` |
 | [9. Modules](docs/lang/09-modules.md) | Directory-based `import`, aliases, selective exports |
-| [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `ToStr`/`format`, `Vec`/`List`/`Str` messages, REPL auto-imports (`core/`), stdlib modules (`core/io`, `core/os`, ...) |
+| [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `ToStr`/`format`, `Vec`/`List`/`Str` type functions, REPL auto-imports (`core/`), stdlib modules (`core/io`, `core/os`, ...) |
 | [11. Concurrency](docs/lang/11-concurrency.md) | Structured concurrency (`core/conc`: `scope`/`spawn`/`.await`), safe `(Chan a)`, `select`, `ensure`, combinators (`pmap`, `first_ok`, `race`, `settle`, `timeout`, `retry`) |
 
 ---

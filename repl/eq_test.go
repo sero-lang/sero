@@ -26,14 +26,14 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	assert.Equal(t, "(Ok 42) : (Result Int _)", evalSession(session, `Ok 42`))
 	assert.Contains(t, evalSession(session, `MissingCtor 42`), "Undeclared function MissingCtor")
 
-	// First-class =, Int.=, and bound messages persist exact static types across lines.
+	// First-class =, Int.=, and partial functions persist exact static types across lines.
 	assert.Equal(t, "<builtin => : (Fn [a a ..a] Bool where (Eq a))", evalSession(session, `=`))
 	assert.Equal(t, "<protocol-fn Eq.=> : (Fn [Int Int] Bool)", evalSession(session, `Int.=`))
-	assert.Equal(t, "<msg => : (Fn [{:x Int}] Bool)", evalSession(session, `let eq_pt {:x 1}.=`))
+	assert.Equal(t, "<fn => : (Fn [{:x Int}] Bool)", evalSession(session, `let eq_pt {:x 1}.=`))
 	assert.Equal(t, "true : Bool", evalSession(session, `eq_pt {:x 1}`))
 	assert.Contains(t, evalSession(session, `eq_pt {:y 1}`), "expected {:x Int}, got {:y Int}")
 
-	assert.Equal(t, "<msg => : (Fn [(List Int)] Bool)", evalSession(session, `let eq_nums (list 1 2).=`))
+	assert.Equal(t, "<fn => : (Fn [(List Int)] Bool)", evalSession(session, `let eq_nums (list 1 2).=`))
 	assert.Equal(t, "true : Bool", evalSession(session, `eq_nums (list 1 2)`))
 	assert.Contains(t, evalSession(session, `eq_nums (list "a")`), "expected (List Int), got (List Str)")
 
@@ -46,17 +46,17 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	// User nominal impl Eq + same-block usage + live redefinition + atomic rollback.
 	assert.Equal(t, "User", evalSession(session, `struct User {:id Int :name Str}`))
 	assert.Equal(t, "true : Bool", evalSession(session,
-		"impl Eq User\n    msg = [a b]\n        (a :id).= (b :id)\n= (User {:id 1 :name \"a\"}) (User {:id 1 :name \"b\"})"))
+		"impl Eq User\n    defn = [a b]\n        (a :id).= (b :id)\n= (User {:id 1 :name \"a\"}) (User {:id 1 :name \"b\"})"))
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"}) (User {:id 1 :name "c"})`))
 	assert.Equal(t, "false : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"}) (User {:id 2 :name "a"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `(list (User {:id 1 :name "a"})).= (list (User {:id 1 :name "b"}))`))
 
 	// Broken edit to impl Eq User rolls back without corrupting existing impl.
-	assert.Contains(t, evalSession(session, "impl Eq User\n    msg = [a b]\n        \"not-a-bool\""), "return type mismatch")
+	assert.Contains(t, evalSession(session, "impl Eq User\n    defn = [a b]\n        \"not-a-bool\""), "return type mismatch")
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"})`))
 
 	// Live edit switching User equality from :id to :name takes effect immediately.
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Eq User\n    msg = [a b]\n        (a :name).= (b :name)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Eq User\n    defn = [a b]\n        (a :name).= (b :name)"))
 	assert.Equal(t, "false : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 1 :name "b"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `= (User {:id 1 :name "a"}) (User {:id 2 :name "a"})`))
 	assert.Equal(t, "true : Bool", evalSession(session, `(list (User {:id 1 :name "a"})).= (list (User {:id 2 :name "a"}))`))

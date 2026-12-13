@@ -31,17 +31,17 @@ type Check (List Failure)
 impl Check
     ;; Reports whether the check recorded zero failures.
     anno passed? [Check] Bool
-    msg passed? [(Check fs)]
+    defn passed? [(Check fs)]
         = fs '()
 
     ;; Returns the list of Failures recorded by this check.
     anno failures [Check] (List Failure)
-    msg failures [(Check fs)]
+    defn failures [(Check fs)]
         fs
 
     ;; Returns the failure message strings recorded by this check.
     anno messages [Check] (List Str)
-    msg messages [(Check fs)]
+    defn messages [(Check fs)]
         failure_messages fs
 
 ;; A single named test case wrapping a lazy assertion thunk.
@@ -74,12 +74,12 @@ struct CaseResult {
 impl CaseResult
     ;; Reports whether this test case passed with no failures.
     anno passed? [CaseResult] Bool
-    msg passed? [{:failures fs}]
+    defn passed? [{:failures fs}]
         = fs '()
 
     ;; Returns the failure message strings for this test case.
     anno messages [CaseResult] (List Str)
-    msg messages [{:failures fs}]
+    defn messages [{:failures fs}]
         failure_messages fs
 
 ;; Aggregated results from running a Test tree.
@@ -95,7 +95,7 @@ struct Summary {
 impl Summary
     ;; Reports whether every test case in the summary passed.
     anno ok? [Summary] Bool
-    msg ok? [{:failed n}]
+    defn ok? [{:failed n}]
         = n 0
 
 ; --- Assertions ---

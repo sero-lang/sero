@@ -21,7 +21,7 @@ func TestBuiltinEqStaticTypesAndSelectors(t *testing.T) {
 			want string
 		}{
 			{name: "top-level =", code: `=`, want: "(Fn [a a ..a] Bool where (Eq a))"},
-			{name: "protocol method Eq.=", code: `Eq.=`, want: "(ProtocolMethod Eq.=)"},
+			{name: "protocol function Eq.=", code: `Eq.=`, want: "(ProtocolFn Eq.=)"},
 			{name: "Int.=", code: `Int.=`, want: "(Fn [Int Int] Bool)"},
 			{name: "Str.=", code: `Str.=`, want: "(Fn [Str Str] Bool)"},
 			{name: "Bool.=", code: `Bool.=`, want: "(Fn [Bool Bool] Bool)"},
@@ -141,7 +141,7 @@ protocol Ord [a]
     anno cmp [a a] Int
 
 impl Ord Int
-    msg cmp [x y]
+    defn cmp [x y]
         if (= x y) 0 1
 
 anno same_ord [a a] Bool
@@ -339,7 +339,7 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 		{
 			name:    "nominal type without impl Eq rejected by .=",
 			code:    "type Secret Int\n(Secret 1).= (Secret 1)",
-			wantErr: "Secret does not implement message '=' (protocol Eq)",
+			wantErr: "Secret does not implement function '=' (protocol Eq)",
 		},
 		{
 			name: "cross-nominal equality rejected even when both implement Eq",
@@ -347,10 +347,10 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 type MyInt Int
 type YourInt Int
 impl Eq MyInt
-    msg = [a b]
+    defn = [a b]
         (unwrap a).= (unwrap b)
 impl Eq YourInt
-    msg = [a b]
+    defn = [a b]
         (unwrap a).= (unwrap b)
 = (MyInt 1) (YourInt 1)
 `,
@@ -426,7 +426,7 @@ anno bad [Eq Eq] Bool
 defn bad [x y]
     x.= y
 `,
-			wantErr: "cannot call multi-position protocol method Eq.= on existential protocol type Eq",
+			wantErr: "cannot call multi-position protocol function Eq.= on existential protocol type Eq",
 		},
 		{
 			name: "super-constraint Ord requires Eq on non-Eq nominal",
@@ -436,7 +436,7 @@ protocol Ord [a]
     where (Eq a)
     anno cmp [a a] Int
 impl Ord Secret
-    msg cmp [x y]
+    defn cmp [x y]
         0
 `,
 			wantErr: "impl Ord Secret requires (Eq Secret)",
@@ -480,7 +480,7 @@ filter = (list 1 2)
 			name: "duplicate built-in impl Eq Int rejected by coherence",
 			code: `
 impl Eq Int
-    msg = [a b]
+    defn = [a b]
         true
 `,
 			wantErr: "duplicate implementation of protocol Eq method =",

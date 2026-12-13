@@ -67,11 +67,11 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
 
 anno describe [Printable] Str
@@ -251,11 +251,11 @@ protocol Printable [a]
 
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         (b :v).show
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 anno inspect_box [Printable] Int

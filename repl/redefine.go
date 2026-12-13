@@ -53,20 +53,21 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 		return nil, nil, err
 	}
 
-	// Phase 3: Strict runtime evaluation (zero REPL flags).
-	val, err := evaluator.EvalExpanded(expanded, stage, nil)
+	// Phase 3: Strict runtime evaluation (zero REPL flags) using Phase 2's ResolvedDots.
+	resolved := checker.ResolvedDots()
+	val, err := evaluator.EvalExpandedWithResolutions(expanded, stage, nil, resolved)
 	if err != nil {
 		rollbackNominals()
 		return nil, nil, err
 	}
 
-	// Commit staged bindings, annotations, protocol impls, and inherent methods back into flat s.Env.
-	s.commitStage(stage, prep)
+	// Commit staged bindings, annotations, protocol impls, and type functions back into flat s.Env.
+	s.commitStage(stage, prep, resolved)
 
 	// If the expression returned a staged clone node, remap it to the live original
 	// and reparent any captured stage frames to s.Env.
 	val = prep.remapToLive(val)
-	reparentClosures(val, stage, s.Env, make(map[ast.Node]bool))
+	reparentClosures(val, stage, s.Env, prep.cloneProtoToOrig, make(map[ast.Node]bool))
 	return val, staticType, nil
 }
 
@@ -167,7 +168,7 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 		}
 	}
 
-	// Inherent `impl Type` / `impl (Box t)` staging: snapshot NominalDef methods and clear redefined msg names.
+	// Inherent `impl Type` / `impl (Box t)` staging: snapshot NominalDef methods and clear redefined defn names.
 	directTypeEnv := typechecker.FromEnvDirect(stage)
 	def, _, _, err := typechecker.ParseInherentImplTarget(rest.Value[0], directTypeEnv)
 	if err != nil || def == nil {
@@ -182,7 +183,7 @@ func (s *Session) stageImplForm(form *ast.List, stage *ast.Environment, protoInI
 			continue
 		}
 		head := ast.Car(clauseList).TokenLiteral()
-		if head == "anno" || head == "msg" {
+		if head == "anno" || head == "defn" {
 			if nameSym, ok := clauseList.Value[1].(*ast.Symbol); ok && def.GetMethods() != nil {
 				delete(def.GetMethods(), nameSym.Value)
 			}
@@ -339,7 +340,10 @@ func collectLowercaseSymbols(node ast.Node, out map[string]bool) {
 	}
 }
 
-func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
+func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep, resolved *ast.DotResolutionTable) {
+	// Remap staged protocol clones in Phase 2's ResolvedDots table back to live protocols.
+	resolved.RemapLiveProtocols(prep.cloneProtoToOrig)
+
 	stageAnnos := stage.LocalAnnos()
 
 	// Remove any pending annotations in s.Env that were consumed during this evaluation.
@@ -368,17 +372,17 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 		for _, pf := range sp.orig.Fns {
 			for _, impl := range pf.AllImpls {
 				if impl.Fn != nil {
-					reparentClosures(impl.Fn, stage, s.Env, seen)
+					reparentClosures(impl.Fn, stage, s.Env, prep.cloneProtoToOrig, seen)
 				}
 			}
 		}
 	}
 
-	// Remap staged clone ProtocolFn references and reparent inherent closures on NominalDefs / EnumDefs.
+	// Remap staged clone ProtocolFn references and reparent type function closures on NominalDefs / EnumDefs.
 	for def := range prep.stagedNominals {
 		for _, m := range def.GetMethods() {
 			if m != nil {
-				reparentClosures(m.Fn, stage, s.Env, seen)
+				reparentClosures(m.Fn, stage, s.Env, prep.cloneProtoToOrig, seen)
 			}
 		}
 		pm := def.GetProtocolMethods()
@@ -418,7 +422,7 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 			continue
 		}
 		node = prep.remapToLive(node)
-		reparentClosures(node, stage, s.Env, seen)
+		reparentClosures(node, stage, s.Env, prep.cloneProtoToOrig, seen)
 		s.Env.Unset(name)
 		_, _ = s.Env.Set(name, node)
 	}
@@ -431,7 +435,7 @@ func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep) {
 // (recursively through containers and nominal values) so committed closures point
 // directly to s.Env and see future top-level REPL redefinitions without retaining
 // temporary cloned protocols.
-func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.Node]bool) {
+func reparentClosures(node ast.Node, stage, live *ast.Environment, protoRemap map[*ast.Protocol]*ast.Protocol, seen map[ast.Node]bool) {
 	if node == nil || seen[node] {
 		return
 	}
@@ -443,43 +447,44 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 			return
 		}
 		n.Env = n.Env.ReplaceFrame(stage, live)
+		n.ResolvedDots.RemapLiveProtocols(protoRemap)
 	case *ast.Macro:
 		if n == nil {
 			return
 		}
 		n.Env = n.Env.ReplaceFrame(stage, live)
-	case *ast.BoundMethod:
+	case *ast.PartialFn:
 		if n == nil {
 			return
 		}
-		reparentClosures(n.Receiver, stage, live, seen)
+		reparentClosures(n.Receiver, stage, live, protoRemap, seen)
 		if n.Fn != nil {
-			reparentClosures(n.Fn, stage, live, seen)
+			reparentClosures(n.Fn, stage, live, protoRemap, seen)
 		}
 	case *ast.NominalValue:
 		if n == nil {
 			return
 		}
-		reparentClosures(n.Value, stage, live, seen)
+		reparentClosures(n.Value, stage, live, protoRemap, seen)
 	case *ast.NominalDef:
 		if n == nil {
 			return
 		}
 		for _, m := range n.Methods {
 			if m != nil && m.Fn != nil {
-				reparentClosures(m.Fn, stage, live, seen)
+				reparentClosures(m.Fn, stage, live, protoRemap, seen)
 			}
 		}
 	case *ast.NominalType:
 		if n != nil && n.Def != nil {
-			reparentClosures(n.Def, stage, live, seen)
+			reparentClosures(n.Def, stage, live, protoRemap, seen)
 		}
 	case *ast.EnumValue:
 		if n == nil {
 			return
 		}
 		for _, a := range n.Args {
-			reparentClosures(a, stage, live, seen)
+			reparentClosures(a, stage, live, protoRemap, seen)
 		}
 	case *ast.EnumDef:
 		if n == nil {
@@ -487,33 +492,33 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 		}
 		for _, m := range n.Methods {
 			if m != nil && m.Fn != nil {
-				reparentClosures(m.Fn, stage, live, seen)
+				reparentClosures(m.Fn, stage, live, protoRemap, seen)
 			}
 		}
 	case *ast.EnumType:
 		if n != nil && n.Def != nil {
-			reparentClosures(n.Def, stage, live, seen)
+			reparentClosures(n.Def, stage, live, protoRemap, seen)
 		}
 	case *ast.List:
 		if n == nil {
 			return
 		}
 		for _, elem := range n.Value {
-			reparentClosures(elem, stage, live, seen)
+			reparentClosures(elem, stage, live, protoRemap, seen)
 		}
 	case *ast.Vector:
 		if n == nil {
 			return
 		}
 		for _, elem := range n.Value {
-			reparentClosures(elem, stage, live, seen)
+			reparentClosures(elem, stage, live, protoRemap, seen)
 		}
 	case *ast.Struct:
 		if n == nil {
 			return
 		}
 		for _, entry := range n.Entries {
-			reparentClosures(entry.Value, stage, live, seen)
+			reparentClosures(entry.Value, stage, live, protoRemap, seen)
 		}
 	case *ast.Protocol:
 		if n == nil {
@@ -522,7 +527,7 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, seen map[ast.
 		for _, pf := range n.Fns {
 			for _, impl := range pf.AllImpls {
 				if impl.Fn != nil {
-					reparentClosures(impl.Fn, stage, live, seen)
+					reparentClosures(impl.Fn, stage, live, protoRemap, seen)
 				}
 			}
 		}
@@ -579,9 +584,9 @@ func (p *stagePrep) remapToLive(node ast.Node) ast.Node {
 			return origPF
 		}
 	}
-	if bm, ok := node.(*ast.BoundMethod); ok && bm != nil && bm.ProtocolFn != nil {
-		if origPF, mapped := p.cloneFnToOrig[bm.ProtocolFn]; mapped {
-			cp := *bm
+	if pfVal, ok := node.(*ast.PartialFn); ok && pfVal != nil && pfVal.ProtocolFn != nil {
+		if origPF, mapped := p.cloneFnToOrig[pfVal.ProtocolFn]; mapped {
+			cp := *pfVal
 			cp.ProtocolFn = origPF
 			return &cp
 		}

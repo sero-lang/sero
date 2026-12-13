@@ -98,7 +98,7 @@ func TestTypeErrorLocations(t *testing.T) {
 			code: `protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    msg show [n]
+    defn show [n]
         + n 1`,
 			startLine: 1,
 			wantLine:  5,
@@ -110,20 +110,20 @@ impl Printable Int
 			code: `protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 true.show`,
 			startLine: 1,
 			wantLine:  6,
 			wantCol:   6,
-			wantSub:   "does not implement message 'show'",
+			wantSub:   "does not implement function 'show'",
 		},
 		{
 			name: "protocol non-dispatch arg mismatch points to offending arg",
 			code: `protocol Printable [a]
     anno describe [a Str] Str
 impl Printable Int
-    msg describe [n prefix]
+    defn describe [n prefix]
         prefix.concat (n.to_str)
 42.describe 99`,
 			startLine: 1,

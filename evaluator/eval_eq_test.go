@@ -38,13 +38,13 @@ let r_struct ("".join [(ToStr.to_str ({:a 1 :b "x"}.= {:b "x" :a 1})) (ToStr.to_
 ; Custom User equality compares ONLY :id (ignoring :name) to verify containers dispatch through Eq.=
 struct User {:id Int :name Str}
 impl Eq User
-    msg = [a b]
+    defn = [a b]
         (a :id).= (b :id)
 
 struct Box [t] {:val t}
 impl Eq (Box a)
     where (Eq a)
-    msg = [x y]
+    defn = [x y]
         (x :val).= (y :val)
 
 let u1 (User {:id 7 :name "alice"})
@@ -132,7 +132,7 @@ let tree_res ("".join [(ToStr.to_str (eq_tree t1 t2)) (ToStr.to_str (eq_tree t1 
 		code := `
 struct User {:id Int :name Str}
 impl Eq User
-    msg = [a b]
+    defn = [a b]
         (a :id).= (b :id)
 
 anno as_res_ok [Int] (Result Int Str)
@@ -159,7 +159,7 @@ let unions ("".join [(ToStr.to_str (= m (Some 1) (Some 1))) (ToStr.to_str (= m (
 
 struct Tracked {:v Int}
 impl Eq Tracked
-    msg = [a b]
+    defn = [a b]
         let _ (eq_tick)
         (a :v).= (b :v)
 
@@ -216,7 +216,7 @@ defn zip_with [f xs ys]
 
 struct User {:id Int :name Str}
 impl Eq User
-    msg = [a b]
+    defn = [a b]
         (a :id).= (b :id)
 
 anno as_ok [Int] (Result Int Str)
@@ -267,7 +267,7 @@ let h3 ("".join [(ToStr.to_str (apply3 = 5 5 5)) (ToStr.to_str (apply3 = 5 5 6))
 type Secret Int
 struct User {:id Int}
 impl Eq User
-    msg = [a b]
+    defn = [a b]
         (a :id).= (b :id)
 
 alias EqProbe (Union Int (List Int) {:a Int} User Secret (Fn [Int] Int) {:f (Fn [Int] Int)} {:s Secret})
@@ -307,7 +307,7 @@ func TestBuiltinEqCrossModule(t *testing.T) {
 	modSrc := `struct RemoteUser {:id Int :name Str}
 
 impl Eq RemoteUser
-    msg = [a b]
+    defn = [a b]
         (a :id).= (b :id)
 
 anno all_eq [(List a) (List a)] Bool
@@ -329,7 +329,7 @@ import ` + modName + ` [RemoteUser all_eq same_dot]
 
 struct LocalItem {:code Int :label Str}
 impl Eq LocalItem
-    msg = [a b]
+    defn = [a b]
         (a :code).= (b :code)
 
 let r1 (RemoteUser {:id 1 :name "a"})

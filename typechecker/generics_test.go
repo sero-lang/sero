@@ -258,7 +258,7 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    msg combine [x y]
+    defn combine [x y]
         + x y
 
 anno double [a] a
@@ -277,7 +277,7 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    msg combine [x y]
+    defn combine [x y]
         + x y
 
 anno double [a] a
@@ -301,11 +301,11 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
 
 impl Merge Str Int Str
-    msg merge [s n]
+    defn merge [s n]
         s.concat (n.to_str)
 
 anno merge_and_show [a b] Str
@@ -326,7 +326,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -354,7 +354,7 @@ protocol Ord [a]
     anno cmp [a a] Int
 
 impl Ord Int
-    msg cmp [x y]
+    defn cmp [x y]
         0
 `
 		_, err := checkGenericsCode(t, missingSuper)
@@ -370,11 +370,11 @@ protocol Ord [a]
     anno cmp [a a] Int
 
 impl Equatable Int
-    msg eq [x y]
+    defn eq [x y]
         = x y
 
 impl Ord Int
-    msg cmp [x y]
+    defn cmp [x y]
         if (= x y) 0 1
 
 anno same_ord [a a] Bool
@@ -397,7 +397,7 @@ protocol Foldable [c a]
     anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    msg fold [xs acc f]
+    defn fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             None
@@ -418,7 +418,7 @@ protocol Foldable [c a]
     anno fold [c b (Fn [b a] b)] b
 
 impl Foldable IntList Int
-    msg fold [xs acc f]
+    defn fold [xs acc f]
         let items (unwrap xs)
         match (car items)
             None
@@ -443,11 +443,11 @@ protocol Combinable [a]
     anno combine [a a] a
 
 impl Combinable Int
-    msg combine [x y]
+    defn combine [x y]
         + x y
 
 impl Combinable Str
-    msg combine [x y]
+    defn combine [x y]
         x.concat y
 
 anno pair_combine [Combinable Combinable] Combinable
@@ -456,6 +456,6 @@ defn pair_combine [x y]
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot call multi-position protocol method")
+		assert.Contains(t, err.Error(), "cannot call multi-position protocol function")
 	})
 }

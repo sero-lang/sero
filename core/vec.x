@@ -1,3 +1,3 @@
 impl Empty (Vec a)
-    msg empty? [v]
+    defn empty? [v]
         = (v.count) 0

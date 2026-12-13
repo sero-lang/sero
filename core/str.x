@@ -1,3 +1,3 @@
 impl Empty Str
-    msg empty? [s]
+    defn empty? [s]
         = (s.count) 0

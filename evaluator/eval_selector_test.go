@@ -19,10 +19,10 @@ struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         "".join [(u :name) "(" ((u :age).to_str) ")"]
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         "".join [prefix sep (u.label)]
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -63,7 +63,7 @@ struct User {:id Int :username Str}
 
 impl User
     anno username [User] Str
-    msg username [u]
+    defn username [u]
         "@".concat (u :username)
 
 let u (User {:id 1 :username "blah"})
@@ -81,10 +81,10 @@ struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
-    msg get [b]
+    defn get [b]
         b :val
     anno map_box [(Box t) (Fn [t] u)] (Box u)
-    msg map_box [b f]
+    defn map_box [b f]
         Box {:val (f (b :val))}
 
 let b1 (Box {:val 20})
@@ -149,19 +149,19 @@ protocol Debug [a]
     anno fmt [a] Str
 
 impl Display Int
-    msg fmt [n]
+    defn fmt [n]
         n.to_str
 
 impl Debug Str
-    msg fmt [s]
+    defn fmt [s]
         "".join ["[" s "]"]
 
 impl Display User
-    msg fmt [u]
+    defn fmt [u]
         u :name
 
 impl Debug User
-    msg fmt [u]
+    defn fmt [u]
         "".join ["User(" (u :name) ")"]
 
 let u (User {:name "alice"})
@@ -196,7 +196,7 @@ func TestSelectorCrossModuleMessages(t *testing.T) {
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         "Int#".concat (n.to_str)
 `
 	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.x"), []byte(protoSrc), 0644))
@@ -207,18 +207,18 @@ struct User {:name Str}
 
 impl User
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         " ".join [prefix (u :name)]
 
 impl Printable User
-    msg show [u]
+    defn show [u]
         "User:".concat (u :name)
 
 struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
-    msg get [b]
+    defn get [b]
         b :val
 
 enum Shape

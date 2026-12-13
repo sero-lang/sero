@@ -8,14 +8,14 @@ import (
 )
 
 // MethodHost is implemented by nominal type definitions (*NominalDef and *EnumDef)
-// that can host inherent `impl Type` messages and linked protocol methods.
+// that can host `impl Type` type functions and linked protocol functions.
 type MethodHost interface {
 	Node
 	DefName() *Symbol
 	DefTypeParams() []string
-	GetMethods() map[string]*InherentMethod
+	GetMethods() map[string]*TypeFn
 	GetProtocolMethods() map[string][]*ProtocolFn
-	RegisterMethod(m *InherentMethod)
+	RegisterMethod(m *TypeFn)
 	RegisterProtocolFn(name string, pf *ProtocolFn)
 	SnapshotMethods() NominalMethodSnapshot
 	RestoreMethods(snap NominalMethodSnapshot)
@@ -51,18 +51,18 @@ type EnumDef struct {
 	Variants        []*EnumVariant
 	VariantByName   map[string]*EnumVariant
 	ZeroType        *EnumType // canonical *EnumType when len(TypeParams) == 0
-	Methods         map[string]*InherentMethod
+	Methods         map[string]*TypeFn
 	ProtocolMethods map[string][]*ProtocolFn
 }
 
 func (d *EnumDef) DefName() *Symbol                             { return d.Name }
 func (d *EnumDef) DefTypeParams() []string                      { return d.TypeParams }
-func (d *EnumDef) GetMethods() map[string]*InherentMethod       { return d.Methods }
+func (d *EnumDef) GetMethods() map[string]*TypeFn               { return d.Methods }
 func (d *EnumDef) GetProtocolMethods() map[string][]*ProtocolFn { return d.ProtocolMethods }
 
-func (d *EnumDef) RegisterMethod(m *InherentMethod) {
+func (d *EnumDef) RegisterMethod(m *TypeFn) {
 	if d.Methods == nil {
-		d.Methods = make(map[string]*InherentMethod)
+		d.Methods = make(map[string]*TypeFn)
 	}
 	d.Methods[m.Name] = m
 }
@@ -82,7 +82,7 @@ func (d *EnumDef) RegisterProtocolFn(name string, pf *ProtocolFn) {
 func (d *EnumDef) SnapshotMethods() NominalMethodSnapshot {
 	snap := NominalMethodSnapshot{}
 	if len(d.Methods) > 0 {
-		snap.Methods = make(map[string]*InherentMethod, len(d.Methods))
+		snap.Methods = make(map[string]*TypeFn, len(d.Methods))
 		for k, v := range d.Methods {
 			snap.Methods[k] = v
 		}

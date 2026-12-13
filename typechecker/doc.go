@@ -17,9 +17,10 @@
 // It validates: anno/defn signatures and bodies, fn (bidirectional parameter
 // inference), struct/type/alias definitions, protocol/impl completeness and
 // coherence (including blanket impls with where constraints), Elm-style rank-1
-// generics via unification, dot selectors (fields vs inherent/protocol
-// messages, module members), match patterns with union narrowing, calls,
-// and type construction.
+// generics via unification, dot selectors (type functions and protocol
+// functions, module members, struct field access), match patterns with union
+// narrowing, calls, and type construction. It also records a DotResolutionTable
+// side-table mapping checked dot selectors to their static targets for Phase 3.
 //
 // Errors are *TypeError, printed as "TypeError: L:C: msg\n"; tests compare these
 // strings exactly.
@@ -44,9 +45,9 @@
 //	protocol.go          protocol block checking and method anno parsing
 //	impl.go              impl Protocol checking and rollback
 //	protocol_call.go     protocol method call resolution, cross-variant Eq, union dispatch expansion
-//	selector.go          dot selectors, module members, bound/unbound messages, struct access
-//	builtin_methods.go   built-in inherent method tag resolution & receiver instantiation
-//	inherent_impl.go     inherent impl Type checking and method instantiation
+//	selector.go          dot selectors, module members, partial/unbound type functions, struct access
+//	builtin_methods.go   built-in type function tag resolution & receiver instantiation
+//	inherent_impl.go     inherent impl Type checking (`anno` + `defn`) and signature instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type
 //	match.go             match patterns, union narrowing, and compile-time exhaustiveness checking
 //	match_list.go        (list ...) destructuring, quoted atom/'() match patterns, and list length exhaustiveness

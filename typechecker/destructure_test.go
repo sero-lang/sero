@@ -280,12 +280,12 @@ protocol Labelable [a]
     anno label [a] Str
 
 impl Labelable User
-    msg label [{:name n :profile {:city c}}]
+    defn label [{:name n :profile {:city c}}]
         "@".join [n c]
 
 impl Flags
     anno count_items [Flags] Int
-    msg count_items [(Flags items)]
+    defn count_items [(Flags items)]
         items.count
 
 anno combine [User [Str Int] (Box Int) Str ..Int] Str
@@ -370,7 +370,7 @@ defn f [(Int x)]
 struct S {:v Int}
 impl S
     anno get [S Int] Int
-    msg get [s (Int x)]
+    defn get [s (Int x)]
         + (s :v) x
 `
 		_, err = checkCode(t, inlineMsgAnnot)

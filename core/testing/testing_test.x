@@ -4,11 +4,11 @@ import core/testing [describe test test_case all eq neq ok is_false is_none pass
 type Score Int
 
 impl Eq Score
-    msg = [a b]
+    defn = [a b]
         (unwrap a).= (unwrap b)
 
 impl ToStr Score
-    msg to_str [(Score n)]
+    defn to_str [(Score n)]
         "".join ["(Score " (n.to_str) ")"]
 
 anno result_names [(List CaseResult)] (List Str)

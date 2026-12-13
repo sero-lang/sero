@@ -7,14 +7,14 @@ import (
 	"github.com/sero-lang/lm/ast"
 )
 
-func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
+func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, res *ast.DotResolutionTable) (ast.Node, error) {
 	pd, hasDoc := env.PopPendingDoc()
 	var doc string
 	if hasDoc {
 		doc = pd.Text
 	}
 	pattern := ast.Car(node)
-	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil, tc, false)
+	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil, tc, res, false)
 	if err != nil {
 		return nil, err
 	}
@@ -24,7 +24,7 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskC
 	return value, nil
 }
 
-func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
+func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, res *ast.DotResolutionTable, tail bool) (ast.Node, error) {
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "local requires a binding vector and at least one body expression"}
 	}
@@ -39,7 +39,7 @@ func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx
 	localEnv := ast.ExtendEnvironment(env)
 	for i := 0; i < len(bindVec.Value); i += 2 {
 		pat := bindVec.Value[i]
-		val, err := evalRuntime(bindVec.Value[i+1], localEnv, nil, tc, false)
+		val, err := evalRuntime(bindVec.Value[i+1], localEnv, nil, tc, res, false)
 		if err != nil {
 			return nil, err
 		}
@@ -52,7 +52,7 @@ func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx
 	last := len(body) - 1
 	var result ast.Node
 	for i, exp := range body {
-		val, err := evalRuntime(exp, localEnv, nil, tc, tail && i == last)
+		val, err := evalRuntime(exp, localEnv, nil, tc, res, tail && i == last)
 		if err != nil {
 			return nil, err
 		}
@@ -167,7 +167,7 @@ func preserveConcreteBindingType(sym *ast.Symbol, value ast.Node, env *ast.Envir
 			cp.Type = ft
 			return &cp
 		}
-	case *ast.BoundMethod:
+	case *ast.PartialFn:
 		if ft, isFnT := resolved.(*ast.FnType); isFnT {
 			cp := *v
 			cp.Type = ft

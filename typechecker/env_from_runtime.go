@@ -23,36 +23,36 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 	ast.ConnectCircularReferences()
 
 	var clonedProtos map[*ast.Protocol]*ast.Protocol
+	var cloneToOrig map[*ast.Protocol]*ast.Protocol
 	frames := env.Frames()
 
 	if cloneProtocols {
 		clonedProtos = make(map[*ast.Protocol]*ast.Protocol)
+		cloneToOrig = make(map[*ast.Protocol]*ast.Protocol)
+		cloneOne := func(p *ast.Protocol) {
+			if p == nil {
+				return
+			}
+			if _, ok := clonedProtos[p]; !ok {
+				cp := p.Clone()
+				clonedProtos[p] = cp
+				cloneToOrig[cp] = p
+			}
+		}
 		// Pre-clone all Protocols visible across all frames so ProtocolFns link to the cloned Protocol.
 		for _, f := range frames {
 			for _, p := range f.LocalProtocols() {
-				if p != nil {
-					if _, ok := clonedProtos[p]; !ok {
-						clonedProtos[p] = p.Clone()
-					}
-				}
+				cloneOne(p)
 			}
 			for _, node := range f.LocalStore() {
 				switch n := node.(type) {
 				case *ast.Protocol:
-					if _, ok := clonedProtos[n]; !ok {
-						clonedProtos[n] = n.Clone()
-					}
+					cloneOne(n)
 				case *ast.ProtocolFn:
-					if _, ok := clonedProtos[n.Protocol]; !ok {
-						clonedProtos[n.Protocol] = n.Protocol.Clone()
-					}
+					cloneOne(n.Protocol)
 				case *ast.Module:
 					for _, p := range n.Protocols {
-						if p != nil {
-							if _, ok := clonedProtos[p]; !ok {
-								clonedProtos[p] = p.Clone()
-							}
-						}
+						cloneOne(p)
 					}
 				}
 			}
@@ -61,6 +61,8 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 
 	sharedState := &typeEnvState{
 		clonedProtos:  clonedProtos,
+		cloneToOrig:   cloneToOrig,
+		localHosts:    make(map[ast.MethodHost]bool),
 		nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
 	}
 
@@ -84,7 +86,7 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 			cur.RegisterBuiltinMethods(typeTag, methods)
 		}
 		for name, node := range f.LocalStore() {
-			if b, ok := BindingFromNode(node, clonedProtos); ok {
+			if b, ok := bindingFromNodeWithState(node, sharedState); ok {
 				cur.bindings[name] = b
 			}
 		}
@@ -107,36 +109,49 @@ func fromEnv(env *ast.Environment, cloneProtocols bool) *TypeEnv {
 // BindingFromNode converts a runtime ast.Node into its static TypeEnv Binding.
 // Returns (Binding{}, false) for compile-time-only nodes like *ast.Macro.
 func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol) (Binding, bool) {
+	return bindingFromNodeWithState(node, &typeEnvState{clonedProtos: clonedProtos})
+}
+
+func bindingFromNodeWithState(node ast.Node, st *typeEnvState) (Binding, bool) {
 	if node == nil {
 		return Binding{}, false
+	}
+	var clonedProtos map[*ast.Protocol]*ast.Protocol
+	if st != nil {
+		clonedProtos = st.clonedProtos
+	}
+	cloneProto := func(orig *ast.Protocol) *ast.Protocol {
+		if orig == nil || clonedProtos == nil {
+			return orig
+		}
+		if cp, ok := clonedProtos[orig]; ok {
+			return cp
+		}
+		cp := orig.Clone()
+		clonedProtos[orig] = cp
+		if st != nil {
+			if st.cloneToOrig == nil {
+				st.cloneToOrig = make(map[*ast.Protocol]*ast.Protocol)
+			}
+			st.cloneToOrig[cp] = orig
+		}
+		return cp
 	}
 	switch n := node.(type) {
 	case *ast.Macro:
 		return Binding{}, false
 	case *ast.Protocol:
-		p := n
-		if clonedProtos != nil {
-			if cp, ok := clonedProtos[n]; ok {
-				p = cp
-			} else {
-				p = n.Clone()
-				clonedProtos[n] = p
-			}
-		}
+		p := cloneProto(n)
 		return Binding{Kind: BindProtocol, Type: p, Def: p}, true
 	case *ast.ProtocolFn:
 		pf := n
 		if clonedProtos != nil {
-			cp, ok := clonedProtos[n.Protocol]
-			if !ok {
-				cp = n.Protocol.Clone()
-				clonedProtos[n.Protocol] = cp
-			}
+			cp := cloneProto(n.Protocol)
 			if clonedPF, ok := cp.Fns[n.Name]; ok {
 				pf = clonedPF
 			}
 		}
-		return Binding{Kind: BindValue, Type: &ast.ProtocolMethodType{Fn: pf}, Def: pf}, true
+		return Binding{Kind: BindValue, Type: &ast.ProtocolFnType{Fn: pf}, Def: pf}, true
 	case *ast.NominalDef:
 		if len(n.TypeParams) == 0 && n.ZeroType != nil {
 			return Binding{Kind: BindType, Type: n.ZeroType, Def: n.ZeroType}, true
@@ -161,7 +176,7 @@ func BindingFromNode(node ast.Node, clonedProtos map[*ast.Protocol]*ast.Protocol
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	case *ast.BuiltIn:
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
-	case *ast.BoundMethod:
+	case *ast.PartialFn:
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	default:
 		if ta, ok := node.(ast.TypeAsserter); ok {
@@ -209,7 +224,7 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		return ast.ASymbolType
 	case *ast.Keyword:
 		return ast.AKeywordType
-	case *ast.BoundMethod:
+	case *ast.PartialFn:
 		return v.Type
 	case *ast.Vector:
 		if v.GetType() != nil && v.GetType() != ast.AVecType {

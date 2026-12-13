@@ -176,8 +176,8 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		return "Enum:" + v.Def.Name.Value + "[" + strings.Join(parts, " ") + "]"
 	case *Protocol:
 		return "Protocol:" + v.Name.Value
-	case *ProtocolMethodType:
-		return "ProtocolMethod:" + v.Fn.Name
+	case *ProtocolFnType:
+		return "ProtocolFn:" + v.Fn.Name
 	case *TypeVar:
 		return "Var:" + v.Name
 	case *ListType:
@@ -344,7 +344,7 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Chan", false
 	case *SelectCaseValue:
 		return "SelectCase", false
-	case *Fn, *BuiltIn, *ProtocolFn, *BoundMethod:
+	case *Fn, *BuiltIn, *ProtocolFn, *PartialFn:
 		return "Fn", false
 	default:
 		return fmt.Sprintf("Node:%T", n), false

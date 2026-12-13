@@ -68,13 +68,13 @@ derive [Eq ToStr]
 impl Output
     ;; Returns true when the command exited with status code 0.
     anno ok? [Output] Bool
-    msg ok? [{:code code}]
+    defn ok? [{:code code}]
         = code 0
 
 impl ExecError
     ;; Formats an ExecError into a concise human-readable error message.
     anno message [ExecError] Str
-    msg message [e]
+    defn message [e]
         match e
             (Exit prog {:code code :stderr stderr})
                 let err_txt ((stderr.to_utf8_lossy).trim)
@@ -95,22 +95,22 @@ impl ExecError
 impl Command
     ;; Returns a new Command with argument a appended to :args.
     anno push_arg [Command Str] Command
-    msg push_arg [c a]
+    defn push_arg [c a]
         c :args ((c :args).conj a)
 
     ;; Returns a new Command with all arguments in extra appended to :args.
     anno push_args [Command (Vec Str)] Command
-    msg push_args [c extra]
+    defn push_args [c extra]
         c :args ((c :args).concat extra)
 
     ;; Returns a new Command with environment variable k=v appended to :env.
     anno push_env [Command Str Str] Command
-    msg push_env [c k v]
+    defn push_env [c k v]
         c :env ((c :env).conj [k v])
 
     ;; Returns a new Command piping upstream's stdout into downstream's leftmost stage stdin.
     anno pipe [Command Command] Command
-    msg pipe [upstream downstream]
+    defn pipe [upstream downstream]
         match (downstream :stdin)
             (FromPipe prev)
                 downstream :stdin (FromPipe (upstream.pipe prev))
@@ -119,17 +119,17 @@ impl Command
 
     ;; Returns a new Command whose stdin is fed from raw Bytes.
     anno stdin_bytes [Command Bytes] Command
-    msg stdin_bytes [c b]
+    defn stdin_bytes [c b]
         c :stdin (FromBytes b)
 
     ;; Returns a new Command whose stdin is fed from UTF-8 string bytes.
     anno stdin_str [Command Str] Command
-    msg stdin_str [c s]
+    defn stdin_str [c s]
         c :stdin (FromBytes (s.to_bytes))
 
     ;; Executes the command or pipeline and captures stdout and stage-ordered stderr as Bytes.
     anno run [Command] (Result Output ExecError)
-    msg run [c]
+    defn run [c]
         anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
         defn flatten [stage]
             let prev
@@ -191,7 +191,7 @@ impl Command
 
     ;; Executes the command or pipeline streaming stdout and stderr live.
     anno exec [Command] (Result Nil ExecError)
-    msg exec [c]
+    defn exec [c]
         anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
         defn flatten [stage]
             let prev

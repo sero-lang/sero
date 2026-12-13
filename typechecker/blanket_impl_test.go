@@ -17,16 +17,16 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         match (car xs)
             None
                 ""
@@ -35,7 +35,7 @@ impl Printable (List a)
 
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         "".join ["Box(" ((b :value).show) ")"]
 
 anno show_nested [(Box (List a))] Str
@@ -74,12 +74,12 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         match (car xs)
             None
                 ""
@@ -88,7 +88,7 @@ impl Printable (List a)
 
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         (b :value).show
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -166,7 +166,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 `
 		cases := []struct {
@@ -178,12 +178,12 @@ impl Printable Int
 				name: "concrete (List Int) then blanket (List a)",
 				code: proto + `
 impl Printable (List Int)
-    msg show [xs]
+    defn show [xs]
         "ints"
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         "any"
 `,
 				want: "overlapping implementation",
@@ -193,11 +193,11 @@ impl Printable (List a)
 				code: proto + `
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         "any"
 
 impl Printable (List Int)
-    msg show [xs]
+    defn show [xs]
         "ints"
 `,
 				want: "overlapping implementation",
@@ -207,11 +207,11 @@ impl Printable (List Int)
 				code: proto + `
 impl Printable (Box a)
     where (Printable a)
-    msg show [b]
+    defn show [b]
         (b :value).show
 
 impl Printable (Box Int)
-    msg show [b]
+    defn show [b]
         (b :value).to_str
 `,
 				want: "overlapping implementation",
@@ -220,7 +220,7 @@ impl Printable (Box Int)
 				name: "universal blanket a conflicts with existing Int",
 				code: proto + `
 impl Printable a
-    msg show [x]
+    defn show [x]
         "anything"
 `,
 				want: "overlapping implementation",
@@ -230,12 +230,12 @@ impl Printable a
 				code: proto + `
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         "a"
 
 impl Printable (List x)
     where (Printable x)
-    msg show [xs]
+    defn show [xs]
         "x"
 `,
 				want: "overlapping implementation",
@@ -245,7 +245,7 @@ impl Printable (List x)
 				code: proto + `
 impl Printable (Box a)
     where (Printable b)
-    msg show [x]
+    defn show [x]
         "bad"
 `,
 				want: "does not appear in impl target type",
@@ -273,28 +273,28 @@ protocol Ord [a]
     anno lt [a a] Bool
 
 impl Equatable Int
-    msg eq [x y]
+    defn eq [x y]
         = x y
 
 impl Ord Int
-    msg lt [x y]
+    defn lt [x y]
         = x y
 
 impl Equatable (Box a)
     where (Equatable a)
-    msg eq [x y]
+    defn eq [x y]
         (x :value).eq (y :value)
 
 impl Ord (Box a)
     where (Ord a)
-    msg lt [x y]
+    defn lt [x y]
         (x :value).lt (y :value)
 
 protocol Size [a]
     anno size [a] Int
 
 impl Size (List a)
-    msg size [xs]
+    defn size [xs]
         match (car xs)
             None
                 0
@@ -323,7 +323,7 @@ protocol Ord [a]
 
 impl Ord (Box a)
     where (Ord a)
-    msg lt [x y]
+    defn lt [x y]
         (x :value).lt (y :value)
 `
 		_, err = checkGenericsCode(t, badSuper)
@@ -337,12 +337,12 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable (List a)
     where (Printable a)
-    msg show [xs]
+    defn show [xs]
         match (car xs)
             None
                 ""
@@ -353,7 +353,7 @@ protocol Merge [a b out]
     anno merge [a b] out
 
 impl Merge (List a) (List a) (List a)
-    msg merge [xs ys]
+    defn merge [xs ys]
         append xs ys
 
 anno merge_and_show [a b] Str

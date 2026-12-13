@@ -22,18 +22,18 @@ derive [Eq ToStr]
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         ":".join [(u :name) ((u :age).to_str)]
 
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         " ".join [prefix (u :name)]
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         "#".concat (n.to_str)
 
 anno cat [Str Str] Str
@@ -170,7 +170,7 @@ describe "core/macros"
         test "threads through Vec messages"
             let n (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
             eq n 4
-        test "threads through leading .msg bound message sends"
+        test "threads through leading .fn partial type function calls"
             let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
             let ml
                 -> u
@@ -289,7 +289,7 @@ describe "core/macros"
                 eq (raw_box :val) 42
                 eq (User raw) u
 
-        test "parameter destructuring works uniformly in defn, msg, and anonymous fn"
+        test "parameter destructuring works uniformly in defn, impl defn, and anonymous fn"
             anno user_summary [User] Str
             defn user_summary [{:name n :profile {:city c}}]
                 "@".join [n c]

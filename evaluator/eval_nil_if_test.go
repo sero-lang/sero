@@ -38,7 +38,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Nil
-    msg show [x]
+    defn show [x]
         "nothing"
 
 let unit "km"

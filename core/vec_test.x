@@ -17,7 +17,7 @@ defn is_empty_any [x]
 struct Box {:items (Vec Int)}
 
 impl Empty Box
-    msg empty? [b]
+    defn empty? [b]
         (b :items).empty?
 
 alias Ints (Vec Int)

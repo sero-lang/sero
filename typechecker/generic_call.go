@@ -38,7 +38,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 		return varElem
 	}
 
-	// Track deferred higher-order arguments (unannotated anonymous fn, ProtocolMethodType,
+	// Track deferred higher-order arguments (unannotated anonymous fn, ProtocolFnType,
 	// or generic FnType) so Pass 1 binds concrete data args (e.g. `(List Int)` in `map (fn [x] ...) xs`) first.
 	var deferred []int
 	for i, argType := range argTypes {
@@ -46,7 +46,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 			deferred = append(deferred, i)
 			continue
 		}
-		if _, isPM := argType.(*ast.ProtocolMethodType); isPM {
+		if _, isPM := argType.(*ast.ProtocolFnType); isPM {
 			deferred = append(deferred, i)
 			continue
 		}
@@ -84,7 +84,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 		}
 	}
 
-	// Pass 2: resolve deferred unannotated fn, ProtocolMethodType, and generic FnType arguments.
+	// Pass 2: resolve deferred unannotated fn, ProtocolFnType, and generic FnType arguments.
 	for _, i := range deferred {
 		resolveSubstTransitive(subst)
 		expected := ast.SubstituteType(paramForArg(i), subst)
@@ -119,7 +119,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 		}
 
 		switch at := argType.(type) {
-		case *ast.ProtocolMethodType:
+		case *ast.ProtocolFnType:
 			if err := c.unifyProtocolMethodArg(expected, at, subst, freshVars, env); err != nil {
 				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}

@@ -249,12 +249,12 @@ protocol Labelable [a]
     anno label [a] Str
 
 impl Labelable User
-    msg label [{:name n :profile {:city c}}]
+    defn label [{:name n :profile {:city c}}]
         "@".join [n c]
 
 impl Flags
     anno count_all [Flags] Int
-    msg count_all [(Flags items)]
+    defn count_all [(Flags items)]
         items.count
 
 anno summarize [User [Str Int] (Tag Str) Str ..Int] Str

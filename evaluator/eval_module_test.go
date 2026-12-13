@@ -57,7 +57,7 @@ import core [Empty]
 
 struct IsoBox {:n Int}
 impl Empty IsoBox
-    msg empty? [b]
+    defn empty? [b]
         = (b :n) 0
 
 (IsoBox {:n 0}).empty?

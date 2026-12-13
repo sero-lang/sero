@@ -31,7 +31,7 @@ func TestVecMethodsStaticTypesAndSelectors(t *testing.T) {
 			{name: "Vec.subvec", code: `Vec.subvec`, want: "(Fn [(Vec a) Int Int] (Option (Vec a)))"},
 			{name: "Vec.to_list", code: `Vec.to_list`, want: "(Fn [(Vec a)] (List a))"},
 			{name: "Vec.empty?", code: `Vec.empty?`, want: "(Fn [(Vec a)] Bool)"},
-			{name: "Empty.empty?", code: `Empty.empty?`, want: "(ProtocolMethod Empty.empty?)"},
+			{name: "Empty.empty?", code: `Empty.empty?`, want: "(ProtocolFn Empty.empty?)"},
 			{name: "alias Ints.conj", code: "alias Ints (Vec Int)\nInts.conj", want: "(Fn [(Vec Int) Int] (Vec Int))"},
 			{name: "alias Ints.count", code: "alias Ints (Vec Int)\nInts.count", want: "(Fn [(Vec Int)] Int)"},
 		}
@@ -233,27 +233,27 @@ let g0_res (g0 0)
 			{
 				name:    "strict nominal wrapper does not inherit Vec.count",
 				code:    "type Scores (Vec Int)\n(Scores [1 2]).count",
-				wantErr: "type Scores has no message 'count'",
+				wantErr: "type Scores has no function 'count'",
 			},
 			{
 				name:    "strict nominal wrapper does not inherit Empty",
 				code:    "type Scores (Vec Int)\n(Scores [1 2]).empty?",
-				wantErr: "Scores does not implement message 'empty?' (protocol Empty)",
+				wantErr: "Scores does not implement function 'empty?' (protocol Empty)",
 			},
 			{
 				name:    "bare Expr cannot call Vec.count without narrowing",
 				code:    "anno f [Expr] Int\ndefn f [e]\n    e.count",
-				wantErr: "type Expr has no message 'count'",
+				wantErr: "type Expr has no function 'count'",
 			},
 			{
 				name:    "protocol method cannot collide with built-in Vec message",
-				code:    "protocol Length [a]\n    anno count [a] Int\nimpl Length (Vec a)\n    msg count [v]\n        0",
-				wantErr: "protocol message 'count' collides with built-in message 'count' on Vec",
+				code:    "protocol Length [a]\n    anno count [a] Int\nimpl Length (Vec a)\n    defn count [v]\n        0",
+				wantErr: "protocol function 'count' collides with built-in function 'count' on Vec",
 			},
 			{
 				name:    "protocol method cannot collide on VecLiteralType",
-				code:    "protocol Length [a]\n    anno conj [a Int] a\nimpl Length [Int Int]\n    msg conj [v x]\n        v",
-				wantErr: "protocol message 'conj' collides with built-in message 'conj' on Vec",
+				code:    "protocol Length [a]\n    anno conj [a Int] a\nimpl Length [Int Int]\n    defn conj [v x]\n        v",
+				wantErr: "protocol function 'conj' collides with built-in function 'conj' on Vec",
 			},
 		}
 
@@ -298,7 +298,7 @@ let g0_res (g0 0)
 protocol Printable [a]
     anno show [a] Str
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 [1 2 3].map Printable.show
 `,
@@ -427,12 +427,12 @@ Vec.map [] inc
 			{
 				name:    "strict nominal wrapper does not inherit Vec.map",
 				code:    "type Scores (Vec Int)\n(Scores [1 2]).map (fn [x] x)",
-				wantErr: "type Scores has no message 'map'",
+				wantErr: "type Scores has no function 'map'",
 			},
 			{
 				name:    "protocol method cannot collide with built-in Vec.map",
-				code:    "protocol Mappable [a]\n    anno map [a (Fn [Int] Int)] a\nimpl Mappable (Vec Int)\n    msg map [v f]\n        v",
-				wantErr: "protocol message 'map' collides with built-in message 'map' on Vec",
+				code:    "protocol Mappable [a]\n    anno map [a (Fn [Int] Int)] a\nimpl Mappable (Vec Int)\n    defn map [v f]\n        v",
+				wantErr: "protocol function 'map' collides with built-in function 'map' on Vec",
 			},
 		}
 

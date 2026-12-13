@@ -83,4 +83,4 @@ cond
     reduce (fn [a b] (a.concat b)) ""
 ```
 
-Inside `->`, leading `.msg` steps desugar directly to bound receiver message sends (`(.push_arg "-s")` → `((. x push_arg) "-s")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.msg` without an attached receiver is rejected statically by the typechecker.
+Inside `->`, leading `.fn` steps desugar directly to value-first type/protocol function calls (`(.push_arg "-s")` → `((. x push_arg) "-s")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.fn` without an attached target is rejected statically by the typechecker.

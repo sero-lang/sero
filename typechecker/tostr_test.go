@@ -20,7 +20,7 @@ func TestBuiltinToStrStaticTypesAndSelectors(t *testing.T) {
 			code string
 			want string
 		}{
-			{name: "protocol method ToStr.to_str", code: `ToStr.to_str`, want: "(ProtocolMethod ToStr.to_str)"},
+			{name: "protocol function ToStr.to_str", code: `ToStr.to_str`, want: "(ProtocolFn ToStr.to_str)"},
 			{name: "Int.to_str", code: `Int.to_str`, want: "(Fn [Int] Str)"},
 			{name: "Str.to_str", code: `Str.to_str`, want: "(Fn [Str] Str)"},
 			{name: "Bool.to_str", code: `Bool.to_str`, want: "(Fn [Bool] Str)"},
@@ -106,13 +106,13 @@ r1
 		code := `
 struct User {:name Str :age Int}
 impl ToStr User
-    msg to_str [u]
+    defn to_str [u]
         u :name
 
 struct Box [a] {:val a}
 impl ToStr (Box a)
     where (ToStr a)
-    msg to_str [b]
+    defn to_str [b]
         (b :val).to_str
 
 let u (User {:name "alice" :age 30})
@@ -182,7 +182,7 @@ func TestBuiltinToStrRejectsInvalidTypesStatically(t *testing.T) {
 		},
 		{
 			name:    "impl ToStr with wrong return type rejected",
-			code:    "struct User {:id Int}\nimpl ToStr User\n    msg to_str [u]\n        u :id",
+			code:    "struct User {:id Int}\nimpl ToStr User\n    defn to_str [u]\n        u :id",
 			wantSub: "return type mismatch: expected Str, got Int",
 		},
 	}

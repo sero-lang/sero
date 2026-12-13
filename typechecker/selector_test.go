@@ -26,10 +26,10 @@ struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         u :name
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         ", ".join [prefix (u.label)]
 
 let u (User {:name "alice" :age 30})
@@ -47,10 +47,10 @@ struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
-    msg get [b]
+    defn get [b]
         b :val
     anno map_box [(Box t) (Fn [t] u)] (Box u)
-    msg map_box [b f]
+    defn map_box [b f]
         Box {:val (f (b :val))}
 
 let b (Box {:val 41})
@@ -69,25 +69,36 @@ b2.get
 			wantErr string
 		}{
 			{
-				name: "missing anno before msg",
+				name: "missing anno before defn",
 				code: `
 struct User {:name Str}
 impl User
-    msg label [u]
+    defn label [u]
         u :name
 `,
-				wantErr: "Undeclared message User.label",
+				wantErr: "Undeclared function User.label",
 			},
 			{
-				name: "defn instead of msg in inherent impl",
+				name: "msg instead of defn in inherent impl",
 				code: `
 struct User {:name Str}
 impl User
     anno label [User] Str
-    defn label [u]
+    msg label [u]
         u :name
 `,
-				wantErr: "clauses must be (anno ...) and (msg name [args...] body...)",
+				wantErr: "clauses must be (anno ...) and (defn name [args...] body...)",
+			},
+			{
+				name: "msg instead of defn in protocol impl",
+				code: `
+protocol Show [a]
+    anno show [a] Str
+impl Show Int
+    msg show [n]
+        n.to_str
+`,
+				wantErr: "impl Show clauses must be (defn name [args...] body...)",
 			},
 			{
 				name: "receiver mismatch at arg 0",
@@ -95,31 +106,31 @@ impl User
 struct User {:name Str}
 impl User
     anno label [Int] Str
-    msg label [n]
+    defn label [n]
         n.to_str
 `,
-				wantErr: "first argument (receiver) must be User, got Int",
+				wantErr: "first argument must be User, got Int",
 			},
 			{
-				name: "duplicate inherent message on same type",
+				name: "duplicate type function on same type",
 				code: `
 struct User {:name Str}
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         u :name
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         "dup"
 `,
-				wantErr: "duplicate message 'label' in impl User",
+				wantErr: "duplicate function 'label' in impl User",
 			},
 			{
 				name: "inherent impl on primitive rejected",
 				code: `
 impl Int
     anno double [Int] Int
-    msg double [n]
+    defn double [n]
         + n n
 `,
 				wantErr: "inherent impl requires a nominal struct, type, or enum",
@@ -131,18 +142,18 @@ struct User {:name Str}
 alias Account User
 impl Account
     anno label [Account] Str
-    msg label [u]
+    defn label [u]
         u :name
 `,
 				wantErr: "cannot define inherent impl on alias 'Account'",
 			},
 			{
-				name: "inherent msg return type mismatch",
+				name: "inherent defn return type mismatch",
 				code: `
 struct User {:name Str}
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         42
 `,
 				wantErr: "return type mismatch",
@@ -166,7 +177,7 @@ func TestMemberCollisionsAndProtocolAmbiguity(t *testing.T) {
 struct User {:name Str}
 impl User
     anno name [User] Str
-    msg name [u]
+    defn name [u]
         "@".concat (u :name)
 let u (User {:name "alice"})
 ":".join [(u :name) (u.name)]
@@ -180,7 +191,7 @@ struct User {:name Str}
 protocol Named [a]
     anno name [a] Str
 impl Named User
-    msg name [u]
+    defn name [u]
         "#".concat (u :name)
 let u (User {:name "alice"})
 ":".join [(u :name) (u.name)]
@@ -190,41 +201,41 @@ let u (User {:name "alice"})
 		assert.Equal(t, ast.AStrType, got)
 	})
 
-	t.Run("inherent message and protocol message with same name collide in both orders", func(t *testing.T) {
+	t.Run("type function and protocol function with same name collide in both orders", func(t *testing.T) {
 		code1 := `
 struct User {:name Str}
 protocol Show [a]
     anno show [a] Str
 impl User
     anno show [User] Str
-    msg show [u]
+    defn show [u]
         u :name
 impl Show User
-    msg show [u]
+    defn show [u]
         u :name
 `
 		_, err := checkSelectorCode(t, newTestTypeEnv(), nil, code1)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with inherent message 'show'")
+		assert.Contains(t, err.Error(), "collides with type function 'show'")
 
 		code2 := `
 struct User {:name Str}
 protocol Show [a]
     anno show [a] Str
 impl Show User
-    msg show [u]
+    defn show [u]
         u :name
 impl User
     anno show [User] Str
-    msg show [u]
+    defn show [u]
         u :name
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, code2)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with protocol message 'show'")
+		assert.Contains(t, err.Error(), "collides with protocol function 'show'")
 	})
 
-	t.Run("same message name in two protocols works on distinct types and disambiguates on same type", func(t *testing.T) {
+	t.Run("same function name in two protocols works on distinct types and disambiguates on same type", func(t *testing.T) {
 		codeOK := `
 struct User {:name Str}
 protocol Display [a]
@@ -233,19 +244,19 @@ protocol Debug [a]
     anno fmt [a] Str
 
 impl Display Int
-    msg fmt [n]
+    defn fmt [n]
         n.to_str
 
 impl Debug Str
-    msg fmt [s]
+    defn fmt [s]
         s
 
 impl Display User
-    msg fmt [u]
+    defn fmt [u]
         u :name
 
 impl Debug User
-    msg fmt [u]
+    defn fmt [u]
         "".join ["User(" (u :name) ")"]
 
 let u (User {:name "alice"})
@@ -263,11 +274,11 @@ protocol Debug [a]
     anno fmt [a] Str
 
 impl Display User
-    msg fmt [u]
+    defn fmt [u]
         u :name
 
 impl Debug User
-    msg fmt [u]
+    defn fmt [u]
         "".join ["User(" (u :name) ")"]
 
 let u (User {:name "alice"})
@@ -275,7 +286,7 @@ u.fmt
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, codeAmbig)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "ambiguous message 'fmt'")
+		assert.Contains(t, err.Error(), "ambiguous function 'fmt'")
 	})
 }
 
@@ -341,7 +352,7 @@ struct User {:age Int}
 let u (User {:age 1})
 u.age
 `,
-				wantErr: "type User has no message 'age'",
+				wantErr: "type User has no function 'age'",
 			},
 			{
 				name: "set special form removed",
@@ -378,17 +389,17 @@ struct Button {:on_click (Fn [Str] Str)}
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         u :name
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         prefix.concat (u :name)
 
 protocol Show [a]
     anno show [a] Str
 
 impl Show Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 anno take_bound_0 [(Fn [] Str)] Str

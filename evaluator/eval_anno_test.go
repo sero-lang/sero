@@ -91,11 +91,11 @@ protocol Describable [a]
     anno describe [a] Str
 
 impl Describable Int
-    msg describe [x]
+    defn describe [x]
         "an int"
 
 impl Describable Str
-    msg describe [x]
+    defn describe [x]
         "a str"
 
 " and ".join [(42.describe) ("hi".describe)]

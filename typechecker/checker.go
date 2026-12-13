@@ -13,6 +13,23 @@ type Checker struct {
 	nextVarID        int
 	checkDepth       int
 	ambientFrames    []ambientUnifyFrame
+	resolvedDots     *ast.DotResolutionTable
+}
+
+// ResolvedDots returns the Phase 2 static dot-selector resolution table recorded
+// during Check, or nil if no dot selectors were resolved.
+func (c *Checker) ResolvedDots() *ast.DotResolutionTable {
+	return c.resolvedDots
+}
+
+func (c *Checker) recordDot(dotForm *ast.List, res *ast.DotResolution) {
+	if dotForm == nil || res == nil {
+		return
+	}
+	if c.resolvedDots == nil {
+		c.resolvedDots = &ast.DotResolutionTable{}
+	}
+	c.resolvedDots.Set(dotForm, res)
 }
 
 func (c *Checker) freshVarID() int {
@@ -261,6 +278,7 @@ func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		return nil, err
 	}
 	def.Doc = doc
+	env.MarkLocalHost(def)
 	if err := bindNominalToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}
@@ -280,6 +298,7 @@ func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, err
 	}
 	def.Doc = doc
+	env.MarkLocalHost(def)
 	if err := bindNominalToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}
@@ -471,17 +490,14 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 			env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
 			return ast.ANilType, nil
 		}
-		var clonedProtos map[*ast.Protocol]*ast.Protocol
-		if st := env.rootState(); st != nil {
-			clonedProtos = st.clonedProtos
-		}
+		st := env.rootState()
 		for _, val := range aliasNode.Value {
 			varName := val.String()
 			exported, ok := mod.Exports[varName]
 			if !ok {
 				return nil, typeErr(val.GetToken(), "module %s does not export '%s'", moduleName, varName)
 			}
-			if b, ok := BindingFromNode(exported, clonedProtos); ok {
+			if b, ok := bindingFromNodeWithState(exported, st); ok {
 				env.SetReplace(varName, b)
 			}
 		}

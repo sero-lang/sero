@@ -18,10 +18,10 @@ struct User {:name Str :age Int :profile Profile}
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         ":".join [(u :name) ((u :age).to_str)]
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         " ".join [prefix (u :name)]
 
 anno shout [Str] Str
@@ -75,7 +75,7 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         "#".concat (n.to_str)
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -157,17 +157,17 @@ struct User {:name Str :age Int}
 
 impl User
     anno label [User] Str
-    msg label [u]
+    defn label [u]
         ":".join [(u :name) ((u :age).to_str)]
     anno greet [User Str] Str
-    msg greet [u prefix]
+    defn greet [u prefix]
         " ".join [prefix (u :name)]
 
 protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         "#".concat (n.to_str)
 
 anno shout [Str] Str

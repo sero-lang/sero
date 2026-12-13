@@ -78,7 +78,7 @@ struct Counter {:n Int :acc Int}
 
 impl Counter
     anno drain [Counter] Int
-    msg drain [c]
+    defn drain [c]
         if (= (c :n) 0)
             c :acc
             local [next (c :n ((c :n).- 1))]
@@ -88,7 +88,7 @@ protocol Stepper [a]
     anno run_steps [a Int Int] Int
 
 impl Stepper Int
-    msg run_steps [step n acc]
+    defn run_steps [step n acc]
         if (= n 0)
             acc
             step.run_steps (n.- 1) (+ acc step)

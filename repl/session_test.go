@@ -53,10 +53,10 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 
 	// Define protocol and impl, then edit impl in place
 	assert.Equal(t, "<protocol Printable>", eval("protocol Printable [a]\n    anno show [a] Str"))
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        \"bad:\".concat (n.to_str)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    defn show [n]\n        \"bad:\".concat (n.to_str)"))
 	assert.Equal(t, `"bad:42" : Str`, eval("42.show"))
 
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    msg show [n]\n        \"ok:\".concat (n.to_str)"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    defn show [n]\n        \"ok:\".concat (n.to_str)"))
 	assert.Equal(t, `"ok:42" : Str`, eval("42.show"))
 
 	// Verify REPL definitions do NOT pollute core module Exports
@@ -135,9 +135,9 @@ func TestEditorReadLoopHistoryArrowEditingAndBackspace(t *testing.T) {
 	history.Add(code2)
 
 	// 3. Test Backspace on a new line with 2 indent levels (8 spaces) dedents 4 spaces per press and walks back.
-	code3, drawn3, err := runEditor("impl Printable Int\rmsg show [n]\rstr n\r\x7f\x7f\x7f\x7fm\r\r", 5)
+	code3, drawn3, err := runEditor("impl Printable Int\rdefn show [n]\rstr n\r\x7f\x7f\x7f\x7fm\r\r", 5)
 	require.NoError(t, err)
-	assert.Equal(t, "impl Printable Int\n    msg show [n]\n        str m", code3)
+	assert.Equal(t, "impl Printable Int\n    defn show [n]\n        str m", code3)
 	assert.Equal(t, 3, drawn3)
 
 	// 4. Ctrl+C cancels cleanly without returning EOF.

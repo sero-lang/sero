@@ -83,7 +83,7 @@ func (pf *ProtocolFn) SetType(t TypeAsserter) {
 }
 
 func (pf *ProtocolFn) GetType() TypeAsserter {
-	return &ProtocolMethodType{Fn: pf}
+	return &ProtocolFnType{Fn: pf}
 }
 
 // BuildProtocolImpl constructs a ProtocolImpl from a concrete signature and optional Fn.

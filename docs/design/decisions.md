@@ -7,17 +7,17 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 ## Philosophy & Language Principles
 
 - **Take baby steps first:** Lisp and Smalltalk went through several versions before arriving at their final designs.
-- **No OOP:** Records are structs; behavior attaches via `impl` / `protocol` messages, never inheritance.
+- **No OOP:** Records are structs; type functions and protocol functions attach via `impl` / `protocol` using `defn` (no `msg` keyword, no inheritance).
 - **Indentation = lists:** Every increase in indent level (4 spaces) opens a nested list.
 - **AST is the runtime value:** The AST is lists, symbols, and values — there is no separate object layer, keeping the evaluator simple and making macros operate directly on plain AST lists.
-- **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/message/constructor calls.
+- **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/type-function/protocol-function/constructor calls.
 - **Static typing inspired by Elm:** Follow Elm for type design (`enum`, `Union`, `alias`, parameterized `type`, rank-1 erased generics).
 - **Immutable by default:** Bindings and values do not mutate in place; updates return new values. Intentional shared mutable state belongs in an explicit container (e.g. `Atom`/`Ref`).
 - **Internal evaluator enables macros:** Phase 1 macro expansion invokes Go's internal `evalRuntime` to execute `defmacro` bodies at expansion time; there is no runtime `eval` special form in user code, so compiled binaries never need to embed an interpreter.
 - **Core & stdlib implementation principles:**
   - **Use `?` for predicate checks** in Lisp style (e.g. `empty?`).
-  - **Prefer defining messages/functions in `lm` itself (`core/*.x`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `= (v.count) 0` in `core/vec.x` rather than in Go).
-  - **Keep the core minimal — ask "do we need it right now?":** Removing a message, function, or feature later is far harder than adding it later.
+  - **Prefer defining type/protocol functions in `lm` itself (`core/*.x`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `= (v.count) 0` in `core/vec.x` rather than in Go).
+  - **Keep the core minimal — ask "do we need it right now?":** Removing a type function, function, or feature later is far harder than adding it later.
 
 ---
 
@@ -37,7 +37,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   defn add [x y]
       + x y
   ```
-- **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn`, `msg`, or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`let`, `local`, `match`, `defn`, `msg`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
+- **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn` (top-level or inside `impl`) or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`let`, `local`, `match`, `defn`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
   - **Why:** Keeps `Environment.store`, `anno` signatures, higher-order functions, and future deep destructuring simple and unambiguous.
   - Trailing variadic `[..xs]` is supported.
   - For optional values, use the prelude `Option` enum (`None` / `(Some a)`) or an options `struct`.
@@ -84,8 +84,11 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   - **Closed `Expr` union & bare `Struct`:** `Expr` is `Union Nil Int Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct`, where bare `Struct` means an `Expr`-valued unnamed struct (`Struct.entries : (Fn [Struct] (List [Keyword Expr]))`). Nominal values never silently decay into `Struct` or `Expr`.
 - **Unified `type` and `alias`:** `type` handles concrete (`type UserId Int`) and parameterized (`type Tag [a] a`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Tree [a] (Union a (List (Tree a)))`).
 - **Compile-time `match` exhaustiveness & list destructuring:** Phase 2 verifies exhaustiveness statically for `enum` (all variants covered), `Union` (all union variants covered), `Bool` (`true` and `false` covered), and `List` (length coverage tracked across exact `(list ...)` / `'()` and trailing-spread `(list p1 ..rest)` clauses when prefix sub-patterns are exhaustive), and requires a catch-all (`_` / lowercase binding) or irrefutable pattern for open types (`Int`, `Str`, `Expr`, `(Vec T)`, `Struct`, existential protocols). Matching a bare generic `(Box b)` against an open existential protocol where type args cannot be inferred, or binding a payload variable `(Some x)` on a wildcard enum `(Option _)`, is rejected statically (use concrete `((Box Int) b)` or wildcard `_`). List destructuring uses Racket-style `(list p1 p2 ..rest)` (keeping `(List xs)` as whole-list type matching and `[...]` strictly for `Vec`), paired with quoted atom and empty-list patterns (`'sym`, `'..`, `'()`, and longhand `(quote ...)`). Non-empty quoted lists (`'(1 2)`) are rejected in favor of `(list 1 2)`.
-- **Keyword-keyed structs vs. dot-selector messages:**
-  Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector messages (`x.msg`):
+- **Keyword-keyed structs vs. dot-selector type & protocol functions (plus Phase 2→3 `ResolvedDots`):**
+  Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector type functions (`[<module>/]<Type>.<func>`, `<Protocol>.<func>`, and value-first sugar `val.func`):
+  - `impl Type` (`anno` + `defn`) and `impl Protocol Type` (`defn`) define type/protocol functions (the older `msg` keyword was removed).
+  - Value-position `val.func` (e.g. `let f xs.count`, `let add10 10.+`) binds an eager `PartialFn` (`(Fn [] Int)`, `(Fn [Int] Int)`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, and bare-indented 0-arg lines fuse directly without closure allocation.
+  - Phase 2 populates an immutable `ast.DotResolutionTable` (`ResolvedDots`) attached to the eval pass and to each `*ast.Fn`, caching live target hosts, built-in tags, live `*ast.Protocol` pointers, and concrete `ExactKey`/`DispatchKey` impl keys so Phase 3 skips `env.AllProtocols()` and frame-walking built-in lookups while staying REPL-safe (via `RemapLiveProtocols`) and macro-safe (invalidating shared AST pointers with divergent resolutions back to dynamic fallback).
   ```lisp
   struct User {:name Str :age Int}
   let user (User {:name "alice" :age 30})
@@ -97,7 +100,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   - **`(Vec T)` / `[...]`** is `lm`'s dynamically sized, immutable, O(1)-indexed collection with Clojure-aligned primitives (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` in `core/vec.x` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
   - **Planned fixed-size `(Array T N)`:** When fixed-size arrays are added (e.g. for buffers, matrices, and Go `[N]T` codegen), they will use `(Array T N)` (element type first, compile-time non-negative integer literal `N` or size variable `n` second, e.g. `(Array Int 3)`, `(Array a n)`):
     - Fixed-size arrays are strictly non-growable (`get`, `set`, `len`), zero-initialized to `N` zero-filled elements, and do not guard recursive `struct`/`type` cycles when `N > 0`.
-    - `Vec` will provide a `.to_array` message (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
+    - `Vec` will provide a `.to_array` type function (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
 
 ---
 
@@ -157,7 +160,7 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
   - **Line-leading exact `;;` doc comments** (chosen over in-body Python/Common Lisp strings because indentation turns in-body strings into 1-element lists and in-body strings cannot unify `protocol`, `struct`, `enum`, `type`, `alias`, and `let`; chosen over Go-style plain `;` comments so Lisp macros, `derive`, and `; TODO` notes stay unambiguous):
     - Consecutive `;;` lines at the same indent merge into a `DOC_COMMENT` token, stripping `;;` and at most one leading space per line.
     - Outside `{...}`, the parser lowers `DOC_COMMENT` to `(doc "...")` (a core special form in `ast.SpecialForms`) so macros can inspect/generate docs as plain lists; inside `{...}`, it attaches to the following `:keyword` field on `StructField.Doc` → `FieldType.Doc`.
-    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `InherentMethod`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`) and query/CLI tooling (`lm doc`, REPL inspection) are intentionally left for a follow-up pass.
+    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`) and query/CLI tooling (`lm doc`, REPL inspection) are intentionally left for a follow-up pass.
 
 ---
 
@@ -165,9 +168,9 @@ Core architectural decisions, trade-offs, and open TODOs behind `lm`. Read this 
 
 - **Directory-based modules & `<module>/<member>` qualification:** Resolved starting from the project root (directory containing `main.go`), e.g. `core` or `core/os`.
   - `import module/path` (`module/path/name`)
-  - `import module/path alias` (`alias/name`, `alias/Type.msg`, `alias/macro`)
+  - `import module/path alias` (`alias/name`, `alias/Type.fn`, `alias/macro`)
   - `import module/path [add sub]`
-  - Using `/` for module members keeps `.` strictly for messages (`val.msg`, `Type.msg`, `Protocol.msg`) and `:keyword` strictly for struct fields (`user :name`).
+  - Using `/` for module members keeps `.` strictly for type and protocol functions (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`user :name`).
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 
 ---

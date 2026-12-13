@@ -33,7 +33,7 @@ type BuiltinResultHandlers struct {
 //   - map       : (Fn [(Option a) (Fn [a] b)] (Option b))
 //   - and_then  : (Fn [(Option a) (Fn [a] (Option b))] (Option b))
 //   - ok_or     : (Fn [(Option a) e] (Result a e))
-func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*InherentMethod {
+func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinOptionHandlers
@@ -58,7 +58,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 		ReturnType: optOfB,
 	}
 
-	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Option." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -69,7 +69,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -77,7 +77,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 		}
 	}
 
-	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Option." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -88,7 +88,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -96,7 +96,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 		}
 	}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"some?": makeMethod("some?", &FnType{
 			TypeParams: []string{"a"},
 			Args:       []TypeAsserter{optOfA},
@@ -137,7 +137,7 @@ func NewBuiltinOptionMethods(handlers *BuiltinOptionHandlers) map[string]*Inhere
 //   - map       : (Fn [(Result t e) (Fn [t] u)] (Result u e))
 //   - and_then  : (Fn [(Result t e) (Fn [t] (Result u e))] (Result u e))
 //   - map_err   : (Fn [(Result t e) (Fn [e] f)] (Result t f))
-func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*InherentMethod {
+func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinResultHandlers
@@ -168,7 +168,7 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 		ReturnType: tvF,
 	}
 
-	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *InherentMethod {
+	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Result." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -179,7 +179,7 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -187,7 +187,7 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 		}
 	}
 
-	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *InherentMethod {
+	makeCtxMethod := func(name string, sig *FnType, fn BuiltInCtxFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Result." + name}
 		sig.Token = tok
 		var bi *BuiltIn
@@ -198,7 +198,7 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 				Type:      sig,
 			}
 		}
-		return &InherentMethod{
+		return &TypeFn{
 			Token:   tok,
 			Name:    name,
 			BuiltIn: bi,
@@ -206,7 +206,7 @@ func NewBuiltinResultMethods(handlers *BuiltinResultHandlers) map[string]*Inhere
 		}
 	}
 
-	return map[string]*InherentMethod{
+	return map[string]*TypeFn{
 		"ok?": makeMethod("ok?", &FnType{
 			TypeParams: []string{"t", "e"},
 			Args:       []TypeAsserter{resOfTE},

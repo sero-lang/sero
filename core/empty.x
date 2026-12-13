@@ -4,5 +4,5 @@ protocol Empty [a]
     anno empty? [a] Bool
 
 impl Empty Bytes
-    msg empty? [b]
+    defn empty? [b]
         = (b.count) 0

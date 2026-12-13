@@ -6,7 +6,7 @@
 |---|---|
 | `+` | `(Fn [..Int] Int)` — integer addition |
 | `Eq` | Built-in `protocol Eq [a]` declaring `anno = [a a] Bool`, pre-implemented for `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (Eq a)`, `(Vec a) where (Eq a)`, unnamed `Struct`, prelude `(Option a) where (Eq a)`, `(Result t e) where (Eq t) (Eq e)`, `Utf8Error`, `Expr`, and unions whose variants satisfy `Eq`; extensible via `impl Eq MyType` or `derive [Eq]` |
-| `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, message `x.= y`, bound `1.=`, unbound `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
+| `=` | `(Fn [a a ..a] Bool where (Eq a))` — variadic (2+-arg) constrained polymorphic equality delegating pairwise to `Eq.=` (`= 1 1 1`, dot call `x.= y`, partial `1.=`, qualified `Int.=` / `Eq.=`, and passing `=` to 2+-arg or variadic higher-order functions) |
 | `ToStr` | Built-in `protocol ToStr [a]` declaring `anno to_str [a] Str`, pre-implemented for `Int`, `Str` (identity / unquoted), `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a) where (ToStr a)`, `(Vec a) where (ToStr a)`, unnamed `Struct`, prelude `(Option a) where (ToStr a)`, `(Result t e) where (ToStr t) (ToStr e)`, `Utf8Error`, `Expr`, and unions whose variants satisfy `ToStr`; extensible via `impl ToStr MyType` or `derive [ToStr]` (`x.to_str`, `ToStr.to_str`) |
 | `List.count` | `(Fn [(List a)] Int)` — number of elements in a list (`xs.count`) |
 | `List.nth` | `(Fn [(List a) Int] (Option a))` — indexed lookup (`xs.nth i`; `None` if out of bounds) |
@@ -54,21 +54,21 @@
 | `Bytes.index_of` | `(Fn [Bytes Bytes] (Option Int))` — byte offset of first matching subsequence (`None` if absent) |
 | `Bytes.to_utf8` | `(Fn [Bytes] (Result Str Utf8Error))` — strict UTF-8 decoding returning `Utf8Error` (`:offset`, `.message`) on invalid bytes |
 | `Bytes.to_utf8_lossy` | `(Fn [Bytes] Str)` — UTF-8 decoding replacing invalid bytes with `U+FFFD` |
-| `Utf8Error` / `Utf8Error.message` | Built-in prelude `struct Utf8Error {:offset Int}` with inherent `message : (Fn [Utf8Error] Str)` |
-| `Int.+` / `-` / `*` | `(Fn [Int Int] Int)` — binary integer addition, subtraction, and multiplication messages (`a.+ b`, `a.- b`, `a.* b`) |
+| `Utf8Error` / `Utf8Error.message` | Built-in prelude `struct Utf8Error {:offset Int}` with type function `message : (Fn [Utf8Error] Str)` |
+| `Int.+` / `-` / `*` | `(Fn [Int Int] Int)` — binary integer addition, subtraction, and multiplication type functions (`a.+ b`, `a.- b`, `a.* b`) |
 | `Int.quot` / `rem` / `mod` | `(Fn [Int Int] (Option Int))` — integer division truncating toward zero (`quot`), dividend-sign remainder (`rem`), and divisor-sign modulus (`mod`); returns `None` on divide-by-zero |
-| `Int.<` / `<=` / `>` / `>=` | `(Fn [Int Int] Bool)` — integer ordering comparison messages (`a.< b`, etc.) |
+| `Int.<` / `<=` / `>` / `>=` | `(Fn [Int Int] Bool)` — integer ordering comparison type functions (`a.< b`, etc.) |
 | `Int.abs` / `neg` | `(Fn [Int] Int)` — absolute value and unary negation (`(5.neg).abs`, `5.neg`) |
-| `Bool.not` | `(Fn [Bool] Bool)` — boolean negation message (`flag.not`, `(v.empty?).not`) |
+| `Bool.not` | `(Fn [Bool] Bool)` — boolean negation type function (`flag.not`, `(v.empty?).not`) |
 | `Symbol.name` / `Keyword.name` | `(Fn [Symbol] Str)` / `(Fn [Keyword] Str)` — string name of a symbol or keyword (`Keyword.name` strips the leading `:`) |
 | `Struct.entries` / `count` | `(Fn [Struct] (List [Keyword Expr]))` / `(Fn [Struct] Int)` — sorted `[key value]` pairs and field count of an unnamed `Struct` (separate from `:entries`/`:count` field access; not inherited by nominal `struct`s) |
 | `Symbol` / `Keyword` / `Struct` | Type constructors also accept `Str` (`(Symbol "Foo")`, `(Keyword "dry_run")`) and `(List [Keyword Expr])` (`(Struct pairs)`) for dynamic AST construction in macros |
 | `source_loc` | `(Fn [Expr] {:line Int :col Int})` — source `{:line :col}` of an AST node's token (unwrapping `INDENT` and synthetic lists to their head element; commonly used with `&form` inside `defmacro`) |
 | `gensym` | `(Fn [Str] Symbol)` — generate a unique lowercase-initial symbol for macro hygiene (`(gensym "opts")`) |
 | `Option` / `None` / `Some` | Built-in prelude `enum Option [a]` with variants `None` and `Some a` |
-| `Option.some?` / `none?` / `unwrap_or` / `map` / `and_then` / `ok_or` | Built-in inherent messages on `Option` (`some?`, `none?`, `unwrap_or`, `map : [(Option a) (Fn [a] b)] (Option b)`, `and_then : [(Option a) (Fn [a] (Option b))] (Option b)`, `ok_or : [(Option a) e] (Result a e)`) |
+| `Option.some?` / `none?` / `unwrap_or` / `map` / `and_then` / `ok_or` | Built-in type functions on `Option` (`some?`, `none?`, `unwrap_or`, `map : [(Option a) (Fn [a] b)] (Option b)`, `and_then : [(Option a) (Fn [a] (Option b))] (Option b)`, `ok_or : [(Option a) e] (Result a e)`) |
 | `Result` / `Ok` / `Error` | Built-in prelude `enum Result [t e]` with variants `Ok t` and `Error e` |
-| `Result.ok?` / `error?` / `unwrap_or` / `map` / `and_then` / `map_err` | Built-in inherent messages on `Result` (`ok?`, `error?`, `unwrap_or`, `map : [(Result t e) (Fn [t] u)] (Result u e)`, `and_then : [(Result t e) (Fn [t] (Result u e))] (Result u e)`, `map_err : [(Result t e) (Fn [e] f)] (Result t f)`) |
+| `Result.ok?` / `error?` / `unwrap_or` / `map` / `and_then` / `map_err` | Built-in type functions on `Result` (`ok?`, `error?`, `unwrap_or`, `map : [(Result t e) (Fn [t] u)] (Result u e)`, `and_then : [(Result t e) (Fn [t] (Result u e))] (Result u e)`, `map_err : [(Result t e) (Fn [e] f)] (Result t f)`) |
 | `Expr` | Closed S-expression union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct` |
 
 ## Auto-Imported from `core/` in the REPL
@@ -93,9 +93,9 @@ Import explicitly via `import core/testing [...]` ([core/testing/testing.x](../.
 | Name | Signature / Purpose |
 |---|---|
 | `Failure` | `struct Failure {:msg Str :line Int :col Int}` (with `Eq`, `ToStr` impls) — structured assertion failure with call-site location |
-| `Check` | Nominal wrapper `type Check (List Failure)` (empty = pass, non-empty = failures); inherent messages `passed?`, `failures`, `messages` |
+| `Check` | Nominal wrapper `type Check (List Failure)` (empty = pass, non-empty = failures); type functions `passed?`, `failures`, `messages` |
 | `TestCase` / `Suite` / `Test` | Pure test tree types (`alias Test (Union TestCase Suite)`) with lazy `(Fn [] Check)` thunks |
-| `CaseResult` / `Summary` | Result types returned by `run` / `report`; inherent messages `CaseResult.passed?`, `CaseResult.messages`, `Summary.ok?` |
+| `CaseResult` / `Summary` | Result types returned by `run` / `report`; type functions `CaseResult.passed?`, `CaseResult.messages`, `Summary.ok?` |
 | `pass` / `fail` | `pass : (Fn [] Check)` and `defmacro fail [msg]` (recording call-site `:line`/`:col`; underlying `fail_at : (Fn [Str Int Int] Check)`) |
 | `eq` / `neq` | Assertion macros recording call-site `:line`/`:col` (`actual` then `expected`/`unexpected`; underlying `eq_at` / `neq_at : (Fn [a a Int Int] Check where (Eq a) (ToStr a))`) |
 | `ok` / `is_false` | Boolean assertion macros recording call-site `:line`/`:col` (underlying `ok_at` / `is_false_at : (Fn [Bool Int Int] Check)`) |
@@ -114,7 +114,7 @@ Import explicitly via `import core/cmd [...]` ([core/cmd/cmd.x](../../core/cmd/c
 |---|---|
 | `Stdin` | `enum Stdin [c]` (`Default`, `Inherit`, `Null`, `FromBytes Bytes`, `FromPipe c`, with `Eq`, `ToStr` impls) — standard input source for a `Command` stage (`Default` inherits parent stdin in `.exec` and uses `/dev/null` in `.run`) |
 | `Command` | `struct Command {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin (Stdin Command) :timeout_ms (Option Int) :allow_nonzero Bool}` (with `Eq`, `ToStr` impls); configure fields via `:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `:allow_nonzero`, append with `push_arg`, `push_args`, `push_env`, set stdin with `stdin_bytes`/`stdin_str`, chain OS pipes with `pipe : [Command Command] Command`, capture silently with `run : [Command] (Result Output ExecError)`, or stream live with `exec : [Command] (Result Nil ExecError)` |
-| `Output` | `struct Output {:code Int :stdout Bytes :stderr Bytes}` (with `Eq`, `ToStr` impls); bound message `ok? : [Output] Bool` (`= (o :code) 0`). In multi-stage `.run` pipelines, `:stderr` concatenates each stage's stderr in stage order |
+| `Output` | `struct Output {:code Int :stdout Bytes :stderr Bytes}` (with `Eq`, `ToStr` impls); type function `ok? : [Output] Bool` (`= (o :code) 0`). In multi-stage `.run` pipelines, `:stderr` concatenates each stage's stderr in stage order |
 | `ExecError` | `enum ExecError` (`Exit Str Output`, `NotFound Str`, `PermissionDenied Str`, `Timeout Output`, `Invalid Str`, `OsError Str`, with `Eq`, `ToStr` impls) + `ExecError.message : (Fn [ExecError] Str)`. Non-zero exits fail fast with `(Error (Exit prog output))` (with `pipefail` and downstream-closed `SIGPIPE` exemption; opt out per stage via `:allow_nonzero true`) |
 | `command` | `(Fn [Str (Vec Str)] Command)` — construct a `Command` ready for chaining via `->` (`:dir`, `:clear_env`, `:stdin`, `:timeout_ms`, `:allow_nonzero`, `.stdin_str`, `.stdin_bytes`, `.push_arg`, `.push_args`, `.push_env`, `.pipe`, `.run`, `.exec`) |
 | `run` | `(Fn [Str (Vec Str)] (Result Output ExecError))` — shorthand for `(command prog args).run` (silent capture) |
@@ -138,8 +138,8 @@ Import explicitly via `import core/cli [...]` ([core/cli/cli.x](../../core/cli/c
 
 | Name | Signature / Purpose |
 |---|---|
-| `Flags` | Nominal `type Flags (Vec Str)` (with `Eq`, `ToStr`, `Empty` impls) — bare flags only; inherent messages `has? : [Flags Str] Bool`, `count : [Flags Str] Int`, `all : [Flags] (Vec Str)` |
-| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `ToStr`, `Empty` impls) — key-value options only; inherent messages `get : [Kwargs Str] (Option Str)` (last value wins, `None` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
+| `Flags` | Nominal `type Flags (Vec Str)` (with `Eq`, `ToStr`, `Empty` impls) — bare flags only; type functions `has? : [Flags Str] Bool`, `count : [Flags Str] Int`, `all : [Flags] (Vec Str)` |
+| `Kwargs` | Nominal `type Kwargs (Vec [Str Str])` (with `Eq`, `ToStr`, `Empty` impls) — key-value options only; type functions `get : [Kwargs Str] (Option Str)` (last value wins, `None` when absent), `get_all : [Kwargs Str] (Vec Str)`, `keys : [Kwargs] (Vec Str)` (unique in first-seen order), `entries : [Kwargs] (Vec [Str Str])` |
 | `ParsedArgs` | `struct ParsedArgs {:args (Vec Str) :flags Flags :kwargs Kwargs}` (with `Eq`, `ToStr` impls) |
 | `parse_args` | `(Fn [(Vec Str)] ParsedArgs)` — pure parser for any raw argument vector |
 | `args` | `(Fn [] (Vec Str))` — parsed positional arguments from `(os/args)` |
@@ -169,9 +169,9 @@ Import explicitly via `import core/conc [...]` ([core/conc/conc.x](../../core/co
 
 | Name | Signature / Purpose |
 |---|---|
-| `Scope` | Built-in parameterized type `(Scope e)` — structured concurrency scope handle; inherent messages `Scope.spawn : (Fn [(Scope e) (Fn [] (Result a e))] (Task a))` and `Scope.cancel : (Fn [(Scope e)] Nil)` |
-| `Task` | Built-in parameterized type `(Task a)` — handle to a spawned task; inherent message `Task.await : (Fn [(Task a)] a)` |
-| `Chan` | Built-in parameterized type `(Chan a)` — safe typed channel constructed via `((Chan T) cap)` or bidirectional `(chan cap)` (`0` = unbuffered, `> 0` = bounded); inherent messages `Chan.send : (Fn [(Chan a) a] (Result Nil SendError))`, `Chan.recv : (Fn [(Chan a)] (Option a))`, `Chan.close : (Fn [(Chan a)] Nil)` (idempotent) |
+| `Scope` | Built-in parameterized type `(Scope e)` — structured concurrency scope handle; type functions `Scope.spawn : (Fn [(Scope e) (Fn [] (Result a e))] (Task a))` and `Scope.cancel : (Fn [(Scope e)] Nil)` |
+| `Task` | Built-in parameterized type `(Task a)` — handle to a spawned task; type function `Task.await : (Fn [(Task a)] a)` |
+| `Chan` | Built-in parameterized type `(Chan a)` — safe typed channel constructed via `((Chan T) cap)` or bidirectional `(chan cap)` (`0` = unbuffered, `> 0` = bounded); type functions `Chan.send : (Fn [(Chan a) a] (Result Nil SendError))`, `Chan.recv : (Fn [(Chan a)] (Option a))`, `Chan.close : (Fn [(Chan a)] Nil)` (idempotent) |
 | `SelectCase` | Built-in parameterized type `(SelectCase r)` — select arm constructed by `on_recv` / `on_send` / `on_after` |
 | `SendError` / `ChannelClosed` | Built-in `enum SendError` (with `Eq`, `ToStr`) with variant `ChannelClosed` returned by `Chan.send` on a closed channel |
 | `TimeoutError` / `TimedOut` / `Failed` | Built-in `enum TimeoutError [e]` (with `Eq where (Eq e)` and `ToStr where (ToStr e)`) with variants `TimedOut` and `Failed e`, returned by timed scopes and `timeout` |

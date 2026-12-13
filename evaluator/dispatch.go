@@ -86,7 +86,7 @@ func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.
 			}
 		}
 
-		res, err := evalRuntime(fn.Body, callEnv, nil, tc, true)
+		res, err := evalRuntime(fn.Body, callEnv, nil, tc, fn.ResolvedDots, true)
 		if err != nil {
 			return nil, err
 		}
@@ -225,8 +225,8 @@ func applyCallable(callee ast.Node, evaledArgs []ast.Node, callTok *tokens.Token
 		return applyBuiltIn(c, evaledArgs, callTok, env, tc)
 	case *ast.ProtocolFn:
 		return applyProtocolFn(c, evaledArgs, callTok, env, tc, false)
-	case *ast.BoundMethod:
-		return applyBoundMethod(c, evaledArgs, callTok, env, tc, false)
+	case *ast.PartialFn:
+		return applyPartialFn(c, evaledArgs, callTok, env, tc, false)
 	case *ast.EnumConstructor:
 		if len(evaledArgs) != len(c.Variant.Payloads) {
 			return nil, &EvalError{

@@ -220,11 +220,11 @@ protocol Printable [a]
     anno show [a] Str
 
 impl Printable Int
-    msg show [n]
+    defn show [n]
         n.to_str
 
 impl Printable Str
-    msg show [s]
+    defn show [s]
         s
 `
 	p := parser.NewParser(setup)
