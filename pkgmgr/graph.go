@@ -15,6 +15,15 @@ type ManifestSource interface {
 	LoadRemoteManifest(canonicalPath, gitURL, version, rev string) (manifest *Manifest, dir string, err error)
 }
 
+// versionSeeder is an optional interface a ManifestSource may implement to seed
+// initial MVS version floors from an existing lockfile so diamond dependencies
+// converge in one pass without fetching intermediate lower versions. Any seeded
+// floor above the active graph's true maximum is still pruned by the stale-floor
+// pass and validated strictly against the source.
+type versionSeeder interface {
+	SeedVersions() map[string]Semver
+}
+
 // ResolveOptions configures dependency graph resolution.
 type ResolveOptions struct {
 	// IncludeDevDeps activates the root package's dev_deps (used by sero test,
@@ -152,6 +161,11 @@ func ResolveGraph(rootDir string, rootManifest *Manifest, opts ResolveOptions) (
 	// upgrades stores the highest semver floor discovered per canonical path across
 	// fixed-point iterations so MVS upgrades monotonically and prunes stale edges.
 	upgrades := make(map[string]Semver)
+	if seeder, ok := opts.RemoteSource.(versionSeeder); ok {
+		for canon, v := range seeder.SeedVersions() {
+			upgrades[canon] = v
+		}
+	}
 
 	for iter := 0; iter < maxMVSIterations; iter++ {
 		upgraded := false

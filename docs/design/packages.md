@@ -1,6 +1,6 @@
 # Sero Package Management & Module Resolution Design
 
-**Status:** Proposed (Design approved; ready for staged implementation).
+**Status:** Implemented (Stages 1–4 complete).
 
 This document specifies Sero's package system (`pkg.xdn` / `pkg.lock.xdn`), git-backed dependency distribution, Minimal Version Selection (MVS), offline-first execution, import/relative-module resolution, package-scoped visibility and protocol coherence, and the `sero pkg` CLI. It supersedes the earlier `lm.mod` / `lm.sum` sketch in [web-core.md](web-core.md).
 

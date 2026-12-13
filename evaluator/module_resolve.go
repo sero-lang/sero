@@ -33,20 +33,9 @@ type resolvedModuleTarget struct {
 }
 
 // OfflineManifestSourceFactory builds a strictly offline ManifestSource for
-// LoadProjectGraph (Stage 4 overrides this with the lockfile + verified cache reader).
-var OfflineManifestSourceFactory func(pkgRoot string) pkgmgr.ManifestSource = func(pkgRoot string) pkgmgr.ManifestSource {
-	return offlineUnfetchedSource{}
-}
-
-type offlineUnfetchedSource struct{}
-
-func (offlineUnfetchedSource) LoadRemoteManifest(canonicalPath, gitURL, version, rev string) (*pkgmgr.Manifest, string, error) {
-	ref := version
-	if ref == "" {
-		ref = rev
-	}
-	return nil, "", fmt.Errorf("remote package %q (%s) is not available offline; run 'sero pkg sync'", canonicalPath, ref)
-}
+// LoadProjectGraph, validating remote dependencies against pkg.lock.xdn and
+// SHA-256 verified trees in the global cache.
+var OfflineManifestSourceFactory func(pkgRoot string) pkgmgr.ManifestSource = pkgmgr.NewOfflineManifestSource
 
 // LoadProjectGraph locates the nearest pkg.xdn walking up from startDir and
 // resolves the project's dependency graph strictly offline. Returns (nil, "", nil)

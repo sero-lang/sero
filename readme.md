@@ -29,9 +29,15 @@ go build -o sero main.go        # or: lake build
 # Run Go tests
 go test ./...                   # or: lake test
 
-# Run a sero source file directly or via `sero run` (trailing args passed verbatim to core/os/args)
+# Run a sero source file directly or via `sero run` (or omit the file to run `pkg.xdn`'s `main`)
 go run main.go run path/to/app.sr --port 8080
+go run main.go run -- --port 8080
 go run main.go path/to/script.sr --port 8080
+
+# Manage packages and dependencies (`pkg.xdn` / `pkg.lock.xdn`)
+go run main.go pkg init github.com/alice/my_app
+go run main.go pkg add web github.com/bob/sero-web@v0.2.1
+go run main.go pkg sync
 
 # Run self-hosted sero tests (*_test.sr)
 go run main.go test [-v] [-run regexp] [paths...]
@@ -92,8 +98,9 @@ Once `sero` is on your `PATH`, you can run it from anywhere:
 ```bash
 sero                           # interactive multi-line REPL
 sero script.sr arg1 arg2       # run a script directly
-sero run script.sr arg1 arg2   # explicit run subcommand
+sero run script.sr arg1 arg2   # explicit run subcommand (or `sero run` for pkg.xdn main)
 sero test                      # run *_test.sr suites in the current directory
+sero pkg sync                  # resolve MVS dependencies and update pkg.lock.xdn
 ```
 
 Executable scripts with a shebang also work from any directory:
@@ -121,7 +128,7 @@ println "hello from standalone sero"
 | [6. Structs](docs/lang/06-structs.md) | Nominal `struct` & unnamed `{...}`, `:keyword` get/set, zero-value defaults, `derive [Eq ToStr]` |
 | [7. Pattern Matching](docs/lang/07-pattern-matching.md) | `match` literals, quoted `'sym`/`'..`/`'()`, `enum` variants, exhaustiveness checking, typed/union bindings, list/vector/struct destructuring |
 | [8. Quoting & Macros](docs/lang/08-quoting-and-macros.md) | `quote`, `'`, quasiquote `` ` `` / `~` / `~..`, `defmacro` |
-| [9. Modules](docs/lang/09-modules.md) | Directory-based `import`, aliases, selective exports |
+| [9. Modules & Packages](docs/lang/09-modules.md) | Directory-based `import`, final-segment bindings, relative imports, `pkg.xdn`/`pkg.lock.xdn`, MVS, `sero pkg`, `internal/` visibility, coherence & orphan rules |
 | [10. Built-in Reference](docs/lang/10-builtins.md) | `LoadBuiltins` functions, `Eq`/`=`, `ToStr`/`format`, `Vec`/`List`/`Str` type functions, REPL auto-imports (`core/`), stdlib modules (`core/io`, `core/os`, ...) |
 | [11. Concurrency](docs/lang/11-concurrency.md) | Structured concurrency (`core/conc`: `scope`/`spawn`/`.await`), safe `(Chan a)`, `select`, `ensure`, combinators (`pmap`, `first_ok`, `race`, `settle`, `timeout`, `retry`) |
 

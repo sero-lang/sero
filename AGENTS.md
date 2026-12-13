@@ -37,7 +37,7 @@ source → lexer → parser → (do ...) AST
 | `tokens/` | Token type constants and `Token{Type, Line, Col, Literal, FilePath}` |
 | `lexer/` | Byte lexer: 4-space indents → `INDENT`, `,` continuation/grouping, `;` comments |
 | `parser/` | Tokens → `ast.List` wrapped in `(do ...)`; indent levels become lists |
-| `pkgmgr/` | XDN manifest (`pkg.xdn`) & lockfile (`pkg.lock.xdn`) parser/formatter, root/`core/` discovery, semver, MVS package graph resolver |
+| `pkgmgr/` | XDN manifest (`pkg.xdn`) & lockfile (`pkg.lock.xdn`) parser/formatter, root/`core/` discovery, semver, MVS resolver, git fetcher/cache, SHA-256 offline verification, `sero pkg` CLI |
 | `ast/` | AST nodes **and** runtime values **and** type asserters; `Environment`, `Module`, protocols, assignability |
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
