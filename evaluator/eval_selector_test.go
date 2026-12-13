@@ -174,23 +174,14 @@ let u (User {:name "alice"})
 }
 
 func TestSelectorCrossModuleMessages(t *testing.T) {
-	root, err := GetProjectRoot()
-	require.NoError(t, err)
+	tmpRoot := t.TempDir()
+	protoModName := "proto_mod"
+	protoDir := filepath.Join(tmpRoot, protoModName)
+	require.NoError(t, os.MkdirAll(protoDir, 0o755))
 
-	protoDir, err := os.MkdirTemp(root, "tmp_proto_mod_*")
-	require.NoError(t, err)
-	protoModName := filepath.Base(protoDir)
-
-	modelDir, err := os.MkdirTemp(root, "tmp_model_mod_*")
-	require.NoError(t, err)
-	modelModName := filepath.Base(modelDir)
-
-	t.Cleanup(func() {
-		delete(moduleRegistery, protoModName)
-		delete(moduleRegistery, modelModName)
-		_ = os.RemoveAll(protoDir)
-		_ = os.RemoveAll(modelDir)
-	})
+	modelModName := "model_mod"
+	modelDir := filepath.Join(tmpRoot, modelModName)
+	require.NoError(t, os.MkdirAll(modelDir, 0o755))
 
 	protoSrc := `protocol Printable [a]
     anno show [a] Str
@@ -199,7 +190,7 @@ impl Printable Int
     defn show [n]
         "Int#".concat (n.to_str)
 `
-	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.sr"), []byte(protoSrc), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(protoDir, "printable.sr"), []byte(protoSrc), 0o644))
 
 	modelSrc := `import ` + protoModName + ` [Printable]
 
@@ -229,11 +220,13 @@ anno make_user [Str] User
 defn make_user [name]
     User {:name name}
 `
-	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "user.sr"), []byte(modelSrc), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(modelDir, "user.sr"), []byte(modelSrc), 0o644))
 
-	t.Run("importing only [User] carries inherent and protocol messages without importing Printable", func(t *testing.T) {
-		env := setupTestEnv(t)
-		code := `
+	WithIsolatedModules(func() {
+		WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
+			t.Run("importing only [User] carries inherent and protocol messages without importing Printable", func(t *testing.T) {
+				env := setupTestEnv(t)
+				code := `
 import ` + modelModName + ` [User]
 
 anno map [(Fn [a] b) (List a)] (List b)
@@ -249,14 +242,14 @@ let u2 (User {:name "bob"})
 let shown (map User.show (list u1 u2))
 " | ".join [(u1.greet "hi") (u1.show) (shown.to_str)]
 `
-		val, err := evalTestCode(t, env, nil, code)
-		require.NoError(t, err)
-		assert.Equal(t, "hi alice | User:alice | ( User:alice User:bob )", val.String())
-	})
+				val, err := evalTestCode(t, env, nil, code)
+				require.NoError(t, err)
+				assert.Equal(t, "hi alice | User:alice | ( User:alice User:bob )", val.String())
+			})
 
-	t.Run("aliased module qualifier mod/name for types, constructors, enum variants, functions, macros, match patterns, and messages", func(t *testing.T) {
-		env := setupTestEnv(t)
-		code := `
+			t.Run("aliased module qualifier mod/name for types, constructors, enum variants, functions, macros, match patterns, and messages", func(t *testing.T) {
+				env := setupTestEnv(t)
+				code := `
 import core c
 import ` + protoModName + ` p
 import ` + modelModName + ` m
@@ -280,8 +273,10 @@ let b (m/Box {:val u})
 let piped (c/-> 10 (.+ 5))
 "|".join [(read_user u) ((b :val).show) ((b.get).show) (m/User.greet u "yo") (42.show) (p/Printable.show 7) (describe_shape m/Point) (describe_shape (m/Circle 9)) (piped.to_str)]
 `
-		val, err := evalTestCode(t, env, nil, code)
-		require.NoError(t, err)
-		assert.Equal(t, "alice|User:alice|User:alice|yo alice|Int#42|Int#7|pt|r=9|15", val.String())
+				val, err := evalTestCode(t, env, nil, code)
+				require.NoError(t, err)
+				assert.Equal(t, "alice|User:alice|User:alice|yo alice|Int#42|Int#7|pt|r=9|15", val.String())
+			})
+		})
 	})
 }

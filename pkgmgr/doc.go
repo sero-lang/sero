@@ -1,0 +1,23 @@
+// Package pkgmgr implements Sero's package manifest (pkg.xdn), lockfile
+// (pkg.lock.xdn), project/core root discovery, semver parsing, and Go-style
+// Minimal Version Selection (MVS) dependency graph resolution.
+//
+// Manifests and lockfiles use XDN (Expressive Data Notation, .xdn), parsed
+// directly by parser.NewParser as pure AST data without evaluation.
+//
+// File map:
+//
+//	doc.go            package overview and file map
+//	root.go           FindPackageRoot, FindCoreDiskDir, CacheRoot, git URL & canonical path helpers
+//	semver.go         Semver parsing/comparison, commit rev & SHA-256 validation
+//	xdn.go            shared XDN parser wrapper, location errors, and string formatting helpers
+//	manifest.go       Manifest/DepSpec/ReplaceRule types, XDN parser, validator, canonical formatter
+//	lockfile.go       Lockfile/LockedPackage types, XDN parser, validator, canonical formatter
+//	graph.go          ResolveGraph: fixed-point MVS traversal and PackageGraph assembly
+//	mvs.go            replace table, root rev pins, selection merging, and package cycle detection
+//	root_test.go      tests for root discovery, core override, cache root, URL canonicalization
+//	semver_test.go    tests for semver parsing, precedence, major-series compatibility, rev/sha checks
+//	manifest_test.go  tests for pkg.xdn parsing, validation, local dir collisions, formatter round-trips
+//	lockfile_test.go  tests for pkg.lock.xdn parsing, validation, formatter round-trips
+//	graph_test.go     tests for MVS diamonds, upgrades/pruning, major/rev conflicts, replace, :path, dev_deps, cycles
+package pkgmgr

@@ -160,25 +160,24 @@ defn make_sum3 [a]
 	})
 
 	t.Run("imported module function lexically captures sibling-file helper without importing it", func(t *testing.T) {
-		root, err := GetProjectRoot()
-		require.NoError(t, err)
-		modDir, err := os.MkdirTemp(root, "tmp_lex_mod_*")
-		require.NoError(t, err)
-		modName := filepath.Base(modDir)
-		t.Cleanup(func() {
-			delete(moduleRegistery, modName)
-			_ = os.RemoveAll(modDir)
-		})
+		tmpRoot := t.TempDir()
+		modName := "lex_mod"
+		modDir := filepath.Join(tmpRoot, modName)
+		require.NoError(t, os.MkdirAll(modDir, 0o755))
 
 		helperFile := filepath.Join(modDir, "a_helper.sr")
 		apiFile := filepath.Join(modDir, "b_api.sr")
-		require.NoError(t, os.WriteFile(helperFile, []byte("let secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0644))
-		require.NoError(t, os.WriteFile(apiFile, []byte("anno public_calc [Int] Int\ndefn public_calc [n]\n    helper_inc n\n"), 0644))
+		require.NoError(t, os.WriteFile(helperFile, []byte("let secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0o644))
+		require.NoError(t, os.WriteFile(apiFile, []byte("anno public_calc [Int] Int\ndefn public_calc [n]\n    helper_inc n\n"), 0o644))
 
-		env := setupTestEnv(t)
-		code := "import " + modName + " [public_calc]\nlet secret_base 9999\npublic_calc 2\n"
-		val, err := evalTestCode(t, env, nil, code)
-		require.NoError(t, err)
-		assert.Equal(t, "42", val.String())
+		WithIsolatedModules(func() {
+			WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
+				env := setupTestEnv(t)
+				code := "import " + modName + " [public_calc]\nlet secret_base 9999\npublic_calc 2\n"
+				val, err := evalTestCode(t, env, nil, code)
+				require.NoError(t, err)
+				assert.Equal(t, "42", val.String())
+			})
+		})
 	})
 }

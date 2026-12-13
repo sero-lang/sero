@@ -111,16 +111,10 @@ sum 1 2`
 }
 
 func TestModuleMacroHygienicHelperSplicing(t *testing.T) {
-	root, err := GetProjectRoot()
-	require.NoError(t, err)
-
+	tmpRoot := t.TempDir()
 	modName := "_tmp_macro_hygiene_mod"
-	modDir := filepath.Join(root, modName)
+	modDir := filepath.Join(tmpRoot, modName)
 	require.NoError(t, os.MkdirAll(modDir, 0o755))
-	defer func() {
-		delete(moduleRegistery, modName)
-		_ = os.RemoveAll(modDir)
-	}()
 
 	modSrc := `
 anno wrap_pair [Str (Fn [] Int)] Str
@@ -132,10 +126,12 @@ defmacro named_num [label first ..rest]
 `
 	require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.sr"), []byte(modSrc), 0o644))
 
-	t.Run("splices module helper without caller importing it and resists shadowing", func(t *testing.T) {
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		code := `
+	WithIsolatedModules(func() {
+		WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
+			t.Run("splices module helper without caller importing it and resists shadowing", func(t *testing.T) {
+				env := ast.NewEnvironment()
+				mustLoadBuiltins(t, env)
+				code := `
 import _tmp_macro_hygiene_mod [named_num]
 
 let wrap_pair "shadowed"
@@ -144,23 +140,25 @@ named_num "sum"
     let b 22
     + a b
 `
-		val, err := evalTestCode(t, env, nil, code)
-		require.NoError(t, err)
-		assert.Equal(t, "sum=42", val.String())
-	})
+				val, err := evalTestCode(t, env, nil, code)
+				require.NoError(t, err)
+				assert.Equal(t, "sum=42", val.String())
+			})
 
-	t.Run("static type error on spliced module helper reports helper name", func(t *testing.T) {
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		code := `
+			t.Run("static type error on spliced module helper reports helper name", func(t *testing.T) {
+				env := ast.NewEnvironment()
+				mustLoadBuiltins(t, env)
+				code := `
 import _tmp_macro_hygiene_mod [named_num]
 
 named_num "bad"
     "not-an-int"
 `
-		_, err := evalTestCode(t, env, nil, code)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "wrap_pair: argument 2: expected (Fn [] Int), got (Fn [] Str)")
+				_, err := evalTestCode(t, env, nil, code)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "wrap_pair: argument 2: expected (Fn [] Int), got (Fn [] Str)")
+			})
+		})
 	})
 }
 

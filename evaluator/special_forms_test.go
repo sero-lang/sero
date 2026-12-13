@@ -4,6 +4,7 @@ import (
 	goast "go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -14,14 +15,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func findRepoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("could not locate go.mod repo root")
+		}
+		dir = parent
+	}
+}
+
 // extractTokenLiteralSwitchCases parses Go source at relPath, locates funcName,
 // and returns the sorted list of string case literals from its
 // `switch sym.TokenLiteral()` statement.
 func extractTokenLiteralSwitchCases(t *testing.T, relPath, funcName string) []string {
 	t.Helper()
 
-	root, err := GetProjectRoot()
-	require.NoError(t, err)
+	root := findRepoRoot(t)
 	fullPath := filepath.Join(root, relPath)
 
 	fset := token.NewFileSet()

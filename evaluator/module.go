@@ -11,6 +11,7 @@ import (
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/core"
 	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/pkgmgr"
 )
 
 // NativeModulePreloader injects module-private native bindings into a module's
@@ -45,27 +46,10 @@ func RegisterNativeModulePreloader(moduleName string, fn NativeModulePreloader) 
 	moduleMu.Unlock()
 }
 
-// GetProjectRoot walks up from the current working directory until it finds main.go.
-// LoadModule resolves all module directories relative to this root.
+// GetProjectRoot walks up from the current working directory until it finds pkg.xdn.
+// Returns ("", nil) when no pkg.xdn exists (standalone script mode).
 func GetProjectRoot() (string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", err
-	}
-
-	for {
-		mainGoPath := filepath.Join(dir, "main.go")
-		if _, err := os.Stat(mainGoPath); err == nil {
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			// Reached root directory
-			break
-		}
-		dir = parent
-	}
-	return "", nil
+	return pkgmgr.FindPackageRoot("")
 }
 
 // WithIsolatedModules runs fn against a fresh temporary module cache and restores
@@ -152,12 +136,15 @@ func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
 	isCore := moduleName == "core" || strings.HasPrefix(moduleName, "core/")
 
 	if isCore {
-		projectRoot, err := GetProjectRoot()
+		coreDir, err := pkgmgr.FindCoreDiskDir("")
 		if err != nil {
 			return nil, err
 		}
-		if projectRoot != "" {
-			diskDir := filepath.Join(projectRoot, moduleName)
+		if coreDir != "" {
+			diskDir := coreDir
+			if strings.HasPrefix(moduleName, "core/") {
+				diskDir = filepath.Join(coreDir, strings.TrimPrefix(moduleName, "core/"))
+			}
 			if sources, diskErr := readDiskModuleFiles(diskDir); diskErr == nil && len(sources) > 0 {
 				return sources, nil
 			}

@@ -1,0 +1,161 @@
+package pkgmgr
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestFindPackageRoot(t *testing.T) {
+	t.Run("walks up to nearest pkg.xdn and ignores Go main.go", func(t *testing.T) {
+		base := t.TempDir()
+		goProject := filepath.Join(base, "go_app")
+		nested := filepath.Join(goProject, "sub", "deep")
+		require.NoError(t, os.MkdirAll(nested, 0o755))
+		// Presence of main.go must NOT trigger Sero package root discovery.
+		require.NoError(t, os.WriteFile(filepath.Join(goProject, "main.go"), []byte("package main\n"), 0o644))
+
+		got, err := FindPackageRoot(nested)
+		require.NoError(t, err)
+		assert.Equal(t, "", got)
+
+		// Adding pkg.xdn makes goProject the package root.
+		require.NoError(t, os.WriteFile(filepath.Join(goProject, ManifestFile), []byte("package \"my_app\"\n"), 0o644))
+		got, err = FindPackageRoot(nested)
+		require.NoError(t, err)
+		assert.Equal(t, goProject, got)
+
+		// Passing a file path inside nested also finds the package root.
+		filePath := filepath.Join(nested, "app.sr")
+		require.NoError(t, os.WriteFile(filePath, []byte("+ 1 2\n"), 0o644))
+		got, err = FindPackageRoot(filePath)
+		require.NoError(t, err)
+		assert.Equal(t, goProject, got)
+	})
+}
+
+func TestFindCoreDiskDir(t *testing.T) {
+	t.Run("SERO_CORE_DIR overrides discovery", func(t *testing.T) {
+		custom := filepath.Join(t.TempDir(), "custom_core")
+		t.Setenv(EnvCoreDir, custom)
+
+		got, err := FindCoreDiskDir(t.TempDir())
+		require.NoError(t, err)
+		assert.Equal(t, custom, got)
+	})
+
+	t.Run("walks up to core/embed.go when SERO_CORE_DIR is unset", func(t *testing.T) {
+		t.Setenv(EnvCoreDir, "")
+		repo := t.TempDir()
+		coreDir := filepath.Join(repo, "core")
+		nested := filepath.Join(repo, "sub", "dir")
+		require.NoError(t, os.MkdirAll(coreDir, 0o755))
+		require.NoError(t, os.MkdirAll(nested, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(coreDir, "embed.go"), []byte("package core\n"), 0o644))
+
+		got, err := FindCoreDiskDir(nested)
+		require.NoError(t, err)
+		assert.Equal(t, coreDir, got)
+	})
+
+	t.Run("returns empty string outside interpreter repo even if main.go exists", func(t *testing.T) {
+		t.Setenv(EnvCoreDir, "")
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o644))
+
+		got, err := FindCoreDiskDir(dir)
+		require.NoError(t, err)
+		assert.Equal(t, "", got)
+	})
+}
+
+func TestCacheRoot(t *testing.T) {
+	t.Run("honors SERO_CACHE env var", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv(EnvCacheDir, tmp)
+
+		got, err := CacheRoot()
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(tmp, "pkg"), got)
+	})
+
+	t.Run("defaults to UserCacheDir/sero/pkg", func(t *testing.T) {
+		t.Setenv(EnvCacheDir, "")
+		base, err := os.UserCacheDir()
+		require.NoError(t, err)
+
+		got, err := CacheRoot()
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join(base, "sero", "pkg"), got)
+	})
+}
+
+func TestNormalizeGitURLAndCanonicalPath(t *testing.T) {
+	urlCases := []struct {
+		raw       string
+		wantURL   string
+		wantCanon string
+	}{
+		{
+			raw:       "github.com/bob/sero-web",
+			wantURL:   "https://github.com/bob/sero-web.git",
+			wantCanon: "github.com/bob/sero-web",
+		},
+		{
+			raw:       "https://github.com/bob/sero-web.git",
+			wantURL:   "https://github.com/bob/sero-web.git",
+			wantCanon: "github.com/bob/sero-web",
+		},
+		{
+			raw:       "https://GitHub.com/bob/sero-web/",
+			wantURL:   "https://GitHub.com/bob/sero-web",
+			wantCanon: "github.com/bob/sero-web",
+		},
+		{
+			raw:       "git@github.com:bob/sero-web.git",
+			wantURL:   "git@github.com:bob/sero-web.git",
+			wantCanon: "github.com/bob/sero-web",
+		},
+		{
+			raw:       "ssh://git@github.com/bob/sero-web.git",
+			wantURL:   "ssh://git@github.com/bob/sero-web.git",
+			wantCanon: "github.com/bob/sero-web",
+		},
+		{
+			raw:       "file:///tmp/repos/sero-web.git",
+			wantURL:   "file:///tmp/repos/sero-web.git",
+			wantCanon: "file:///tmp/repos/sero-web",
+		},
+	}
+
+	for _, tc := range urlCases {
+		t.Run(tc.raw, func(t *testing.T) {
+			gotURL, err := NormalizeGitURL(tc.raw)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantURL, gotURL)
+
+			gotCanon, err := CanonicalPackagePath(tc.raw)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCanon, gotCanon)
+		})
+	}
+
+	invalidURLs := []string{
+		"",
+		"   ",
+		"github.com/bob/sero web",
+		"justname",
+		"nohost/repo",
+		"https://",
+		"github.com/bob/../evil",
+	}
+	for _, raw := range invalidURLs {
+		t.Run("invalid_"+raw, func(t *testing.T) {
+			_, err := NormalizeGitURL(raw)
+			require.Error(t, err)
+		})
+	}
+}

@@ -23,26 +23,24 @@ func TestLoadMissingModuleReturnsError(t *testing.T) {
 }
 
 func TestLoadModuleSkipsTestFiles(t *testing.T) {
-	root, err := GetProjectRoot()
-	require.NoError(t, err)
-
+	tmpRoot := t.TempDir()
 	modName := "_tmp_skip_test_files_mod"
-	modDir := filepath.Join(root, modName)
+	modDir := filepath.Join(tmpRoot, modName)
 	require.NoError(t, os.MkdirAll(modDir, 0o755))
-	defer func() {
-		delete(moduleRegistery, modName)
-		_ = os.RemoveAll(modDir)
-	}()
 
 	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.sr"), []byte("let answer 42\n"), 0o644))
 	// Intentional syntax/unbound error in *_test.sr must be ignored by LoadModule.
 	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib_test.sr"), []byte("undeclared_boom\n"), 0o644))
 
-	mod, err := LoadModule(modName)
-	require.NoError(t, err)
-	val, ok := mod.Exports["answer"]
-	require.True(t, ok)
-	assert.Equal(t, "42", val.String())
+	WithIsolatedModules(func() {
+		WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
+			mod, err := LoadModule(modName)
+			require.NoError(t, err)
+			val, ok := mod.Exports["answer"]
+			require.True(t, ok)
+			assert.Equal(t, "42", val.String())
+		})
+	})
 }
 
 func TestWithIsolatedModulesRestoresRegistryAndIsolatesProtocols(t *testing.T) {

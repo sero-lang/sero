@@ -292,17 +292,10 @@ defn id_int [x] x
 }
 
 func TestBuiltinEqCrossModule(t *testing.T) {
-	root, err := GetProjectRoot()
-	require.NoError(t, err)
-
-	modDir, err := os.MkdirTemp(root, "tmp_eq_mod_*")
-	require.NoError(t, err)
-	modName := filepath.Base(modDir)
-
-	t.Cleanup(func() {
-		delete(moduleRegistery, modName)
-		_ = os.RemoveAll(modDir)
-	})
+	tmpRoot := t.TempDir()
+	modName := "eq_mod"
+	modDir := filepath.Join(tmpRoot, modName)
+	require.NoError(t, os.MkdirAll(modDir, 0o755))
 
 	modSrc := `struct RemoteUser {:id Int :name Str}
 
@@ -320,11 +313,13 @@ anno same_dot [a a] Bool
 defn same_dot [x y]
     x.= y
 `
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "eq_mod.sr"), []byte(modSrc), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "eq_mod.sr"), []byte(modSrc), 0o644))
 
-	t.Run("imported nominal Eq impl works locally and imported generic helpers dispatch to caller-defined Eq impls", func(t *testing.T) {
-		env := setupTestEnv(t)
-		code := `
+	WithIsolatedModules(func() {
+		WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
+			t.Run("imported nominal Eq impl works locally and imported generic helpers dispatch to caller-defined Eq impls", func(t *testing.T) {
+				env := setupTestEnv(t)
+				code := `
 import ` + modName + ` [RemoteUser all_eq same_dot]
 
 struct LocalItem {:code Int :label Str}
@@ -342,22 +337,24 @@ let l3 (LocalItem {:code 10 :label "x"})
 
 "".join [(ToStr.to_str (r1.= r2)) (ToStr.to_str (= r1 r2)) (ToStr.to_str (= r1 r3)) (ToStr.to_str ((list r1).= (list r2))) (ToStr.to_str (RemoteUser.= r1 r2)) "|" (ToStr.to_str (all_eq (list l1) (list l2))) (ToStr.to_str (all_eq (list l1) (list l3))) (ToStr.to_str (same_dot l1 l2)) (ToStr.to_str (same_dot l1 l3))]
 `
-		val, err := evalTestCode(t, env, nil, code)
-		require.NoError(t, err)
-		assert.Equal(t, "true"+"true"+"false"+"true"+"true"+"|"+"true"+"false"+"true"+"false", val.String())
-	})
+				val, err := evalTestCode(t, env, nil, code)
+				require.NoError(t, err)
+				assert.Equal(t, "true"+"true"+"false"+"true"+"true"+"|"+"true"+"false"+"true"+"false", val.String())
+			})
 
-	t.Run("aliased module import does not create duplicate Eq ambiguity", func(t *testing.T) {
-		env := setupTestEnv(t)
-		code := `
+			t.Run("aliased module import does not create duplicate Eq ambiguity", func(t *testing.T) {
+				env := setupTestEnv(t)
+				code := `
 import ` + modName + ` m
 
 let r1 (m/RemoteUser {:id 3 :name "a"})
 let r2 (m/RemoteUser {:id 3 :name "b"})
 "".join [(ToStr.to_str (r1.= r2)) (ToStr.to_str (= r1 r2)) (ToStr.to_str (1.= 1)) (ToStr.to_str (= (Error 1) (Error 1)))]
 `
-		val, err := evalTestCode(t, env, nil, code)
-		require.NoError(t, err)
-		assert.Equal(t, "truetruetruetrue", val.String())
+				val, err := evalTestCode(t, env, nil, code)
+				require.NoError(t, err)
+				assert.Equal(t, "truetruetruetrue", val.String())
+			})
+		})
 	})
 }

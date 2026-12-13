@@ -19,9 +19,9 @@ An interpreter (Go) for **Sero**, a statically typed Lisp where **indentation re
 | Full check | `lake check` (`gofmt` + `go vet` + `go test` + `sero test`) |
 | Package overview | `go doc ./typechecker` (any package) |
 
-**Test baseline:** all packages (`ast`, `lexer`, `parser`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.sr` suites pass `go run main.go test`.
+**Test baseline:** all packages (`ast`, `lexer`, `parser`, `pkgmgr`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.sr` suites pass `go run main.go test`.
 
-**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `main.go`), and (3) `os.Getwd()`. `core/...` checks disk under `GetProjectRoot()` first and falls back to embedded `core.FS` (`core/embed.go`) so standalone `#!/usr/bin/env sero` scripts run from any directory.
+**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `pkg.xdn`), and (3) `os.Getwd()`. `core/...` checks `SERO_CORE_DIR` or walking up for `core/embed.go` on disk first and falls back to embedded `core.FS` (`core/embed.go`) so standalone `#!/usr/bin/env sero` scripts run from any directory.
 
 ## Pipeline & layout
 ```
@@ -37,6 +37,7 @@ source → lexer → parser → (do ...) AST
 | `tokens/` | Token type constants and `Token{Type, Line, Col, Literal, FilePath}` |
 | `lexer/` | Byte lexer: 4-space indents → `INDENT`, `,` continuation/grouping, `;` comments |
 | `parser/` | Tokens → `ast.List` wrapped in `(do ...)`; indent levels become lists |
+| `pkgmgr/` | XDN manifest (`pkg.xdn`) & lockfile (`pkg.lock.xdn`) parser/formatter, root/`core/` discovery, semver, MVS package graph resolver |
 | `ast/` | AST nodes **and** runtime values **and** type asserters; `Environment`, `Module`, protocols, assignability |
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |

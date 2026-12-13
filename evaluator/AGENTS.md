@@ -9,7 +9,7 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./evaluator`).
   - `evalRuntime` handles special forms; `Apply` / `applyForm` handles calls, struct field access, and type construction.
 - **3-switch sync:** changing any special form in `evalRuntime` (`eval.go`) requires checking `macroExpandRec` (`macro_expand.go`) and `typechecker/checker.go` (`Check`).
 - **Keep error format stable:** `EvalError.Error()` (`Eval: L:C: msg\n`) is asserted verbatim by tests. `match` intentionally panics when no clause matches.
-- **Module cache:** `LoadModule` caches modules in package-level `moduleRegistery`, shared across tests, and resolves paths via `GetProjectRoot()` (walks up from cwd to `main.go`).
+- **Module cache:** `LoadModule` caches modules in package-level `moduleRegistery`, shared across tests, and resolves paths via `ProcessContext.ScriptDir`, `GetProjectRoot()` (walks up from cwd to `pkg.xdn`), and cwd (`core/...` checks `SERO_CORE_DIR` / `core/embed.go` then embedded `core.FS`).
 
 ## Test helpers & test map
 - Helpers in `test_helpers_test.go`: `mustLoadBuiltins(t, env)` (no core; includes prelude `Option`/`Result` and `Nil`) or `setupTestEnv(t)` (loads `core`: `cond`, `Empty` + `Empty` impls).

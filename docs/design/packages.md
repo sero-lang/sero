@@ -75,15 +75,19 @@ Machine-maintained pure XDN file committed to version control for reproducible b
 lock_version 1
 
 packages
-    pkg {:name "github.com/bob/sero-web"
-        ,:version "v0.2.1"
-        ,:git "https://github.com/bob/sero-web.git"
-        ,:rev "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
-        ,:sha256 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
-    pkg {:name "github.com/carol/sero-pg"
-        ,:rev "a1b2c3d4e5f6789012345678901234567890abcd"
-        ,:git "https://github.com/carol/sero-pg.git"
-        ,:sha256 "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"}
+    pkg {
+        :name "github.com/bob/sero-web"
+        :version "v0.2.1"
+        :git "https://github.com/bob/sero-web.git"
+        :rev "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"
+        :sha256 "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+    pkg {
+        :name "github.com/carol/sero-pg"
+        :git "https://github.com/carol/sero-pg.git"
+        :rev "a1b2c3d4e5f6789012345678901234567890abcd"
+        :sha256 "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+    }
 ```
 
 - Records every resolved direct and transitive remote git package (including `dev_deps` and git `replace` targets).

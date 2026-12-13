@@ -231,16 +231,14 @@ let s6 (format "日本語: {}" 99)
 }
 
 func TestBuiltinToStrCrossModule(t *testing.T) {
+	tmpRoot := t.TempDir()
 	WithIsolatedModules(func() {
-		root, err := GetProjectRoot()
-		require.NoError(t, err)
+		WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
+			modName := "tostr_mod"
+			modDir := filepath.Join(tmpRoot, modName)
+			require.NoError(t, os.MkdirAll(modDir, 0o755))
 
-		tmpDir, err := os.MkdirTemp(root, "tmp_tostr_mod_*")
-		require.NoError(t, err)
-		defer os.RemoveAll(tmpDir)
-
-		modName := filepath.Base(tmpDir)
-		modSrc := `import core [derive format]
+			modSrc := `import core [derive format]
 
 derive [ToStr]
     struct Item {:id Int :label Str}
@@ -250,9 +248,9 @@ anno render_bracket [a] Str
 defn render_bracket [x]
     format "[{}]" x
 `
-		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "mod.sr"), []byte(modSrc), 0644))
+			require.NoError(t, os.WriteFile(filepath.Join(modDir, "mod.sr"), []byte(modSrc), 0o644))
 
-		callerSrc := `import ` + modName + ` m
+			callerSrc := `import ` + modName + ` m
 import core [derive format]
 
 derive [ToStr]
@@ -262,10 +260,11 @@ let item (m/Item {:id 1 :label "pen"})
 let lb (LocalBox {:n 9})
 format "{} | {} | {}" (item.to_str) (m/render_bracket item) (m/render_bracket lb)
 `
-		env := ast.NewEnvironment()
-		mustLoadBuiltins(t, env)
-		val, err := evalTestCode(t, env, nil, callerSrc)
-		require.NoError(t, err)
-		assert.Equal(t, `(Item {:id 1 :label pen}) | [(Item {:id 1 :label pen})] | [(LocalBox {:n 9})]`, val.String())
+			env := ast.NewEnvironment()
+			mustLoadBuiltins(t, env)
+			val, err := evalTestCode(t, env, nil, callerSrc)
+			require.NoError(t, err)
+			assert.Equal(t, `(Item {:id 1 :label pen}) | [(Item {:id 1 :label pen})] | [(LocalBox {:n 9})]`, val.String())
+		})
 	})
 }
