@@ -1,70 +1,97 @@
 # 7. Pattern Matching (`match`)
 
-`match` tests a value against clauses in order and evaluates the body of the first matching clause. Phase 2 enforces **compile-time exhaustiveness** on all targets — `enum`, `Union`, `Bool`, and `List` targets check every variant / boolean case / list length, and open types (`Int`, `Str`, `Expr`, `(Vec T)`, `Keyword`, `Symbol`, unnamed `Struct`, existential protocols, etc.) require a catch-all `_`, lowercase binding, or irrefutable typed/structural pattern. Supported patterns include:
+`match` tests a value against clauses in order and evaluates the body of the first match. Exhaustiveness is checked **at compile time** for every target:
 
-- **Literals**: integers (`1`), strings (`"hello"`), booleans (`true`/`false`), keywords (`:ok`), `Nil`, and quoted atom / empty-list literals (`'else`, `'.`, `'..`, `'()`, plus longhand `(quote ...)`)
-- **Enum variants**: unit variants (`Red`, `m/Red`, `None`) and payload variants (`(Rect w h)`, `(m/Circle r)`, `(Some val)`, `(Ok x)`, `(Error {:kind :not_found :msg m})`) with arbitrarily nested sub-patterns
-- **Bare types**: `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, custom type names, or 1-parameter protocols
-- **Typed patterns**: `(Int n)`, `(Str s)`, `(List xs)`, `(User u)`, `(Printable p)`, or recursive sub-patterns like `(TestCase {:name n :run f})`
-- **Wildcard & catch-all bindings**: `_` ignores the value; a bare lowercase symbol (`val`) binds the value with its **narrowed residual union type** (for example, matching `(Int n)` then `val` on `(Union Int Str)` gives `val : Str`)
-- **List destructuring**: `(list)` / `'()`, `(list a b)`, `(list h ..t)`, `(list '. msg_name ..args)` — mirrors `(list ...)` construction with optional strictly-trailing `..rest` / `.._` (lowercase binding or `_`, bound to the remaining `(List T)` slice). `(list)` + `(list h ..t)` (or `(list ..xs)`) proves full `List` coverage for both bare `(List T)` exhaustiveness and `Union` narrowing. Non-empty quoted list patterns like `'(1 2)` are rejected in favor of `(list 1 2)`.
-- **Vector destructuring**: `[a b]`, `[0 [label _]]` (supports nested patterns, literals, and `_`; strictly matches `Vec`, never `List`)
-- **Struct destructuring**: `{:name n :age a}`, `{:code 0 :stdout s}`, `{:profile {:city c}}` (partial field matching on nominal `struct`s and unnamed `Struct`s, arbitrarily nested)
+- `enum`, `Union`, `Bool`, and `List` targets check every variant / boolean / length case.
+- Open types (`Int`, `Str`, `Expr`, `(Vec T)`, `Keyword`, `Symbol`, unnamed `Struct`, existential protocols) require a catch-all `_`, lowercase binding, or irrefutable pattern.
 
-```lisp
-let v 42
-match v
-    1
-        "one"
-    (Int n)
-        + n 1
-    (Str s)
-        "str: ".concat s
+## Pattern Reference
+
+| Pattern | Matches |
+|---|---|
+| `1`, `"hi"`, `true`, `:ok`, `Nil` | Literal values |
+| `'else`, `'.`, `'..`, `'()` | Quoted symbols and empty list (`(quote ...)` also supported) |
+| `Point`, `(Rect w h)`, `(Some v)`, `(Error e)` | `enum` variants (with arbitrarily nested sub-patterns) |
+| `(Int n)`, `(Str s)`, `(User u)`, `(Printable p)` | Typed / nominal / 1-param protocol bindings |
+| `(list)`, `(list a b)`, `(list h ..t)` | List destructuring (`..t` strictly trailing; `match` only) |
+| `[a b]`, `[0 [label _]]` | Fixed-length `Vec` destructuring (strictly `Vec`, never `List`) |
+| `{:name n :age a}`, `{:profile {:city c}}` | Partial struct matching on nominal or unnamed structs |
+| `_` / `x` | Wildcard / catch-all (narrows residual `Union` type) |
+
+## Unions & Residual Type Narrowing
+
+Matching a variant narrows the remaining union type for later clauses:
+
+```clojure
+alias Value (Union Int Str Bool)
+
+anno describe_val [Value] Str
+defn describe_val [v]
+    match v
+        0
+            "zero"
+        (Int n)
+            format "int:{}" n
+        (Str s)
+            format "str:{}" s
+        b
+            ; narrowed to Bool automatically
+            if b "yes" "no"
+
+[ (describe_val 0) (describe_val 7) (describe_val "hi") (describe_val true) ]
+; => [ "zero" "int:7" "str:hi" "yes" ]
 ```
 
-Vector destructuring:
+## Lists & Quoted Symbols
 
-```lisp
-let pair [10 20]
-match pair
-    [a b]
-        + a b
-```
+`(list)` + `(list h ..t)` proves full exhaustiveness over `(List T)`. Non-empty quoted list patterns like `'(1 2)` are rejected — use `(list 1 2)` instead.
 
-List destructuring and quoted symbol patterns (exhaustive over `(List T)` and unions like `Tree`):
-
-```lisp
-anno sum [(List Int)] Int
-defn sum [xs]
+```clojure
+anno sum_list [(List Int)] Int
+defn sum_list [xs]
     match xs
         (list)
             0
         (list h ..t)
-            + h (sum t)
+            + h (sum_list t)
 
-match form
-    (list '. msg_name)
-        ...
-    (list 'else ..body)
-        ...
-    _
-        ...
+anno classify_form [Expr] Str
+defn classify_form [form]
+    match form
+        (list '. msg_name)
+            format "dot:{}" msg_name
+        (list 'else .._)
+            "else-branch"
+        _
+            "other"
+
+[ (sum_list (list 1 2 3)) (classify_form '(. count)) (classify_form '(else 1 2)) ]
+; => [ 6 "dot:count" "else-branch" ]
 ```
 
-> **Note:** Like dynamic `Vec`, `(list ...)` is refutable and only valid in `match` (rejected in `let`, `local`, and function parameters).
+## Enums, Vectors & Structs
 
-Matching on prelude `Result` and `Option` enums (exhaustive at compile time — omitting `Ok`/`Error` or `None`/`Some` is a static `TypeError`):
+```clojure
+struct Response {:code Int :body Str}
 
-```lisp
-anno check_status [Str] (Result Str Str)
-defn check_status [status]
-    if (= status "ok") (Ok "success") (Error "something went wrong")
+anno handle_result [(Result Response Str)] Str
+defn handle_result [res]
+    match res
+        (Ok {:code 200 :body b})
+            b
+        (Ok {:code c})
+            format "status:{}" c
+        (Error msg)
+            format "err:{}" msg
 
-match (check_status "ok")
-    (Error e)
-        "error: ".concat e
-    (Ok val)
-        val
+let pair [10 20]
+let total
+    match pair
+        [a b]
+            + a b
+
+[ (handle_result (Ok (Response {:code 200 :body "ok"}))) total ]
+; => [ "ok" 30 ]
 ```
 
-> **Note:** Open types (`Int`, `Str`, `Expr`, dynamic `Vec`, existential protocols, etc.) require a catch-all (`_` or binding) at compile time so well-typed `match` expressions never fail with a runtime match panic. When downcasting a generic type against an existential protocol, specify concrete type arguments (`((Box Int) b)`) or a wildcard (`(Box _)`); likewise, wildcard enum payloads (such as `(Some _)` on bare `None`) must use `_` unless the target type is annotated.
+> **Note:** When downcasting a generic type against an existential protocol, specify concrete type arguments (`((Box Int) b)`) or a wildcard (`(Box _)`). Wildcard enum payloads on unannotated `None` require `_` (`(Some _)`).

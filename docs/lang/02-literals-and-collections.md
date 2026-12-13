@@ -1,64 +1,92 @@
-# 2. Literals & Collections
+# 2. Values & Collections
 
-| Kind | Examples | Type |
+All values in Sero are **immutable**. Operations on collections, strings, bytes, and structs always return new values.
+
+| Literal | Example | Type |
 |---|---|---|
-| Integer | `0`, `42` | `Int` |
-| String | `"hello world"`, `"line1\nline2"` (supports `\n`, `\t`, `\r`, `\"`, `\\`, plus raw multi-line strings) | `Str` |
+| Integer | `0`, `42`, `1,000` | `Int` |
+| String | `"hello"`, `"a\nb"` (`\n`, `\t`, `\r`, `\"`, `\\`, raw multi-line) | `Str` |
+| Bytes | `"hi".to_bytes`, `bytes [72 105]` | `Bytes` |
 | Boolean | `true`, `false` | `Bool` |
-| Nil | `Nil` | `Nil` |
-| Symbol | `add`, `my_var`, `+` (`snake_case` by convention) | `Symbol` |
+| Nil | `Nil` (side-effect return value, never null) | `Nil` |
+| Symbol | `'add`, `'my_var` (`snake_case` by convention) | `Symbol` |
 | Keyword | `:id`, `:username` | `Keyword` |
-| Vector | `[1 2 3]` | `Vec` / tuple `[T1 T2]` |
-| List | `'(1 2 3)`, `(list 1 2 3)` | `List` |
-| Struct | `{:name "alice" :age 30}` | `Struct` |
+| Vector | `[1 2 3]` | `(Vec T)` or tuple `[T1 T2]` |
+| List | `'(1 2 3)`, `(list 1 2 3)` | `(List T)` |
+| Struct | `{:name "alice" :age 30}` | `{:name Str :age Int}` / `Struct` |
 
-## Core `List` Type Functions
+## Strings & `format`
 
-Lists are immutable sequential collections with Clojure-aligned type functions (`count`, `nth`, `first`, `rest`, `last`, `conj` *(prepends)*, `peek` *(front)*, `pop` *(tail)*, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/list.sr](../../core/list.sr):
+Strings are UTF-8; indexing and `.count` operate on **Unicode runes**. Use `format` for compile-time-checked `{}` interpolation (every argument must implement `ToStr`; escape literal braces with `{{` / `}}`).
 
-```lisp
-let xs (list 10 20 30)
-xs.count                        ; -> 3
-xs.first                        ; -> (Some 10)
-xs.rest                         ; -> ( 20 30 )
-xs.conj 5                       ; -> ( 5 10 20 30 ) (prepends; xs remains ( 10 20 30 ))
-xs.map (fn [x] (+ x 1))         ; -> ( 11 21 31 )
-xs.filter (fn [x] (x.> 15))     ; -> ( 20 30 )
-xs.reduce 0 +                   ; -> 60
-xs.each (fn [x] (println (x.to_str))) ; prints 10, 20, 30 -> Nil (with import core/io [println])
-xs.to_vec                       ; -> [ 10 20 30 ]
+```clojure
+let s "café"
+s.count                      ; => 4 (runes)
+"--dry-run".starts_with? "--" ; => true
+"a=1=2".split_once "="       ; => (Some [ "a" "1=2" ])
+"8080".parse_int             ; => (Some 8080)
+",".join ["a" "b" "c"]       ; => "a,b,c"
+
+format "user={} count={} {{raw}}" "alice" 3 ; => "user=alice count=3 {raw}"
 ```
 
-## Core `Vec` Type Functions
+## Bytes
 
-Vectors are immutable, dynamically sized indexed sequences with built-in Clojure-aligned type functions (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`) and `Empty.empty?` from [core/vec.sr](../../core/vec.sr):
+`Bytes` is an immutable, zero-copy-sliceable byte sequence (used for binary data and `core/cmd` stdio). Convert to/from `Str` explicitly with `.to_bytes`, `.to_utf8`, or `.to_utf8_lossy`.
 
-```lisp
+```clojure
+let b ("hello".to_bytes)
+b.count                      ; => 5
+b.nth 0                      ; => (Some 104)
+b.slice 1 4                  ; => (Some <"ell">)
+b.to_utf8                    ; => (Ok "hello")
+
+bytes [72 105]               ; => (Ok <"Hi">) — errors on values outside 0..255
+```
+
+## Vectors (`Vec`)
+
+Vectors (`[...]`) are immutable, O(1)-indexed sequences. `.conj` **appends** to the end; `.peek` / `.pop` operate on the end.
+
+```clojure
 let v [10 20 30]
-v.count                         ; -> 3
-v.empty?                        ; -> false
-[].empty?                       ; -> true
-v.nth 1                         ; -> (Some 20) (Option Int; None if out of bounds)
-v.conj 40                       ; -> [ 10 20 30 40 ] (v remains [ 10 20 30 ])
-v.assoc 1 99                    ; -> (Some [ 10 99 30 ]) (Option (Vec Int); None if out of bounds)
-v.subvec 1 3                    ; -> (Some [ 20 30 ])
-v.map (fn [x] (x.* 2))          ; -> [ 20 40 60 ]
-v.filter (fn [x] (x.> 15))      ; -> [ 20 30 ]
-v.reduce 0 +                    ; -> 60
-v.each (fn [x] (println (x.to_str))) ; prints 10, 20, 30 -> Nil (with import core/io [println])
-v.to_list                       ; -> ( 10 20 30 )
+v.count                      ; => 3
+v.empty?                     ; => false
+v.nth 1                      ; => (Some 20)
+v.conj 40                    ; => [ 10 20 30 40 ] (v is unchanged)
+v.assoc 1 99                 ; => (Some [ 10 99 30 ])
+v.subvec 1 3                 ; => (Some [ 20 30 ])
+v.map (fn [x] (x.* 2))       ; => [ 20 40 60 ]
+v.filter (fn [x] (x.> 15))   ; => [ 20 30 ]
+v.reduce 0 +                 ; => 60
+v.to_list                    ; => ( 10 20 30 )
 ```
 
-## Core `Str`, `Int`, `Bool`, and `Struct` Type Functions
+## Lists (`List`)
 
-Built-in primitives and unnamed structs expose type functions via dot-selectors (nominal `type`/`struct` wrappers never inherit them):
+Lists are immutable sequential collections used for head/tail recursion and Lisp ASTs. `.conj` **prepends** to the front; `.peek` / `.pop` operate on the front.
 
-```lisp
-"café".count                ; -> 4 (Unicode rune count)
-"--dry-run".starts_with? "--" ; -> true
-"--env=A=B".split_once "="  ; -> (Some [ "--env" "A=B" ]) (Option [Str Str])
-"8080".parse_int            ; -> (Some 8080) (Option Int; None on invalid int)
-10.- 3                      ; -> 7  (also +, *, quot, rem, mod, <, <=, >, >=, abs, neg)
-true.not                    ; -> false
-{:a 1 :b "x"}.entries       ; -> ( [ :a 1 ] [ :b "x" ] ) (sorted by key)
+```clojure
+let xs (list 10 20 30)
+xs.count                     ; => 3
+xs.first                     ; => (Some 10)
+xs.rest                      ; => ( 20 30 )
+xs.conj 5                    ; => ( 5 10 20 30 )
+xs.map (fn [x] (+ x 1))      ; => ( 11 21 31 )
+xs.filter (fn [x] (x.> 15))  ; => ( 20 30 )
+xs.reduce 0 +                ; => 60
+xs.to_vec                    ; => [ 10 20 30 ]
 ```
+
+## Integers, Booleans & Unnamed Structs
+
+Top-level `+` adds any number of `Int`s (`+ 1 2 3`) and `=` compares 2+ `Eq` values (`= 1 1 1`). Other arithmetic, ordering, and boolean negation live as type functions:
+
+```clojure
+10.- 3                       ; => 7  (also +, *, <, <=, >, >=, abs, neg)
+10.quot 3                    ; => (Some 3) — None on divide-by-zero (also rem, mod)
+true.not                     ; => false
+{:b "x" :a 1}.entries        ; => ( [ :a 1 ] [ :b "x" ] ) (sorted by key)
+```
+
+For the full method list, see [Built-ins & Prelude](../std/builtins.md).

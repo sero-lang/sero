@@ -1,86 +1,131 @@
-# 3. Variables & Control Flow
+# 3. Bindings & Control Flow
 
 ## `let`
 
-Binds a symbol or **irrefutable pattern** in the current scope (and exports all bound names automatically when at module top level). Supported irrefutable patterns include symbols, wildcards (`_`), struct patterns (`{:field pat ...}` on nominal or unnamed structs, arbitrarily nested), fixed-length tuples (`[a b]`), and exact nominal wrappers (`(Flags items)`):
+Binds a symbol or **irrefutable pattern** in the current scope. Top-level `let` bindings export automatically from a module. Supported patterns: symbols, `_`, struct patterns (`{:k pat}`), fixed-length tuples (`[a b]`), and exact nominal wrappers (`(Tag x)`).
 
-```lisp
+```clojure
+struct Profile {:city Str}
+struct User {:name Str :profile Profile}
+type Tag Str
+
 let name "alice"
-let greeting
-    if (= name "alice") "Yo" "Hello"
-
-let {:args a :flags fl :kwargs kw} (parse_args raw)
-let {:profile {:city c}} user
 let [k v] ["env" "prod"]
-let (Flags items) fl
-let _ (println "ignored")        ; with import core/io [println]
+let {:name n :profile {:city c}} (User {:name name :profile (Profile {:city "NYC"})})
+let (Tag label) (Tag "v1")
+let _ (+ 1 2)
+
+format "{} {} {} {} {}" k v n c label ; => "env prod alice NYC v1"
 ```
 
-Refutable patterns (literals, union variants, dynamic `(Vec T)`) are rejected statically in `let` — use `match` for those.
+Refutable patterns (literals, `enum` variants, dynamic `Vec`, `(list ...)`) are rejected in `let` — use `match` instead.
 
 ## `local`
 
-Introduces a fresh child lexical scope with sequential multi-binding pairs `[pat1 expr1, pat2 expr2 ...]` followed by one or more body expressions (returning the last value). Outer variables may be shadowed, while duplicate names in the same `local` vector are rejected. Supports the same irrefutable destructuring patterns as `let`, making it ideal inside `if` branches without leaking bindings:
+Opens a fresh child scope with sequential `[pat expr ...]` bindings and evaluates one or more body expressions, returning the last value. Outer bindings may be shadowed; bindings do not leak outside `local`.
 
-```lisp
-if (tok.starts_with? "-")
-    local [short_rest (tok.trim_prefix "-")]
-        and ((short_rest.starts_with? "=").not) ((starts_with_digit? short_rest).not)
-    false
+```clojure
+let x 100
+let result
+    local [x 10
+           y (+ x 5)
+           [a b] [1 2]]
+        + x y a b
 
-local [x 10
-       y (+ x 5)
-       {:name n} user]
-    format "{}:{}" n (+ x y)
+[x result] ; => [ 100 18 ]
 ```
 
 ## `do`
 
-Evaluates a sequence of expressions in order and returns the last value. `do` intentionally does **not** open a new scope so macros can expand into multiple top-level definitions:
+Evaluates expressions in order and returns the last value. `do` does **not** open a new scope (so macros can expand into multiple top-level declarations).
 
-```lisp
+```clojure
 do
-    let x 10
-    + x 5
+    let a 10
+    + a 5 ; => 15
 ```
 
-## `if`
+## `if`, `cond`, `and`, `or`
 
-Evaluates a strict `Bool` condition and branches (non-`Bool` conditions are rejected statically). The else branch is optional only when the then-branch has type `Nil` (returning `Nil` when the condition is `false`):
+- **`if`** requires a **strict `Bool`** condition (there is no truthiness coercion). The `else` branch may be omitted only when the `then` branch has type `Nil`.
+- **`cond`** evaluates `Bool` conditions in order, with an optional `else` catch-all (or `Nil` fallthrough if all branches return `Nil`).
+- **`and` / `or`** are variadic, short-circuiting macros requiring strict `Bool` on every operand (`(and)` is `true`, `(or)` is `false`).
 
-```lisp
-if (= 1 2) "yes" "no"
-if debug (println "debug mode")
+```clojure
+import core/io [println]
+
+let debug false
+if debug (println "debug on")
+
+anno classify [Int] Str
+defn classify [n]
+    cond
+        (n.< 0) "negative"
+        (= n 0) "zero"
+        (and (n.> 0) (n.< 10)) "small"
+        else "large"
+
+classify 5 ; => "small"
 ```
 
-## `cond`, `and`, `or`, `->`, and `->>`
+## Pipelines (`->` and `->>`)
 
-Multi-branch `cond` (with `else` catch-all support, or returning `Nil` for side-effecting branches), short-circuiting `and`/`or`, and pipeline threading macros `->` (thread-first) and `->>` (thread-last) are provided in [core/macros.sr](../../core/macros.sr) (auto-imported in the REPL):
+- **`->` (thread-first)** inserts the previous value as the first argument (or receiver for `.fn` and `:field` steps).
+- **`->>` (thread-last)** inserts the previous value as the last argument.
 
-```lisp
-cond
-    (= x 1) "first"
-    (= x 2) "second"
-    else "other"
+```clojure
+struct User {:name Str :age Int}
 
--> u
-    :id 2
-    :username "alice"
-    .greet "hello"
-    shout
+impl User
+    anno greet [User Str] Str
+    defn greet [u prefix]
+        format "{}, {}!" prefix (u :name)
 
--> u
-    :profile
-    :city
+let u (User {:name "alice" :age 30})
 
--> [1 2]
-    .conj 3
-    .conj 4
-    .count
+let msg
+    -> u
+        :age 31
+        :name "alicia"
+        .greet "Hello"
 
-->> (list 1 2 3)
-    map Int.show
-    reduce (fn [a b] (a.concat b)) ""
+let doubled_count
+    -> [1 2 3]
+        .conj 4
+        .map (fn [n] (n.* 2))
+        .count
+
+anno add_tag [Str Str] Str
+defn add_tag [tag s]
+    format "[{}] {}" tag s
+
+let tagged
+    ->> msg
+        add_tag "info"
+
+[tagged doubled_count] ; => [ "[info] Hello, alicia!" 4 ]
 ```
 
-Inside `->`, leading `.fn` steps desugar directly to value-first type/protocol function calls (`(.push_arg "-s")` → `((. x push_arg) "-s")`, `.run` → `((. x run))`), mirroring `:field` threading for struct fields. Outside `->`, a standalone `.fn` without an attached target is rejected statically by the typechecker.
+> **Note:** Leading `.fn` steps work only inside `->`. Outside `->`, always attach `.fn` to a target (`x.fn` or `Type.fn`).
+
+## `try` (Short-Circuiting `Result` Bindings)
+
+`try [pat expr ...] body...` mirrors `local`, unwrapping each `(Ok pat)` and returning `(Error e)` immediately on the first failure. All error types in the chain must match the return type (use `.map_err` to unify different errors).
+
+```clojure
+anno parse_port [Str] (Result Int Str)
+defn parse_port [raw]
+    try [n ((raw.parse_int).ok_or "not an integer")]
+        if (and (n.> 0) (n.<= 65535))
+            Ok n
+            Error "port out of range"
+
+anno sum_ports [Str Str] (Result Int Str)
+defn sum_ports [a b]
+    try [p1 (parse_port a)
+         p2 (parse_port b)]
+        Ok (+ p1 p2)
+
+[ (sum_ports "80" "443") (sum_ports "80" "bad") ]
+; => [ (Ok 523) (Error "not an integer") ]
+```

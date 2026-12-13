@@ -223,18 +223,6 @@ func loadModuleUncached(target *resolvedModuleTarget, caller ModuleContext, prel
 	module.ModuleKey = target.CanonicalKey
 	module.Dir = target.DiskDir
 
-	// Share one lexical environment across all .sr files in the module so exported
-	// functions lexically capture module-private helpers and sibling-file bindings.
-	modEnv := ast.NewEnvironment()
-	if _, err := LoadBuiltins(modEnv); err != nil {
-		return nil, err
-	}
-	if preload != nil {
-		if err := preload(modEnv); err != nil {
-			return nil, fmt.Errorf("error preloading native module %s: %w", target.DisplayName, err)
-		}
-	}
-
 	nextStack := make([]string, len(caller.CycleStack)+1)
 	copy(nextStack, caller.CycleStack)
 	nextStack[len(caller.CycleStack)] = target.CanonicalKey
@@ -249,6 +237,23 @@ func loadModuleUncached(target *resolvedModuleTarget, caller ModuleContext, prel
 		CurrentDir:   target.DiskDir,
 		CycleStack:   nextStack,
 		CycleDisplay: nextDisplay,
+	}
+
+	// Share one lexical environment across all .sr files in the module so exported
+	// functions lexically capture module-private helpers and sibling-file bindings.
+	modEnv := ast.NewEnvironment()
+	if _, err := LoadBuiltins(modEnv); err != nil {
+		return nil, err
+	}
+	if target.CanonicalKey != "core" {
+		if err := loadCorePreludeWithContext(modEnv, childCtx); err != nil {
+			return nil, err
+		}
+	}
+	if preload != nil {
+		if err := preload(modEnv); err != nil {
+			return nil, fmt.Errorf("error preloading native module %s: %w", target.DisplayName, err)
+		}
 	}
 
 	for _, src := range sources {

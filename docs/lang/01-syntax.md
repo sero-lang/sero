@@ -1,29 +1,23 @@
-# 1. Syntax Fundamentals
+# 1. Syntax
 
-## Top-Level Expressions
+## Top-Level Expressions & Indentation
 
-Any expression starting at column 1 (no leading whitespace) begins a new top-level list:
+A line starting at column 1 begins a top-level expression (no outer parentheses). Each **4-space indentation level** opens a nested list. Tabs outside strings are rejected, and indentation may only increase by one level at a time.
 
-```lisp
-+ 1 2
-"".join ["Hello " "world"]
-```
-
-## Indentation and Nested Lists
-
-Each increase in indentation opens a nested list inside the enclosing form. **Indentation uses 4 spaces per level** (tabs outside string literals are not allowed), and indentation may only increase by one level at a time:
-
-```lisp
+```clojure
 anno greet [Str] Str
 defn greet [name]
     let greeting
         if (= name "alice") "Yo" "Hello"
     " ".join [greeting name]
+
+greet "alice" ; => "Yo alice"
 ```
 
-The block above parses equivalently to:
+That code parses equivalently to:
 
-```lisp
+<!-- doc:skip -->
+```clojure
 (anno greet [Str] Str)
 (defn greet [name]
   (let greeting
@@ -31,76 +25,69 @@ The block above parses equivalently to:
   ((. " " join) [greeting name]))
 ```
 
-## Inline Classic Lists
+## Inline Lists
 
-Standard Lisp parentheses `(...)` can be used anywhere inline for nested lists:
+Classic Lisp parentheses `(...)` work anywhere inline:
 
-```lisp
-+ 1 2 (+ 3 4)
+```clojure
++ 1 2 (+ 3 4) ; => 10
 ```
 
-## Line Continuation & Comma Formatting
+## Line Continuation & Commas (`,`)
 
-`,` is purely a formatting and grouping character:
+`,` is purely for formatting and digit grouping:
 
-- **Leading `,` (line continuation):** Outside delimiters (`(...)`, `[...]`, `{...}`), a line whose first non-space character is `,` swallows all whitespace before it (including newlines, blank/comment-only lines, and leading spaces), continuing the innermost open list of the previous logical line without starting a new indented list. Leading spaces before `,` are free-form for visual alignment:
+- **Leading `,`:** Outside `(...)`, `[...]`, `{...}`, a line whose first non-space character is `,` continues the previous logical line without opening a new indented list. Alignment spaces before `,` are free-form.
+- **Mid-line `,`:** Treated as whitespace (`[1, 2, 3]`, `{:a 1, :b 2}`). A trailing `,` does **not** continue onto the next line.
+- **Between digits:** Groups digits in integer literals (`1,000,000` is `1000000`, `[1,2,3]` is `[123]`).
+- **Inside delimiters:** Leading spaces on subsequent lines inside `(...)`, `[...]`, `{...}` are whitespace for free alignment.
 
-```lisp
-type Atom
+```clojure
+alias Atom
     Union Int
                , Str
                , Bool
                , Keyword
 
-+ 1,000
-  , 2,500
-  , 500
+let total
+    + 1,000
+      , 2,500
+      , 500
+
+let grid
+    [ 1 2
+    , 3 4 ]
+
+[total (grid.count)] ; => [ 4000 4 ]
 ```
 
-- **Mid-line `,` (whitespace):** Outside strings and adjacent digits, `,` is whitespace (`[1, 2, 3]`, `{:name "a", :age 3}`). A trailing `,` at the end of a line does **not** continue onto the next line.
-- **Digit grouping `,`:** A `,` directly between two digits groups digits inside an integer literal (`1,000,000` is `1000000`, `[1,000, 2,000]` is `[1000 2000]`, `[1,2,3]` is `[123]`).
-- **Inside delimiters (`(...)`, `[...]`, `{...}`):** Leading spaces on subsequent lines are treated as whitespace for free alignment.
+## Comments & Shebangs
 
-```lisp
-[ 1 2
-, 3 4 ]
-```
+- **`;`** starts a comment to the end of the line (including any closing delimiters on that line). Comment-only lines act like blank lines and never change indentation.
+- **`#!...`** on line 1, column 1 is skipped so standalone scripts can start with `#!/usr/bin/env sero`.
 
-## Comments
-
-A `;` outside a string literal starts a comment that runs to the end of the line. Everything after `;` on that line is ignored, closing delimiters included. A comment-only line counts as a blank line: it never opens or closes an indented block, whatever its indentation.
-
-```lisp
-; this is a comment
-; this is another line
+```clojure
+; Full-line comment
 anno add [Int Int] Int ; trailing comment
 defn add [x y]
-    ; comment inside the body
+    ; comment inside body
     + x y
-```
 
-Because the comment swallows the rest of the line, `(+ 1 2 ; add)` is a syntax error (`Expected ).`). Close the delimiter on a later line instead:
-
-```lisp
-(+ 1 2 ; add
+(+ 1 2 ; close paren on the next line
 )
 ```
 
-`;` cannot appear inside a symbol name (`x;y` is the symbol `x` followed by a comment). A `;` inside a string (`"a;b"`) is part of the string.
-
-A leading Unix shebang line (`#!...`) at byte 0 (line 1, column 1) is also skipped while preserving line numbers so standalone scripts can be made executable with `#!/usr/bin/env sero`.
+> **Note:** `;` cannot appear inside a symbol (`x;y` is `x` followed by a comment). Inside strings (`"a;b"`), `;` is literal.
 
 ## Doc Comments (`;;`)
 
-A line-leading double semicolon `;;` (exactly two semicolons, **not** `;;;` or more) is a **doc comment** that attaches structured documentation to the immediately following declaration:
+A line-leading **exact `;;`** (not `;` and not `;;;`+) attaches Markdown documentation to the immediately following declaration or struct field:
 
-- **Merging & whitespace:** Consecutive `;;` lines at the same indentation merge into a single doc comment, stripping `;;` and at most one leading space per line (preserving Markdown and indented code blocks) and joining lines with `\n`.
-- **Ordinary comments remain ignored:** Single `;`, banners (`;;;`+), trailing `;;` after code on a line, and `;;` inside `(...)` or `[...]` are ordinary ignored comments.
-- **Lowering:** Outside `{...}`, `;;` lowers in the parser to the plain Lisp special form `(doc "...")` so macros can inspect or synthesize `(doc ~desc)` directly. Inside `{...}` struct type definitions, line-leading `;;` attaches to the following `:keyword` field.
-- **Supported targets:** `defn` (above `anno` or directly above `defn`), `defmacro`, `struct` (and its fields), `enum` (and its variants), `type`, `alias`, `protocol` (and its function `anno`s), `impl Type` type functions (above `anno` or `defn`), protocol `impl Protocol Type` `defn`s (optional override), `let` bindings, and declarations wrapped in `derive [...]`.
-- **Static checks (Phase 2):** Duplicate doc comments, dangling doc comments (at the end of a file, block, `enum`, `protocol`, or `impl`), doc comments before non-declarations (`if`, calls, `impl` blocks, `import`, etc.), and `;;` inside struct value literals or patterns are compile-time `TypeError`s.
+- Consecutive `;;` lines at the same indent merge with `\n`, stripping `;;` and at most one leading space.
+- Supported targets: `defn` (above `anno` or `defn`), `defmacro`, `struct` (and `:keyword` fields), `enum` (and variants), `type`, `alias`, `protocol` (and method `anno`s), `impl Type` methods, `impl Protocol Type` methods, `let` bindings, and `derive [...]` wrappers.
+- Duplicate, dangling, or misplaced `;;` comments (e.g. above `impl`, `if`, or calls) are compile-time errors — use single `;` for ordinary comments.
 
-```lisp
+```clojure
 ;; Adds two integers.
 ;;
 ;;   add 1 2 ; => 3
@@ -115,4 +102,6 @@ struct User {
     ;; Age in years.
     :age Int
 }
+
+add 1 2 ; => 3
 ```

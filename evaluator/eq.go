@@ -265,6 +265,47 @@ func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 	}
 }
 
+// CorePreludeNames lists the `core` exports auto-imported into every REPL
+// session, `.sr` entrypoint (`sero run`), test file (`sero test`), and
+// non-`core` module.
+var CorePreludeNames = []string{
+	"cond", "->", "->>", "and", "or", "derive", "format", "try",
+	"Option", "Result", "Error", "Utf8Error", "Empty",
+}
+
+// LoadCorePrelude loads the `core` module and binds CorePreludeNames (along
+// with core's protocol impls such as Empty) directly into env without cloning
+// protocols, matching `import core [...]` semantics. Safe to call after
+// LoadBuiltins; explicit `import core [...]` remains idempotent.
+func LoadCorePrelude(env *ast.Environment) error {
+	return loadCorePreludeWithContext(env, DefaultModuleContext())
+}
+
+func loadCorePreludeWithContext(env *ast.Environment, caller ModuleContext) error {
+	if env == nil {
+		return nil
+	}
+	coreMod, err := LoadModuleWithContext("core", caller)
+	if err != nil {
+		return fmt.Errorf("unable to load core module: %w", err)
+	}
+	for _, name := range CorePreludeNames {
+		exp, ok := coreMod.Exports[name]
+		if !ok {
+			continue
+		}
+		if _, exists := env.GetLocal(name); exists {
+			continue
+		}
+		env.Set(name, exp)
+		if doc, hasDoc := coreMod.Docs[name]; hasDoc {
+			env.SetBindingDoc(name, doc)
+		}
+	}
+	MergeModuleProtocols(env, coreMod)
+	return nil
+}
+
 // ImportCoreModulePresets copies core's auto-imported bindings and clones non-builtin
 // protocols into env so REPL sessions and tests never mutate the cached core module.
 func ImportCoreModulePresets(env *ast.Environment, coreMod *ast.Module, names []string) {

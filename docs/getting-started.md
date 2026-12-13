@@ -1,0 +1,79 @@
+# Getting Started
+
+Sero compiles into a single self-contained Go binary with all `core/*` standard library modules embedded inside it.
+
+## Install
+
+```bash
+# Install onto PATH ($(go env GOPATH)/bin)
+go install .
+
+# Or build a static, stripped standalone binary
+CGO_ENABLED=0 go build -ldflags="-s -w" -o ~/.local/bin/sero .
+
+# Cross-compile for another OS/arch
+GOOS=linux  GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/sero-linux-amd64 .
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o dist/sero-darwin-arm64 .
+```
+
+Verify from outside the repo:
+
+```bash
+cd /tmp && sero --help
+```
+
+## CLI Commands
+
+```bash
+sero                              # start the interactive multi-line REPL
+sero script.sr arg1 arg2          # execute a script directly (supports #!/usr/bin/env sero)
+sero run [file.sr] [args...]      # execute a file, or pkg.xdn's `main` entrypoint
+sero run -- --port 8080           # pass flags directly to pkg.xdn's `main` entrypoint
+sero test [-v] [-run re] [paths]  # discover and run *_test.sr suites
+sero pkg <cmd> [args...]          # init | add | remove | sync | update | list
+```
+
+## Interactive REPL
+
+Run `sero` with no arguments for a multi-line terminal REPL:
+
+- **4-space auto-indentation** with cumulative line prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` numbers.
+- **Top-level redefinition:** unlike `.sr` files, the REPL lets you redefine `let`, `defn`, `struct`, `enum`, `type`, `alias`, `protocol`, and `impl` interactively (and rolls back cleanly if an expression fails type-checking).
+- **Universal prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `Empty`, `Option`, `Result`, `Eq`, and `ToStr` are available immediately — the same prelude loaded into every `.sr` file.
+
+## Standalone Executable Scripts
+
+Make any `.sr` file directly executable with a shebang:
+
+```clojure
+#!/usr/bin/env sero
+import core/io [println]
+import core/cli [parse_args]
+import core/os [args]
+
+let {:args pos :flags fl} (parse_args (args))
+println (format "args={} verbose={}" pos (fl.has? "v"))
+```
+
+```bash
+chmod +x hello.sr
+./hello.sr world -v
+```
+
+> **Tip:** When running inside the Sero repo itself (where `core/embed.go` exists), `sero` reads `core/` from disk; everywhere else it loads `core/` from the embedded binary.
+
+## Your First Package
+
+```bash
+mkdir my_app && cd my_app
+sero pkg init github.com/alice/my_app
+```
+
+Add a `main "main.sr"` line to `pkg.xdn`, write `main.sr` and `main_test.sr`, then run:
+
+```bash
+sero run
+sero test -v
+```
+
+See [9. Modules & Packages](lang/09-modules.md) for `pkg.xdn`, git dependencies, and offline lockfile verification.

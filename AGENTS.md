@@ -3,7 +3,7 @@
 An interpreter (Go) for **Sero**, a statically typed Lisp where **indentation replaces parentheses**. Go module: `github.com/sero-lang/sero`. Source files use the `.sr` extension; pure AST data files (such as `pkg.xdn` / `pkg.lock.xdn`) use **XDN** (*Expressive Data Notation*, `.xdn`).
 
 - Do not commit automatically. Leave commits to the user.
-- Read `docs/design/decisions.md` (design decisions, rationale, TODOs) before you propose fundamental changes to the lexer, parser, macro expander, typechecker, or evaluator. `readme.md` indexes the chapter-wise language reference in `docs/lang/`.
+- Read `docs/design/decisions.md` (design decisions, rationale, TODOs) before you propose fundamental changes to the lexer, parser, macro expander, typechecker, or evaluator. `readme.md` indexes the language reference (`docs/lang/`), stdlib guides (`docs/std/`), and the single-page reference (`docs/cheatsheet.md` / `llms.txt`). Run `go test . -run TestDocExamples` to verify runnable Markdown code blocks.
 - **Keep code and tests split into focused, topic-specific files** (one feature / AST node / test suite per file, soft cap ~500–600 lines) so humans and LLMs can read and edit them efficiently.
 - Package architecture lives in each package's `doc.go` (`go doc ./<pkg>`). Read it before editing a package; update its file map when you add, remove, or split files.
 
@@ -42,7 +42,7 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.sr` | Lisp stdlib: `macros.sr` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`), `types.sr` (re-export doc for prelude `Option`/`Result`), `vec.sr` (`Empty`, `empty?`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`) |
+| `core/*.sr` | Lisp stdlib: `macros.sr` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`), `types.sr` (re-export doc for prelude `Option`/`Result`), `empty.sr` / `vec.sr` / `list.sr` / `str.sr` / `struct.sr` (`Empty`, `empty?`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`). `evaluator.LoadCorePrelude` auto-imports `CorePreludeNames` into the REPL, `sero run`, `sero test`, and non-`core` modules. |
 
 `ast/syntax.sr` is a scratch example and is never loaded.
 
@@ -69,19 +69,19 @@ Dispatched by head symbol in **three places that must stay in sync** (enforced b
 2. `typechecker/checker.go` `Check` (Phase 2)
 3. `evaluator/macro_expand.go` `macroExpandRec` (Phase 1: handled explicitly, or listed in `ast.MacroExpandPassThroughForms`)
 
-Current forms: `struct type enum alias unwrap anno protocol impl import do quote ` let local . fn defn if list defmacro match` (`where` appears only inside `impl` / `anno` / `protocol`).
+Current forms: `struct type enum alias unwrap anno protocol impl import do doc quote ` let local . fn defn if list defmacro match` (`where` appears only inside `impl` / `anno` / `protocol`).
 
 ## Change recipes
 **Add or change a special form**
 1. Add the form name to `ast.SpecialForms` (`ast/special_forms.go`) and update all three switches above (or add it to `ast.MacroExpandPassThroughForms` if `macroExpandRec` should just expand its args). `go test ./evaluator -run TestSpecialFormSwitchesInSync` verifies sync.
 2. Put the runtime code in a focused `evaluator/<feature>.go` and the checker code in `typechecker/<feature>.go`.
 3. Tests: `evaluator/eval_<feature>_test.go` and `typechecker/<feature>_test.go`.
-4. Document it in the relevant `docs/lang/*.md` chapter (and `readme.md` index if needed).
+4. Document it in the relevant `docs/lang/*.md` chapter (and `docs/cheatsheet.md` / `readme.md` if needed).
 
 **Add a builtin function**
 1. `evaluator/builtin.go` `LoadBuiltins`: `env.Set(name, &ast.BuiltIn{EvalFn or EnvEvalFn, Type: &ast.FnType{...}})`. The typechecker picks the signature up automatically via `typechecker.FromEnv`.
 2. If standalone typechecker tests use it, also register it in `newTestTypeEnv` (`typechecker/checker_test.go`).
-3. Add it to the builtin table in `docs/lang/10-builtins.md`.
+3. Add it to `docs/std/builtins.md` (and `docs/cheatsheet.md`).
 
 **Add a built-in type**
 1. Define the `TypeAsserter` in `ast/` (own file), add a singleton in `ast/helpers.go`, and register the name in `ast.NewEnvironment`.
@@ -102,6 +102,6 @@ Current forms: `struct type enum alias unwrap anno protocol impl import do quote
 ## Gotchas
 - Tests compare **exact error strings**, e.g. `"TypeError: 7:4: ..."`. Formats: `TypeError` (`typechecker/env.go`) `TypeError: L:C: msg\n`, `EvalError` (`evaluator/eval.go`) `Eval: L:C: msg\n`, `ParserError.String()` `Parser error at L:C: msg literal\n`. Changing them means updating many tests.
 - `match` **panics** (not an error) when no clause matches or with fewer than 2 arguments.
-- Truthiness: only `false` and `nil` are falsy.
+- Strict `Bool`: `if`, `and`, and `or` require strict `Bool` (there is no truthiness coercion; `Nil` is never falsy).
 - `ast.ConnectCircularReferences()` (adds `List`/`Vec`/`Struct` to `Expr`) is `sync.Once`-guarded and called by `ast.NewEnvironment()`, `NewParser`, and `LoadBuiltins`.
 - Loaded modules are cached in the package-level `moduleRegistery` map (`evaluator/module.go`), shared across tests.

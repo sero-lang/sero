@@ -227,3 +227,27 @@ let loc (source_loc '(+ 1 2))
 		assert.Equal(t, "2:22", val.String())
 	})
 }
+
+func TestAndOrStrictBool(t *testing.T) {
+	badCases := []struct {
+		name string
+		code string
+	}{
+		{"and single non-bool", "and 42"},
+		{"and trailing non-bool", "and true 42"},
+		{"and leading non-bool", "and 42 true"},
+		{"or single non-bool", "or \"x\""},
+		{"or trailing non-bool", "or false 42"},
+		{"or leading non-bool", "or 42 false"},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := ast.NewEnvironment()
+			mustLoadBuiltins(t, env)
+			require.NoError(t, LoadCorePrelude(env))
+			_, err := evalTestCode(t, env, nil, tc.code)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "Bool")
+		})
+	}
+}

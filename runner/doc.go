@@ -4,8 +4,9 @@
 // trailing flags and arguments (including `--help` and `--`) are passed verbatim
 // to the script via evaluator.ProcessContext (`core/os.args`).
 //
-// Scripts use explicit `import` declarations (consistent with modules and `sero test`),
-// do not auto-print their final expression value, write diagnostics to stderr on
+// Scripts receive the universal `core` prelude (cond, ->, ->>, and, or, derive,
+// format, try, Empty) plus explicit `import` declarations for submodules, do not
+// auto-print their final expression value, write diagnostics to stderr on
 // parse/type/runtime errors (exit code 1), and honor `core/os.exit` cleanly via
 // evaluator.ExitSignal.
 //

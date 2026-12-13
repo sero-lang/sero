@@ -160,31 +160,32 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - **Line-leading exact `;;` doc comments** (chosen over in-body Python/Common Lisp strings because indentation turns in-body strings into 1-element lists and in-body strings cannot unify `protocol`, `struct`, `enum`, `type`, `alias`, and `let`; chosen over Go-style plain `;` comments so Lisp macros, `derive`, and `; TODO` notes stay unambiguous):
     - Consecutive `;;` lines at the same indent merge into a `DOC_COMMENT` token, stripping `;;` and at most one leading space per line.
     - Outside `{...}`, the parser lowers `DOC_COMMENT` to `(doc "...")` (a core special form in `ast.SpecialForms`) so macros can inspect/generate docs as plain lists; inside `{...}`, it attaches to the following `:keyword` field on `StructField.Doc` → `FieldType.Doc`.
-    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`) and query/CLI tooling (`sero doc`, REPL inspection) are intentionally left for a follow-up pass.
+    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`), query/CLI tooling (`sero doc`, REPL inspection), and `.sr` doc-tests in `sero test` (testing fenced examples inside `;;` doc comments) are planned follow-ups.
 
 ---
 
 ## Modules & Naming
 
-- **Directory-based modules & `<module>/<member>` qualification:** Resolved starting from the project root (directory containing `main.go`), e.g. `core` or `core/os`.
-  - `import module/path` (`module/path/name`)
+- **Directory-based modules, packages (`pkg.xdn`), & `<module>/<member>` qualification:** Resolved relative to the importing package root (directory containing `pkg.xdn`), dependency aliases, embedded/local `core/`, or explicit file-relative `"./..."` / `"../..."` paths:
+  - `import module/path` binds the **final path segment** (`path/name`)
   - `import module/path alias` (`alias/name`, `alias/Type.fn`, `alias/macro`)
   - `import module/path [add sub]`
   - Using `/` for module members keeps `.` strictly for type and protocol functions (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`user :name`).
+- **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, and `Empty` (plus built-in `Option`/`Result`/`Utf8Error`/`Eq`/`ToStr`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 
 ---
 
 ## Planned / Open TODOs
 
+- **Documentation tooling:** `sero doc` CLI / REPL doc inspection, module-level `;;!` doc comments, and `.sr` doc-tests in `sero test` (extracting and verifying fenced examples inside `;;` doc comments, complementing `docs_examples_test.go` for Markdown docs).
 - **Immutable update ergonomics & state:** Add nested update macros (`assoc-in` / `update`) and an explicit `Atom`/`Ref` container for intentional shared mutable state (shallow copy-on-update for `user :field val` and tail-call optimization (TCO) for recursive loops are implemented; Clojure-style `loop`/`recur` remains deferred to keep core syntax minimal).
 - **Higher-level concurrency libraries:** Optional self-hosted `sero` actor/supervisor and reactive stream layers on top of `core/conc` (core structured concurrency `core/conc` — `(Scope e)`, `(Task a)`, `(Chan a)`, `SelectCase`, `scope`/`spawn`/`try_spawn`/`spawn_ok`/`ensure`/`select`, and combinators `settle`/`all_or_errors`/`first_ok`/`race`/`timeout`/`retry`/`pmap` — is implemented; see [concurrency.md](concurrency.md)).
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) + expanding `derive` in `core/macros.sr` beyond `Eq` and `ToStr` (`derive [Eq ToStr]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
-- **Typed core stdlib modules** (`core/list`, additional `core/vec` helpers, `core/option`, `core/result` with `map`, `filter`, `reduce`, `and_then` — keeping additions minimal until needed) and arithmetic/comparison/boolean builtins.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`sero run <file.sr> [args...]` CLI `.sr` file execution is implemented in `runner/`).
-- **Identity vs. structural equality:** `is?` (same reference) alongside structural `=` (and future float/char/hashmap/set data types).
-- **Runtime `Map`, `Float`, `Bytes`, networking/HTTP, and external git packages:** Core primitives (`Bytes`, `Hash`/`Ord`, runtime `(Map k v)`, `Float`, `Option`/`Result` combinators + `try`, `(Atom a)`, `core/io` streams, `core/net`, `core/tls`, `core/http`, pure-`sero` `core/json`, `core/time`, `core/os` signals, `core/crypto`) are specified in [web-core.md](web-core.md) (see also [remove-any.md](remove-any.md)), and the git-backed package system (`pkg.xdn` / `pkg.lock.xdn`, MVS, `sero pkg` CLI, relative imports, `internal/` visibility, and cross-package protocol orphan rules) is specified in [packages.md](packages.md).
+- **Identity vs. structural equality:** `is?` (same reference) alongside structural `=`.
+- **Remaining `web-core` primitives & networking:** `Hash`/`Ord`, runtime `(Map k v)`, `Float`, `(Atom a)`, `core/io` streams, `core/net`, `core/tls`, `core/http`, pure-`sero` `core/json`, `core/time`, `core/os` signals, and `core/crypto` are specified in [web-core.md](web-core.md) (`Bytes`, `Option`/`Result` combinators, `try`, and the git-backed package system in [packages.md](packages.md) are implemented).
 
 ---
 

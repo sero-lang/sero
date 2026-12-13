@@ -202,4 +202,4 @@ Each stage keeps `lake check` (`gofmt` + `go vet` + `go test ./...` + `sero test
    - Update `core/cmd/cmd.sr`: `enum Stdin`, `Command` (`:stdin Stdin`, `:allow_nonzero Bool`, `.pipe`, `.stdin_bytes`, `.stdin_str`), `Output` (`Bytes`), `enum ExecError` + `.message`, `.exec : [Command] (Result Nil ExecError)`.
    - Implement concurrent multi-stage `os.Pipe` execution, `pipefail` + downstream-closed `SIGPIPE` exemption, stage-ordered `stderr` capture, and `TaskCtx`/timeout cleanup in `evaluator/cmd.go`.
    - Update `$` and `$!` in `core/cmd/macros.sr` to split bare `|` tokens into `.pipe` chains.
-   - Update `core/cmd/cmd_test.sr`, `evaluator/eval_cmd_test.go`, `tasks.x`, and `docs/lang/10-builtins.md`.
+   - Update `core/cmd/cmd_test.sr`, `evaluator/eval_cmd_test.go`, `tasks.x`, and `docs/std/cmd.md`.

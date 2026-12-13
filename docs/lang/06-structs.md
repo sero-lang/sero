@@ -1,8 +1,8 @@
 # 6. Structs (`struct` & `{...}`)
 
-Named records are declared with `struct` (concrete or parameterized) using `:keyword` field names. Bare `{:field Type}` describes an unnamed structural record (useful for ad-hoc data and macro ASTs):
+Declare named records with `struct` (concrete or parameterized) using `:keyword` fields. Bare `{:field Type}` describes an unnamed structural record.
 
-```lisp
+```clojure
 struct User {
     :name Str
     :age Int
@@ -10,50 +10,53 @@ struct User {
 
 struct Box [t] {:value t}
 
-anno get_name [User] Str
-defn get_name [user]
-    user :name
-
-let user (User {:name "alice" :age 30})
-user :name
-let updated (user :name "alicia")
-get_name updated
-
+let u (User {:name "alice" :age 30})
+let u2 (u :name "alicia")    ; immutable shallow copy; u :name is still "alice"
 let b (Box {:value 42})
-b :value
+
+[ (u :name) (u2 :name) (b :value) ] ; => [ "alice" "alicia" 42 ]
 ```
 
-- **Get a field**: `user :name` (supports threading like `(-> user :profile :city)`)
-- **Set a field**: `user :name "alicia"` (returns an updated shallow copy without mutating `user`, enabling immutable chaining like `((user :name "alicia") :age 31)` and `->` pipelines)
-- **Static keyword literals only**: field keys must be compile-time `:keyword` literals on concrete structs; dynamic keyword variables and field access on untyped `Struct` are rejected statically.
-- **Zero-value defaults & required `enum` fields**: primitive/collection fields omitted during construction are populated with their type's zero value (`0` for `Int`, `""` for `Str`, `false` for `Bool`, `Nil` for `Nil`, `[]` for `Vec`, `()` for `List`). `enum` types (including `Option` and `Result`) have **no implicit zero value** and must be explicitly provided when constructing a struct:
+- **Read a field:** `u :name` (chains naturally in `->` pipelines: `(-> u :profile :city)`).
+- **Update a field:** `u :name "alicia"` returns an updated shallow copy without mutating `u`.
+- **Static keys only:** Field keys must be compile-time `:keyword` literals on concrete structs.
 
-```lisp
+## Zero-Value Defaults & Required `enum` Fields
+
+Omitted primitive and collection fields initialize to their zero values (`0`, `""`, `false`, `Nil`, `[]`, `()`). **`enum` fields (including `Option` and `Result`) have no zero value** and must always be passed explicitly.
+
+```clojure
 struct Config {
     :name Str
-    :count Int
-    :items (Vec Str)
-    :active Bool
+    :port Int
+    :tags (Vec Str)
+    :debug Bool
+    :env (Option Str)
 }
 
-let cfg (Config {:name "app"})
-cfg :count
+let cfg (Config {:name "app" :env None})
+[ (cfg :port) (cfg :tags) (cfg :debug) ] ; => [ 0 [] false ]
 ```
 
-- **Exact field sets for unnamed structs**: `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to bare `Struct` / `Expr` (when all field types are assignable to `Expr`), while nominal `struct` values only match their own nominal type (or protocols they `impl`).
-- **Unpacking to an unnamed struct (`unwrap`)**: `(unwrap u)` extracts a nominal `struct`'s underlying immutable unnamed record (`{:name Str :age Int}` for `User`, or `{:value Int}` for `(Box Int)`) in O(1) without copying — useful for passing `Expr`-valued records to `Struct`-accepting primitives, inspecting `.entries`, or structural `Eq` / `ToStr`:
+## Unnamed Structs & `unwrap`
 
-```lisp
+- `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to bare `Struct` / `Expr` (when all field types are `Expr`).
+- Nominal `struct` values only match their own type (or protocols they implement). Use `(unwrap u)` to unpack a nominal `struct` into its underlying immutable unnamed record in O(1) without copying:
+
+```clojure
+struct User {:name Str :age Int}
+
 let u (User {:name "alice" :age 30})
-let raw (unwrap u)        ; {:age 30 :name "alice"} : {:age Int :name Str}
-let rebuilt (User raw)    ; User
+let raw (unwrap u)           ; {:age 30 :name "alice"}
+let rebuilt (User raw)       ; User
+[ (raw.count) (rebuilt :name) ] ; => [ 2 "alice" ]
 ```
 
-- **Opt-in structural equality & string formatting (`derive [Eq ToStr]`)**: nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` or `ToStr` automatically. Wrap a definition in `derive [Eq]`, `derive [ToStr]`, or `derive [Eq ToStr]` (from `core/macros.sr`, auto-imported in the REPL) to generate structural `impl` blocks (with `where (Eq a)` / `where (ToStr a)` constraints for parameterized types):
+## Opt-In `derive [Eq ToStr]`
 
-```lisp
-import core [derive]
+Nominal `struct`s, `type`s, and `enum`s do not inherit `Eq` or `ToStr` automatically. Wrap any definition in `derive [Eq]`, `derive [ToStr]`, or `derive [Eq ToStr]` to generate structural implementations (with automatic `where` constraints for generic types):
 
+```clojure
 derive [Eq ToStr]
     struct Output {
         :code Int
@@ -62,4 +65,8 @@ derive [Eq ToStr]
 
 derive [Eq ToStr]
     struct Box [a] {:val a}
+
+let a (Box {:val (Output {:code 0 :stdout "ok"})})
+let b (Box {:val (Output {:code 0 :stdout "ok"})})
+[ (= a b) (a.to_str) ] ; => [ true "(Box {:val (Output {:code 0 :stdout ok})})" ]
 ```

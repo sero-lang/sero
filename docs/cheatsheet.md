@@ -1,0 +1,274 @@
+# Sero Cheat Sheet
+
+A complete, single-page reference for writing idiomatic Sero (`.sr`) — built for both humans and LLMs.
+
+---
+
+## 1. Syntax Rules
+
+- **4 spaces per indent level** (tabs are rejected). Each indent level opens a nested list.
+- **No outer parens at top level:** write `+ 1 2`, not `(+ 1 2)`. Inline `(...)` works anywhere.
+- **Leading `,`** continues the previous logical line without opening a new list (free alignment). Mid-line `,` is whitespace. `,` between digits groups numbers (`1,000,000`).
+- **`;`** starts a line comment (swallows to EOL, including closing parens). **`;;`** (exact double semicolon at line start) is a **doc comment** attached to the next declaration or struct field.
+
+```clojure
+;; Greets a person by name.
+anno greet [Str] Str
+defn greet [name]
+    let prefix
+        if (= name "alice") "Yo" "Hello"
+    format "{}, {}!" prefix name
+
+greet "alice" ; => "Yo, alice!"
+```
+
+---
+
+## 2. Three Separate Namespaces
+
+| Syntax | Meaning | Examples |
+|---|---|---|
+| `x :field` / `x :field val` | Struct field read / immutable update | `u :name`, `u :age 31` |
+| `x.fn` / `Type.fn` / `Proto.fn` | Type or protocol function | `u.greet "hi"`, `(xs.count)`, `Int.- 10 3` |
+| `mod/member` | Module export | `os/args`, `m/User`, `m/User.greet` |
+
+**0-arg dot call rule:** At the start of a line or inside parens, `xs.count` / `(xs.count)` **calls** `count`. In argument/value position, bare `xs.count` is a first-class `(Fn [] Int)` closure — wrap it in parens `(xs.count)` to invoke it!
+
+---
+
+## 3. Types, Structs, Enums & Wrappers
+
+Capitalized names are types/protocols (`User`, `Option`, `Eq`); lowercase names in `anno` are generic type variables (`a`, `t`).
+
+```clojure
+;; Nominal struct (derive [Eq ToStr] generates structural Eq & ToStr impls)
+derive [Eq ToStr]
+    struct User {:name Str :age Int}
+
+;; Parameterized struct
+struct Box [a] {:value a}
+
+;; Tagged enum (variants are module-scoped; match is exhaustively checked)
+derive [Eq ToStr]
+    enum Status
+        Pending
+        Done Int
+        Failed Str
+
+;; Nominal single-value wrapper (distinct from Int; never auto-unwraps)
+type UserId Int
+
+;; Transparent type alias (compile-time only; supports recursive unions)
+alias Tree [a] (Union a (List (Tree a)))
+
+let u (User {:name "alice" :age 30})
+let u2 (u :age 31)                   ; immutable copy; u :age is still 30
+let raw (unwrap u)                   ; {:age 30 :name "alice"} (unnamed struct)
+let id (UserId 7)
+let n (unwrap id)                    ; 7 : Int
+format "{} {}" (u2 :age) n
+```
+
+- **Zero values:** Omitted primitive/collection fields default to `0`, `""`, `false`, `Nil`, `[]`, `()`. **`enum` fields (including `Option`/`Result`) have no zero value** and must be passed explicitly.
+- **Prelude enums (always in scope):** `Option [a]` (`None`, `Some a`) and `Result [t e]` (`Ok t`, `Error e`).
+- **No `Any` top type:** Use `enum` (closed sum), `Union` (ad-hoc sum), `Expr` (Lisp ASTs), or a 1-parameter `protocol` (existential).
+
+---
+
+## 4. Bindings, Control Flow & Pipelines
+
+```clojure
+;; let: irrefutable binding in current scope (exports at module top level)
+let [x y] [10 20]
+let {:name n} {:name "sero"}
+
+;; local: scoped sequential bindings (shadows outer names, no leak)
+let sum
+    local [a (+ x 1)
+           b (a.+ y)]
+        b
+
+;; if: strict Bool condition; 1-armed if allowed only when body is Nil
+let sign
+    if (sum.> 0) "pos" "non-pos"
+
+;; cond, and, or (strict Bool), -> (thread-first), ->> (thread-last)
+let label
+    cond
+        (and (sum.> 0) (sum.< 100)) "small"
+        else "other"
+
+let v
+    -> [1 2]
+        .conj 3
+        .map (fn [k] (k.* 10))
+        .count
+
+format "{} {} {} {}" n sign label v
+```
+
+**`try` — short-circuiting `Result` bindings (same `[pat expr ...]` shape as `local`):**
+
+```clojure
+anno parse_sum [Str Str] (Result Int Str)
+defn parse_sum [a b]
+    try [x ((a.parse_int).ok_or "bad a")
+         y ((b.parse_int).ok_or "bad b")]
+        Ok (+ x y)
+
+parse_sum "10" "32" ; => (Ok 42)
+```
+
+---
+
+## 5. Functions, Protocols, Type Functions & Generics
+
+- Every `defn` needs an `anno` directly above it (except `defn` inside `impl Protocol Type`).
+- `defn` is single-definition and fixed-arity (trailing `[..xs]` variadic allowed).
+- `fn` infers parameter types bidirectionally from context (callbacks, return types, `->`).
+- Parameter destructuring works uniformly in `let`, `local`, `defn`, `fn`: `_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`.
+
+```clojure
+struct Counter {:n Int}
+
+; Inherent type functions (anno + defn; receiver at arg 0)
+impl Counter
+    anno inc [Counter Int] Counter
+    defn inc [{:n n} step]
+        Counter {:n (+ n step)}
+
+; Protocol + impl + constrained generic
+protocol Label [a]
+    anno label [a] Str
+
+impl Label Counter
+    defn label [{:n n}]
+        format "count={}" n
+
+anno show_twice [a] Str
+    where (Label a)
+defn show_twice [x]
+    format "{}/{}" (x.label) (x.label)
+
+let c ((Counter {:n 1}).inc 4)
+show_twice c ; => "count=5/count=5"
+```
+
+---
+
+## 6. Pattern Matching (`match`)
+
+Compile-time exhaustive on `enum`, `Union`, `Bool`, `List`, and open types (open types require `_` or a lowercase binding).
+
+| Pattern | Matches |
+|---|---|
+| `1`, `"hi"`, `true`, `:ok`, `Nil`, `'sym`, `'()` | Literals & quoted atoms |
+| `None`, `(Some x)`, `(Ok v)`, `(Rect w h)` | Enum variants (nested patterns allowed) |
+| `(Int n)`, `(User u)`, `(Label x)` | Typed / nominal / 1-param protocol patterns |
+| `(list)`, `(list a b)`, `(list h ..t)` | List destructuring (`..t` strictly trailing; `match` only) |
+| `[a b]`, `[0 _]` | Fixed-length `Vec` destructuring |
+| `{:k v}`, `{:code 0 :stdout s}` | Partial struct matching (nominal or unnamed) |
+| `_` / `x` | Wildcard / catch-all (narrows residual `Union` type) |
+
+```clojure
+anno sum_list [(List Int)] Int
+defn sum_list [xs]
+    match xs
+        (list)
+            0
+        (list h ..t)
+            + h (sum_list t)
+
+sum_list (list 1 2 3 4) ; => 10
+```
+
+---
+
+## 7. Macros (`defmacro`)
+
+Macros expand before type checking. Use classic `(...)` inside quasiquote `` `(...) `` templates (`~x` unquotes, `~..xs` splices lists/vecs, `&form` holds the call list, `source_loc` gives `{:line :col}`, `gensym` makes unique symbols).
+
+```clojure
+defmacro unless [cond_expr ..body]
+    `(if ~cond_expr Nil (do ~..body))
+
+unless true Nil
+```
+
+---
+
+## 8. Modules & Packages
+
+<!-- doc:skip -->
+```clojure
+import core/io [println]             ; selective import
+import core/os                       ; binds final segment `os` -> os/args
+import core/os sys                   ; explicit alias `sys` -> sys/args
+import "./helpers" [fmt_err]         ; file-relative import (quoted ./ or ../)
+```
+
+`pkg.xdn` (pure XDN data, never evaluated):
+
+<!-- doc:skip -->
+```clojure
+package "github.com/alice/my_app"
+main "cmd/app.sr"
+
+deps
+    web {:git "github.com/bob/sero-web" :version "v0.2.1"}
+    util {:path "../util"}
+```
+
+CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero test [-v] [-run re]` · `sero pkg init|add|remove|sync|update|list`.
+
+---
+
+## 9. Built-in Prelude & Standard Library Quick Table
+
+### Always in Scope (Every `.sr` File & REPL)
+
+- **Globals:** `+ [..Int] Int`, `= [a a ..a] Bool where (Eq a)`, `bytes [(Vec Int)] (Result Bytes Str)`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
+- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq ToStr]`, `format`, `try`
+- **Protocols:** `Eq` (`=`), `ToStr` (`to_str`), `Empty` (`empty?`)
+- **Prelude Enums:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), plus `Utf8Error` (`:offset`, `.message`)
+- **`Int`:** `.+`, `.-`, `.*`, `.quot`, `.rem`, `.mod` (`Option Int`), `.<`, `.<=`, `.>`, `.>=`, `.abs`, `.neg`
+- **`Bool`:** `.not`
+- **`Str`:** `.count` (runes), `.empty?`, `.starts_with?`, `.ends_with?`, `.includes?`, `.blank?`, `.trim`, `.trim_prefix`, `.trim_suffix`, `.replace`, `.split`, `.split_once`, `.split_lines`, `.subs`, `.upper_case`, `.lower_case`, `.concat`, `.index_of`, `.join` (`",".join xs`), `.reverse`, `.parse_int`, `.to_bytes`
+- **`Bytes`:** `.count`, `.empty?`, `.nth`, `.slice`, `.concat`, `.index_of`, `.to_utf8` (`Result Str Utf8Error`), `.to_utf8_lossy`
+- **`Vec`:** `.count`, `.empty?`, `.nth`, `.assoc`, `.conj` *(appends)*, `.first`, `.rest`, `.last`, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.subvec`, `.to_list`, `.map`, `.filter`, `.reduce`, `.each`
+- **`List`:** `.count`, `.empty?`, `.nth`, `.first`, `.rest`, `.last`, `.conj` *(prepends)*, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.to_vec`, `.map`, `.filter`, `.reduce`, `.each`
+- **`Option`:** `.some?`, `.none?`, `.unwrap_or`, `.map`, `.and_then`, `.ok_or`
+- **`Result`:** `.ok?`, `.error?`, `.unwrap_or`, `.map`, `.and_then`, `.map_err`
+- **`Symbol` / `Keyword` / `Struct`:** `Symbol.name`, `Keyword.name`, `Struct.entries`, `Struct.count`
+
+### Standard Library Modules (`import core/<name>`)
+
+| Module | Key Exports |
+|---|---|
+| `core/io` | `print`, `println`, `eprint`, `eprintln` (`[Str] Nil`) |
+| `core/os` | `args [] (Vec Str)`, `env [Str] (Option Str)`, `exit [Int] Nil` |
+| `core/fs` | `read_file [Str] (Result Str Str)`, `exists? [Str] Bool` |
+| `core/cli` | `parse_args`, `args`, `flags`, `kwargs`, `Flags` (`.has?`, `.count`, `.all`), `Kwargs` (`.get`, `.get_all`, `.keys`, `.entries`) |
+| `core/cmd` | `$` (live stream), `$!` (capture `Result Output ExecError`), `command`, `run`, `exec`, `Command`, `Stdin`, `Output`, `ExecError` |
+| `core/testing` | `describe`, `test`, `all`, `label`, `eq`, `neq`, `ok`, `is_false`, `is_none`, `pass`, `fail`, `run`, `report` |
+| `core/conc` | `scope`, `spawn`, `try_spawn`, `spawn_ok`, `ensure`, `select`, `chan`, `sleep`, `Scope`, `Task`, `Chan`, `SendError`, `TimeoutError`, `settle`, `all_or_errors`, `first_ok`, `race`, `timeout`, `retry`, `pmap` |
+| `core/parser` | `parse [Str] (Result (List Expr) Str)` |
+
+---
+
+## 10. Common Mistakes (Especially for LLMs)
+
+| Wrong | Right | Why |
+|---|---|---|
+| `(+ 1 2)` at top level | `+ 1 2` | Top-level forms omit outer parens |
+| `defn add [x: Int] Int` | `anno add [Int] Int` then `defn add [x]` | Types go in `anno`, never inline on params |
+| `user.name` for a struct field | `user :name` | Fields use `:keyword`; `.` is for type/protocol fns |
+| `if x ...` where `x : Option` | `match x` or `if (x.some?) ...` | `if`, `and`, `or` require strict `Bool` |
+| `map f xs` or `(- a b)` | `xs.map f` and `a.- b` | Collection ops and `-`/`*`/`<` are type functions |
+| `format "{}" xs.count` | `format "{}" (xs.count)` | 0-arg dot calls in value position need parens |
+| `let x (if flag 1)` | `if flag (println "hi")` | 1-armed `if` is only valid when body has type `Nil` |
+| `User {:name "a"}` with `enum` field | Pass every `enum` / `Option` field explicitly | `enum` types have no implicit zero value |
+| `'(1 2)` in `match` | `(list 1 2)` | Non-empty list patterns use `(list ...)`, not `'()` |
+| `let (Some x) opt` | `match opt` | `let`/`local`/`defn` only accept irrefutable patterns |
+| `;;` above `impl` / `if` / calls | `;` for ordinary comments | Exact `;;` is a doc comment checked against declarations |
+| Tabs for indentation | 4 spaces per level | Tabs outside strings are a lexer error |

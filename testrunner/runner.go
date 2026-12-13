@@ -219,6 +219,10 @@ func runFileWithFilter(filePath, displayPath string, filter *regexp.Regexp) File
 				report.Error = fmt.Sprintf("failed to load builtins: %v", err)
 				return
 			}
+			if err := evaluator.LoadCorePrelude(env); err != nil {
+				report.Error = fmt.Sprintf("failed to load core prelude: %v", err)
+				return
+			}
 
 			p := parser.NewParser(string(content))
 			p.Parse()

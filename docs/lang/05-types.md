@@ -1,16 +1,21 @@
 # 5. Type System
 
-Built-in types are capitalized: `Int`, `Str`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Map`, `Fn`, `Union`, plus the prelude `enum`s `Option` and `Result` (and built-in protocols `Eq` and `ToStr`). `sero` intentionally has **no universal `Any` top type** — use `enum` for closed sums, `Union` for ad-hoc unions, `Expr` for Lisp ASTs, and 1-parameter protocols for existential polymorphism.
+Built-in types are capitalized: `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Fn`, `Union`, plus prelude `enum`s `Option` and `Result` and built-in protocols `Eq` and `ToStr`.
 
-- **`Expr`**: the closed Lisp S-expression union (`Nil | Int | Str | Bool | Symbol | Keyword | List | Vec | Struct`) used by macros and `core/parser`. Bare `List`, `Vec`, and `Struct` hold `Expr` elements/fields; nominal `struct`/`type`/`enum` values do **not** silently decay into `Struct` or `Expr`.
-- **`Nil`**: the single-value type and literal value for side-effecting operations (`core/io` `print`/`println`, `core/os` `exit`, `impl`, 1-armed `if`, `with_finally` cleanup thunks). `Nil` is not a nullable sentinel or falsy value — use `Option` (`Some` / `None`) for optional values.
+Sero intentionally has **no `Any` top type** and **no nullability**:
+- Use **`enum`** for closed tagged sums.
+- Use **`Union`** for open/ad-hoc structural unions.
+- Use **`Option`** (`None` / `Some x`) for optional values and **`Result`** (`Ok x` / `Error e`) for fallible operations.
+- Use **`Nil`** strictly for side-effect return values (`println`, `exit`, 1-armed `if`).
+- Use **`Expr`** for Lisp ASTs in macros and `core/parser` (closed union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct`). Nominal `struct`/`type`/`enum` values never silently decay into `Struct` or `Expr`.
+- Use **1-parameter protocols** for existential polymorphism.
 
 ## Tagged Enums (`enum`) & Prelude `Option` / `Result`
 
-`enum` defines a nominal algebraic data type (concrete or parameterized) with named variants. Variants are **Elm-style module-scoped** (unique within their module, constructed and matched directly as `Point`, `(Circle 5)`, or via module alias `m/Point`, `(m/Circle 5)`), checked for **exhaustiveness** in `match`, and support inherent/protocol `impl`s and `derive [Eq ToStr]`:
+`enum` defines a nominal algebraic data type (concrete or parameterized). Variants are **module-scoped** (unique within their module, constructed directly as `Point` / `(Circle 5)`, or qualified via `m/Point`), checked for **exhaustiveness** in `match`, and support `impl` and `derive [Eq ToStr]`.
 
-```lisp
-derive [Eq]
+```clojure
+derive [Eq ToStr]
     enum Shape
         Point
         Circle Int
@@ -22,84 +27,86 @@ defn area [s]
         Point
             0
         (Circle r)
-            + r r
+            r.* r
         (Rect w h)
-            + w h
+            w.* h
 
-area (Circle 5)
+area (Rect 3 4) ; => 12
 ```
 
-`Option` and `Result` are built-in prelude `enum`s whose variants (`None`, `Some`, `Ok`, `Error`) follow the exact same rules and are available everywhere without imports:
+- `enum` types have **no implicit zero value** — any `struct` field of an `enum` type must be provided explicitly at construction.
+- `enum` values do not support `unwrap` — extract payloads safely with `match` or type functions.
 
-```lisp
-; Built-in prelude definitions:
-; enum Option [a]
-;     None
-;     Some a
-;
-; enum Result [t e]
-;     Ok t
-;     Error e
+### Prelude `Option` and `Result`
+
+`Option [a]` (`None`, `Some a`) and `Result [t e]` (`Ok t`, `Error e`) are built in everywhere without imports, with built-in combinators:
+
+```clojure
+(Some 42).some?                      ; => true
+None.none?                           ; => true
+None.unwrap_or 0                     ; => 0
+(Some 21).map (fn [x] (x.* 2))       ; => (Some 42)
+(Some "10").and_then Str.parse_int   ; => (Some 10)
+None.ok_or "missing"                 ; => (Error "missing")
+
+(Ok 42).ok?                          ; => true
+(Error "oops").error?                ; => true
+(Error "oops").unwrap_or 0           ; => 0
+(Ok 5).map (fn [x] (+ x 1))          ; => (Ok 6)
+(Error 404).map_err Int.to_str       ; => (Error "404")
 ```
 
-Built-in type functions on `Option` and `Result`:
+## Nominal Wrappers (`type`) & `unwrap`
 
-```lisp
-(Some 42).some?       ; -> true
-None.none?            ; -> true
-None.unwrap_or 0      ; -> 0
+`type` creates a distinct nominal single-value wrapper (like a Rust newtype). Wrappers never auto-coerce or implicitly unwrap. Extract the inner value via pattern destructuring (`(UserId n)`) or `(unwrap x)`.
 
-(Ok 42).ok?           ; -> true
-(Error "oops").error? ; -> true
-(Error "oops").unwrap_or 0 ; -> 0
-```
-
-- `enum` types have **no implicit zero value** — any `struct` field of an `enum` type must be explicitly initialized at construction.
-- `enum` values cannot be passed to `unwrap` — extract payloads safely with `match`.
-
-## Nominal Wrapper Types (`type`) & `unwrap`
-
-`type` creates a distinct nominal single-value wrapper (like a Rust tuple newtype). Wrappers are strictly isolated from their underlying type — they do **not** auto-coerce or implicitly unwrap. Extract the inner value via destructuring (`(MyInt n)` in `let`/`local`/`match`/`defn`/`fn`) or explicit `(unwrap x)` (which also unpacks any nominal `struct` to its underlying unnamed `{:field Type ...}` record in O(1) without copying):
-
-```lisp
-type MyInt Int
-type YourInt Int
-
-anno inc [MyInt] MyInt
-defn inc [num]
-    MyInt (+ (unwrap num) 1)
-
-inc (MyInt 1)
-```
-
-Passing `(YourInt 1)` to `inc` fails **static type checking** because `YourInt` is distinct from `MyInt`. Parameterized wrappers work the same way and infer type arguments at construction (`Tag "ok" : (Tag Str)`) or accept explicit type instantiation (`((Tag Str) "ok")`):
-
-```lisp
+```clojure
+type UserId Int
 type Tag [a] a
+
+anno next_id [UserId] UserId
+defn next_id [id]
+    UserId (+ (unwrap id) 1)
+
+let t (Tag "ok")             ; type argument inferred as (Tag Str)
+let explicit ((Tag Int) 7)   ; explicit instantiation
+[ (unwrap (next_id (UserId 1))) (unwrap t) (unwrap explicit) ]
+; => [ 2 "ok" 7 ]
 ```
 
 ## Type Aliases (`alias`) & Recursive Unions
 
-`alias` creates a transparent, compile-time-only name for any type expression (unions, function types, unnamed structs, or guarded recursive unions):
+`alias` creates a transparent, compile-time-only name for any type expression — including function types, unnamed structs, and guarded recursive unions:
 
-```lisp
-alias Handler (Fn [Str] Bool)
+```clojure
+alias Predicate (Fn [Int] Bool)
 alias Tree [a] (Union a (List (Tree a)))
+
+anno sum_tree [(Tree Int)] Int
+defn sum_tree [node]
+    match node
+        (Int n)
+            n
+        (list)
+            0
+        (list h ..t)
+            + (sum_tree h) (sum_tree t)
+
+sum_tree (list 1 (list 2 3) 4) ; => 10
 ```
 
 ## Collection & Tuple Types
 
-```lisp
+```clojure
 type Names (List Str)
-let ns (Names (list "alice" "bob"))
-
 type Scores (Vec Int)
-let scores (Scores [10 20 30])
-
 type Point [Int Int]
-let p (Point [1 2])
 
-type Lookup (Map Str Int)
+let ns (Names (list "alice" "bob"))
+let sc (Scores [10 20 30])
+let pt (Point [3 4])
+[ ((unwrap ns).count) ((unwrap sc).count) (unwrap pt) ]
+; => [ 2 3 [ 3 4 ] ]
 ```
 
-> **Note:** `Map` is currently supported as a type definition only; runtime map literals are not yet implemented. Use `struct` / `{...}` for named-field records.
+> **Note:** `Map` is reserved as a type name; runtime map literals and operations are not yet implemented. Use `struct` / `{...}` for named-field records.

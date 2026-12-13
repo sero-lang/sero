@@ -69,7 +69,7 @@ func NewSession() (*Session, error) {
 	if _, err := evaluator.LoadBuiltins(env); err != nil {
 		return nil, fmt.Errorf("failed to load builtins: %w", err)
 	}
-	evaluator.ImportCoreModulePresets(env, coreMod, []string{"cond", "->", "->>", "and", "or", "derive", "format", "try", "Option", "Result", "Error", "Utf8Error", "Empty"})
+	evaluator.ImportCoreModulePresets(env, coreMod, evaluator.CorePreludeNames)
 
 	return &Session{Env: env, PkgGraph: pkgGraph, WorkDir: wd, nextLine: 1}, nil
 }

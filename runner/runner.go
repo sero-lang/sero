@@ -127,6 +127,11 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 				exitCode = 1
 				return
 			}
+			if err := evaluator.LoadCorePrelude(env); err != nil {
+				fmt.Fprintf(stderr, "failed to load core prelude: %v\n", err)
+				exitCode = 1
+				return
+			}
 
 			defer func() {
 				if r := recover(); r != nil {

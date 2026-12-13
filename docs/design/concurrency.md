@@ -1,6 +1,6 @@
 # `sero` Concurrency Design
 
-**Status:** Implemented (Phases 1–5 complete in `ast/`, `typechecker/`, `evaluator/`, and `core/conc/`). See [11. Concurrency](../lang/11-concurrency.md) for the user-facing language reference.
+**Status:** Implemented (Phases 1–5 complete in `ast/`, `typechecker/`, `evaluator/`, and `core/conc/`). See [Concurrency](../std/conc.md) for the user-facing standard library guide.
 
 This document records the concurrency model chosen for `sero`, its rationale, alternatives considered, and the implementation prerequisites in the Go interpreter and typechecker.
 

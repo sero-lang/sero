@@ -488,3 +488,55 @@ println (format "env={} tags={} keys={} missing={}" env (kw.get_all "tag") (kw.k
 		stdout.String(),
 	)
 }
+
+func TestCorePreludeAutoImportedInScriptsAndModules(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "helper"), 0o755))
+
+	// Module using derive, format, ->, cond, and, or, try, Empty with ZERO `import core [...]`.
+	modSrc := `
+derive [Eq ToStr]
+    struct Item {:name Str :qty Int}
+
+anno describe_item [Item] Str
+defn describe_item [it]
+    let status
+        cond
+            (and (= (it :qty) 0) (((it :name).empty?).not)) "out"
+            (or ((it :qty).> 0) false) "in"
+            else "empty"
+    -> it
+        :name
+        (fn [n] (format "{}:{}({})" n (it :qty) status))
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "helper", "helper.sr"), []byte(modSrc), 0o644))
+
+	// Script using prelude directly + idempotent explicit `import core [...]`.
+	scriptSrc := `
+import core [-> format derive Empty]
+import core/io [println]
+import "./helper" [Item describe_item]
+
+anno ok_qty [Int] (Result Int Str)
+defn ok_qty [n]
+    if (n.>= 0) (Ok n) (Error "neg")
+
+let res
+    try [q (ok_qty 3)]
+        Ok (describe_item (Item {:name "tea" :qty q}))
+
+match res
+    (Ok s)
+        println (format "{} empty={}" s ([].empty?))
+    (Error e)
+        println e
+`
+	scriptPath := filepath.Join(dir, "main.sr")
+	require.NoError(t, os.WriteFile(scriptPath, []byte(scriptSrc), 0o644))
+
+	var stdout, stderr bytes.Buffer
+	code := RunCLI([]string{scriptPath}, &stdout, &stderr)
+	assert.Equal(t, 0, code, "stderr: %s", stderr.String())
+	assert.Empty(t, stderr.String())
+	assert.Equal(t, "tea:3(in) empty=true\n", stdout.String())
+}

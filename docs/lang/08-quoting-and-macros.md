@@ -1,59 +1,64 @@
 # 8. Quoting & Macros
 
-## Quotes & Quasiquote
+## Quote & Quasiquote
 
-- `quote expr` or `'expr`: returns `expr` unevaluated.
-- `` `(...) ``, `` `[...] ``, `` `{...} ``: quasiquote — builds list, vector, or struct AST templates where `~expr` unquotes a single value and `~..expr` splices a sequence into a surrounding list or vector (`~..` in vectors accepts both `List` and `Vec`).
+- `quote expr` or `'expr`: returns `expr` unevaluated as AST data (`Expr`).
+- `` `(...) ``, `` `[...] ``, `` `{...} ``: builds list, vector, or struct AST templates:
+  - `~expr` unquotes a single expression.
+  - `~..expr` splices a sequence into a surrounding list or vector (`~..` in vectors accepts both `List` and `Vec`).
 
-```lisp
-quote (1 2 (a b))
-List.first '(1 2 3)
-
+```clojure
 let x 5
-`+ ~x 1
-`a ~..(list 1 2) c
-`[0 ~x ~..[6 7]]
-`{:port ~x :label "web"}
+let q '(1 2 3)
+let tmpl `(+ ~x 1)
+let spliced `(a ~..(list 1 2) c)
+let vec_ast `[0 ~x ~..[6 7]]
+let map_ast `{:port ~x :label "web"}
+
+[ (q.first) tmpl spliced vec_ast map_ast ]
 ```
 
 ## Defining Macros (`defmacro`)
 
-Macros expand in **Phase 1** (before static type checking and runtime evaluation). They receive their arguments unevaluated, run their body to construct a new AST form, and expand recursively until only core forms remain — which are then statically type-checked in Phase 2. Inside quasiquoted macro templates, use classic parentheses `(...)`:
+Macros expand **before** static type checking and runtime evaluation. They receive unevaluated AST arguments, build a new AST form (using classic `(...)` inside quasiquote templates), and the expanded output is then statically type-checked.
 
-```lisp
-import core/io [println]
-
+```clojure
 defmacro unless [condition ..body]
     `(if ~condition Nil (do ~..body))
 
-unless false (println "ran")
+let res (unless true Nil)
+res ; => Nil
 ```
 
-Macros work seamlessly with `protocol` and `impl` (for example, generating boilerplate `impl` blocks that are automatically verified by the static type checker):
+Macros compose cleanly with `protocol` and `impl` — generated implementations are statically verified just like hand-written code:
 
-```lisp
-defmacro derive_printable [type_name prefix]
-    `(impl Printable ~type_name
-        (defn show [x] ("".join [~prefix ((unwrap x).to_str)]))
-        (defn describe [x label] ("".join [label "=" ~prefix ((unwrap x).to_str)])))
+```clojure
+protocol Tagged [a]
+    anno tag_str [a] Str
+
+defmacro derive_tagged [type_name prefix]
+    `(impl Tagged ~type_name
+        (defn tag_str [x] (format "{}{}" ~prefix (unwrap x))))
+
+type OrderId Int
+derive_tagged OrderId "ORD-"
+
+(OrderId 42).tag_str ; => "ORD-42"
 ```
 
-### Call-Site Reflection & Dynamic AST Construction
+## Call-Site Reflection & Hygiene
 
-- **`&form` and `source_loc`**: Every `defmacro` body implicitly receives `&form` bound to the unevaluated call list (unless shadowed by an explicit parameter named `&form`). Combined with `source_loc` (`[Expr] {:line Int :col Int}`), macros can bake call-site line and column numbers into expanded code at zero runtime cost (used by `core/testing` assertions):
+- **`&form` & `source_loc`:** Every `defmacro` body implicitly receives `&form` bound to the unevaluated call list. `(source_loc &form)` returns `{:line Int :col Int}`, allowing macros like `core/testing`'s `eq` to bake call-site coordinates into expanded code at zero runtime cost.
+- **`gensym`:** `(gensym "tmp")` generates a unique lowercase symbol to avoid variable capture.
+- **Dynamic AST constructors:** `(Symbol "Name")`, `(Keyword "field")`, and `(Struct (list [:a 'Int]))` synthesize AST nodes dynamically; `Struct.entries` inspects unnamed struct ASTs.
 
-```lisp
-defmacro my_eq [actual expected]
+```clojure
+defmacro with_loc [expr]
     let loc (source_loc &form)
-    `(~eq_at ~actual ~expected ~(loc :line) ~(loc :col))
-```
+    let tmp (gensym "val")
+    `(local [~tmp ~expr]
+        {:val ~tmp :line ~(loc :line) :col ~(loc :col)})
 
-- **Dynamic `Symbol`, `Keyword`, `Struct`, `Struct.entries`, and `gensym`**: Macros can synthesize valid symbols, keywords, and dynamic unnamed structs using the existing type constructors, inspect unnamed struct ASTs safely via `.entries`, and generate unique lowercase local bindings with `gensym`:
-
-```lisp
-let type_sym (Symbol "DeployOpts")
-let field_kw (-> "--dry-run" (.trim_prefix "--") (.replace "-" "_") Keyword)
-let body_ast (Struct (list [field_kw 'Bool] [:port 'Int]))
-let opts_entries ({:short -p :default 8080}.entries)
-let tmp (gensym "opts")
+let r (with_loc (+ 20 22))
+r :val ; => 42
 ```
