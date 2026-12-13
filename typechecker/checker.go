@@ -463,46 +463,49 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 }
 
 func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if len(rest.Value) < 1 {
-		return nil, typeErr(first.GetToken(), "import requires a module name")
+	imp, errTok, err := ast.ParseImportForm(rest)
+	if err != nil {
+		if errTok == nil {
+			errTok = first.GetToken()
+		}
+		return nil, typeErr(errTok, "%v", err)
 	}
 	if c.LoadModule == nil {
 		return nil, typeErr(first.GetToken(), "import is not supported without a module loader")
 	}
-	moduleName := ast.Car(rest).String()
-	mod, err := c.LoadModule(moduleName)
+	mod, err := c.LoadModule(imp.RawPath)
 	if err != nil {
-		return nil, typeErr(first.GetToken(), "failed to import module %s: %v", moduleName, err)
+		return nil, typeErr(first.GetToken(), "failed to import module %s: %v", imp.RawPath, err)
 	}
 	env.MergeModuleProtocols(mod)
 
-	alias := ast.Cdr(rest)
-	if alias == nil || len(alias.Value) == 0 {
-		env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
+	if bindName := imp.BindingName(); bindName != "" {
+		if existing, exists := env.GetLocal(bindName); exists {
+			if existing.Kind == BindModule {
+				if existingMod, ok := existing.Def.(*ast.Module); ok && existingMod.SameAs(mod) {
+					return ast.ANilType, nil
+				}
+				return nil, typeErr(nodeToken(imp.AliasNode, imp.PathNode.GetToken()),
+					"module binding '%s' already refers to module '%s'; add an explicit alias (e.g. 'import %s <alias>')",
+					bindName, existing.Def.String(), imp.RawPath)
+			}
+			return nil, typeErr(nodeToken(imp.AliasNode, imp.PathNode.GetToken()),
+				"cannot bind imported module to '%s': already defined in this scope; add an explicit alias", bindName)
+		}
+		env.SetReplace(bindName, Binding{Kind: BindModule, Def: mod})
 		return ast.ANilType, nil
 	}
 
-	switch aliasNode := ast.Car(alias).(type) {
-	case *ast.Symbol:
-		env.SetReplace(aliasNode.Value, Binding{Kind: BindModule, Def: mod})
-	case *ast.Vector:
-		if len(aliasNode.Value) == 0 {
-			env.SetReplace(moduleName, Binding{Kind: BindModule, Def: mod})
-			return ast.ANilType, nil
+	st := env.rootState()
+	for _, sym := range imp.Selective {
+		varName := sym.Value
+		exported, ok := mod.Exports[varName]
+		if !ok {
+			return nil, typeErr(sym.GetToken(), "module %s does not export '%s'", imp.RawPath, varName)
 		}
-		st := env.rootState()
-		for _, val := range aliasNode.Value {
-			varName := val.String()
-			exported, ok := mod.Exports[varName]
-			if !ok {
-				return nil, typeErr(val.GetToken(), "module %s does not export '%s'", moduleName, varName)
-			}
-			if b, ok := bindingFromNodeWithState(exported, st); ok {
-				env.SetReplace(varName, b)
-			}
+		if b, ok := bindingFromNodeWithState(exported, st); ok {
+			env.SetReplace(varName, b)
 		}
-	default:
-		return nil, typeErr(aliasNode.GetToken(), "Expected a symbol or a vector of symbols, got %T", aliasNode)
 	}
 	return ast.ANilType, nil
 }

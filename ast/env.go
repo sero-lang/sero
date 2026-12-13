@@ -16,12 +16,28 @@ func NewModule(name string) *Module {
 }
 
 type Module struct {
-	// TODO
 	Token     *tokens.Token
 	name      string
+	PackageID string // canonical package path (e.g. "core", "github.com/bob/sero-web", or standalone root)
+	ModuleKey string // canonical module cache key (unique per package + sub-module or abs directory)
+	Dir       string // resolved disk directory (empty for embedded core modules)
 	Exports   map[string]Node
 	Docs      map[string]string
 	Protocols []*Protocol
+}
+
+// SameAs reports whether m and other represent the same canonical module.
+func (m *Module) SameAs(other *Module) bool {
+	if m == nil || other == nil {
+		return false
+	}
+	if m == other {
+		return true
+	}
+	if m.ModuleKey != "" && other.ModuleKey != "" {
+		return m.ModuleKey == other.ModuleKey
+	}
+	return m.name == other.name
 }
 
 // SetDoc records a doc comment for an exported symbol (including `let` bindings) on this module.

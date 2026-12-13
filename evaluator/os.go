@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/pkgmgr"
 	"github.com/sero-lang/sero/tokens"
 )
 
@@ -21,13 +22,15 @@ func (e ExitSignal) Error() string {
 }
 
 // ProcessContext supplies script CLI arguments, standard output/error writers,
-// environment lookup, and the running script's resolved directory for module loading.
+// environment lookup, the running script's resolved directory, and the active
+// package dependency graph for caller-scoped module loading.
 type ProcessContext struct {
-	Args      []string
-	Stdout    io.Writer
-	Stderr    io.Writer
-	LookupEnv func(string) (string, bool)
-	ScriptDir string
+	Args         []string
+	Stdout       io.Writer
+	Stderr       io.Writer
+	LookupEnv    func(string) (string, bool)
+	ScriptDir    string
+	PackageGraph *pkgmgr.PackageGraph
 }
 
 var (
@@ -87,6 +90,13 @@ func currentScriptDir() string {
 	dir := processCtx.ScriptDir
 	processCtxMu.RUnlock()
 	return dir
+}
+
+func currentPackageGraph() *pkgmgr.PackageGraph {
+	processCtxMu.RLock()
+	g := processCtx.PackageGraph
+	processCtxMu.RUnlock()
+	return g
 }
 
 func lookupProcessEnv(key string) (string, bool) {

@@ -178,12 +178,20 @@ func taskCtxOrBackground(tc *TaskCtx) context.Context {
 // EvalWithTaskCtx runs the full 3-phase pipeline (MacroExpand, typechecker.Check,
 // evalRuntime) executing Phase 3 under tc with Phase 2's ResolvedDots table.
 func EvalWithTaskCtx(node ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
-	expanded, err := MacroExpand(node, env, module)
+	caller := DefaultModuleContext()
+	if module != nil {
+		caller = ModuleContextForModule(module)
+	}
+	return evalWithModuleCtx(node, env, module, tc, caller)
+}
+
+func evalWithModuleCtx(node ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx, caller ModuleContext) (ast.Node, error) {
+	expanded, err := MacroExpandWithContext(node, env, module, caller)
 	if err != nil {
 		return nil, err
 	}
 	typeEnv := typechecker.FromEnv(env)
-	checker := typechecker.New(LoadModule)
+	checker := typechecker.New(MakeModuleLoader(caller))
 	if _, err := checker.Check(expanded, typeEnv); err != nil {
 		return nil, err
 	}

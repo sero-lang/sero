@@ -28,47 +28,64 @@ type stagePrep struct {
 // If Phase 1, 2, or 3 returns an error, the staged frame and any cloned protocols /
 // nominal method snapshots are rolled back, leaving s.Env and live dispatch tables untouched.
 func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, error) {
-	stage := ast.ExtendEnvironment(s.Env)
-
-	// Phase 1: Macro expansion (runs in its own internal extended env).
-	expanded, err := evaluator.MacroExpand(program, stage, nil)
-	if err != nil {
-		return nil, nil, err
+	var (
+		val        ast.Node
+		staticType ast.TypeAsserter
+		evalErr    error
+	)
+	ctx := evaluator.ProcessContext{
+		ScriptDir:    s.WorkDir,
+		PackageGraph: s.PkgGraph,
 	}
+	evaluator.WithProcessContext(ctx, func() {
+		stage := ast.ExtendEnvironment(s.Env)
+		caller := evaluator.DefaultModuleContext()
 
-	// REPL-only staging: prepare annotations, reused defn signatures, cloned protocols, and nominal snapshots.
-	prep := s.prepareStage(expanded, stage)
-	rollbackNominals := func() {
-		for def, snap := range prep.stagedNominals {
-			def.RestoreMethods(snap)
+		// Phase 1: Macro expansion (runs in its own internal extended env).
+		expanded, err := evaluator.MacroExpandWithContext(program, stage, nil, caller)
+		if err != nil {
+			evalErr = err
+			return
 		}
-	}
 
-	// Phase 2: Strict static type checking (AllowTrailingDoc permits standalone `;;` across prompts).
-	checker := typechecker.New(evaluator.LoadModule)
-	checker.AllowTrailingDoc = true
-	staticType, err := checker.Check(expanded, typechecker.FromEnv(stage))
-	if err != nil {
-		rollbackNominals()
-		return nil, nil, err
-	}
+		// REPL-only staging: prepare annotations, reused defn signatures, cloned protocols, and nominal snapshots.
+		prep := s.prepareStage(expanded, stage)
+		rollbackNominals := func() {
+			for def, snap := range prep.stagedNominals {
+				def.RestoreMethods(snap)
+			}
+		}
 
-	// Phase 3: Strict runtime evaluation (zero REPL flags) using Phase 2's ResolvedDots.
-	resolved := checker.ResolvedDots()
-	val, err := evaluator.EvalExpandedWithResolutions(expanded, stage, nil, resolved)
-	if err != nil {
-		rollbackNominals()
-		return nil, nil, err
-	}
+		// Phase 2: Strict static type checking (AllowTrailingDoc permits standalone `;;` across prompts).
+		checker := typechecker.New(evaluator.MakeModuleLoader(caller))
+		checker.AllowTrailingDoc = true
+		st, err := checker.Check(expanded, typechecker.FromEnv(stage))
+		if err != nil {
+			rollbackNominals()
+			evalErr = err
+			return
+		}
 
-	// Commit staged bindings, annotations, protocol impls, and type functions back into flat s.Env.
-	s.commitStage(stage, prep, resolved)
+		// Phase 3: Strict runtime evaluation (zero REPL flags) using Phase 2's ResolvedDots.
+		resolved := checker.ResolvedDots()
+		v, err := evaluator.EvalExpandedWithResolutions(expanded, stage, nil, resolved)
+		if err != nil {
+			rollbackNominals()
+			evalErr = err
+			return
+		}
 
-	// If the expression returned a staged clone node, remap it to the live original
-	// and reparent any captured stage frames to s.Env.
-	val = prep.remapToLive(val)
-	reparentClosures(val, stage, s.Env, prep.cloneProtoToOrig, make(map[ast.Node]bool))
-	return val, staticType, nil
+		// Commit staged bindings, annotations, protocol impls, and type functions back into flat s.Env.
+		s.commitStage(stage, prep, resolved)
+
+		// If the expression returned a staged clone node, remap it to the live original
+		// and reparent any captured stage frames to s.Env.
+		v = prep.remapToLive(v)
+		reparentClosures(v, stage, s.Env, prep.cloneProtoToOrig, make(map[ast.Node]bool))
+		val = v
+		staticType = st
+	})
+	return val, staticType, evalErr
 }
 
 func (s *Session) prepareStage(expanded ast.Node, stage *ast.Environment) *stagePrep {

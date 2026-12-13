@@ -293,3 +293,29 @@ describe "cli"
 	assert.Equal(t, 2, code)
 	assert.Contains(t, errBuf.String(), "invalid -run regexp")
 }
+
+func TestRunFileLoadsPackageDevDepsAndRelativeImports(t *testing.T) {
+	ws := t.TempDir()
+	_ = writeTempTestFile(t, ws, "mocklib/pkg.xdn", "package \"github.com/org/mocklib\"\n")
+	_ = writeTempTestFile(t, ws, "mocklib/mock.sr", "let stub_val 77\n")
+
+	_ = writeTempTestFile(t, ws, "app/pkg.xdn", `package "github.com/alice/app"
+dev_deps
+    mock {:path "../mocklib"}
+`)
+	_ = writeTempTestFile(t, ws, "app/sub/helper/h.sr", "let bonus 3\n")
+	testPath := writeTempTestFile(t, ws, "app/sub/app_test.sr", `
+import core/testing [describe test eq]
+import mock
+import "./helper"
+
+describe "pkg test"
+    test "uses dev_deps and relative import"
+        eq (+ mock/stub_val helper/bonus) 80
+`)
+
+	report := RunFile(testPath, Options{})
+	require.Empty(t, report.Error)
+	assert.True(t, report.Passed())
+	assert.Equal(t, 1, report.PassedCount())
+}

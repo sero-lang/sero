@@ -10,9 +10,11 @@ import (
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/evaluator"
 	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/pkgmgr"
 )
 
-// RunCLI implements the `sero run <file.sr> [args...]` subcommand and returns the process exit code.
+// RunCLI implements the `sero run [<file.sr>] [args...]` subcommand and returns the process exit code.
+// When no file is passed (or `sero run -- [args...]`), runs the `main` entrypoint declared in pkg.xdn.
 // Runner flag parsing stops at the first positional <file.sr> argument so all subsequent
 // arguments (including --help, -p, and --) are passed verbatim to the script via core/os.args.
 func RunCLI(args []string, stdout, stderr io.Writer) int {
@@ -29,8 +31,12 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 		if arg == "--" {
 			i++
 			if i < len(args) {
-				filePath = args[i]
-				scriptArgs = args[i+1:]
+				if looksLikeExplicitFile(args[i]) {
+					filePath = args[i]
+					scriptArgs = args[i+1:]
+				} else {
+					scriptArgs = args[i:]
+				}
 			}
 			break
 		}
@@ -45,21 +51,54 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if filePath == "" {
-		fmt.Fprintln(stderr, "Missing source file argument.")
-		fmt.Fprintln(stderr, "")
-		printUsage(stderr)
-		return 2
+		pkgRoot, err := pkgmgr.FindPackageRoot("")
+		if err != nil {
+			fmt.Fprintf(stderr, "cannot locate %s: %v\n", pkgmgr.ManifestFile, err)
+			return 1
+		}
+		if pkgRoot == "" {
+			fmt.Fprintln(stderr, "Missing source file argument.")
+			fmt.Fprintln(stderr, "")
+			printUsage(stderr)
+			return 2
+		}
+		manifest, err := pkgmgr.LoadManifest(pkgRoot)
+		if err != nil {
+			fmt.Fprintf(stderr, "invalid %s: %v\n", pkgmgr.ManifestFile, err)
+			return 1
+		}
+		if manifest.Main == "" {
+			fmt.Fprintf(stderr, "%s in %s does not declare a `main` entrypoint.\n", pkgmgr.ManifestFile, pkgRoot)
+			return 2
+		}
+		filePath = filepath.Join(pkgRoot, filepath.FromSlash(manifest.Main))
 	}
 
 	return RunFile(filePath, scriptArgs, stdout, stderr)
 }
 
+func looksLikeExplicitFile(arg string) bool {
+	if strings.HasSuffix(arg, ".sr") {
+		return true
+	}
+	info, err := os.Stat(arg)
+	return err == nil && !info.IsDir()
+}
+
 // RunFile loads, typechecks, and executes filePath in an isolated environment with
-// scriptArgs, stdout, and stderr wired into evaluator.ProcessContext.
+// scriptArgs, stdout, stderr, and the project's offline PackageGraph wired into
+// evaluator.ProcessContext.
 func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		fmt.Fprintf(stderr, "cannot read file %s: %v\n", filePath, err)
+		return 1
+	}
+
+	scriptDir := resolveScriptDir(filePath)
+	pkgGraph, _, err := evaluator.LoadProjectGraph(scriptDir, false)
+	if err != nil {
+		writeLine(stderr, err.Error())
 		return 1
 	}
 
@@ -72,15 +111,14 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 		return 1
 	}
 
-	scriptDir := resolveScriptDir(filePath)
-
 	exitCode := 0
 	evaluator.WithIsolatedModules(func() {
 		ctx := evaluator.ProcessContext{
-			Args:      scriptArgs,
-			Stdout:    stdout,
-			Stderr:    stderr,
-			ScriptDir: scriptDir,
+			Args:         scriptArgs,
+			Stdout:       stdout,
+			Stderr:       stderr,
+			ScriptDir:    scriptDir,
+			PackageGraph: pkgGraph,
 		}
 		evaluator.WithProcessContext(ctx, func() {
 			env := ast.NewEnvironment()
@@ -133,6 +171,7 @@ func writeLine(w io.Writer, msg string) {
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  sero run <file.sr> [args...]  Execute a sero source file")
+	fmt.Fprintln(w, "  sero run [-- args...]         Execute the `main` entrypoint declared in pkg.xdn")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "All arguments after <file.sr> are passed verbatim to the script via core/os.args.")
+	fmt.Fprintln(w, "All arguments after <file.sr> (or --) are passed verbatim to the script via core/os.args.")
 }

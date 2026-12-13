@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -199,56 +200,81 @@ func runFileWithFilter(filePath, displayPath string, filter *regexp.Regexp) File
 	}
 	report.SourceLines = splitSourceLines(string(content))
 
+	scriptDir := resolveTestScriptDir(filePath)
+	pkgGraph, _, err := evaluator.LoadProjectGraph(scriptDir, true)
+	if err != nil {
+		report.Error = err.Error()
+		report.Duration = time.Since(start)
+		return report
+	}
+
 	evaluator.WithIsolatedModules(func() {
-		env := ast.NewEnvironment()
-		if _, err := evaluator.LoadBuiltins(env); err != nil {
-			report.Error = fmt.Sprintf("failed to load builtins: %v", err)
-			return
+		ctx := evaluator.ProcessContext{
+			ScriptDir:    scriptDir,
+			PackageGraph: pkgGraph,
 		}
-
-		p := parser.NewParser(string(content))
-		p.Parse()
-		if len(p.Errors) > 0 {
-			var msgs []string
-			for _, pe := range p.Errors {
-				msgs = append(msgs, strings.TrimSpace(pe.String()))
+		evaluator.WithProcessContext(ctx, func() {
+			env := ast.NewEnvironment()
+			if _, err := evaluator.LoadBuiltins(env); err != nil {
+				report.Error = fmt.Sprintf("failed to load builtins: %v", err)
+				return
 			}
-			report.Error = strings.Join(msgs, "\n")
-			return
-		}
 
-		evaluated, evalErr, panicVal := evalFileSafely(p.Program, env)
-		if panicVal != "" {
-			report.Error = fmt.Sprintf("panic: %s", panicVal)
-			return
-		}
-		if evalErr != nil {
-			report.Error = strings.TrimSpace(evalErr.Error())
-			return
-		}
+			p := parser.NewParser(string(content))
+			p.Parse()
+			if len(p.Errors) > 0 {
+				var msgs []string
+				for _, pe := range p.Errors {
+					msgs = append(msgs, strings.TrimSpace(pe.String()))
+				}
+				report.Error = strings.Join(msgs, "\n")
+				return
+			}
 
-		testingMod, err := evaluator.LoadModule(testingModuleName)
-		if err != nil {
-			report.Error = fmt.Sprintf("failed to load %s module: %v", testingModuleName, err)
-			return
-		}
-		testCaseDef := extractNominalDef(testingMod.Exports["TestCase"])
-		suiteDef := extractNominalDef(testingMod.Exports["Suite"])
-		checkDef := extractNominalDef(testingMod.Exports["Check"])
-		failureDef := extractNominalDef(testingMod.Exports["Failure"])
-		if testCaseDef == nil || suiteDef == nil || checkDef == nil || failureDef == nil {
-			report.Error = fmt.Sprintf("%s module is missing expected TestCase, Suite, Check, or Failure definitions", testingModuleName)
-			return
-		}
+			evaluated, evalErr, panicVal := evalFileSafely(p.Program, env)
+			if panicVal != "" {
+				report.Error = fmt.Sprintf("panic: %s", panicVal)
+				return
+			}
+			if evalErr != nil {
+				report.Error = strings.TrimSpace(evalErr.Error())
+				return
+			}
 
-		if err := walkTestNode(evaluated, "", env, testCaseDef, suiteDef, checkDef, failureDef, filter, &report.Cases); err != nil {
-			report.Error = err.Error()
-			return
-		}
+			testingMod, err := evaluator.LoadModule(testingModuleName)
+			if err != nil {
+				report.Error = fmt.Sprintf("failed to load %s module: %v", testingModuleName, err)
+				return
+			}
+			testCaseDef := extractNominalDef(testingMod.Exports["TestCase"])
+			suiteDef := extractNominalDef(testingMod.Exports["Suite"])
+			checkDef := extractNominalDef(testingMod.Exports["Check"])
+			failureDef := extractNominalDef(testingMod.Exports["Failure"])
+			if testCaseDef == nil || suiteDef == nil || checkDef == nil || failureDef == nil {
+				report.Error = fmt.Sprintf("%s module is missing expected TestCase, Suite, Check, or Failure definitions", testingModuleName)
+				return
+			}
+
+			if err := walkTestNode(evaluated, "", env, testCaseDef, suiteDef, checkDef, failureDef, filter, &report.Cases); err != nil {
+				report.Error = err.Error()
+				return
+			}
+		})
 	})
 
 	report.Duration = time.Since(start)
 	return report
+}
+
+func resolveTestScriptDir(filePath string) string {
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		return filepath.Dir(filePath)
+	}
+	if resolved, err := filepath.EvalSymlinks(absPath); err == nil {
+		return filepath.Dir(resolved)
+	}
+	return filepath.Dir(absPath)
 }
 
 func evalFileSafely(program *ast.List, env *ast.Environment) (val ast.Node, err error, panicMsg string) {

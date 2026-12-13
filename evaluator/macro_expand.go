@@ -12,8 +12,18 @@ const maxMacroExpandDepth = 1000
 // MacroExpand runs Phase 1 of the pipeline: it recursively expands all macro
 // invocations in node into pure core AST forms without mutating the caller's env.
 func MacroExpand(node ast.Node, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+	caller := DefaultModuleContext()
+	if module != nil {
+		caller = ModuleContextForModule(module)
+	}
+	return MacroExpandWithContext(node, env, module, caller)
+}
+
+// MacroExpandWithContext runs Phase 1 with an explicit caller ModuleContext for
+// resolving package-scoped and relative `import` forms during expansion.
+func MacroExpandWithContext(node ast.Node, env *ast.Environment, module *ast.Module, caller ModuleContext) (ast.Node, error) {
 	macroEnv := ast.ExtendEnvironment(env)
-	return macroExpandRec(node, macroEnv, module, 0)
+	return macroExpandRec(node, macroEnv, module, caller, 0)
 }
 
 // macroExpandRec walks node in Phase 1, expanding macro calls up to maxMacroExpandDepth.
@@ -21,7 +31,7 @@ func MacroExpand(node ast.Node, env *ast.Environment, module *ast.Module) (ast.N
 // and `import` register macros in the expansion-local env, and binding forms (`let`,
 // `fn`, `defn`, `impl`, `match`) recurse into bodies while keeping bound names shadowed.
 // Keep the special-form switch in sync with evalRuntime and typechecker.Checker.Check.
-func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, depth int) (ast.Node, error) {
+func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, caller ModuleContext, depth int) (ast.Node, error) {
 	if node == nil {
 		return nil, nil
 	}
@@ -36,7 +46,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 	case *ast.Vector:
 		elems := make([]ast.Node, len(n.Value))
 		for i, elem := range n.Value {
-			exp, err := macroExpandRec(elem, env, module, depth)
+			exp, err := macroExpandRec(elem, env, module, caller, depth)
 			if err != nil {
 				return nil, err
 			}
@@ -47,7 +57,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 	case *ast.Struct:
 		entries := make(map[string]*ast.StructField, len(n.Entries))
 		for k, field := range n.Entries {
-			expVal, err := macroExpandRec(field.Value, env, module, depth)
+			expVal, err := macroExpandRec(field.Value, env, module, caller, depth)
 			if err != nil {
 				return nil, err
 			}
@@ -89,7 +99,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 			case "import":
 				// Make imported macros available to subsequent forms in the same program.
 				if len(rest.Value) >= 1 {
-					if err := importMacrosForExpansion(rest, env); err != nil {
+					if err := importMacrosForExpansion(rest, env, caller); err != nil {
 						return nil, err
 					}
 				}
@@ -99,7 +109,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				vals := make([]ast.Node, 0, len(n.Value))
 				vals = append(vals, first)
 				for _, elem := range rest.Value {
-					exp, err := macroExpandRec(elem, env, module, depth)
+					exp, err := macroExpandRec(elem, env, module, caller, depth)
 					if err != nil {
 						return nil, err
 					}
@@ -115,7 +125,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				vals[0] = first
 				vals[1] = rest.Value[0] // binding pattern
 				for i := 1; i < len(rest.Value); i++ {
-					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+					exp, err := macroExpandRec(rest.Value[i], env, module, caller, depth)
 					if err != nil {
 						return nil, err
 					}
@@ -136,7 +146,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 							// Keep binding pattern verbatim.
 							newElems[i] = elem
 						} else {
-							exp, err := macroExpandRec(elem, env, module, depth)
+							exp, err := macroExpandRec(elem, env, module, caller, depth)
 							if err != nil {
 								return nil, err
 							}
@@ -148,7 +158,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 					vals[1] = rest.Value[0]
 				}
 				for i := 1; i < len(rest.Value); i++ {
-					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+					exp, err := macroExpandRec(rest.Value[i], env, module, caller, depth)
 					if err != nil {
 						return nil, err
 					}
@@ -165,7 +175,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				vals[0] = first
 				vals[1] = rest.Value[0] // param vector
 				for i := 1; i < len(rest.Value); i++ {
-					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+					exp, err := macroExpandRec(rest.Value[i], env, module, caller, depth)
 					if err != nil {
 						return nil, err
 					}
@@ -183,7 +193,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				vals[1] = rest.Value[0] // name
 				vals[2] = rest.Value[1] // param vector
 				for i := 2; i < len(rest.Value); i++ {
-					exp, err := macroExpandRec(rest.Value[i], env, module, depth)
+					exp, err := macroExpandRec(rest.Value[i], env, module, caller, depth)
 					if err != nil {
 						return nil, err
 					}
@@ -196,7 +206,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				if len(rest.Value) != 2 {
 					return n, nil
 				}
-				targetExp, err := macroExpandRec(rest.Value[0], env, module, depth)
+				targetExp, err := macroExpandRec(rest.Value[0], env, module, caller, depth)
 				if err != nil {
 					return nil, err
 				}
@@ -218,7 +228,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 							cVals[1] = clause.Value[1] // name
 							cVals[2] = clause.Value[2] // param vector
 							for j := 3; j < len(clause.Value); j++ {
-								exp, err := macroExpandRec(clause.Value[j], env, module, depth)
+								exp, err := macroExpandRec(clause.Value[j], env, module, caller, depth)
 								if err != nil {
 									return nil, err
 								}
@@ -238,7 +248,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 				}
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
-				targetExp, err := macroExpandRec(rest.Value[0], env, module, depth)
+				targetExp, err := macroExpandRec(rest.Value[0], env, module, caller, depth)
 				if err != nil {
 					return nil, err
 				}
@@ -252,7 +262,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 					cVals := make([]ast.Node, len(clauseList.Value))
 					cVals[0] = clauseList.Value[0] // keep pattern untouched
 					for j := 1; j < len(clauseList.Value); j++ {
-						exp, err := macroExpandRec(clauseList.Value[j], env, module, depth)
+						exp, err := macroExpandRec(clauseList.Value[j], env, module, caller, depth)
 						if err != nil {
 							return nil, err
 						}
@@ -278,7 +288,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 							_, _ = recEnv.Set(macroName, macro)
 						}
 					}
-					return macroExpandRec(expanded, recEnv, module, depth+1)
+					return macroExpandRec(expanded, recEnv, module, caller, depth+1)
 				}
 			}
 		}
@@ -286,7 +296,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, dep
 		// Otherwise recursively expand all elements of the call expression.
 		vals := make([]ast.Node, len(n.Value))
 		for i, elem := range n.Value {
-			exp, err := macroExpandRec(elem, env, module, depth)
+			exp, err := macroExpandRec(elem, env, module, caller, depth)
 			if err != nil {
 				return nil, err
 			}
@@ -348,36 +358,27 @@ func buildMacroNode(form *ast.List, env *ast.Environment) (*ast.Macro, error) {
 	}, nil
 }
 
-func importMacrosForExpansion(rest *ast.List, env *ast.Environment) error {
-	modNode := ast.Car(rest)
-	moduleName := modNode.String()
-	mod, err := LoadModule(moduleName)
+func importMacrosForExpansion(rest *ast.List, env *ast.Environment, caller ModuleContext) error {
+	imp, _, err := ast.ParseImportForm(rest)
 	if err != nil {
-		return &EvalError{Token: modNode.GetToken(), ErrorMsg: err.Error()}
-	}
-	alias := ast.Cdr(rest)
-	if alias == nil || len(alias.Value) == 0 {
-		env.Unset(moduleName)
-		env.Set(moduleName, mod)
+		// Defer structural import errors (e.g. invalid path/alias shape) to Phase 2 TypeError.
 		return nil
 	}
-	switch aliasNode := ast.Car(alias).(type) {
-	case *ast.Symbol:
-		env.Unset(aliasNode.Value)
-		env.Set(aliasNode.Value, mod)
-	case *ast.Vector:
-		if len(aliasNode.Value) == 0 {
-			env.Unset(moduleName)
-			env.Set(moduleName, mod)
-			return nil
-		}
-		for _, val := range aliasNode.Value {
-			name := val.String()
-			if exported, exists := mod.Exports[name]; exists {
-				if _, isMacro := exported.(*ast.Macro); isMacro {
-					env.Unset(name)
-					env.Set(name, exported)
-				}
+	mod, err := LoadModuleWithContext(imp.RawPath, caller)
+	if err != nil {
+		return &EvalError{Token: imp.PathNode.GetToken(), ErrorMsg: err.Error()}
+	}
+	if bindName := imp.BindingName(); bindName != "" {
+		env.Unset(bindName)
+		env.Set(bindName, mod)
+		return nil
+	}
+	for _, sym := range imp.Selective {
+		name := sym.Value
+		if exported, exists := mod.Exports[name]; exists {
+			if _, isMacro := exported.(*ast.Macro); isMacro {
+				env.Unset(name)
+				env.Set(name, exported)
 			}
 		}
 	}

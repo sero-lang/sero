@@ -12,12 +12,15 @@ import (
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/evaluator"
 	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/pkgmgr"
 	"golang.org/x/term"
 )
 
 // Session holds the state of an interactive sero REPL session.
 type Session struct {
 	Env      *ast.Environment
+	PkgGraph *pkgmgr.PackageGraph
+	WorkDir  string
 	nextLine int
 }
 
@@ -45,8 +48,18 @@ func countCodeLines(code string) int {
 }
 
 // NewSession initializes a sero REPL environment pre-loaded with core macros,
-// core types, builtins, and top-level redefinition enabled.
+// core types, builtins, top-level redefinition, and the active project's offline
+// package graph (including dev_deps when inside a pkg.xdn project).
 func NewSession() (*Session, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, fmt.Errorf("cannot determine working directory: %w", err)
+	}
+	pkgGraph, _, err := evaluator.LoadProjectGraph(wd, true)
+	if err != nil {
+		return nil, err
+	}
+
 	coreMod, err := evaluator.LoadModule("core")
 	if err != nil {
 		return nil, fmt.Errorf("unable to load core module: %w", err)
@@ -58,7 +71,7 @@ func NewSession() (*Session, error) {
 	}
 	evaluator.ImportCoreModulePresets(env, coreMod, []string{"cond", "->", "->>", "and", "or", "derive", "format", "try", "Option", "Result", "Error", "Utf8Error", "Empty"})
 
-	return &Session{Env: env, nextLine: 1}, nil
+	return &Session{Env: env, PkgGraph: pkgGraph, WorkDir: wd, nextLine: 1}, nil
 }
 
 func printParserError(out io.Writer, errs []*parser.ParserError) {

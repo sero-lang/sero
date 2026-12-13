@@ -94,7 +94,7 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *Ta
 		case "impl":
 			return evalImpl(first, rest, env, module, res)
 		case "import":
-			return evalImport(rest, env)
+			return evalImport(rest, env, module)
 		case "do":
 			return evalDo(rest, env, module, tc, res, tail)
 		case "doc":

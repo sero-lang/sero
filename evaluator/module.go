@@ -99,69 +99,31 @@ func readDiskModuleFiles(diskDir string) ([]moduleSourceFile, error) {
 	return sources, nil
 }
 
-func moduleSearchBases() ([]string, error) {
-	bases := make([]string, 0, 3)
-	addBase := func(dir string) {
-		if dir == "" {
-			return
-		}
-		clean := filepath.Clean(dir)
-		for _, existing := range bases {
-			if existing == clean {
-				return
-			}
-		}
-		bases = append(bases, clean)
-	}
-
-	if scriptDir := currentScriptDir(); scriptDir != "" {
-		addBase(scriptDir)
-	}
-	projectRoot, err := GetProjectRoot()
-	if err != nil {
-		return nil, err
-	}
-	if projectRoot != "" {
-		addBase(projectRoot)
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	addBase(cwd)
-	return bases, nil
-}
-
-func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
-	isCore := moduleName == "core" || strings.HasPrefix(moduleName, "core/")
-
-	if isCore {
+func readTargetFiles(target *resolvedModuleTarget) ([]moduleSourceFile, error) {
+	if target.IsCore {
 		coreDir, err := pkgmgr.FindCoreDiskDir("")
 		if err != nil {
 			return nil, err
 		}
 		if coreDir != "" {
 			diskDir := coreDir
-			if strings.HasPrefix(moduleName, "core/") {
-				diskDir = filepath.Join(coreDir, strings.TrimPrefix(moduleName, "core/"))
+			if target.EmbedDir != "." {
+				diskDir = filepath.Join(coreDir, filepath.FromSlash(target.EmbedDir))
 			}
 			if sources, diskErr := readDiskModuleFiles(diskDir); diskErr == nil && len(sources) > 0 {
+				target.DiskDir = cleanRealPath(diskDir)
 				return sources, nil
 			}
 		}
 
-		embedDir := "."
-		if strings.HasPrefix(moduleName, "core/") {
-			embedDir = strings.TrimPrefix(moduleName, "core/")
-		}
-		entries, embedErr := fs.ReadDir(core.FS, embedDir)
+		entries, embedErr := fs.ReadDir(core.FS, target.EmbedDir)
 		if embedErr == nil {
 			sources := make([]moduleSourceFile, 0, len(entries))
 			for _, entry := range entries {
 				if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sr") && !strings.HasSuffix(entry.Name(), "_test.sr") {
 					relPath := entry.Name()
-					if embedDir != "." {
-						relPath = embedDir + "/" + entry.Name()
+					if target.EmbedDir != "." {
+						relPath = target.EmbedDir + "/" + entry.Name()
 					}
 					content, err := fs.ReadFile(core.FS, relPath)
 					if err != nil {
@@ -176,68 +138,90 @@ func readModuleFiles(moduleName string) ([]moduleSourceFile, error) {
 			}
 			return sources, nil
 		}
-		return nil, fmt.Errorf("cannot load module %s: %w", moduleName, embedErr)
+		return nil, fmt.Errorf("cannot load module %s: %w", target.DisplayName, embedErr)
 	}
 
-	bases, err := moduleSearchBases()
+	sources, err := readDiskModuleFiles(target.DiskDir)
+	if err != nil {
+		return nil, fmt.Errorf("cannot load module %s: %w", target.DisplayName, err)
+	}
+	return sources, nil
+}
+
+// LoadModule loads and caches a module using the default caller ModuleContext
+// (derived from ProcessContext and cwd).
+func LoadModule(moduleName string) (*ast.Module, error) {
+	return LoadModuleWithContext(moduleName, DefaultModuleContext())
+}
+
+// LoadModuleWithContext resolves rawPath relative to caller, enforces internal/
+// visibility and remote package root bounds, detects import cycles cleanly, and
+// caches the resulting *ast.Module by its canonical module key.
+func LoadModuleWithContext(rawPath string, caller ModuleContext) (*ast.Module, error) {
+	target, err := resolveModuleTarget(rawPath, caller)
 	if err != nil {
 		return nil, err
 	}
-	var lastErr error
-	for _, base := range bases {
-		diskDir := filepath.Join(base, moduleName)
-		sources, diskErr := readDiskModuleFiles(diskDir)
-		if diskErr == nil {
-			return sources, nil
+
+	// Detect cyclic imports on this call chain BEFORE blocking on moduleInFlight,
+	// preventing single-goroutine deadlocks on A -> B -> A.
+	for i, key := range caller.CycleStack {
+		if key == target.CanonicalKey {
+			chain := make([]string, 0, len(caller.CycleDisplay)-i+1)
+			for j := i; j < len(caller.CycleStack); j++ {
+				if j < len(caller.CycleDisplay) && caller.CycleDisplay[j] != "" {
+					chain = append(chain, caller.CycleDisplay[j])
+				} else {
+					chain = append(chain, caller.CycleStack[j])
+				}
+			}
+			chain = append(chain, target.DisplayName)
+			return nil, fmt.Errorf("module import cycle detected: %s", strings.Join(chain, " -> "))
 		}
-		lastErr = diskErr
 	}
 
-	return nil, fmt.Errorf("cannot load module %s: %w", moduleName, lastErr)
-}
-
-// LoadModule loads and caches a directory-based module relative to GetProjectRoot(),
-// falling back to embedded core/ sources when core/... is not present on disk.
-// Every non-test `.sr` file (skipping `*_test.sr`) in the directory is evaluated in a
-// single shared lexical environment so exported functions can capture sibling helpers.
-// Results are cached globally in moduleRegistery (shared across tests and REPL sessions).
-func LoadModule(moduleName string) (*ast.Module, error) {
 	moduleMu.Lock()
-	if cached, ok := moduleRegistery[moduleName]; ok {
+	if cached, ok := moduleRegistery[target.CanonicalKey]; ok {
 		moduleMu.Unlock()
 		return cached, nil
 	}
-	if inflight, loading := moduleInFlight[moduleName]; loading {
+	if inflight, loading := moduleInFlight[target.CanonicalKey]; loading {
 		moduleMu.Unlock()
 		<-inflight.done
 		return inflight.mod, inflight.err
 	}
 	call := &moduleLoadCall{done: make(chan struct{})}
-	moduleInFlight[moduleName] = call
-	preload := nativeModulePreloads[moduleName]
+	moduleInFlight[target.CanonicalKey] = call
+	preload := nativeModulePreloads[target.CanonicalKey]
+	if preload == nil && target.PreloadKey != "" {
+		preload = nativeModulePreloads[target.PreloadKey]
+	}
 	moduleMu.Unlock()
 
-	mod, err := loadModuleUncached(moduleName, preload)
+	mod, err := loadModuleUncached(target, caller, preload)
 
 	moduleMu.Lock()
 	call.mod = mod
 	call.err = err
 	if err == nil {
-		moduleRegistery[moduleName] = mod
+		moduleRegistery[target.CanonicalKey] = mod
 	}
-	delete(moduleInFlight, moduleName)
+	delete(moduleInFlight, target.CanonicalKey)
 	close(call.done)
 	moduleMu.Unlock()
 	return mod, err
 }
 
-func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.Module, error) {
-	sources, err := readModuleFiles(moduleName)
+func loadModuleUncached(target *resolvedModuleTarget, caller ModuleContext, preload NativeModulePreloader) (*ast.Module, error) {
+	sources, err := readTargetFiles(target)
 	if err != nil {
 		return nil, err
 	}
 
-	module := ast.NewModule(moduleName)
+	module := ast.NewModule(target.DisplayName)
+	module.PackageID = target.PackageID
+	module.ModuleKey = target.CanonicalKey
+	module.Dir = target.DiskDir
 
 	// Share one lexical environment across all .sr files in the module so exported
 	// functions lexically capture module-private helpers and sibling-file bindings.
@@ -247,8 +231,24 @@ func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.
 	}
 	if preload != nil {
 		if err := preload(modEnv); err != nil {
-			return nil, fmt.Errorf("error preloading native module %s: %w", moduleName, err)
+			return nil, fmt.Errorf("error preloading native module %s: %w", target.DisplayName, err)
 		}
+	}
+
+	nextStack := make([]string, len(caller.CycleStack)+1)
+	copy(nextStack, caller.CycleStack)
+	nextStack[len(caller.CycleStack)] = target.CanonicalKey
+
+	nextDisplay := make([]string, len(caller.CycleDisplay)+1)
+	copy(nextDisplay, caller.CycleDisplay)
+	nextDisplay[len(caller.CycleDisplay)] = target.DisplayName
+
+	childCtx := ModuleContext{
+		Graph:        caller.Graph,
+		CurrentPkg:   target.PackageID,
+		CurrentDir:   target.DiskDir,
+		CycleStack:   nextStack,
+		CycleDisplay: nextDisplay,
 	}
 
 	for _, src := range sources {
@@ -257,12 +257,12 @@ func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.
 		if len(p.Errors) != 0 {
 			return nil, fmt.Errorf("couldn't parse %s: %s", src.path, p.Errors[0].String())
 		}
-		if _, err := Eval(p.Program, modEnv, module); err != nil {
-			return nil, fmt.Errorf("error loading module %s (%s): %w", moduleName, src.name, err)
+		if _, err := evalWithModuleCtx(p.Program, modEnv, module, nil, childCtx); err != nil {
+			return nil, fmt.Errorf("error loading module %s (%s): %w", target.DisplayName, src.name, err)
 		}
 	}
 
-	if moduleName == "core" {
+	if target.CanonicalKey == "core" {
 		module.Exports["Option"] = ast.OptionDef
 		module.Exports["None"] = ast.NoneValue()
 		module.Exports["Some"] = ast.SomeConstructor()
@@ -271,64 +271,68 @@ func loadModuleUncached(moduleName string, preload NativeModulePreloader) (*ast.
 		module.Exports["Error"] = ast.ErrorConstructor()
 		module.Exports["Utf8Error"] = ast.Utf8ErrorType()
 	}
-	if moduleName == "core/conc" {
+	if target.CanonicalKey == "core/conc" {
 		attachCoreConcExports(module)
 	}
 
 	return module, nil
 }
 
-// evalImport handles `import module`, `import module alias`, and
-// `import module [export1 export2]`, merging the module's protocol impls into env.
-func evalImport(l *ast.List, env *ast.Environment) (*ast.Module, error) {
-	// import <module>
-	moduleName := ast.Car(l).String()
-	module, err := LoadModule(moduleName)
+// evalImport handles `import module`, `import module alias`,
+// `import module [export1 export2]`, and quoted file-relative imports
+// (`import "./utils"`), merging the module's protocol impls into env.
+func evalImport(l *ast.List, env *ast.Environment, curModule *ast.Module) (*ast.Module, error) {
+	imp, errTok, err := ast.ParseImportForm(l)
+	if err != nil {
+		return nil, &EvalError{Token: errTok, ErrorMsg: err.Error()}
+	}
+
+	caller := DefaultModuleContext()
+	if curModule != nil {
+		caller = ModuleContextForModule(curModule)
+	}
+	module, err := LoadModuleWithContext(imp.RawPath, caller)
 	if err != nil {
 		return nil, err
 	}
 	MergeModuleProtocols(env, module)
 
-	// import module <alias|exports>
-	alias := ast.Cdr(l)
-	if alias == nil || len(alias.Value) == 0 {
-		env.Unset(moduleName)
-		env.Set(moduleName, module)
+	if bindName := imp.BindingName(); bindName != "" {
+		if existing, exists := env.GetLocal(bindName); exists {
+			if existingMod, ok := existing.(*ast.Module); ok && existingMod.SameAs(module) {
+				return module, nil
+			}
+			errTok := nodeToken(imp.AliasNode, imp.PathNode.GetToken())
+			if existingMod, ok := existing.(*ast.Module); ok {
+				return nil, &EvalError{
+					Token: errTok,
+					ErrorMsg: fmt.Sprintf("module binding '%s' already refers to module '%s'; add an explicit alias (e.g. 'import %s <alias>')",
+						bindName, existingMod.String(), imp.RawPath),
+				}
+			}
+			return nil, &EvalError{
+				Token:    errTok,
+				ErrorMsg: fmt.Sprintf("cannot bind imported module to '%s': already defined in this scope; add an explicit alias", bindName),
+			}
+		}
+		env.Unset(bindName)
+		env.Set(bindName, module)
 		return module, nil
 	}
 
-	switch aliasNode := ast.Car(alias).(type) {
-	case *ast.Symbol:
-		env.Unset(aliasNode.Value)
-		env.Set(aliasNode.Value, module)
-		return module, nil
-	case *ast.Vector:
-		// import module [export1 export2]
-		if len(aliasNode.Value) == 0 {
-			env.Unset(moduleName)
-			env.Set(moduleName, module)
-			return module, nil
-		}
-
-		for _, val := range aliasNode.Value {
-			variableName := val.String()
-			exported, exists := module.Exports[variableName]
-			if !exists {
-				return nil, &EvalError{
-					Token:    val.GetToken(),
-					ErrorMsg: fmt.Sprintf("module %s does not export '%s'", moduleName, variableName),
-				}
-			}
-			env.Unset(variableName)
-			env.Set(variableName, exported)
-			if doc, hasDoc := module.Docs[variableName]; hasDoc {
-				env.SetBindingDoc(variableName, doc)
+	for _, sym := range imp.Selective {
+		variableName := sym.Value
+		exported, exists := module.Exports[variableName]
+		if !exists {
+			return nil, &EvalError{
+				Token:    sym.GetToken(),
+				ErrorMsg: fmt.Sprintf("module %s does not export '%s'", imp.RawPath, variableName),
 			}
 		}
-	default:
-		return nil, &EvalError{
-			Token:    aliasNode.GetToken(),
-			ErrorMsg: fmt.Sprintf("Expected a symbol or a vector of symbols, got %T", aliasNode),
+		env.Unset(variableName)
+		env.Set(variableName, exported)
+		if doc, hasDoc := module.Docs[variableName]; hasDoc {
+			env.SetBindingDoc(variableName, doc)
 		}
 	}
 	return module, nil

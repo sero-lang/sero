@@ -3,6 +3,8 @@ package repl
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -102,6 +104,35 @@ func TestSessionRecoversFromLexerParserAndRuntimePanics(t *testing.T) {
 
 	// Session remains usable after errors/panics
 	assert.Equal(t, "42 : Int\n", eval("+ 40 2"))
+}
+
+func TestSessionLoadsPackageDepsAndDevDeps(t *testing.T) {
+	ws := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(ws, "mocklib"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "pkg.xdn"), []byte("package \"github.com/org/mocklib\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "m.sr"), []byte("let magic 123\n"), 0o644))
+
+	appDir := filepath.Join(ws, "app")
+	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "localmod"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "pkg.xdn"), []byte("package \"my_app\"\ndev_deps\n    mock {:path \"../mocklib\"}\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "localmod", "l.sr"), []byte("let extra 7\n"), 0o644))
+
+	orig, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(appDir))
+	defer func() { _ = os.Chdir(orig) }()
+
+	session, err := NewSession()
+	require.NoError(t, err)
+	eval := func(code string) string {
+		var out bytes.Buffer
+		session.EvalInput(code, &out)
+		return out.String()
+	}
+
+	assert.NotContains(t, eval("import mock"), "Eval:")
+	assert.NotContains(t, eval(`import "./localmod"`), "Eval:")
+	assert.Equal(t, "130 : Int\n", eval("+ mock/magic localmod/extra"))
 }
 
 func TestEditorReadLoopHistoryArrowEditingAndBackspace(t *testing.T) {

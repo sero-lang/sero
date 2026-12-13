@@ -31,7 +31,8 @@
 //	destructure.go   let, local, irrefutable deep destructuring at runtime
 //	apply.go         Apply, applyForm, applyResolved, struct field access, type construction
 //	eval_defs.go     anno, unwrap, fn, defn, defmacro, struct, type, enum, alias runtime definitions
-//	module.go        GetProjectRoot, LoadModule, RegisterNativeModulePreloader, WithIsolatedModules, import
+//	module.go        GetProjectRoot, LoadModule, LoadModuleWithContext, RegisterNativeModulePreloader, WithIsolatedModules, import
+//	module_resolve.go ModuleContext, LoadProjectGraph, MakeModuleLoader, caller-scoped / relative / internal/ module resolution
 //	quasiquote.go    evalSyntaxQuote (quasiquote lowering for lists, vectors, and structs)
 //	match.go         matchPattern, evalMatch
 //	macro_expand.go  Phase 1: MacroExpand, defmacro registration, macro application
