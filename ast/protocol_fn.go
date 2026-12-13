@@ -342,7 +342,7 @@ func (pf *ProtocolFn) SatisfiesFnType(expected *FnType) bool {
 	if len(pf.Protocol.TypeParams) == 1 && !pf.Spec.IsVariadic && len(expected.Args) == pf.Spec.MinArity {
 		allMatchProto := true
 		for _, idx := range pf.Spec.DispatchIndices {
-			if p, ok := expected.Args[idx].(*Protocol); !ok || p.Name.Value != pf.Protocol.Name.Value {
+			if p, ok := expected.Args[idx].(*Protocol); !ok || !p.SameIdentity(pf.Protocol) {
 				allMatchProto = false
 				break
 			}

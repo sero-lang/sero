@@ -43,6 +43,15 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, err
 	}
 
+	// Enforce Rust-style package orphan rule when the protocol does not already
+	// implement this exact type tuple (so duplicate built-in impls like `impl Eq Int`
+	// still report their duplicate-coherence error cleanly).
+	if !protoAlreadyImplsTuple(proto, hdr.ArgTypes) {
+		if err := c.checkProtocolOrphanRule(first.GetToken(), proto, hdr.ArgTypes); err != nil {
+			return nil, err
+		}
+	}
+
 	// Verify protocol super-constraints (e.g. `protocol Ord [a]\n    where (Eq a)`),
 	// with any impl-level `where` constraints active in scope.
 	psubst := make(map[string]ast.TypeAsserter, len(proto.TypeParams))
@@ -277,5 +286,122 @@ func restoreProtocol(dst, snap *ast.Protocol) {
 			dstPF.ByDispatchKey = snapPF.ByDispatchKey
 			dstPF.AllImpls = snapPF.AllImpls
 		}
+	}
+}
+
+func displayPackageName(pkgID string) string {
+	if pkgID == "" {
+		return "<local>"
+	}
+	return pkgID
+}
+
+func protoAlreadyImplsTuple(proto *ast.Protocol, argTypes []ast.TypeAsserter) bool {
+	if proto == nil {
+		return false
+	}
+	canonKey := ast.CanonicalTupleTypeKey(argTypes)
+	if proto.ImplTypeKeys[ast.TupleTypeKey(argTypes)] || proto.ImplTypeKeys[canonKey] {
+		return true
+	}
+	for _, rule := range proto.ImplRules {
+		if ast.CanonicalTupleTypeKey(rule.Args) == canonKey {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Checker) checkProtocolOrphanRule(tok *tokens.Token, proto *ast.Protocol, argTypes []ast.TypeAsserter) error {
+	if proto == nil || proto.PackageID == c.CurrentPackageID {
+		return nil
+	}
+	for _, arg := range argTypes {
+		if typeContainsLocalDef(arg, c.CurrentPackageID, make(map[ast.TypeAsserter]bool)) {
+			return nil
+		}
+	}
+	return typeErr(tok,
+		"orphan impl: cannot implement external protocol %s (from package %q) for external type(s) %s in package %q; either the protocol or a target nominal/enum type must be defined in the current package",
+		proto.Name.Value, displayPackageName(proto.PackageID), formatTypeNames(argTypes), displayPackageName(c.CurrentPackageID))
+}
+
+func typeContainsLocalDef(t ast.TypeAsserter, currentPkg string, seen map[ast.TypeAsserter]bool) bool {
+	if t == nil || seen[t] {
+		return false
+	}
+	seen[t] = true
+	defer delete(seen, t)
+
+	switch v := t.(type) {
+	case *ast.NominalType:
+		if v.Def != nil && v.Def.PackageID == currentPkg {
+			return true
+		}
+		for _, a := range v.TypeArgs {
+			if typeContainsLocalDef(a, currentPkg, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.EnumType:
+		if v.Def != nil && v.Def.PackageID == currentPkg {
+			return true
+		}
+		for _, a := range v.TypeArgs {
+			if typeContainsLocalDef(a, currentPkg, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.ListType:
+		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
+	case *ast.VecType:
+		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
+	case *ast.VecLiteralType:
+		for _, el := range v.ElementType {
+			if typeContainsLocalDef(el, currentPkg, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.MapType:
+		return typeContainsLocalDef(v.KeyType, currentPkg, seen) || typeContainsLocalDef(v.ValueType, currentPkg, seen)
+	case *ast.StructType:
+		for _, ft := range v.Entries {
+			if typeContainsLocalDef(ft.Type, currentPkg, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.Union:
+		if v == ast.ExpType {
+			return false
+		}
+		for _, vr := range v.Variants {
+			if typeContainsLocalDef(vr, currentPkg, seen) {
+				return true
+			}
+		}
+		return false
+	case *ast.FnType:
+		for _, a := range v.Args {
+			if typeContainsLocalDef(a, currentPkg, seen) {
+				return true
+			}
+		}
+		return typeContainsLocalDef(v.ReturnType, currentPkg, seen)
+	case *ast.VariadicType:
+		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
+	case *ast.ScopeType:
+		return typeContainsLocalDef(v.ErrorType, currentPkg, seen)
+	case *ast.TaskType:
+		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
+	case *ast.ChanType:
+		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
+	case *ast.SelectCaseType:
+		return typeContainsLocalDef(v.ResultType, currentPkg, seen)
+	default:
+		return false
 	}
 }

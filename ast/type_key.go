@@ -124,6 +124,36 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 	return fmt.Sprintf("%T", t)
 }
 
+func nominalBaseKey(def *NominalDef) string {
+	if def == nil || def.Name == nil {
+		return "Nominal:<nil>"
+	}
+	if def.ModuleKey != "" {
+		return "Nominal:" + def.ModuleKey + "::" + def.Name.Value
+	}
+	return "Nominal:" + def.Name.Value
+}
+
+func enumBaseKey(def *EnumDef) string {
+	if def == nil || def.Name == nil {
+		return "Enum:<nil>"
+	}
+	if def.ModuleKey != "" {
+		return "Enum:" + def.ModuleKey + "::" + def.Name.Value
+	}
+	return "Enum:" + def.Name.Value
+}
+
+func protocolBaseKey(p *Protocol) string {
+	if p == nil || p.Name == nil {
+		return "Protocol:<nil>"
+	}
+	if p.ModuleKey != "" {
+		return "Protocol:" + p.ModuleKey + "::" + p.Name.Value
+	}
+	return "Protocol:" + p.Name.Value
+}
+
 // TypeKey returns a deterministic, canonical structural key for any TypeAsserter.
 // Safe on cyclic types such as ExpType or recursive unions.
 func TypeKey(t TypeAsserter) string {
@@ -153,17 +183,19 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 	case *KeywordType:
 		return "Keyword"
 	case *NominalType:
+		base := nominalBaseKey(v.Def)
 		if len(v.TypeArgs) == 0 {
-			return "Nominal:" + v.Def.Name.Value
+			return base
 		}
 		parts := make([]string, len(v.TypeArgs))
 		for i, arg := range v.TypeArgs {
 			parts[i] = typeKeyRec(arg, seen)
 		}
-		return "Nominal:" + v.Def.Name.Value + "[" + strings.Join(parts, " ") + "]"
+		return base + "[" + strings.Join(parts, " ") + "]"
 	case *EnumType:
+		base := enumBaseKey(v.Def)
 		if len(v.TypeArgs) == 0 {
-			return "Enum:" + v.Def.Name.Value
+			return base
 		}
 		parts := make([]string, len(v.TypeArgs))
 		for i, arg := range v.TypeArgs {
@@ -173,10 +205,13 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 				parts[i] = typeKeyRec(arg, seen)
 			}
 		}
-		return "Enum:" + v.Def.Name.Value + "[" + strings.Join(parts, " ") + "]"
+		return base + "[" + strings.Join(parts, " ") + "]"
 	case *Protocol:
-		return "Protocol:" + v.Name.Value
+		return protocolBaseKey(v)
 	case *ProtocolFnType:
+		if v.Fn != nil && v.Fn.Protocol != nil && v.Fn.Protocol.ModuleKey != "" {
+			return "ProtocolFn:" + v.Fn.Protocol.ModuleKey + "::" + v.Fn.Protocol.Name.Value + "." + v.Fn.Name
+		}
 		return "ProtocolFn:" + v.Fn.Name
 	case *TypeVar:
 		return "Var:" + v.Name
@@ -305,15 +340,17 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 	}
 	switch v := n.(type) {
 	case *NominalValue:
+		tag := nominalBaseKey(v.Def)
 		if len(v.Def.TypeParams) == 0 {
-			return "Nominal:" + v.Def.Name.Value, true
+			return tag, true
 		}
-		return "Nominal:" + v.Def.Name.Value, false
+		return tag, false
 	case *EnumValue:
+		tag := enumBaseKey(v.Def)
 		if len(v.Def.TypeParams) == 0 {
-			return "Enum:" + v.Def.Name.Value, true
+			return tag, true
 		}
-		return "Enum:" + v.Def.Name.Value, false
+		return tag, false
 	case *EnumConstructor:
 		return "Fn", false
 	case *Number:
@@ -371,12 +408,12 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 		return "Keyword", true
 	case *NominalType:
 		if len(v.Def.TypeParams) == 0 {
-			return "Nominal:" + v.Def.Name.Value, true
+			return nominalBaseKey(v.Def), true
 		}
 		return "", false
 	case *EnumType:
 		if len(v.Def.TypeParams) == 0 {
-			return "Enum:" + v.Def.Name.Value, true
+			return enumBaseKey(v.Def), true
 		}
 		return "", false
 	default:

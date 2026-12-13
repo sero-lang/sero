@@ -145,6 +145,13 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 	return macro, nil
 }
 
+func currentDefIdentity(module *ast.Module) (pkgID, modKey string) {
+	if module != nil {
+		return module.PackageID, module.ModuleKey
+	}
+	return DefaultModuleContext().CurrentPkg, ""
+}
+
 func evalStructDef(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	pd, hasDoc := env.PopPendingDoc()
 	def, err := typechecker.BuildStructDef(node, rest, typechecker.FromEnvDirect(env))
@@ -154,6 +161,7 @@ func evalStructDef(node ast.Node, rest *ast.List, env *ast.Environment, module *
 	if hasDoc {
 		def.Doc = pd.Text
 	}
+	def.PackageID, def.ModuleKey = currentDefIdentity(module)
 	return registerNominalDef(def, env, module, hasDoc)
 }
 
@@ -166,6 +174,7 @@ func evalType(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	if hasDoc {
 		def.Doc = pd.Text
 	}
+	def.PackageID, def.ModuleKey = currentDefIdentity(module)
 	return registerNominalDef(def, env, module, hasDoc)
 }
 
@@ -178,6 +187,7 @@ func evalEnum(node ast.Node, rest *ast.List, env *ast.Environment, module *ast.M
 	if hasDoc {
 		def.Doc = pd.Text
 	}
+	def.PackageID, def.ModuleKey = currentDefIdentity(module)
 	var bound ast.Node = def
 	if def.ZeroType != nil {
 		bound = def.ZeroType

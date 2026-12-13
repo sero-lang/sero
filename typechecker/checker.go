@@ -9,7 +9,9 @@ import (
 // It maps expressions to static types without executing runtime side effects.
 type Checker struct {
 	LoadModule       ModuleLoader
-	AllowTrailingDoc bool // REPL sets true so standalone `;; ...` persists across prompts
+	AllowTrailingDoc bool   // REPL sets true so standalone `;; ...` persists across prompts
+	CurrentPackageID string // canonical package path owning the code being checked (e.g. "core", "github.com/org/pkg", or "")
+	CurrentModuleKey string // canonical module cache key when checking a module (empty for top-level scripts/REPL)
 	nextVarID        int
 	checkDepth       int
 	ambientFrames    []ambientUnifyFrame
@@ -278,6 +280,8 @@ func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		return nil, err
 	}
 	def.Doc = doc
+	def.PackageID = c.CurrentPackageID
+	def.ModuleKey = c.CurrentModuleKey
 	env.MarkLocalHost(def)
 	if err := bindNominalToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
@@ -298,6 +302,8 @@ func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, err
 	}
 	def.Doc = doc
+	def.PackageID = c.CurrentPackageID
+	def.ModuleKey = c.CurrentModuleKey
 	env.MarkLocalHost(def)
 	if err := bindNominalToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)

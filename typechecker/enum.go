@@ -206,6 +206,8 @@ func (c *Checker) checkEnum(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, err
 	}
 	def.Doc = doc
+	def.PackageID = c.CurrentPackageID
+	def.ModuleKey = c.CurrentModuleKey
 	env.MarkLocalHost(def)
 	if err := bindEnumToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)

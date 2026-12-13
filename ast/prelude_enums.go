@@ -36,6 +36,7 @@ func init() {
 	OptionDef = &EnumDef{
 		Token:      optionTok,
 		Name:       &Symbol{Token: optionTok, Value: "Option", Type: ASymbolType},
+		PackageID:  "core",
 		TypeParams: []string{"a"},
 		Variants:   []*EnumVariant{optionNoneVariant, optionSomeVariant},
 		VariantByName: map[string]*EnumVariant{
@@ -55,6 +56,7 @@ func init() {
 	ResultDef = &EnumDef{
 		Token:      resultTok,
 		Name:       &Symbol{Token: resultTok, Value: "Result", Type: ASymbolType},
+		PackageID:  "core",
 		TypeParams: []string{"t", "e"},
 		Variants:   []*EnumVariant{resultOkVariant, resultErrorVariant},
 		VariantByName: map[string]*EnumVariant{

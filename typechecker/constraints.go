@@ -136,7 +136,7 @@ func checkConstraintRec(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeE
 	}
 
 	// 1. Check active constraints in env (including transitive super-constraints).
-	if envSatisfiesConstraint(proto.Name.Value, args, env) {
+	if envSatisfiesConstraint(proto, args, env) {
 		return nil
 	}
 
@@ -260,7 +260,7 @@ func solveConstraintOutputVars(proto *ast.Protocol, instArgs []ast.TypeAsserter,
 
 	// First check active constraints in env (expanded with super-constraints).
 	for _, active := range expandAllActiveConstraints(env) {
-		if active.ProtocolName != proto.Name.Value || len(active.Args) != len(instArgs) {
+		if !constraintMatchesProtocol(active, proto) || len(active.Args) != len(instArgs) {
 			continue
 		}
 		matched := true
@@ -436,13 +436,13 @@ func expandAllActiveConstraints(env *TypeEnv) []*ast.TypeConstraint {
 	return result
 }
 
-func envSatisfiesConstraint(protoName string, args []ast.TypeAsserter, env *TypeEnv) bool {
-	if env == nil {
+func envSatisfiesConstraint(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeEnv) bool {
+	if env == nil || proto == nil {
 		return false
 	}
-	targetKey := protoName + ":" + ast.TupleTypeKey(args)
+	targetArgsKey := ast.TupleTypeKey(args)
 	for _, active := range expandAllActiveConstraints(env) {
-		if active.Key() == targetKey {
+		if constraintMatchesProtocol(active, proto) && ast.TupleTypeKey(active.Args) == targetArgsKey {
 			return true
 		}
 	}
@@ -492,15 +492,33 @@ func isAssignableInEnv(actual, expected ast.TypeAsserter, env *TypeEnv) bool {
 	return false
 }
 
+func constraintMatchesProtocol(cs *ast.TypeConstraint, proto *ast.Protocol) bool {
+	if cs == nil || proto == nil {
+		return false
+	}
+	if cs.Protocol != nil {
+		return cs.Protocol.SameIdentity(proto)
+	}
+	return cs.ProtocolName == proto.Name.Value
+}
+
 func resolveProtocolInEnv(cs *ast.TypeConstraint, env *TypeEnv) *ast.Protocol {
+	if cs == nil {
+		return nil
+	}
 	if env != nil {
+		if cs.Protocol != nil {
+			if kind := cs.Protocol.BuiltinKind(); kind != "" {
+				if bp := env.BuiltinProtocol(kind); bp != nil {
+					return bp
+				}
+			}
+			return env.CloneProtocol(cs.Protocol)
+		}
 		if b, ok := env.Get(cs.ProtocolName); ok && b.Kind == BindProtocol {
 			if p, ok := b.Def.(*ast.Protocol); ok {
 				return p
 			}
-		}
-		if cs.Protocol != nil {
-			return env.CloneProtocol(cs.Protocol)
 		}
 	}
 	return cs.Protocol

@@ -203,6 +203,11 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		return nil, err
 	}
 	defName := def.DefName().Value
+	if def.DefPackageID() != c.CurrentPackageID {
+		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()),
+			"cannot define inherent impl on %s: type is defined in package %q, not current package %q (define a protocol or wrap in a local nominal type)",
+			defName, displayPackageName(def.DefPackageID()), displayPackageName(c.CurrentPackageID))
+	}
 	clauses := rest.Value[1:]
 	if len(clauses) == 0 {
 		return nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)

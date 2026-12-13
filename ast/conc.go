@@ -39,9 +39,10 @@ func init() {
 	ccTok := &tokens.Token{Type: "builtin", Literal: "ChannelClosed"}
 	channelClosedVariant = &EnumVariant{Token: ccTok, Name: "ChannelClosed"}
 	SendErrorDef = &EnumDef{
-		Token:    seTok,
-		Name:     &Symbol{Token: seTok, Value: "SendError", Type: ASymbolType},
-		Variants: []*EnumVariant{channelClosedVariant},
+		Token:     seTok,
+		Name:      &Symbol{Token: seTok, Value: "SendError", Type: ASymbolType},
+		PackageID: "core",
+		Variants:  []*EnumVariant{channelClosedVariant},
 		VariantByName: map[string]*EnumVariant{
 			"ChannelClosed": channelClosedVariant,
 		},
@@ -58,6 +59,7 @@ func init() {
 	TimeoutErrorDef = &EnumDef{
 		Token:      teTok,
 		Name:       &Symbol{Token: teTok, Value: "TimeoutError", Type: ASymbolType},
+		PackageID:  "core",
 		TypeParams: []string{"e"},
 		Variants:   []*EnumVariant{timeoutErrorTimedOutVar, timeoutErrorFailedVar},
 		VariantByName: map[string]*EnumVariant{

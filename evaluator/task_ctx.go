@@ -192,6 +192,12 @@ func evalWithModuleCtx(node ast.Node, env *ast.Environment, module *ast.Module, 
 	}
 	typeEnv := typechecker.FromEnv(env)
 	checker := typechecker.New(MakeModuleLoader(caller))
+	if module != nil {
+		checker.CurrentPackageID = module.PackageID
+		checker.CurrentModuleKey = module.ModuleKey
+	} else {
+		checker.CurrentPackageID = caller.CurrentPkg
+	}
 	if _, err := checker.Check(expanded, typeEnv); err != nil {
 		return nil, err
 	}

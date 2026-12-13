@@ -83,7 +83,7 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 		if len(expProto.TypeParams) != 1 {
 			return false
 		}
-		if actProto, ok := actual.(*Protocol); ok && actProto.Name.Value == expProto.Name.Value {
+		if actProto, ok := actual.(*Protocol); ok && actProto.SameIdentity(expProto) {
 			return true
 		}
 		return expProto.HasImplForType(actual)

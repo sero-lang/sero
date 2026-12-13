@@ -352,7 +352,7 @@ func (c *Checker) resolveProtocolSigFromConstraints(pf *ast.ProtocolFn, dispatch
 func (c *Checker) resolveProtocolSigFromConstraintsPartial(pf *ast.ProtocolFn, dispatchArgTypes []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, bool, error) {
 	active := expandAllActiveConstraints(env)
 	for _, cs := range active {
-		if cs.ProtocolName != pf.Protocol.Name.Value || len(cs.Args) != len(pf.Protocol.TypeParams) {
+		if !constraintMatchesProtocol(cs, pf.Protocol) || len(cs.Args) != len(pf.Protocol.TypeParams) {
 			continue
 		}
 		typeEnv := env.Extend()

@@ -41,6 +41,8 @@ type Protocol struct {
 	Token            *tokens.Token
 	Name             *Symbol
 	Doc              string
+	PackageID        string // canonical package path owning this protocol (e.g. "core", "github.com/org/pkg", or "")
+	ModuleKey        string // canonical module cache key where defined (empty for top-level/prelude defs)
 	TypeParams       []*Symbol
 	SuperConstraints []*TypeConstraint
 	MethodList       []*ProtocolMethodSpec
@@ -53,6 +55,25 @@ type Protocol struct {
 	ImplRules        []*ProtocolImplRule
 	IsBuiltinEq      bool
 	IsBuiltinToStr   bool
+}
+
+// SameIdentity reports whether p and other refer to the same protocol definition
+// (accounting for Phase-2 clones and built-in prelude protocol merging, while
+// keeping same-name protocols from different modules/packages distinct).
+func (p *Protocol) SameIdentity(other *Protocol) bool {
+	if p == other {
+		return true
+	}
+	if p == nil || other == nil {
+		return false
+	}
+	if p.BuiltinKind() != "" || other.BuiltinKind() != "" {
+		return p.BuiltinKind() == other.BuiltinKind()
+	}
+	if p.Name == nil || other.Name == nil {
+		return false
+	}
+	return p.ModuleKey == other.ModuleKey && p.Name.Value == other.Name.Value
 }
 
 // BuiltinKind returns the canonical identity for built-in prelude protocols
@@ -332,6 +353,8 @@ func (p *Protocol) Clone() *Protocol {
 		Token:            p.Token,
 		Name:             p.Name,
 		Doc:              p.Doc,
+		PackageID:        p.PackageID,
+		ModuleKey:        p.ModuleKey,
 		TypeParams:       p.TypeParams,
 		SuperConstraints: append([]*TypeConstraint(nil), p.SuperConstraints...),
 		MethodList:       p.MethodList,

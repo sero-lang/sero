@@ -99,13 +99,13 @@ func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, en
 		return false
 	}
 	// Existential protocol receiver (`x : Printable`).
-	if p, ok := recvType.(*ast.Protocol); ok && p.Name.Value == pf.Protocol.Name.Value {
+	if p, ok := recvType.(*ast.Protocol); ok && p.SameIdentity(pf.Protocol) {
 		return true
 	}
 	// Active constraint on a rigid TypeVar (`where (Printable a)`).
 	if ast.ContainsTypeVar(recvType) {
 		for _, cs := range expandAllActiveConstraints(env) {
-			if cs.ProtocolName != pf.Protocol.Name.Value || len(cs.Args) != len(pf.Protocol.TypeParams) {
+			if !constraintMatchesProtocol(cs, pf.Protocol) || len(cs.Args) != len(pf.Protocol.TypeParams) {
 				continue
 			}
 			// Check whether substituting cs.Args into Spec.RawArgs[0] matches recvType.

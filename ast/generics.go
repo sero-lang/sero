@@ -64,6 +64,9 @@ func (c *TypeConstraint) String() string {
 }
 
 func (c *TypeConstraint) Key() string {
+	if c.Protocol != nil {
+		return protocolBaseKey(c.Protocol) + ":" + TupleTypeKey(c.Args)
+	}
 	return c.ProtocolName + ":" + TupleTypeKey(c.Args)
 }
 

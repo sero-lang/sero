@@ -95,6 +95,8 @@ func DefaultModuleContext() ModuleContext {
 		if mc.CurrentDir == "" {
 			mc.CurrentDir = cleanRealPath(graph.Root.Dir)
 		}
+	} else if mc.CurrentDir != "" {
+		mc.CurrentPkg = "dir:" + mc.CurrentDir
 	}
 	return mc
 }

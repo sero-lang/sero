@@ -155,11 +155,12 @@ func init() {
 		},
 	}
 	Utf8ErrorDef = &NominalDef{
-		Token:    tok,
-		Name:     &Symbol{Token: tok, Value: "Utf8Error", Type: ASymbolType},
-		Doc:      "Error returned by Bytes.to_utf8 when input contains invalid UTF-8 bytes.",
-		IsStruct: true,
-		Body:     body,
+		Token:     tok,
+		Name:      &Symbol{Token: tok, Value: "Utf8Error", Type: ASymbolType},
+		Doc:       "Error returned by Bytes.to_utf8 when input contains invalid UTF-8 bytes.",
+		PackageID: "core",
+		IsStruct:  true,
+		Body:      body,
 	}
 	Utf8ErrorDef.ZeroType = &NominalType{
 		Token: tok,

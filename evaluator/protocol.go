@@ -82,10 +82,13 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 	if hasDoc {
 		protoDoc = pd.Text
 	}
+	pkgID, modKey := currentDefIdentity(module)
 	proto := &ast.Protocol{
 		Token:        first.GetToken(),
 		Name:         nameSym,
 		Doc:          protoDoc,
+		PackageID:    pkgID,
+		ModuleKey:    modKey,
 		TypeParams:   typeParams,
 		Methods:      make(map[string]*ast.ProtocolMethodSpec),
 		Fns:          make(map[string]*ast.ProtocolFn),

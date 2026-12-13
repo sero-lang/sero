@@ -16,6 +16,8 @@ type NominalDef struct {
 	Token           *tokens.Token
 	Name            *Symbol
 	Doc             string
+	PackageID       string // canonical package path owning this definition (e.g. "core", "github.com/org/pkg", or "")
+	ModuleKey       string // canonical module cache key where defined (empty for top-level script/REPL defs)
 	TypeParams      []string
 	IsStruct        bool         // true for `struct`, false for nominal wrapper `type`
 	Body            TypeAsserter // *StructType when IsStruct; underlying TypeAsserter otherwise
@@ -27,6 +29,8 @@ type NominalDef struct {
 // RegisterMethod attaches a type function to this NominalDef.
 func (d *NominalDef) DefName() *Symbol                             { return d.Name }
 func (d *NominalDef) DefTypeParams() []string                      { return d.TypeParams }
+func (d *NominalDef) DefPackageID() string                         { return d.PackageID }
+func (d *NominalDef) DefModuleKey() string                         { return d.ModuleKey }
 func (d *NominalDef) GetMethods() map[string]*TypeFn               { return d.Methods }
 func (d *NominalDef) GetProtocolMethods() map[string][]*ProtocolFn { return d.ProtocolMethods }
 

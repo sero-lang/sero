@@ -59,6 +59,7 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 		// Phase 2: Strict static type checking (AllowTrailingDoc permits standalone `;;` across prompts).
 		checker := typechecker.New(evaluator.MakeModuleLoader(caller))
 		checker.AllowTrailingDoc = true
+		checker.CurrentPackageID = caller.CurrentPkg
 		st, err := checker.Check(expanded, typechecker.FromEnv(stage))
 		if err != nil {
 			rollbackNominals()

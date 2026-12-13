@@ -51,6 +51,8 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		Token:        first.GetToken(),
 		Name:         nameSym,
 		Doc:          protoDoc,
+		PackageID:    c.CurrentPackageID,
+		ModuleKey:    c.CurrentModuleKey,
 		TypeParams:   typeParams,
 		Methods:      make(map[string]*ast.ProtocolMethodSpec),
 		Fns:          make(map[string]*ast.ProtocolFn),

@@ -13,6 +13,8 @@ type MethodHost interface {
 	Node
 	DefName() *Symbol
 	DefTypeParams() []string
+	DefPackageID() string
+	DefModuleKey() string
 	GetMethods() map[string]*TypeFn
 	GetProtocolMethods() map[string][]*ProtocolFn
 	RegisterMethod(m *TypeFn)
@@ -47,6 +49,8 @@ type EnumDef struct {
 	Token           *tokens.Token
 	Name            *Symbol
 	Doc             string
+	PackageID       string // canonical package path owning this definition (e.g. "core", "github.com/org/pkg", or "")
+	ModuleKey       string // canonical module cache key where defined (empty for top-level script/REPL defs)
 	TypeParams      []string
 	Variants        []*EnumVariant
 	VariantByName   map[string]*EnumVariant
@@ -57,6 +61,8 @@ type EnumDef struct {
 
 func (d *EnumDef) DefName() *Symbol                             { return d.Name }
 func (d *EnumDef) DefTypeParams() []string                      { return d.TypeParams }
+func (d *EnumDef) DefPackageID() string                         { return d.PackageID }
+func (d *EnumDef) DefModuleKey() string                         { return d.ModuleKey }
 func (d *EnumDef) GetMethods() map[string]*TypeFn               { return d.Methods }
 func (d *EnumDef) GetProtocolMethods() map[string][]*ProtocolFn { return d.ProtocolMethods }
 

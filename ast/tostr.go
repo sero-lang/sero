@@ -58,6 +58,7 @@ func NewBuiltinToStrProtocol(handlers *BuiltinToStrHandlers) *Protocol {
 	proto := &Protocol{
 		Token:          toStrTok,
 		Name:           &Symbol{Token: toStrTok, Value: "ToStr", Type: ASymbolType},
+		PackageID:      "core",
 		TypeParams:     []*Symbol{paramSym},
 		MethodList:     []*ProtocolMethodSpec{spec},
 		Methods:        map[string]*ProtocolMethodSpec{"to_str": spec},

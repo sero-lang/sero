@@ -658,8 +658,14 @@ func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.Prot
 	}
 
 	pf := pm.Fn
-	if b, found := env.Get(pf.Protocol.Name.Value); found && b.Kind == BindProtocol {
-		if clonedProto, ok := b.Def.(*ast.Protocol); ok {
+	if pf.Protocol != nil {
+		if kind := pf.Protocol.BuiltinKind(); kind != "" {
+			if bp := env.BuiltinProtocol(kind); bp != nil {
+				if clonedPF, ok := bp.Fns[pf.Name]; ok {
+					pf = clonedPF
+				}
+			}
+		} else if clonedProto := env.CloneProtocol(pf.Protocol); clonedProto != nil {
 			if clonedPF, ok := clonedProto.Fns[pf.Name]; ok {
 				pf = clonedPF
 			}

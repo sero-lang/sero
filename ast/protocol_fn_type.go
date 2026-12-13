@@ -26,7 +26,7 @@ func (p *ProtocolFnType) ZeroValue() Node {
 	return NilValue()
 }
 func (p *ProtocolFnType) AssertType(n Node) (Node, error) {
-	if pf, ok := n.(*ProtocolFn); ok && pf.Name == p.Fn.Name && pf.Protocol.Name.Value == p.Fn.Protocol.Name.Value {
+	if pf, ok := n.(*ProtocolFn); ok && pf.Name == p.Fn.Name && pf.Protocol.SameIdentity(p.Fn.Protocol) {
 		return pf, nil
 	}
 	return nil, fmt.Errorf("expected protocol function %s, got %T", p.Fn.Name, n)

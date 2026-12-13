@@ -78,6 +78,7 @@ func newTestTypeEnv() *TypeEnv {
 	emptyProto := &ast.Protocol{
 		Token:        emptyTok,
 		Name:         &ast.Symbol{Token: emptyTok, Value: "Empty", Type: ast.ASymbolType},
+		PackageID:    "core",
 		TypeParams:   []*ast.Symbol{emptyParamSym},
 		MethodList:   []*ast.ProtocolMethodSpec{emptySpec},
 		Methods:      map[string]*ast.ProtocolMethodSpec{"empty?": emptySpec},

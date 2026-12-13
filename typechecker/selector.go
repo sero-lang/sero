@@ -433,7 +433,7 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 
 	// Existential 1-param protocol receiver (`x : Printable`).
 	if len(pf.Protocol.TypeParams) == 1 {
-		if p, ok := recvType.(*ast.Protocol); ok && p.Name.Value == pf.Protocol.Name.Value {
+		if p, ok := recvType.(*ast.Protocol); ok && p.SameIdentity(pf.Protocol) {
 			if len(pf.Spec.DispatchIndices) > 1 {
 				return nil, nil, typeErr(callTok,
 					"%s: cannot use multi-position protocol function %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",

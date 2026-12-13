@@ -57,6 +57,7 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	proto := &Protocol{
 		Token:        eqTok,
 		Name:         &Symbol{Token: eqTok, Value: "Eq", Type: ASymbolType},
+		PackageID:    "core",
 		TypeParams:   []*Symbol{paramSym},
 		MethodList:   []*ProtocolMethodSpec{spec},
 		Methods:      map[string]*ProtocolMethodSpec{"=": spec},
