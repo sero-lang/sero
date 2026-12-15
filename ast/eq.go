@@ -7,6 +7,7 @@ import "github.com/sero-lang/sero/tokens"
 // only static signatures and impl rules are registered.
 type BuiltinEqHandlers struct {
 	Int       ProtocolNativeFn
+	Float     ProtocolNativeFn
 	Str       ProtocolNativeFn
 	Bytes     ProtocolNativeFn
 	Bool      ProtocolNativeFn
@@ -15,6 +16,7 @@ type BuiltinEqHandlers struct {
 	Keyword   ProtocolNativeFn
 	List      ProtocolNativeFn
 	Vec       ProtocolNativeFn
+	Map       ProtocolNativeFn
 	Struct    ProtocolNativeFn
 	Option    ProtocolNativeFn
 	Result    ProtocolNativeFn
@@ -87,6 +89,7 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	}
 
 	registerConcrete(AIntType, h.Int)
+	registerConcrete(AFloatType, h.Float)
 	registerConcrete(AStrType, h.Str)
 	registerConcrete(ABytesType, h.Bytes)
 	registerConcrete(ABoolType, h.Bool)
@@ -147,7 +150,30 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	_ = pf.AddImpl(resImpl)
 	proto.RegisterImplRule([]string{"t", "e"}, []TypeAsserter{resType}, resConstraints)
 
-	// SendError and (TimeoutError e) where (Eq e)
+	// (Map k v) where (Eq k) (Eq v)
+	kTok := &tokens.Token{Type: "builtin", Literal: "k"}
+	vTok := &tokens.Token{Type: "builtin", Literal: "v"}
+	tvK := &TypeVar{Token: kTok, Name: "k"}
+	tvV := &TypeVar{Token: vTok, Name: "v"}
+	mapType := &MapType{Token: &tokens.Token{Type: "builtin", Literal: "Map"}, KeyType: tvK, ValueType: tvV}
+	mapConstraints := []*TypeConstraint{
+		{Token: eqTok, ProtocolName: "Eq", Protocol: proto, Args: []TypeAsserter{tvK}},
+		{Token: eqTok, ProtocolName: "Eq", Protocol: proto, Args: []TypeAsserter{tvV}},
+	}
+	mapSig := &FnType{
+		Token:       opTok,
+		TypeParams:  []string{"k", "v"},
+		Constraints: mapConstraints,
+		Args:        []TypeAsserter{mapType, mapType},
+		ReturnType:  ABoolType,
+	}
+	mapImpl := pf.BuildProtocolImpl(nil, mapSig)
+	mapImpl.NativeFn = h.Map
+	_ = pf.AddImpl(mapImpl)
+	proto.RegisterImplRule([]string{"k", "v"}, []TypeAsserter{mapType}, mapConstraints)
+
+	// Ordering, SendError, and (TimeoutError e) where (Eq e)
+	registerConcrete(OrderingType(), h.Option)
 	registerConcrete(SendErrorType(), h.Option)
 	tvTimeoutErr := &TypeVar{Token: eTok, Name: "e"}
 	registerBlanket(TimeoutErrorOf(tvTimeoutErr), tvTimeoutErr, h.Option)

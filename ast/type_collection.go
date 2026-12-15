@@ -183,12 +183,21 @@ type MapType struct {
 }
 
 func (m *MapType) String() string {
-	keyNode, _ := m.KeyType.(Node)
-	valNode, _ := m.ValueType.(Node)
-	return fmt.Sprintf("(Map %s %s)", keyNode.String(), valNode.String())
+	if m.KeyType == nil && m.ValueType == nil {
+		return "Map"
+	}
+	kName := "_"
+	if m.KeyType != nil {
+		kName = TypeName(m.KeyType)
+	}
+	vName := "_"
+	if m.ValueType != nil {
+		vName = TypeName(m.ValueType)
+	}
+	return fmt.Sprintf("(Map %s %s)", kName, vName)
 }
 func (m *MapType) TokenLiteral() string {
-	return m.Token.Literal
+	return m.String()
 }
 func (m *MapType) GetToken() *tokens.Token {
 	return m.Token
@@ -208,28 +217,27 @@ func (m *MapType) ConstructType(node Node) error {
 	return nil
 }
 func (m *MapType) AssertType(node Node) (Node, error) {
-	mp, ok := node.(*Struct)
+	mp, ok := node.(*Map)
 	if !ok {
-		return nil, fmt.Errorf("expected map/struct, got %T", node)
+		return nil, fmt.Errorf("expected map, got %T", node)
 	}
-	for _, kv := range mp.Entries {
-		_, err := m.KeyType.AssertType(kv.Key)
-		if err != nil {
-			return nil, fmt.Errorf("key type mismatch: %v", err)
-		}
-		_, err = m.ValueType.AssertType(kv.Value)
-		if err != nil {
-			return nil, fmt.Errorf("value type mismatch: %v", err)
+	for _, bucket := range mp.Buckets {
+		for _, kv := range bucket {
+			if m.KeyType != nil {
+				if _, err := m.KeyType.AssertType(kv.Key); err != nil {
+					return nil, fmt.Errorf("key type mismatch: %v", err)
+				}
+			}
+			if m.ValueType != nil {
+				if _, err := m.ValueType.AssertType(kv.Value); err != nil {
+					return nil, fmt.Errorf("value type mismatch: %v", err)
+				}
+			}
 		}
 	}
 	return mp, nil
 }
 
 func (m *MapType) ZeroValue() Node {
-	// Zero value for a map is an empty struct/map
-	return &Struct{
-		Token:   &tokens.Token{Type: "struct", Literal: "{}"},
-		Entries: make(map[string]*StructField),
-		Type:    m,
-	}
+	return NewEmptyMap(m)
 }

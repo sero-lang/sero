@@ -77,7 +77,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, cal
 		}
 		if sym, isSym := first.(*ast.Symbol); isSym {
 			switch sym.TokenLiteral() {
-			case "quote", "type", "struct", "enum", "alias", "anno", "protocol":
+			case "quote", "type", "struct", "enum", "alias", "anno":
 				return n, nil
 
 			case "`":
@@ -216,8 +216,8 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, cal
 					Type:  n.Type,
 				}, nil
 
-			case "impl":
-				// Keep protocol/type target & `anno` clauses verbatim; expand each `(defn ...)` body.
+			case "impl", "protocol":
+				// Keep protocol/type target, `where`, and `anno` clauses verbatim; expand each `(defn ...)` body.
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
 				for i, item := range rest.Value {

@@ -152,6 +152,9 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *IntType:
 		_, ok := actual.(*IntType)
 		return ok
+	case *FloatType:
+		_, ok := actual.(*FloatType)
+		return ok
 	case *StrType:
 		_, ok := actual.(*StrType)
 		return ok
@@ -221,8 +224,17 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 		if !ok {
 			return false
 		}
-		return isAssignableRec(actMap.KeyType, exp.KeyType, wildcardPatternVars, seen) &&
-			isAssignableRec(actMap.ValueType, exp.ValueType, wildcardPatternVars, seen)
+		// Wildcard empty map `(Map _ _)` is assignable to any `(Map K V)`, and any `(Map K V)`
+		// is assignable to uninstantiated/wildcard `Map`.
+		if exp.KeyType == nil && exp.ValueType == nil {
+			return true
+		}
+		if actMap.KeyType == nil && actMap.ValueType == nil {
+			return true
+		}
+		keyOK := exp.KeyType == nil || actMap.KeyType == nil || isAssignableRec(actMap.KeyType, exp.KeyType, wildcardPatternVars, seen)
+		valOK := exp.ValueType == nil || actMap.ValueType == nil || isAssignableRec(actMap.ValueType, exp.ValueType, wildcardPatternVars, seen)
+		return keyOK && valOK
 	case *ScopeType:
 		actScope, ok := actual.(*ScopeType)
 		if !ok {
@@ -270,6 +282,23 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 		// (Chan a) is invariant in a (supports both send and recv).
 		return isAssignableRec(actChan.ElementType, exp.ElementType, false, seen) &&
 			isAssignableRec(exp.ElementType, actChan.ElementType, false, seen)
+	case *AtomType:
+		actAtom, ok := actual.(*AtomType)
+		if !ok {
+			return false
+		}
+		if exp.ElementType == nil {
+			return actAtom.ElementType == nil
+		}
+		if actAtom.ElementType == nil {
+			return false
+		}
+		if wildcardPatternVars {
+			return isAssignableRec(actAtom.ElementType, exp.ElementType, true, seen)
+		}
+		// (Atom a) is invariant in a (supports both deref and reset/swap).
+		return isAssignableRec(actAtom.ElementType, exp.ElementType, false, seen) &&
+			isAssignableRec(exp.ElementType, actAtom.ElementType, false, seen)
 	case *SelectCaseType:
 		actCase, ok := actual.(*SelectCaseType)
 		if !ok {
@@ -458,9 +487,11 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 			return flat[0]
 		}
 	}
-	// Empty list () is a subtype of every (List T); empty vec [] is a subtype of every (Vec T).
+	// Empty list () is a subtype of every (List T); empty vec [] is a subtype of every (Vec T);
+	// empty map Map.empty is a subtype of every (Map K V).
 	hasNonEmptyList := false
 	hasVecType := false
+	hasConcreteMap := false
 	for _, t := range flat {
 		if lt, ok := t.(*ListType); ok && lt.ElementType != nil {
 			hasNonEmptyList = true
@@ -468,8 +499,11 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		if _, ok := t.(*VecType); ok {
 			hasVecType = true
 		}
+		if mt, ok := t.(*MapType); ok && (mt.KeyType != nil || mt.ValueType != nil) {
+			hasConcreteMap = true
+		}
 	}
-	if hasNonEmptyList || hasVecType {
+	if hasNonEmptyList || hasVecType || hasConcreteMap {
 		filtered := flat[:0]
 		for _, t := range flat {
 			if hasNonEmptyList {
@@ -479,6 +513,11 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 			}
 			if hasVecType {
 				if vl, ok := t.(*VecLiteralType); ok && len(vl.ElementType) == 0 {
+					continue
+				}
+			}
+			if hasConcreteMap {
+				if mt, ok := t.(*MapType); ok && mt.KeyType == nil && mt.ValueType == nil {
 					continue
 				}
 			}
@@ -573,6 +612,9 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	switch target := t.(type) {
 	case *IntType:
 		_, ok := n.(*Number)
+		return ok
+	case *FloatType:
+		_, ok := n.(*Float)
 		return ok
 	case *StrType:
 		_, ok := n.(*String)
@@ -700,14 +742,18 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 		}
 		return true
 	case *MapType:
-		s, ok := n.(*Struct)
+		m, ok := n.(*Map)
 		if !ok {
 			return false
 		}
-		for _, kv := range s.Entries {
-			if !MatchesValue(target.KeyType, kv.Key) ||
-				!MatchesValue(target.ValueType, kv.Value) {
-				return false
+		for _, bucket := range m.Buckets {
+			for _, kv := range bucket {
+				if target.KeyType != nil && !MatchesValue(target.KeyType, kv.Key) {
+					return false
+				}
+				if target.ValueType != nil && !MatchesValue(target.ValueType, kv.Value) {
+					return false
+				}
 			}
 		}
 		return true
@@ -722,6 +768,9 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 		return ok
 	case *SelectCaseType:
 		_, ok := n.(*SelectCaseValue)
+		return ok
+	case *AtomType:
+		_, ok := n.(*AtomValue)
 		return ok
 	case *TypeVar:
 		return true
@@ -793,6 +842,8 @@ func DescribeValueType(n Node) string {
 		return fmt.Sprintf("Fn(%s)", TypeName(v.Type))
 	case *Number:
 		return "Int"
+	case *Float:
+		return "Float"
 	case *String:
 		return "Str"
 	case *Bytes:
@@ -811,6 +862,11 @@ func DescribeValueType(n Node) string {
 		return "Vec"
 	case *Struct:
 		return "Struct"
+	case *Map:
+		if v.Type != nil {
+			return TypeName(v.Type)
+		}
+		return "Map"
 	case *ScopeValue:
 		return TypeName(v.GetType())
 	case *TaskValue:
@@ -818,6 +874,8 @@ func DescribeValueType(n Node) string {
 	case *ChanValue:
 		return TypeName(v.GetType())
 	case *SelectCaseValue:
+		return TypeName(v.GetType())
+	case *AtomValue:
 		return TypeName(v.GetType())
 	case *Fn:
 		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))

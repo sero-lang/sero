@@ -25,6 +25,8 @@ type BuiltinVecHandlers struct {
 	Filter  BuiltInCtxFn
 	Reduce  BuiltInCtxFn
 	Each    BuiltInCtxFn
+	Sort    BuiltInCtxFn
+	SortBy  BuiltInCtxFn
 }
 
 // NewBuiltinVecMethods builds the built-in inherent method table for `Vec`:
@@ -47,7 +49,9 @@ type BuiltinVecHandlers struct {
 //   - filter  : (Fn [(Vec a) (Fn [a] Bool)] (Vec a))
 //   - reduce  : (Fn [(Vec a) b (Fn [b a] b)] b)
 //   - each    : (Fn [(Vec a) (Fn [a] Nil)] Nil)
-func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*TypeFn {
+//   - sort    : (Fn [(Vec a)] (Vec a) where (Ord a))
+//   - sort_by : (Fn [(Vec a) (Fn [a a] Ordering)] (Vec a))
+func NewBuiltinVecMethods(ordProto *Protocol, handlers *BuiltinVecHandlers) map[string]*TypeFn {
 	ConnectCircularReferences()
 
 	var h BuiltinVecHandlers
@@ -67,6 +71,18 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*TypeFn {
 	fnAtoBool := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: ABoolType}
 	fnBAtoB := &FnType{Token: fnTok, Args: []TypeAsserter{tvB, tvA}, ReturnType: tvB}
 	fnAtoNil := &FnType{Token: fnTok, Args: []TypeAsserter{tvA}, ReturnType: ANilType}
+	fnAAtoOrd := &FnType{Token: fnTok, Args: []TypeAsserter{tvA, tvA}, ReturnType: OrderingType()}
+	var ordConstraints []*TypeConstraint
+	if ordProto != nil {
+		ordConstraints = []*TypeConstraint{
+			{
+				Token:        &tokens.Token{Type: "builtin", Literal: "Ord"},
+				ProtocolName: "Ord",
+				Protocol:     ordProto,
+				Args:         []TypeAsserter{tvA},
+			},
+		}
+	}
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Vec." + name}
@@ -202,5 +218,16 @@ func NewBuiltinVecMethods(handlers *BuiltinVecHandlers) map[string]*TypeFn {
 			Args:       []TypeAsserter{vecOfA, fnAtoNil},
 			ReturnType: ANilType,
 		}, h.Each),
+		"sort": makeCtxMethod("sort", &FnType{
+			TypeParams:  []string{"a"},
+			Constraints: ordConstraints,
+			Args:        []TypeAsserter{vecOfA},
+			ReturnType:  vecOfA,
+		}, h.Sort),
+		"sort_by": makeCtxMethod("sort_by", &FnType{
+			TypeParams: []string{"a"},
+			Args:       []TypeAsserter{vecOfA, fnAAtoOrd},
+			ReturnType: vecOfA,
+		}, h.SortBy),
 	}
 }

@@ -24,6 +24,8 @@ func FormatValue(node ast.Node) string {
 		return v.String()
 	case *ast.Number:
 		return v.String()
+	case *ast.Float:
+		return v.String()
 	case *ast.Boolean:
 		return v.String()
 	case *ast.Symbol:
@@ -57,6 +59,18 @@ func FormatValue(node ast.Node) string {
 			parts = append(parts, entry.Key.String()+" "+FormatValue(entry.Value))
 		}
 		return "{" + strings.Join(parts, " ") + "}"
+	case *ast.Map:
+		if v.Size == 0 {
+			return "Map{}"
+		}
+		parts := make([]string, 0, v.Size)
+		for _, bucket := range v.Buckets {
+			for _, entry := range bucket {
+				parts = append(parts, FormatValue(entry.Key)+" "+FormatValue(entry.Value))
+			}
+		}
+		sort.Strings(parts)
+		return "Map{" + strings.Join(parts, " ") + "}"
 	case *ast.Fn:
 		if v.Name != "" {
 			return fmt.Sprintf("<fn %s>", v.Name)

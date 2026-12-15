@@ -39,6 +39,19 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	assert.Equal(t, `Bytes[68 69] : Bytes`, eval(`"hi".to_bytes`))
 	assert.Equal(t, `(Ok 42) : (Result Int Str)`, eval("try [n ((\"42\".parse_int).ok_or \"bad\")]\n    Ok n"))
 
+	// Float, Ordering, and cross-line Map persistence/formatting
+	assert.Equal(t, "-3.14 : Float", eval("-3.14"))
+	assert.Equal(t, "Less : Ordering", eval("1.cmp 2"))
+	assert.Equal(t, `Map{"a" 1} : (Map Str Int)`, eval(`let m (Map.from [["a" 1]])`))
+	assert.Equal(t, `Map{"a" 1 "b" 2} : (Map Str Int)`, eval(`m.assoc "b" 2`))
+	assert.Equal(t, `Map{} : (Map Str Int)`, eval(`(Map Str Int).empty`))
+
+	// Cross-line Atom persistence in REPL
+	assert.Equal(t, `<module core/conc>`, eval(`import core/conc [atom]`))
+	assert.Equal(t, `<atom> : (Atom Int)`, eval(`let a (atom 1)`))
+	assert.Equal(t, `2 : Int`, eval(`a.swap (fn [x] (+ x 1))`))
+	assert.Equal(t, `2 : Int`, eval(`a.deref`))
+
 	// Define anno + buggy defn, call it, then fix defn without repeating anno
 	assert.Equal(t, "(Fn [Int Int] Int)", eval("anno add [Int Int] Int"))
 	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    + x 1"))

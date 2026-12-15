@@ -49,7 +49,7 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 				return nil, err
 			}
 			if fnType, ok := t.(*ast.FnType); ok && len(fnType.Args) == 0 {
-				return c.checkDirectDotCall(nodeToken(first, form.GetToken()), first.(*ast.List), rest, env)
+				return c.checkDirectDotCallWithExpected(nodeToken(first, form.GetToken()), first.(*ast.List), rest, expected, env)
 			}
 			return t, nil
 		}

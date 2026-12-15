@@ -47,6 +47,11 @@ func concBuiltinNodes() map[string]ast.Node {
 			Args:       []ast.TypeAsserter{ast.AIntType},
 			ReturnType: ast.ChanOf(tvA),
 		}, chanMakeBuiltin),
+		"atom": makeBI("atom", &ast.FnType{
+			TypeParams: []string{"a"},
+			Args:       []ast.TypeAsserter{tvA},
+			ReturnType: ast.AtomOf(tvA),
+		}, atomMakeBuiltin),
 		"sleep": makeBI("sleep", &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AIntType},
 			ReturnType: ast.ANilType,
@@ -104,6 +109,7 @@ func concTypeExports() map[string]ast.Node {
 		"Scope":         ast.AScopeType,
 		"Task":          ast.ATaskType,
 		"Chan":          ast.AChanType,
+		"Atom":          ast.AAtomType,
 		"SelectCase":    ast.ASelectCaseType,
 		"SendError":     ast.SendErrorType(),
 		"ChannelClosed": ast.ChannelClosedValue(),

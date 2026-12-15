@@ -15,6 +15,7 @@ type pendingImplMethod struct {
 	paramPats []ast.Node
 	hasSpread bool
 	body      *ast.List
+	isDefault bool
 	tok       *tokens.Token
 	retTok    *tokens.Token
 }
@@ -34,6 +35,9 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, err
 	} else if found && b.Kind == BindProtocol {
 		proto = env.CloneProtocol(b.Def.(*ast.Protocol))
+		if merged := env.ProtocolByIdentity(proto); merged != nil {
+			proto = merged
+		}
 	} else {
 		return c.checkInherentImpl(first, rest, env)
 	}
@@ -75,7 +79,14 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		}
 	}
 
-	if len(hdr.MethodClauses) == 0 {
+	allHaveDefaults := true
+	for _, spec := range proto.MethodList {
+		if !spec.HasDefault() {
+			allHaveDefaults = false
+			break
+		}
+	}
+	if len(hdr.MethodClauses) == 0 && !allHaveDefaults {
 		return nil, typeErr(first.GetToken(), "impl %s requires function definitions", proto.Name.Value)
 	}
 
@@ -189,12 +200,51 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		return nil, typeErr(pendingFnDoc.Token, "dangling doc comment at end of impl %s", proto.Name.Value)
 	}
 
-	// Completeness check: every protocol method must be implemented.
+	// Completeness check: synthesize default implementations for omitted methods that provide
+	// a default body, and report any required methods that are still missing.
 	var missing []string
 	for _, spec := range proto.MethodList {
-		if !seen[spec.Name] {
-			missing = append(missing, spec.Name)
+		if seen[spec.Name] {
+			continue
 		}
+		if !spec.HasDefault() {
+			missing = append(missing, spec.Name)
+			continue
+		}
+		pf := proto.Fns[spec.Name]
+		callSig := hdr.CallSigs[spec.Name]
+		impl := pf.BuildProtocolImpl(spec.DefaultFn, callSig)
+		impl.NativeFn = spec.DefaultNativeFn
+		if len(impl.DispatchTypes) > 0 {
+			if host := methodHostOfType(impl.DispatchTypes[0]); host != nil {
+				if err := checkNominalMemberCollision(first.GetToken(), host, spec.Name, env, false); err != nil {
+					return nil, err
+				}
+				nominalReceivers[host] = true
+			} else if tag, ok := builtinMethodTypeTag(impl.DispatchTypes[0]); ok {
+				if _, hasBuiltin := env.GetBuiltinMethod(tag, spec.Name); hasBuiltin {
+					return nil, typeErr(first.GetToken(), "protocol function '%s' collides with built-in function '%s' on %s",
+						spec.Name, spec.Name, tag)
+				}
+			}
+		}
+		if pf.HasDispatchKey(impl.DispatchKey) {
+			return nil, typeErr(first.GetToken(), "duplicate implementation of protocol %s method %s for [%s]",
+				proto.Name.Value, spec.Name, formatTypeNames(impl.DispatchTypes))
+		}
+		for _, existing := range pf.AllImpls {
+			if dispatchTuplesOverlap(impl.DispatchTypes, existing.DispatchTypes) {
+				return nil, typeErr(first.GetToken(), "overlapping implementation of protocol %s method %s for [%s] conflicts with existing implementation for [%s]",
+					proto.Name.Value, spec.Name, formatTypeNames(impl.DispatchTypes), formatTypeNames(existing.DispatchTypes))
+			}
+		}
+		pending = append(pending, &pendingImplMethod{
+			spec:      spec,
+			pf:        pf,
+			impl:      impl,
+			isDefault: true,
+			tok:       first.GetToken(),
+		})
 	}
 	if len(missing) > 0 {
 		return nil, typeErr(first.GetToken(), "incomplete impl for protocol %s: missing method(s) %s",
@@ -229,8 +279,11 @@ func (c *Checker) checkImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	proto.RegisterImplRule(hdr.ImplTypeParams, hdr.ArgTypes, hdr.ImplConstraints)
 	env.RegisterProtocol(proto)
 
-	// Statically type-check every message body against its body signature with impl & method constraints active.
+	// Statically type-check every explicit method body against its body signature with impl & method constraints active.
 	for _, pm := range pending {
+		if pm.isDefault {
+			continue
+		}
 		bodyEnv := env.Extend()
 		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, env); err != nil {
 			rollbackAll()
@@ -401,6 +454,8 @@ func typeContainsLocalDef(t ast.TypeAsserter, currentPkg string, seen map[ast.Ty
 		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
 	case *ast.SelectCaseType:
 		return typeContainsLocalDef(v.ResultType, currentPkg, seen)
+	case *ast.AtomType:
+		return typeContainsLocalDef(v.ElementType, currentPkg, seen)
 	default:
 		return false
 	}

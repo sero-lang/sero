@@ -257,11 +257,26 @@ func (p *Parser) parseNode() ast.Node {
 	} else if p.token.Type == tokens.SPREAD {
 		return &ast.Spread{Token: p.token, Value: p.token.Literal}
 	} else if p.token.Type == tokens.INT {
-		intVal, _ := strconv.ParseInt(p.token.Literal, 10, 64)
+		intVal, err := strconv.ParseInt(p.token.Literal, 10, 64)
+		if err != nil {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Invalid integer literal"})
+			return nil
+		}
 		return &ast.Number{
 			Token: p.token,
 			Value: intVal,
 			Type:  ast.AIntType,
+		}
+	} else if p.token.Type == tokens.FLOAT {
+		floatVal, err := strconv.ParseFloat(p.token.Literal, 64)
+		if err != nil {
+			p.Errors = append(p.Errors, &ParserError{Token: p.token, Error: "Invalid float literal"})
+			return nil
+		}
+		return &ast.Float{
+			Token: p.token,
+			Value: floatVal,
+			Type:  ast.AFloatType,
 		}
 	} else if p.token.Type == tokens.TRUE {
 		return &ast.Boolean{

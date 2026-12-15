@@ -212,6 +212,8 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 		return v.Type
 	case *ast.Number:
 		return ast.AIntType
+	case *ast.Float:
+		return ast.AFloatType
 	case *ast.String:
 		return ast.AStrType
 	case *ast.Bytes:
@@ -244,6 +246,25 @@ func inferRuntimeValueType(n ast.Node) ast.TypeAsserter {
 			entries[k] = &ast.FieldType{Field: field.Key, Type: inferRuntimeValueType(field.Value)}
 		}
 		return &ast.StructType{Token: v.Token, Entries: entries}
+	case *ast.Map:
+		if mt, ok := v.GetType().(*ast.MapType); ok && mt.KeyType != nil && mt.ValueType != nil && !ast.ContainsTypeVar(mt) {
+			return mt
+		}
+		if v.Size == 0 {
+			return ast.AMapType
+		}
+		var keyTypes, valTypes []ast.TypeAsserter
+		for _, bucket := range v.Buckets {
+			for _, entry := range bucket {
+				keyTypes = append(keyTypes, inferRuntimeValueType(entry.Key))
+				valTypes = append(valTypes, inferRuntimeValueType(entry.Value))
+			}
+		}
+		return &ast.MapType{
+			Token:     v.Token,
+			KeyType:   ast.CombineTypes(keyTypes...),
+			ValueType: ast.CombineTypes(valTypes...),
+		}
 	case *ast.List:
 		if len(v.Value) == 0 {
 			return ast.AEmptyListType

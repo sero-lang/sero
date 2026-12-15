@@ -3,6 +3,7 @@ package evaluator
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/tokens"
@@ -356,6 +357,84 @@ func vecEachBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) 
 	return ast.NilValue(), nil
 }
 
+func vecSortBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	vec, err := requireVecArg("sort", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ast.Node, len(vec.Value))
+	copy(out, vec.Value)
+	if len(out) <= 1 {
+		return &ast.Vector{Token: vec.Token, Value: out, Type: ast.AVecType}, nil
+	}
+	ordProto := resolveRuntimeBuiltinProtocol(env, "Ord")
+	if ordProto == nil {
+		return nil, fmt.Errorf("Vec.sort: Ord protocol not registered")
+	}
+	cmpPF := ordProto.Fns["cmp"]
+	tc := TaskCtxFromContext(ctx)
+	var sortErr error
+	sort.SliceStable(out, func(i, j int) bool {
+		if sortErr != nil {
+			return false
+		}
+		if tc != nil && tc.IsCancelled() {
+			sortErr = ErrTaskCancelled
+			return false
+		}
+		c, cmpErr := invokeOrdCmp(cmpPF, out[i], out[j], env, tc)
+		if cmpErr != nil {
+			sortErr = cmpErr
+			return false
+		}
+		return c < 0
+	})
+	if sortErr != nil {
+		return nil, sortErr
+	}
+	return &ast.Vector{Token: vec.Token, Value: out, Type: ast.AVecType}, nil
+}
+
+func vecSortByBuiltin(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	vec, err := requireVecArg("sort_by", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	cmpFn := args[1]
+	callTok := cmpFn.GetToken()
+	out := make([]ast.Node, len(vec.Value))
+	copy(out, vec.Value)
+	if len(out) <= 1 {
+		return &ast.Vector{Token: vec.Token, Value: out, Type: ast.AVecType}, nil
+	}
+	tc := TaskCtxFromContext(ctx)
+	var sortErr error
+	sort.SliceStable(out, func(i, j int) bool {
+		if sortErr != nil {
+			return false
+		}
+		if tc != nil && tc.IsCancelled() {
+			sortErr = ErrTaskCancelled
+			return false
+		}
+		res, callErr := applyCallable(cmpFn, []ast.Node{out[i], out[j]}, callTok, env, tc)
+		if callErr != nil {
+			sortErr = callErr
+			return false
+		}
+		c, ordErr := orderingToInt(res)
+		if ordErr != nil {
+			sortErr = fmt.Errorf("Vec.sort_by: %v", ordErr)
+			return false
+		}
+		return c < 0
+	})
+	if sortErr != nil {
+		return nil, sortErr
+	}
+	return &ast.Vector{Token: vec.Token, Value: out, Type: ast.AVecType}, nil
+}
+
 func builtinVecHandlers() *ast.BuiltinVecHandlers {
 	return &ast.BuiltinVecHandlers{
 		Count:   vecCountBuiltin,
@@ -377,5 +456,7 @@ func builtinVecHandlers() *ast.BuiltinVecHandlers {
 		Filter:  vecFilterBuiltin,
 		Reduce:  vecReduceBuiltin,
 		Each:    vecEachBuiltin,
+		Sort:    vecSortBuiltin,
+		SortBy:  vecSortByBuiltin,
 	}
 }

@@ -141,10 +141,10 @@ func (c *Checker) checkProtocolCallWithImpl(callTok *tokens.Token, pf *ast.Proto
 		}
 	}
 
-	// Case B0: Built-in Eq (`CrossVariantFalse`) on Unions (including Maybe, Result, Expr),
+	// Case B0: Built-in binary protocols (Eq, Ord) on Unions (including Maybe, Result, Expr),
 	// concrete unnamed Structs (`{:a Int}`), or VecLiteralType tuples: enforce common assignable
-	// type + full recursive Eq constraint (matching pairwise Eq semantics of `= : [a a ..a] Bool where (Eq a)`).
-	if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 && needsCrossVariantEqCheck(dispatchArgTypes[0], dispatchArgTypes[1]) {
+	// type + full recursive protocol constraint.
+	if isBuiltinBinaryProtoFn(pf) && len(dispatchArgTypes) == 2 && needsCrossVariantEqCheck(dispatchArgTypes[0], dispatchArgTypes[1]) {
 		sig, err := resolveCrossVariantEqSig(callTok, pf, dispatchArgTypes, env)
 		if err != nil {
 			return nil, nil, err
@@ -153,16 +153,16 @@ func (c *Checker) checkProtocolCallWithImpl(callTok *tokens.Token, pf *ast.Proto
 		return rt, nil, rErr
 	}
 
-	// Case B0b: Built-in ToStr on Unions (Expr, Tree, ...) or concrete unnamed Structs:
-	// verify every variant / field satisfies ToStr recursively.
-	if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && len(dispatchArgTypes) == 1 && isUnionOrConcreteStruct(dispatchArgTypes[0]) {
+	// Case B0b: Built-in unary protocols (ToStr, Hash) on Unions (Expr, Tree, ...) or concrete unnamed Structs:
+	// verify every variant / field satisfies the protocol recursively.
+	if isBuiltinUnaryProtoFn(pf) && len(dispatchArgTypes) == 1 && isUnionOrConcreteStruct(dispatchArgTypes[0]) {
 		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{dispatchArgTypes[0]}, env); err != nil {
 			return nil, nil, typeErr(argToken(argNodes, pf.Spec.DispatchIndices[0], callTok), "%s: %v", pf.Name, err)
 		}
 		rt, rErr := resolveAndCheckSig(&ast.FnType{
 			Token:      callTok,
 			Args:       []ast.TypeAsserter{dispatchArgTypes[0]},
-			ReturnType: ast.AStrType,
+			ReturnType: builtinUnaryReturnType(pf),
 		})
 		return rt, nil, rErr
 	}
@@ -178,7 +178,7 @@ func (c *Checker) checkProtocolCallWithImpl(callTok *tokens.Token, pf *ast.Proto
 		}
 		return rt, nil, nil
 	} else {
-		if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 {
+		if isBuiltinBinaryProtoFn(pf) && len(dispatchArgTypes) == 2 {
 			sig, eqErr := resolveCrossVariantEqSig(callTok, pf, dispatchArgTypes, env)
 			if eqErr != nil {
 				return nil, nil, eqErr
@@ -280,6 +280,35 @@ func needsCrossVariantEqCheck(a, b ast.TypeAsserter) bool {
 	return aLit && bLit
 }
 
+func isBuiltinUnaryProtoFn(pf *ast.ProtocolFn) bool {
+	return pf != nil && pf.Protocol != nil && (pf.Protocol.IsBuiltinToStr || pf.Protocol.IsBuiltinHash)
+}
+
+func builtinUnaryReturnType(pf *ast.ProtocolFn) ast.TypeAsserter {
+	if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltinHash {
+		return ast.AIntType
+	}
+	return ast.AStrType
+}
+
+func isBuiltinBinaryProtoFn(pf *ast.ProtocolFn) bool {
+	return pf != nil && (pf.Spec.CrossVariantFalse || (pf.Protocol != nil && pf.Protocol.IsBuiltinOrd))
+}
+
+func builtinBinaryReturnType(pf *ast.ProtocolFn, common ast.TypeAsserter) ast.TypeAsserter {
+	if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltinOrd {
+		switch pf.Name {
+		case "cmp":
+			return ast.OrderingType()
+		case "min", "max":
+			return common
+		default:
+			return ast.ABoolType
+		}
+	}
+	return ast.ABoolType
+}
+
 func resolveCrossVariantEqSig(callTok *tokens.Token, pf *ast.ProtocolFn, argTypes []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, error) {
 	if len(argTypes) != 2 {
 		return nil, typeErr(callTok, "%s: expected 2 arguments, got %d", pf.Name, len(argTypes))
@@ -304,7 +333,7 @@ func resolveCrossVariantEqSig(callTok *tokens.Token, pf *ast.ProtocolFn, argType
 	return &ast.FnType{
 		Token:      pf.GetToken(),
 		Args:       []ast.TypeAsserter{common, common},
-		ReturnType: ast.ABoolType,
+		ReturnType: builtinBinaryReturnType(pf, common),
 	}, nil
 }
 

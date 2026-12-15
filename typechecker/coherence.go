@@ -272,6 +272,9 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 	case *ast.IntType:
 		_, ok := b.(*ast.IntType)
 		return ok
+	case *ast.FloatType:
+		_, ok := b.(*ast.FloatType)
+		return ok
 	case *ast.StrType:
 		_, ok := b.(*ast.StrType)
 		return ok
@@ -363,7 +366,9 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		if !ok {
 			return false
 		}
-		return unifyCoherence(va.KeyType, vb.KeyType, subst) && unifyCoherence(va.ValueType, vb.ValueType, subst)
+		keyOK := va.KeyType == nil || vb.KeyType == nil || unifyCoherence(va.KeyType, vb.KeyType, subst)
+		valOK := va.ValueType == nil || vb.ValueType == nil || unifyCoherence(va.ValueType, vb.ValueType, subst)
+		return keyOK && valOK
 	case *ast.StructType:
 		vb, ok := b.(*ast.StructType)
 		if !ok {

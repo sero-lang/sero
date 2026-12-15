@@ -352,10 +352,21 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 		if !ok {
 			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 		}
-		if err := c.unify(pat.KeyType, actMap.KeyType, subst, freshVars, emptyContainerVars, env); err != nil {
-			return err
+		if pat.KeyType != nil {
+			if actMap.KeyType == nil {
+				markEmptyContainerVars(pat.KeyType, freshVars, emptyContainerVars)
+			} else if err := c.unify(pat.KeyType, actMap.KeyType, subst, freshVars, emptyContainerVars, env); err != nil {
+				return err
+			}
 		}
-		return c.unify(pat.ValueType, actMap.ValueType, subst, freshVars, emptyContainerVars, env)
+		if pat.ValueType != nil {
+			if actMap.ValueType == nil {
+				markEmptyContainerVars(pat.ValueType, freshVars, emptyContainerVars)
+			} else if err := c.unify(pat.ValueType, actMap.ValueType, subst, freshVars, emptyContainerVars, env); err != nil {
+				return err
+			}
+		}
+		return nil
 
 	case *ast.ScopeType:
 		actScope, ok := actual.(*ast.ScopeType)
@@ -384,6 +395,13 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
 		}
 		return c.unify(pat.ResultType, actCase.ResultType, subst, freshVars, emptyContainerVars, env)
+
+	case *ast.AtomType:
+		actAtom, ok := actual.(*ast.AtomType)
+		if !ok || pat.ElementType == nil || actAtom.ElementType == nil {
+			return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pattern, subst)), ast.TypeName(actual))
+		}
+		return c.unify(pat.ElementType, actAtom.ElementType, subst, freshVars, emptyContainerVars, env)
 
 	case *ast.StructType:
 		actStruct, ok := actual.(*ast.StructType)
@@ -694,7 +712,7 @@ func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.Prot
 		return c.unifyFnType(expFn, sig, subst, freshVars, make(map[string]bool), env)
 	}
 
-	if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 && needsCrossVariantEqCheck(dispatchArgTypes[0], dispatchArgTypes[1]) {
+	if isBuiltinBinaryProtoFn(pf) && len(dispatchArgTypes) == 2 && needsCrossVariantEqCheck(dispatchArgTypes[0], dispatchArgTypes[1]) {
 		sig, err := resolveCrossVariantEqSig(nil, pf, dispatchArgTypes, env)
 		if err != nil {
 			return err
@@ -704,7 +722,7 @@ func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.Prot
 
 	impl, err := pf.ResolveStatic(dispatchArgTypes)
 	if err != nil {
-		if pf.Spec.CrossVariantFalse && len(dispatchArgTypes) == 2 {
+		if isBuiltinBinaryProtoFn(pf) && len(dispatchArgTypes) == 2 {
 			if sig, eqErr := resolveCrossVariantEqSig(nil, pf, dispatchArgTypes, env); eqErr == nil {
 				return c.unifyFnType(expFn, sig, subst, freshVars, make(map[string]bool), env)
 			}

@@ -540,6 +540,7 @@ func NewEnvironment() *Environment {
 	env := &Environment{
 		store: map[string]Node{
 			"Int":       AIntType,
+			"Float":     AFloatType,
 			"Str":       AStrType,
 			"Bytes":     ABytesType,
 			"Bool":      ABoolType,
@@ -549,6 +550,7 @@ func NewEnvironment() *Environment {
 			"Expr":      ExpType,
 			"List":      AListType,
 			"Vec":       AVecType,
+			"Map":       AMapType,
 			"Struct":    AAnyStructType,
 			"Option":    OptionDef,
 			"None":      NoneValue(),
@@ -556,6 +558,10 @@ func NewEnvironment() *Environment {
 			"Result":    ResultDef,
 			"Ok":        OkConstructor(),
 			"Error":     ErrorConstructor(),
+			"Ordering":  OrderingType(),
+			"Less":      LessValue(),
+			"Equal":     EqualValue(),
+			"Greater":   GreaterValue(),
 			"Utf8Error": Utf8ErrorType(),
 		},
 	}

@@ -1,0 +1,50 @@
+; Minimal native-speed cryptographic primitives for web security.
+; Backed by module-private Go crypto/* primitives injected by evaluator/crypto.go.
+
+import core [derive format]
+
+;; Errors returned by cryptographic operations such as random_bytes.
+derive [Eq ToStr]
+    enum CryptoError
+        ;; Requested byte length was negative.
+        InvalidLength Int
+        ;; Operating system cryptographic RNG failed to supply entropy.
+        EntropyFailed Str
+
+impl CryptoError
+    ;; Returns a human-readable description of the cryptographic error.
+    anno message [CryptoError] Str
+    defn message [err]
+        match err
+            (InvalidLength n)
+                format "invalid random byte length: {}" n
+            (EntropyFailed reason)
+                format "cryptographic RNG failed: {}" reason
+
+;; Generates n cryptographically secure random bytes from the OS CSPRNG.
+;; Returns (Error (InvalidLength n)) when n < 0.
+anno random_bytes [Int] (Result Bytes CryptoError)
+defn random_bytes [n]
+    if (n.< 0)
+        Error (InvalidLength n)
+        (__crypto_random_bytes n).map_err EntropyFailed
+
+;; Computes the 32-byte SHA-256 digest of data.
+anno sha256 [Bytes] Bytes
+defn sha256 [data]
+    __crypto_sha256 data
+
+;; Computes the 20-byte SHA-1 digest of data (for legacy protocols such as WebSocket RFC 6455 handshakes).
+anno sha1 [Bytes] Bytes
+defn sha1 [data]
+    __crypto_sha1 data
+
+;; Computes the 32-byte HMAC-SHA256 authentication tag for data using key.
+anno hmac_sha256 [Bytes Bytes] Bytes
+defn hmac_sha256 [key data]
+    __crypto_hmac_sha256 key data
+
+;; Compares two byte sequences in constant time (returning false if lengths or contents differ).
+anno constant_time_eq [Bytes Bytes] Bool
+defn constant_time_eq [a b]
+    __crypto_constant_time_eq a b

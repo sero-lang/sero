@@ -268,7 +268,7 @@ struct Box [t] {:value t}
 protocol Equatable [a]
     anno eq [a a] Bool
 
-protocol Ord [a]
+protocol Orderable [a]
     where (Equatable a)
     anno lt [a a] Bool
 
@@ -276,7 +276,7 @@ impl Equatable Int
     defn eq [x y]
         = x y
 
-impl Ord Int
+impl Orderable Int
     defn lt [x y]
         = x y
 
@@ -285,8 +285,8 @@ impl Equatable (Box a)
     defn eq [x y]
         (x :value).eq (y :value)
 
-impl Ord (Box a)
-    where (Ord a)
+impl Orderable (Box a)
+    where (Orderable a)
     defn lt [x y]
         (x :value).lt (y :value)
 
@@ -317,12 +317,12 @@ struct Box [t] {:value t}
 protocol Equatable [a]
     anno eq [a a] Bool
 
-protocol Ord [a]
+protocol Orderable [a]
     where (Equatable a)
     anno lt [a a] Bool
 
-impl Ord (Box a)
-    where (Ord a)
+impl Orderable (Box a)
+    where (Orderable a)
     defn lt [x y]
         (x :value).lt (y :value)
 `

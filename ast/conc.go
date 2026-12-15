@@ -11,6 +11,7 @@ import (
 //   - (Task a)       — spawned task handle (awaitable via .await : a)
 //   - (Chan a)       — safe typed bounded/unbuffered channel
 //   - (SelectCase r) — typed select branch producing r
+//   - (Atom a)       — lock-free shared mutable reference holding an immutable value
 //
 // Plus concrete concurrency error enums (exported by core/conc):
 //
@@ -25,6 +26,7 @@ var (
 	ATaskType       = &TaskType{Token: &tokens.Token{Type: "builtin", Literal: "Task"}}
 	AChanType       = &ChanType{Token: &tokens.Token{Type: "builtin", Literal: "Chan"}}
 	ASelectCaseType = &SelectCaseType{Token: &tokens.Token{Type: "builtin", Literal: "SelectCase"}}
+	AAtomType       = &AtomType{Token: &tokens.Token{Type: "builtin", Literal: "Atom"}}
 
 	SendErrorDef    *EnumDef
 	TimeoutErrorDef *EnumDef
@@ -152,6 +154,14 @@ func SelectCaseOf(resultType TypeAsserter) *SelectCaseType {
 	return &SelectCaseType{
 		Token:      ASelectCaseType.Token,
 		ResultType: resultType,
+	}
+}
+
+// AtomOf constructs the static type `(Atom elemType)`.
+func AtomOf(elemType TypeAsserter) *AtomType {
+	return &AtomType{
+		Token:       AAtomType.Token,
+		ElementType: elemType,
 	}
 }
 
@@ -353,4 +363,54 @@ func (v *SelectCaseValue) GetType() TypeAsserter {
 		return v.Type
 	}
 	return ASelectCaseType
+}
+
+// AtomType represents `(Atom a)` (invariant in a). When ElementType == nil,
+// it represents the uninstantiated type constructor `Atom`.
+type AtomType struct {
+	Token       *tokens.Token
+	ElementType TypeAsserter
+}
+
+func (a *AtomType) String() string {
+	if a.ElementType == nil {
+		return "Atom"
+	}
+	return fmt.Sprintf("(Atom %s)", TypeName(a.ElementType))
+}
+func (a *AtomType) TokenLiteral() string    { return a.String() }
+func (a *AtomType) GetToken() *tokens.Token { return a.Token }
+func (a *AtomType) SetType(TypeAsserter)    {}
+func (a *AtomType) GetType() TypeAsserter   { return a }
+func (a *AtomType) AssertType(node Node) (Node, error) {
+	if av, ok := node.(*AtomValue); ok {
+		return av, nil
+	}
+	return nil, fmt.Errorf("expected %s", a.String())
+}
+func (a *AtomType) ConstructType(Node) error {
+	return fmt.Errorf("cannot construct %s directly; use (atom initial_val)", a.String())
+}
+func (a *AtomType) ZeroValue() Node { return nil }
+
+// AtomValue is the runtime handle for a thread-safe atomic reference cell.
+type AtomValue struct {
+	Token  *tokens.Token
+	Type   *AtomType
+	Handle any
+}
+
+func (v *AtomValue) TokenLiteral() string    { return "<atom>" }
+func (v *AtomValue) String() string          { return "<atom>" }
+func (v *AtomValue) GetToken() *tokens.Token { return v.Token }
+func (v *AtomValue) SetType(t TypeAsserter) {
+	if at, ok := t.(*AtomType); ok {
+		v.Type = at
+	}
+}
+func (v *AtomValue) GetType() TypeAsserter {
+	if v.Type != nil {
+		return v.Type
+	}
+	return AAtomType
 }

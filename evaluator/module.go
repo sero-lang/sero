@@ -334,6 +334,9 @@ func evalImport(l *ast.List, env *ast.Environment, curModule *ast.Module) (*ast.
 				ErrorMsg: fmt.Sprintf("module %s does not export '%s'", imp.RawPath, variableName),
 			}
 		}
+		if p, isProto := exported.(*ast.Protocol); isProto {
+			exported = ensureLocalRuntimeProtocol(env, p)
+		}
 		env.Unset(variableName)
 		env.Set(variableName, exported)
 		if doc, hasDoc := module.Docs[variableName]; hasDoc {

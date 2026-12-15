@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/pkgmgr"
@@ -25,12 +27,13 @@ func (e ExitSignal) Error() string {
 // environment lookup, the running script's resolved directory, and the active
 // package dependency graph for caller-scoped module loading.
 type ProcessContext struct {
-	Args         []string
-	Stdout       io.Writer
-	Stderr       io.Writer
-	LookupEnv    func(string) (string, bool)
-	ScriptDir    string
-	PackageGraph *pkgmgr.PackageGraph
+	Args             []string
+	Stdout           io.Writer
+	Stderr           io.Writer
+	LookupEnv        func(string) (string, bool)
+	SubscribeSignals func(sigs []os.Signal, ch chan<- os.Signal) func()
+	ScriptDir        string
+	PackageGraph     *pkgmgr.PackageGraph
 }
 
 var (
@@ -109,6 +112,19 @@ func lookupProcessEnv(key string) (string, bool) {
 	return os.LookupEnv(key)
 }
 
+func subscribeProcessSignals(sigs []os.Signal, ch chan<- os.Signal) func() {
+	processCtxMu.RLock()
+	fn := processCtx.SubscribeSignals
+	processCtxMu.RUnlock()
+	if fn != nil {
+		return fn(sigs, ch)
+	}
+	signal.Notify(ch, sigs...)
+	return func() {
+		signal.Stop(ch)
+	}
+}
+
 func init() {
 	RegisterNativeModulePreloader("core/os", preloadCoreOS)
 }
@@ -142,6 +158,18 @@ func preloadCoreOS(modEnv *ast.Environment) error {
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AIntType},
 			ReturnType: ast.ANilType,
+		},
+	})
+	sigTok := &tokens.Token{Type: "builtin", Literal: "__os_on_signal"}
+	tvA := &ast.TypeVar{Token: sigTok, Name: "a"}
+	modEnv.Set("__os_on_signal", &ast.BuiltIn{
+		Token:  sigTok,
+		EvalFn: osOnSignalBuiltin,
+		Type: &ast.FnType{
+			Token:      sigTok,
+			TypeParams: []string{"a"},
+			Args:       []ast.TypeAsserter{vecStr, tvA, tvA},
+			ReturnType: ast.ChanOf(tvA),
 		},
 	})
 	return nil
@@ -180,4 +208,77 @@ func osExitBuiltin(l *ast.List) (ast.Node, error) {
 		return nil, &EvalError{Token: arg.GetToken(), ErrorMsg: fmt.Sprintf("os.exit: expected Int, got %s", ast.DescribeValueType(arg))}
 	}
 	panic(ExitSignal{Code: int(code.Value)})
+}
+
+func osOnSignalBuiltin(l *ast.List) (ast.Node, error) {
+	if len(l.Value) != 3 {
+		return nil, &EvalError{Token: l.GetToken(), ErrorMsg: fmt.Sprintf("os.on_signal: expected 3 arguments, got %d", len(l.Value))}
+	}
+	vec, ok := l.Value[0].(*ast.Vector)
+	if !ok {
+		return nil, &EvalError{Token: l.Value[0].GetToken(), ErrorMsg: fmt.Sprintf("os.on_signal: expected (Vec Str), got %s", ast.DescribeValueType(l.Value[0]))}
+	}
+	sigIntNode := l.Value[1]
+	sigTermNode := l.Value[2]
+
+	seen := make(map[os.Signal]bool, len(vec.Value))
+	osSigs := make([]os.Signal, 0, len(vec.Value))
+	for _, elem := range vec.Value {
+		s, ok := elem.(*ast.String)
+		if !ok {
+			return nil, &EvalError{Token: elem.GetToken(), ErrorMsg: fmt.Sprintf("os.on_signal: expected signal name Str, got %s", ast.DescribeValueType(elem))}
+		}
+		var sig os.Signal
+		switch s.Value {
+		case "int":
+			sig = os.Interrupt
+		case "term":
+			sig = syscall.SIGTERM
+		default:
+			return nil, &EvalError{Token: elem.GetToken(), ErrorMsg: fmt.Sprintf("os.on_signal: unknown signal %q", s.Value)}
+		}
+		if !seen[sig] {
+			seen[sig] = true
+			osSigs = append(osSigs, sig)
+		}
+	}
+
+	outCh := newChanHandle(16)
+	if len(osSigs) > 0 {
+		goCh := make(chan os.Signal, 16)
+		stop := subscribeProcessSignals(osSigs, goCh)
+		go func() {
+			defer stop()
+			for {
+				select {
+				case <-outCh.closedCh:
+					return
+				case sig, ok := <-goCh:
+					if !ok {
+						return
+					}
+					var node ast.Node
+					switch sig {
+					case os.Interrupt:
+						node = sigIntNode
+					case syscall.SIGTERM:
+						node = sigTermNode
+					default:
+						continue
+					}
+					select {
+					case <-outCh.closedCh:
+						return
+					case outCh.data <- node:
+					default:
+					}
+				}
+			}
+		}()
+	}
+
+	return &ast.ChanValue{
+		Token:  l.GetToken(),
+		Handle: outCh,
+	}, nil
 }

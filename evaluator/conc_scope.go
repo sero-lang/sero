@@ -23,6 +23,16 @@ type scopeHandle struct {
 	evalErr  error          // first non-cancellation runtime error
 }
 
+// exitSignalErr wraps core/os.ExitSignal across a child task boundary so the
+// enclosing scope cancels and drains sibling tasks before re-panicking it.
+type exitSignalErr struct {
+	sig ExitSignal
+}
+
+func (e exitSignalErr) Error() string {
+	return e.sig.Error()
+}
+
 func (s *scopeHandle) recordFailure(errVal *ast.EnumValue) {
 	s.mu.Lock()
 	if s.firstErr == nil {
@@ -147,7 +157,19 @@ func runScope(ctx context.Context, hasTimeout bool, timeoutMs int64, cb ast.Node
 		Handle: sh,
 	}
 
+	// Structured concurrency guarantee on panic: if the scope body panics (e.g.
+	// non-exhaustive match or os/exit), cancel and drain all spawned children
+	// before letting the panic propagate.
+	bodyPanicked := true
+	defer func() {
+		if bodyPanicked {
+			bodyTC.Cancel()
+			sh.waitAndClose()
+		}
+	}()
+
 	bodyRes, bodyErr := applyCallable(cb, []ast.Node{scopeVal}, cb.GetToken(), env, bodyTC)
+	bodyPanicked = false
 	if bodyErr != nil {
 		if !errors.Is(bodyErr, ErrTaskCancelled) {
 			sh.recordEvalErr(bodyErr)
@@ -171,14 +193,21 @@ func runScope(ctx context.Context, hasTimeout bool, timeoutMs int64, cb ast.Node
 	// shielded `ensure` cleanup) to finish before returning from with_scope.
 	sh.waitAndClose()
 
-	if parentActiveCtx.Err() != nil {
-		return nil, ErrTaskCancelled
-	}
-
 	sh.mu.Lock()
 	firstErr := sh.firstErr
 	evalErr := sh.evalErr
 	sh.mu.Unlock()
+
+	if evalErr != nil {
+		var esErr exitSignalErr
+		if errors.As(evalErr, &esErr) {
+			panic(esErr.sig)
+		}
+	}
+
+	if parentActiveCtx.Err() != nil {
+		return nil, ErrTaskCancelled
+	}
 
 	if evalErr != nil {
 		return nil, evalErr
@@ -233,6 +262,20 @@ func scopeSpawnBuiltin(ctx context.Context, args []ast.Node, env *ast.Environmen
 	go func() {
 		childTC := NewTaskCtx(sh.childrenTC)
 		defer func() {
+			if r := recover(); r != nil {
+				if es, isExit := r.(ExitSignal); isExit {
+					err := exitSignalErr{sig: es}
+					th.evalErr = err
+					sh.recordEvalErr(err)
+				} else {
+					err := &EvalError{
+						Token:    thunkTok,
+						ErrorMsg: fmt.Sprintf("task panicked: %v", r),
+					}
+					th.evalErr = err
+					sh.recordEvalErr(err)
+				}
+			}
 			childTC.Release()
 			close(th.done)
 			sh.mu.Lock()
@@ -351,16 +394,25 @@ func withFinallyBuiltin(ctx context.Context, args []ast.Node, env *ast.Environme
 		return nil, fmt.Errorf("with_finally: expected 2 arguments, got %d", len(args))
 	}
 	tc := TaskCtxFromContext(ctx)
-	res, bodyErr := applyCallable(args[1], nil, args[1].GetToken(), env, tc)
-
 	var cleanErr error
-	func() {
+	runCleanup := func() {
 		if tc != nil {
 			tc.EnterShield()
 			defer tc.ExitShield()
 		}
 		_, cleanErr = applyCallable(args[0], nil, args[0].GetToken(), env, tc)
+	}
+
+	bodyPanicked := true
+	defer func() {
+		if bodyPanicked {
+			runCleanup()
+		}
 	}()
+
+	res, bodyErr := applyCallable(args[1], nil, args[1].GetToken(), env, tc)
+	bodyPanicked = false
+	runCleanup()
 
 	if bodyErr != nil {
 		return nil, bodyErr

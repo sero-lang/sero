@@ -279,4 +279,49 @@ let piped (c/-> 10 (.+ 5))
 			})
 		})
 	})
+
+	t.Run("associated Type.fn functions and parameterized (Type Args...).fn selectors", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+struct User {:name Str}
+impl User
+    anno guest [] User
+    defn guest []
+        User {:name "guest"}
+    anno from_name [Str] User
+    defn from_name [name]
+        User {:name name}
+    anno label [User] Str
+    defn label [u]
+        u :name
+
+struct Box [a] {:val a}
+impl (Box a)
+    anno wrap [a] (Box a)
+    defn wrap [x]
+        Box {:val x}
+    anno get [(Box a)] a
+    defn get [b]
+        b :val
+
+anno make_guest [] User
+defn make_guest []
+    User.guest
+
+let g (make_guest)
+let u (User.from_name "alice")
+let b1 (Box.wrap 42)
+let b2 ((Box Str).wrap "hi")
+let count_ints (Vec Int).count
+let cp_ok (Str.from_codepoint 65)
+let cp_emoji (Str.from_codepoint 128640)
+let cp_bad (Str.from_codepoint 55296)
+let cp_neg (Str.from_codepoint (1.neg))
+let mapped ([65 66].map Str.from_codepoint)
+"|".join [(g.label) (u.label) ((b1.get).to_str) (b2.get) ((count_ints [1 2 3]).to_str) (cp_ok.unwrap_or "?") (cp_emoji.unwrap_or "?") (cp_bad.unwrap_or "none") (cp_neg.unwrap_or "none") (mapped.to_str)]
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "guest|alice|42|hi|3|A|🚀|none|none|[ (Some A) (Some B) ]", val.String())
+	})
 }

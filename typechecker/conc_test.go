@@ -21,6 +21,7 @@ func newConcTestTypeEnv() *TypeEnv {
 	env.SetReplace("Scope", Binding{Kind: BindType, Type: ast.AScopeType, Def: ast.AScopeType})
 	env.SetReplace("Task", Binding{Kind: BindType, Type: ast.ATaskType, Def: ast.ATaskType})
 	env.SetReplace("Chan", Binding{Kind: BindType, Type: ast.AChanType, Def: ast.AChanType})
+	env.SetReplace("Atom", Binding{Kind: BindType, Type: ast.AAtomType, Def: ast.AAtomType})
 	env.SetReplace("SelectCase", Binding{Kind: BindType, Type: ast.ASelectCaseType, Def: ast.ASelectCaseType})
 
 	env.SetReplace("SendError", Binding{
@@ -80,6 +81,15 @@ func newConcTestTypeEnv() *TypeEnv {
 			TypeParams: []string{"a"},
 			Args:       []ast.TypeAsserter{ast.AIntType},
 			ReturnType: ast.ChanOf(tvA),
+		},
+	})
+	env.SetReplace("atom", Binding{
+		Kind: BindValue,
+		Type: &ast.FnType{
+			Token:      tok,
+			TypeParams: []string{"a"},
+			Args:       []ast.TypeAsserter{tvA},
+			ReturnType: ast.AtomOf(tvA),
 		},
 	})
 	env.SetReplace("on_recv", Binding{

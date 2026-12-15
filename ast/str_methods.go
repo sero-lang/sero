@@ -6,27 +6,29 @@ import "github.com/sero-lang/sero/tokens"
 // inherent messages. When nil (e.g. standalone static typechecker environments),
 // only static signatures are registered.
 type BuiltinStrHandlers struct {
-	Count      BuiltInEnvFn
-	StartsWith BuiltInEnvFn
-	EndsWith   BuiltInEnvFn
-	Includes   BuiltInEnvFn
-	Trim       BuiltInEnvFn
-	TrimPrefix BuiltInEnvFn
-	TrimSuffix BuiltInEnvFn
-	Replace    BuiltInEnvFn
-	Split      BuiltInEnvFn
-	SplitOnce  BuiltInEnvFn
-	SplitLines BuiltInEnvFn
-	Subs       BuiltInEnvFn
-	UpperCase  BuiltInEnvFn
-	LowerCase  BuiltInEnvFn
-	ParseInt   BuiltInEnvFn
-	Concat     BuiltInEnvFn
-	Blank      BuiltInEnvFn
-	IndexOf    BuiltInEnvFn
-	Join       BuiltInEnvFn
-	Reverse    BuiltInEnvFn
-	ToBytes    BuiltInEnvFn
+	Count         BuiltInEnvFn
+	StartsWith    BuiltInEnvFn
+	EndsWith      BuiltInEnvFn
+	Includes      BuiltInEnvFn
+	Trim          BuiltInEnvFn
+	TrimPrefix    BuiltInEnvFn
+	TrimSuffix    BuiltInEnvFn
+	Replace       BuiltInEnvFn
+	Split         BuiltInEnvFn
+	SplitOnce     BuiltInEnvFn
+	SplitLines    BuiltInEnvFn
+	Subs          BuiltInEnvFn
+	UpperCase     BuiltInEnvFn
+	LowerCase     BuiltInEnvFn
+	ParseInt      BuiltInEnvFn
+	ParseFloat    BuiltInEnvFn
+	Concat        BuiltInEnvFn
+	Blank         BuiltInEnvFn
+	IndexOf       BuiltInEnvFn
+	Join          BuiltInEnvFn
+	Reverse       BuiltInEnvFn
+	ToBytes       BuiltInEnvFn
+	FromCodepoint BuiltInEnvFn
 }
 
 // NewBuiltinStrMethods builds the built-in inherent method table for `Str`.
@@ -46,6 +48,7 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*TypeFn {
 	optStrPair := OptionOf(strPair)
 	optStr := OptionOf(AStrType)
 	optInt := OptionOf(AIntType)
+	optFloat := OptionOf(AFloatType)
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Str." + name}
@@ -127,6 +130,10 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*TypeFn {
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: optInt,
 		}, h.ParseInt),
+		"parse_float": makeMethod("parse_float", &FnType{
+			Args:       []TypeAsserter{AStrType},
+			ReturnType: optFloat,
+		}, h.ParseFloat),
 		"concat": makeMethod("concat", &FnType{
 			Args:       []TypeAsserter{AStrType, AStrType},
 			ReturnType: AStrType,
@@ -151,5 +158,13 @@ func NewBuiltinStrMethods(handlers *BuiltinStrHandlers) map[string]*TypeFn {
 			Args:       []TypeAsserter{AStrType},
 			ReturnType: ABytesType,
 		}, h.ToBytes),
+		"from_codepoint": func() *TypeFn {
+			m := makeMethod("from_codepoint", &FnType{
+				Args:       []TypeAsserter{AIntType},
+				ReturnType: optStr,
+			}, h.FromCodepoint)
+			m.IsAssociated = true
+			return m
+		}(),
 	}
 }

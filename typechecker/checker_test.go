@@ -63,6 +63,13 @@ func newTestTypeEnv() *TypeEnv {
 			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
 		},
 	})
+	env.SetReplace("hash_combine", Binding{
+		Kind: BindValue,
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AIntType, ast.AIntType},
+			ReturnType: ast.AIntType,
+		},
+	})
 	// Register Empty protocol + impl Empty (Vec a) matching core/vec.sr
 	emptyTok := &tokens.Token{Type: "builtin", Literal: "Empty"}
 	emptyMethodTok := &tokens.Token{Type: "builtin", Literal: "empty?"}

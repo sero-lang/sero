@@ -82,6 +82,7 @@ func IsLowercaseIdent(name string) bool {
 
 var builtinTypeTypos = map[string]string{
 	"int":     "Int",
+	"float":   "Float",
 	"str":     "Str",
 	"bytes":   "Bytes",
 	"bool":    "Bool",
@@ -234,6 +235,15 @@ func substituteTypeRec(t TypeAsserter, subst map[string]TypeAsserter, unionMemo 
 			return v
 		}
 		return &SelectCaseType{Token: v.Token, ResultType: sub}
+	case *AtomType:
+		if v.ElementType == nil {
+			return v
+		}
+		sub := substituteTypeRec(v.ElementType, subst, unionMemo, usedCyclic)
+		if sub == v.ElementType {
+			return v
+		}
+		return &AtomType{Token: v.Token, ElementType: sub}
 	case *StructType:
 		if v.Entries == nil {
 			return v
@@ -442,6 +452,8 @@ func collectTypeVarsRec(t TypeAsserter, seenNodes map[TypeAsserter]bool, seenNam
 		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
 	case *SelectCaseType:
 		collectTypeVarsRec(v.ResultType, seenNodes, seenNames, out)
+	case *AtomType:
+		collectTypeVarsRec(v.ElementType, seenNodes, seenNames, out)
 	case *StructType:
 		if v.Entries != nil {
 			for _, ft := range v.Entries {

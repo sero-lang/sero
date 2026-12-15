@@ -403,4 +403,49 @@ let f Printable.show
 		assert.False(t, hasMethod, "protocol method must not pollute module flat exports")
 		assert.NotEmpty(t, mod.Protocols, "module should track registered protocols")
 	})
+
+	t.Run("default protocol methods inherited, overridden, macro-expanded, and generic", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [derive format or]
+
+protocol Greet [a]
+    where (Eq a)
+    anno name [a] Str
+    anno greet [a] Str
+    defn greet [x]
+        format "hello, {}!" (x.name)
+    anno same_greeting? [a a] Bool
+    defn same_greeting? [x y]
+        or (= x y) (= (x.greet) (y.greet))
+
+derive [Eq]
+    struct Person {:name Str}
+
+derive [Eq]
+    struct Bot {:id Int}
+
+impl Greet Person
+    defn name [p]
+        p :name
+
+impl Greet Bot
+    defn name [b]
+        format "bot-{}" (b :id)
+    defn greet [b]
+        format "BEEP {}" (b.name)
+
+anno run_greet [a] Str (where (Greet a))
+defn run_greet [x]
+    x.greet
+
+let p1 (Person {:name "alice"})
+let p2 (Person {:name "alice"})
+let b1 (Bot {:id 7})
+"|".join [(p1.greet) (run_greet p1) (b1.greet) (run_greet b1) ((p1.same_greeting? p2).to_str)]
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "hello, alice!|hello, alice!|BEEP bot-7|BEEP bot-7|true", val.String())
+	})
 }

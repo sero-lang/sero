@@ -1,6 +1,6 @@
 # `sero` Web, HTTP & Networking Core Foundations
 
-**Status:** Proposed (Design approved; ready for staged implementation).
+**Status:** In progress (Stages 1, 2, and 4 implemented; Stage 3 ready for implementation).
 
 This document defines the minimal language-core primitives and `core/*` stdlib contracts required to run web applications, make HTTP requests, and let external `sero` packages and web frameworks live cleanly outside `core/`.
 
@@ -44,41 +44,45 @@ Following Go's layered networking architecture (`io` → `net` → `crypto/tls` 
 
 ## Core Design Decisions
 
-### 1. Immutable `Bytes` Core Type & Fast Byte-Level Parsing
-Today `sero` only has rune-indexed UTF-8 `Str` (`Str.subs` is O(n) rune scanning).
+### 1. Immutable `Bytes` Core Type & Fast Byte-Level Parsing *(Implemented)*
+Today `sero` includes rune-indexed UTF-8 `Str` (`Str.subs` is O(n) rune scanning) alongside the immutable `Bytes` primitive:
 
-- Add built-in immutable `Bytes` type in `ast/`, `typechecker/`, `evaluator/` with Go-backed inherent methods:
-  - `Bytes.len : (Fn [Bytes] Int)`
+- Built-in immutable `Bytes` type in `ast/`, `typechecker/`, `evaluator/` with Go-backed inherent methods:
+  - `Bytes.count : (Fn [Bytes] Int)`
   - `Bytes.nth : (Fn [Bytes Int] (Option Int))` (O(1) byte `0..255`)
   - `Bytes.slice : (Fn [Bytes Int Int] (Option Bytes))` (O(1) half-open `[start, end)`)
   - `Bytes.concat : (Fn [Bytes Bytes] Bytes)`
   - `Bytes.index_of : (Fn [Bytes Bytes] (Option Int))`
-  - `Bytes.to_str : (Fn [Bytes] (Result Str Utf8Error))` (strict UTF-8 validation)
-  - `Bytes.from_ints : (Fn [(Vec Int)] (Result Bytes Str))` (or byte-clamped builder)
-- Add `Str` interop helpers:
+  - `Bytes.to_utf8 : (Fn [Bytes] (Result Str Utf8Error))` (strict UTF-8 validation)
+  - `Bytes.to_utf8_lossy : (Fn [Bytes] Str)` (replaces invalid sequences with `U+FFFD`)
+  - `bytes : (Fn [(Vec Int)] (Result Bytes Str))` (validates `0..255`)
+- `Str` interop helpers:
   - `Str.to_bytes : (Fn [Str] Bytes)`
-  - `Str.from_codepoint : (Fn [Int] (Option Str))` (needed for pure-`sero` JSON `\uXXXX` escapes)
+  - `Str.from_codepoint : (Fn [Int] (Option Str))` (associated function; validates Unicode scalar values `0..0x10FFFF` excluding UTF-16 surrogates, needed for pure-`sero` JSON `\uXXXX` escapes)
 - Built-in protocol impls on `Bytes`: `Eq`, `Hash`, `Ord`, `ToStr`, `Empty`.
 - O(1) `Bytes.nth` and `Bytes.slice` allow pure-`sero` parsers (JSON, URLs, query strings, multipart, HTTP) to run in O(n) time instead of O(n²).
 
-### 2. Built-in `Hash` & `Ord` Protocols + Runtime `(Map k v)`
-Today `MapType` exists only in the typechecker (`ast/type_collection.go`) with no runtime `Map` value or operations.
-
+### 2. Default Protocol Methods, Associated `Type.fn`, `Hash`/`Ord` Protocols, & Runtime `(Map k v)`
+- **Default protocol methods (`protocol`):**
+  - `protocol` blocks support optional default `defn` bodies immediately following `anno` method declarations (checked generically against the protocol's type parameters, super-constraints, and self-constraint). Any `impl` block inherits omitted default methods automatically and may override them.
+- **Associated (receiver-less) `Type.fn` & parameterized `(T ...).fn`:**
+  - Built-in types and user `impl Type` blocks may define associated functions whose first argument is not `Type` (e.g. `Map.empty`, `Map.from`, `Str.from_codepoint`, `Email.from_str`, `Headers.empty`). Associated functions are callable only via `Type.fn` or parameterized `(Type Args...).fn` (e.g. `((Map Str Int).empty)`), and are rejected on value receivers (`val.fn`).
 - **Built-in `Hash` protocol (`where (Eq a)`):**
-  - Uses a per-process randomized seed (HashDoS-safe for untrusted HTTP query/header/JSON keys).
-  - Pre-implemented for `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, `(Option a)`, `(Result t e)`, tuples, and unnamed structs of hashable fields.
+  - `protocol Hash [a] where (Eq a)` with `anno hash [a] Int`, backed by Go's `hash/maphash` with a per-process randomized seed (HashDoS-safe for untrusted HTTP query/header/JSON keys), plus a pure `hash_combine : (Fn [Int Int] Int)` helper.
+  - Pre-implemented for `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Utf8Error`, `Ordering`, `SendError`, `(List a)`, `(Vec a)`, `(Option a)`, `(Result t e)`, `(TimeoutError e)`, tuples, unnamed structs of hashable fields, and hashable unions (intentionally omitted on `Float` and `Map`).
   - Extensible via `impl Hash MyType` or `derive [Eq Hash]`.
 - **Built-in `Ord` protocol (`where (Eq a)`):**
-  - `enum Ordering` (`Lt`, `Eq`, `Gt`) + `anno cmp [a a] Ordering`, powering generic `<`, `<=`, `>`, `>=`, sorting (`Vec.sort`), `min`/`max`, and deterministic ordering (e.g. sorting map `.entries` for canonical JSON or tests).
-  - Pre-implemented for `Int`, `Float`, `Str`, `Bytes`, `Bool`, `Symbol`, `Keyword`, and containers/tuples of ordered elements; extensible via `derive [Eq Ord]`.
+  - Prelude `enum Ordering` (`Less`, `Equal`, `Greater` — avoiding collision with `protocol Eq`) and `protocol Ord [a] where (Eq a)` with required `anno cmp [a a] Ordering` and defaulted `<`, `<=`, `>`, `>=`, `min`, `max` (keeping comparisons dot-first without adding top-level `<`/`<=`/`>`/`>=`), plus `Vec.sort : (Fn [(Vec a)] (Vec a) where (Ord a))` and `Vec.sort_by : (Fn [(Vec a) (Fn [a a] Ordering)] (Vec a))`.
+  - Pre-implemented for `Int`, `Float` (total order: `NaN < -Inf < ... < +Inf`, `NaN.cmp NaN = Equal`), `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Ordering`, `Utf8Error`, `SendError`, and containers/tuples/unnamed structs/unions of ordered elements; extensible via `impl Ord MyType` or `derive [Eq Ord]`.
 - **Single core immutable `(Map k v)` container (backed by `Hash`):**
-  - Requires `(Eq k)` and `(Hash k)` on key operations — works for both primitives and nominal keys (`UserId`, `HeaderName`).
+  - Requires `(Hash k)` (which implies `(Eq k)`) on key operations — works for both primitives and nominal keys (`UserId`, `HeaderName`).
   - No separate `OrdMap` in core and **no new lexer literal syntax** (keeping `{...}` strictly for `Struct`).
-  - Construction & methods: `Map.empty`, `Map.from : (Fn [(Vec [k v])] (Map k v))`, `get : [(Map k v) k] (Option v)`, `has?`, `assoc : [(Map k v) k v] (Map k v)`, `dissoc : [(Map k v) k] (Map k v)`, `entries : [(Map k v)] (Vec [k v])`, `keys`, `values`, `count`, `merge`, plus `Eq`, `ToStr`, `Empty`.
+  - Construction & methods: `Map.empty` (returns wildcard empty `(Map _ _)` or concrete `(Map K V)` via `((Map K V).empty)` / `anno`), `Map.from : (Fn [(Vec [k v])] (Map k v) where (Hash k))` (last duplicate wins), `get : [(Map k v) k] (Option v)`, `has?`, `assoc : [(Map k v) k v] (Map k v)`, `dissoc : [(Map k v) k] (Map k v)`, `entries : [(Map k v)] (Vec [k v])` (unspecified hash-bucket order; sort via `Vec.sort` when order matters), `keys`, `values`, `count`, `merge` (right wins), empty `Map` struct zero value, plus `Eq`, `ToStr` (sorted `Map{...}` display), and `Empty` (`core/map.sr`).
 
 ### 3. `Float` Core Primitive & Pure-`sero` `core/json`
-- **`Float` (`float64`) core primitive:**
-  - Float literals in `lexer/` & `parser/` (`3.14`, `-0.5`, `1e-5`), `Float` AST/type node, arithmetic/comparison methods (`+`, `-`, `*`, `/`, `abs`, `neg`, `floor`, `ceil`, `round`, `nan?`, `inf?`), `Str.parse_float : (Fn [Str] (Option Float))`, `Int.to_float`, `Float.to_int`, and `Eq`/`ToStr`/`Ord` impls.
+- **`Float` (`float64`) core primitive & negative numeric literals:**
+  - Negative numeric literals for both `Int` and `Float` (`-5`, `-0.5`, `-1e-5`) whenever `-` immediately precedes a digit; digits required on both sides of `.` (`0.5`, `3.0`) so prefix-dot `.fn` and `3.+` stay unambiguous; scientific notation (`1e5`, `1e-5`, `1.5E+3`); `Float` added to `Expr`.
+  - `Float` AST/type node, arithmetic/math methods (`+`, `-`, `*`, `/` IEEE 754 `Float`, `abs`, `neg`, `floor`, `ceil`, `round`, `nan?`, `inf?`, safe `to_int : [Float] (Option Int)`), `Str.parse_float : (Fn [Str] (Option Float))`, `Int.to_float : (Fn [Int] Float)`, IEEE `Eq` (`NaN = NaN` is false), Go-style total `Ord` (`NaN < -Inf`, `NaN.cmp NaN = Equal`), and `ToStr` (no `Hash` on `Float`).
 - **Pure-`sero` `core/json` (zero Go shims):**
   - Closed `enum Json` ADT (`JsonNull`, `JsonBool Bool`, `JsonInt Int`, `JsonFloat Float`, `JsonStr Str`, `JsonArray (Vec Json)`, `JsonObject (Map Str Json)`) per [remove-any.md](remove-any.md).
   - `parse : (Fn [Str] (Result Json ParseError))`, `parse_bytes : (Fn [Bytes] (Result Json ParseError))`, and `stringify : (Fn [Json] Str)`.
@@ -105,25 +109,27 @@ Zero new syntax or special forms in the lexer/parser/typechecker/evaluator:
           Ok (json_response 201 saved)
   ```
 
-### 5. Shared Concurrent State: `(Atom a)` in `core/conc`
-- Add thread-safe `(Atom a)` alongside existing `(Chan a)` actors (fulfilling the planned `Atom`/`Ref` item in [decisions.md](decisions.md)):
+### 5. Shared Concurrent State: `(Atom a)` in `core/conc` *(Implemented)*
+- Thread-safe invariant `(Atom a)` alongside existing `(Chan a)` actors (fulfilling the planned `Atom`/`Ref` item in [decisions.md](decisions.md)):
   - `atom : (Fn [a] (Atom a))`
-  - `Atom.deref : (Fn [(Atom a)] a)` — O(1) race-free read of an immutable snapshot
-  - `Atom.reset : (Fn [(Atom a) a] Nil)`
-  - `Atom.swap : (Fn [(Atom a) (Fn [a] a)] a)` — atomic update loop returning the new value
+  - `Atom.deref : (Fn [(Atom a)] a)` — lock-free O(1) read via `atomic.Pointer`
+  - `Atom.reset : (Fn [(Atom a) a] Nil)` — lock-free O(1) atomic store
+  - `Atom.swap : (Fn [(Atom a) (Fn [a] a)] a)` — lock-free optimistic CAS loop (Clojure `swap!` semantics: runs `f` outside locks, retries on contention, aborts cleanly on cancellation/`EvalError`, never deadlocks on re-entrant `deref`)
 - Ideal for read-heavy web state (in-memory caches, rate limiters, metrics, config snapshots); `core/conc` channel actors remain the tool for coordinated multi-step/I/O state.
 
-### 6. Fault Isolation, Time & OS Signals
-- **Rust/Erlang-style panic isolation (`core/conc` + `core/http`):**
-  - Add `defer recover()` inside `evaluator/conc_scope.go` (`scopeSpawnBuiltin`) so an unexpected runtime panic in a spawned child task converts cleanly into a task failure (`EvalError`) and unwinds its scope instead of killing the server process (avoiding Go's unrecovered child-goroutine crash footgun).
-  - `core/http/serve` isolates every incoming request: unexpected handler panics or `EvalError`s are caught at the request boundary, reported via an error callback/log, and return HTTP `500` without affecting other requests.
-- **Soundness fix for existential protocol fields:**
-  - Update `ast.Protocol.ZeroValue()` from `NilValue()` to `nil` (matching `ast.EnumType.ZeroValue()`), requiring explicit initialization for struct fields typed as existential protocols (e.g. `:body Reader`).
-- **`core/time` (minimal private Go shim):**
-  - `Instant` (UTC wall clock) and `Duration` (monotonic nanoseconds/milliseconds) for latency measurement, rate limiting, cookies, JWT expiry, and `Date` headers.
-  - `now`, `monotonic_now`, `since`, `format_rfc3339`, `parse_rfc3339`, `format_http_date`, `parse_http_date`.
+### 6. Fault Isolation, Time & OS Signals *(Implemented)*
+- **Rust/Erlang-style panic isolation (`core/conc` + Stage 3 `core/http`):**
+  - `evaluator/conc_scope.go` (`scopeSpawnBuiltin`) catches child-goroutine panics via `defer recover()`, converting them into `EvalError` (`"task panicked: ..."`) and unwinding the scope cleanly instead of killing the Go process (while preserving `os/exit` `ExitSignal` across sibling drain). Both `runScope` and `withFinallyBuiltin` (`ensure`) run cleanup/drain inside `defer` so panics still release resources. Panics remain uncatchable in user `.sr` code.
+  - Stage 3 `core/http/serve` isolates every incoming request: unexpected handler panics or `EvalError`s are caught at the request boundary, reported via an error callback/log, and return HTTP `500` without affecting other requests.
+- **Soundness fix for existential protocol fields *(Implemented in Stage 1)*:**
+  - `ast.Protocol.ZeroValue()` returns Go `nil` (matching `ast.EnumType.ZeroValue()`), requiring explicit initialization for struct fields typed as existential protocols (e.g. `:body Reader`).
+- **`core/time` (Rust-style split clocks behind a minimal private Go shim):**
+  - Three zero-hidden-state types with `Eq`, `Ord`, `Hash`, and `ToStr`:
+    - `Duration` (signed `Int` nanoseconds): associated `Duration.nanos`/`micros`/`millis`/`secs`; methods `.as_nanos`/`.as_micros`/`.as_millis`/`.as_secs`/`.as_secs_float`/`.add`/`.sub`/`.neg`/`.abs`.
+    - `Instant` (pure UTC wall clock normalized to `:sec` / `:nsec`): `time/now`, associated `Instant.from_unix_secs`/`from_unix_millis`/`from_unix_nanos`/`parse_rfc3339`/`parse_http_date`, methods `.unix_secs`/`.unix_millis`/`.unix_nanos`/`.add`/`.sub`/`.diff`/`.format_rfc3339`/`.format_http_date`.
+    - `Mono` (pure monotonic clock): `time/monotonic_now`, methods `.elapsed`/`.diff`/`.add`.
 - **`core/os` signals:**
-  - `enum Signal` (`SigInt`, `SigTerm`) and `on_signal : (Fn [(Vec Signal)] (Chan Signal))` so servers compose graceful shutdown cleanly inside `core/conc` `scope` + `select`.
+  - `enum Signal` (`SigInt`, `SigTerm`, `derive [Eq Hash Ord ToStr]`) and `on_signal : (Fn [(Vec Signal)] (Chan Signal))` so servers compose graceful shutdown cleanly inside `core/conc` `scope` + `select`; closing the returned `Chan` (`sig_ch.close`) automatically calls `signal.Stop` and stops the forwarding goroutine.
 
 ### 7. Pull-Based `core/io` Streams & Binary `core/fs`
 - **`core/io` protocols & error type:**
@@ -156,11 +162,12 @@ Zero new syntax or special forms in the lexer/parser/typechecker/evaluator:
   - **Server:** `serve : (Fn [ServerConfig (Fn [Request] Response)] (Result Nil HttpError))` — links each incoming `r.Context()` to its handler's `TaskCtx` (cancelling in-flight child tasks on client disconnect or server shutdown), drains gracefully on scope cancellation, and isolates handler panics/`EvalError`s.
   - **Client:** Reusable pooled `Client` (or default client) with `send : (Fn [Client ClientRequest] (Result ClientResponse HttpError))` honoring `TaskCtx` timeouts/cancellation, TLS, HTTP/1.1 & HTTP/2, and streaming response bodies (`Closer` + bounded `.body_bytes` / `.body_str`).
 
-### 9. Minimal Native-Speed `core/crypto`
+### 9. Minimal Native-Speed `core/crypto` *(Implemented)*
 Only the security-critical primitives that cannot be implemented safely or in constant time in pure `sero` (backed by Go's hardware-accelerated `crypto/*` stdlib):
+- `enum CryptoError` (`InvalidLength Int`, `EntropyFailed Str`, `derive [Eq ToStr]`) with `CryptoError.message : (Fn [CryptoError] Str)`
 - `random_bytes : (Fn [Int] (Result Bytes CryptoError))` (OS CSPRNG for session IDs, CSRF tokens, nonces, UUID v4)
 - `sha256 : (Fn [Bytes] Bytes)` and `sha1 : (Fn [Bytes] Bytes)` (needed for pure-`sero` WebSocket RFC 6455 handshakes)
-- `hmac_sha256 : (Fn [Bytes Bytes] Bytes)` (signed cookies, JWT HS256, webhook verification)
+- `hmac_sha256 : (Fn [Bytes Bytes] Bytes)` (`hmac_sha256 key data`, for signed cookies, JWT HS256, webhook verification)
 - `constant_time_eq : (Fn [Bytes Bytes] Bool)` (timing-attack-safe token/HMAC checks)
 - Base64, Hex, and URL percent-encoding start as pure `sero` (swappable behind private shims later if profiling ever flags them).
 
@@ -173,20 +180,21 @@ Only the security-critical primitives that cannot be implemented safely or in co
 
 Each stage is self-contained and keeps `lake check` (`gofmt` + `go vet` + `go test ./...` + `sero test`) green:
 
-1. **Stage 1 — Core Data & Ergonomics:**
-   - `Bytes` core primitive + `Str.to_bytes` / `Bytes.to_str` / `Str.from_codepoint`.
-   - Built-in `Hash` (seeded) and `Ord` (`Ordering`) protocols + `derive [Hash Ord]`.
-   - Runtime immutable `(Map k v)` container wired to `MapType`.
-   - `Float` core primitive (lexer, parser, AST, typechecker, evaluator, `Str.parse_float`).
-   - `Option`/`Result` combinators (`map`, `and_then`, `ok_or`) + pure Phase 1 `try` macro in `core/macros.sr`.
-   - Fix `ast.Protocol.ZeroValue()` to return `nil`.
+1. **Stage 1 — Core Data & Ergonomics *(Implemented)*:**
+   - `Bytes` core primitive + `Str.to_bytes` / `Bytes.to_utf8` / `Bytes.to_utf8_lossy` + `Str.from_codepoint`.
+   - Default protocol methods (`protocol` `anno` + optional `defn`), associated `Type.fn` functions & parameterized `(T ...).fn` selectors.
+   - Prelude `enum Ordering` (`Less`, `Equal`, `Greater`), built-in `Hash` (seeded + `hash_combine`) and `Ord` (`cmp` + defaulted `<`, `<=`, `>`, `>=`, `min`, `max`, plus `Vec.sort`/`Vec.sort_by`) + `derive [Hash Ord]`.
+   - Runtime immutable `(Map k v)` container wired to `MapType` (`Map.empty`, `Map.from`, `get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`, `Eq`, `ToStr`, `Empty`).
+   - `Float` core primitive & negative numeric literals (lexer, parser, AST, `Expr`, typechecker, evaluator, `Int.to_float`, `Float.to_int`, `Str.parse_float`).
+   - `Option`/`Result` combinators (`map`, `and_then`, `ok_or`, `map_err`) + pure Phase 1 `try` macro in `core/macros.sr`.
+   - `ast.Protocol.ZeroValue()` returns Go `nil` and `*Protocol` is included in `ast.NeedsExplicitInit`.
 
-2. **Stage 2 — Concurrency, Lifecycle & Security:**
-   - `(Atom a)` in `core/conc` (`atom`, `.deref`, `.reset`, `.swap`).
-   - Panic recovery (`defer recover()`) at `core/conc` task boundaries (`evaluator/conc_scope.go`).
-   - `core/time` (UTC `Instant`, monotonic `Duration`, RFC3339 & HTTP-date).
-   - `core/os` signal subscription (`on_signal`).
-   - `core/crypto` (`random_bytes`, `sha256`, `sha1`, `hmac_sha256`, `constant_time_eq`).
+2. **Stage 2 — Concurrency, Lifecycle & Security *(Implemented)*:**
+   - `(Atom a)` in `core/conc` (`atom`, `.deref`, `.reset`, `.swap` via lock-free `atomic.Pointer` CAS).
+   - Panic recovery (`defer recover()`) at `core/conc` task boundaries (`evaluator/conc_scope.go`), `defer` drain/cleanup in `runScope` and `ensure`, and `ExitSignal` preservation.
+   - `core/time` (Rust-style split: UTC `Instant`, monotonic `Mono`, nanosecond `Duration`, RFC 3339 & HTTP-date).
+   - `core/os` signal subscription (`enum Signal`, `on_signal`, automatic `signal.Stop` on `Chan.close`).
+   - `core/crypto` (`enum CryptoError`, `random_bytes`, `sha256`, `sha1`, `hmac_sha256`, `constant_time_eq`).
 
 3. **Stage 3 — Streams, Networking, HTTP & JSON:**
    - `core/io` `Reader`, `Writer`, `Closer` protocols, `IoError`, and pure-`sero` stream helpers.
@@ -195,6 +203,6 @@ Each stage is self-contained and keeps `lake check` (`gofmt` + `go vet` + `go te
    - Thin Go-backed `core/http` (`Headers`, `Body`, `Request`, `Response`, `serve` with `TaskCtx` + panic isolation, and pooled `Client`/`send`).
    - Pure-`sero` `core/json` (`enum Json`, `parse`, `parse_bytes`, `stringify`).
 
-4. **Stage 4 — External Package System ([packages.md](packages.md)):**
+4. **Stage 4 — External Package System ([packages.md](packages.md)) *(Implemented)*:**
    - Pure-AST `pkg.xdn` / `pkg.lock.xdn` parser, MVS resolver, `internal/` visibility, caller-scoped module resolution, relative imports, package-qualified `TypeKey`, and protocol ownership/orphan rules.
    - System `git` fetcher, global `<UserCacheDir>/sero/pkg` cache with SHA-256 verification, strictly offline `sero run`/`sero test`/REPL, and `sero pkg` CLI (`init`, `add`, `remove`, `sync`, `update`, `list`).

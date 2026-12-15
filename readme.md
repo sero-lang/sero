@@ -64,7 +64,7 @@ See [Getting Started](docs/getting-started.md) for standalone builds, cross-comp
 | Chapter | Topics |
 |---|---|
 | [1. Syntax](docs/lang/01-syntax.md) | 4-space indentation, inline lists, `,` continuation, `;` comments, `;;` doc comments |
-| [2. Values & Collections](docs/lang/02-literals-and-collections.md) | `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct`, `format` |
+| [2. Values & Collections](docs/lang/02-literals-and-collections.md) | `Int`, `Float`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Map`, `Struct`, `format` |
 | [3. Bindings & Control Flow](docs/lang/03-variables-and-control-flow.md) | `let`, `local`, `do`, strict `Bool` `if`, `cond`, `and`/`or`, `->`/`->>`, `try` |
 | [4. Functions & Protocols](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl Type`, `protocol`/`impl`, generics & `where`, variadics |
 | [5. Type System](docs/lang/05-types.md) | `enum`, `Option`/`Result`, nominal `type` & `unwrap`, `alias`, recursive unions, `Expr` |
@@ -77,13 +77,13 @@ See [Getting Started](docs/getting-started.md) for standalone builds, cross-comp
 
 | Guide | Modules & Scope |
 |---|---|
-| [Built-ins & Prelude](docs/std/builtins.md) | Prelude types/protocols (`Option`, `Result`, `Eq`, `ToStr`, `Empty`), core macros, primitive & collection methods |
-| [System & Parsing](docs/std/system.md) | `core/io`, `core/os`, `core/fs`, `core/cli`, `core/parser` |
+| [Built-ins & Prelude](docs/std/builtins.md) | Prelude types/protocols (`Option`, `Result`, `Ordering`, `Eq`, `Ord`, `Hash`, `ToStr`, `Empty`), core macros, primitive & collection methods |
+| [System, Time, Crypto & Parsing](docs/std/system.md) | `core/io`, `core/os`, `core/fs`, `core/time`, `core/crypto`, `core/cli`, `core/parser` |
 | [External Commands](docs/std/cmd.md) | `core/cmd`: `$`, `$!`, concurrent OS pipes, `Command`, `Output`, `ExecError` |
 | [Testing](docs/std/testing.md) | `core/testing` assertions, suites, and `sero test` |
-| [Concurrency](docs/std/conc.md) | `core/conc`: `scope`/`spawn`, timeouts, `ensure`, `(Chan a)`, `select`, actors, combinators |
+| [Concurrency](docs/std/conc.md) | `core/conc`: `scope`/`spawn`, timeouts, `ensure`, `(Chan a)`, `(Atom a)`, `select`, actors, combinators |
 
 ## Design & Status
 
 - Architectural rationale and roadmap: [docs/design/decisions.md](docs/design/decisions.md)
-- Planned (not yet implemented): runtime `Map` literals, `Float`, `sero doc` / `.sr` doc-tests, and a Go transpilation backend.
+- Planned (not yet implemented): `core/io` streams / `core/net` / `core/tls` / `core/http` / `core/json` ([web-core.md](docs/design/web-core.md)), `sero doc` / `.sr` doc-tests, and a Go transpilation backend.

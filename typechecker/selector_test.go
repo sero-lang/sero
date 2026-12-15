@@ -101,15 +101,25 @@ impl Show Int
 				wantErr: "impl Show clauses must be (defn name [args...] body...)",
 			},
 			{
-				name: "receiver mismatch at arg 0",
+				name: "calling associated function on a value receiver rejected",
 				code: `
 struct User {:name Str}
 impl User
-    anno label [Int] Str
-    defn label [n]
-        n.to_str
+    anno from_id [Int] User
+    defn from_id [n]
+        User {:name (n.to_str)}
+
+let u (User {:name "alice"})
+u.from_id 42
 `,
-				wantErr: "first argument must be User, got Int",
+				wantErr: "User.from_id is an associated function; call User.from_id instead of on a value",
+			},
+			{
+				name: "calling built-in associated function on a value receiver rejected",
+				code: `
+"hi".from_codepoint 65
+`,
+				wantErr: "Str.from_codepoint is an associated function; call Str.from_codepoint instead of on a value",
 			},
 			{
 				name: "duplicate type function on same type",

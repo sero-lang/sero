@@ -136,14 +136,6 @@ anno check_constrained [a a] Bool
 defn check_constrained [x y]
     if (apply_same = x y) (apply_same Eq.= x y) false
 
-protocol Ord [a]
-    where (Eq a)
-    anno cmp [a a] Int
-
-impl Ord Int
-    defn cmp [x y]
-        if (= x y) 0 1
-
 anno same_ord [a a] Bool
     where (Ord a)
 defn same_ord [x y]
@@ -432,12 +424,9 @@ defn bad [x y]
 			name: "super-constraint Ord requires Eq on non-Eq nominal",
 			code: `
 type Secret Int
-protocol Ord [a]
-    where (Eq a)
-    anno cmp [a a] Int
 impl Ord Secret
     defn cmp [x y]
-        0
+        Equal
 `,
 			wantErr: "impl Ord Secret requires (Eq Secret)",
 		},

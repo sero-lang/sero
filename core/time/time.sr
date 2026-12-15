@@ -1,0 +1,210 @@
+; UTC wall-clock instants, monotonic clock readings, and signed nanosecond durations.
+; Backed by module-private Go primitives injected by evaluator/time.go.
+
+import core [and derive format]
+
+;; A signed elapsed time span stored in nanoseconds (matching Go time.Duration).
+derive [Eq Hash Ord]
+    type Duration Int
+
+impl ToStr Duration
+    defn to_str [d]
+        __time_format_duration (unwrap d)
+
+impl Duration
+    ;; Constructs a Duration from a count of nanoseconds.
+    anno nanos [Int] Duration
+    defn nanos [n]
+        Duration n
+
+    ;; Constructs a Duration from a count of microseconds.
+    anno micros [Int] Duration
+    defn micros [n]
+        Duration (n.* 1000)
+
+    ;; Constructs a Duration from a count of milliseconds.
+    anno millis [Int] Duration
+    defn millis [n]
+        Duration (n.* 1000000)
+
+    ;; Constructs a Duration from a count of seconds.
+    anno secs [Int] Duration
+    defn secs [n]
+        Duration (n.* 1000000000)
+
+    ;; Returns the total duration in nanoseconds.
+    anno as_nanos [Duration] Int
+    defn as_nanos [d]
+        unwrap d
+
+    ;; Returns the duration truncated toward zero as whole microseconds.
+    anno as_micros [Duration] Int
+    defn as_micros [d]
+        ((unwrap d).quot 1000).unwrap_or 0
+
+    ;; Returns the duration truncated toward zero as whole milliseconds.
+    anno as_millis [Duration] Int
+    defn as_millis [d]
+        ((unwrap d).quot 1000000).unwrap_or 0
+
+    ;; Returns the duration truncated toward zero as whole seconds.
+    anno as_secs [Duration] Int
+    defn as_secs [d]
+        ((unwrap d).quot 1000000000).unwrap_or 0
+
+    ;; Returns the duration in seconds as a Float.
+    anno as_secs_float [Duration] Float
+    defn as_secs_float [d]
+        ((unwrap d).to_float)./ 1000000000.0
+
+    ;; Adds two durations.
+    anno add [Duration Duration] Duration
+    defn add [a b]
+        Duration ((unwrap a).+ (unwrap b))
+
+    ;; Subtracts b from a.
+    anno sub [Duration Duration] Duration
+    defn sub [a b]
+        Duration ((unwrap a).- (unwrap b))
+
+    ;; Negates a duration.
+    anno neg [Duration] Duration
+    defn neg [d]
+        Duration ((unwrap d).neg)
+
+    ;; Returns the absolute value of a duration.
+    anno abs [Duration] Duration
+    defn abs [d]
+        Duration ((unwrap d).abs)
+
+;; A pure UTC wall-clock timestamp normalized to Unix seconds and nanoseconds (0 <= nsec < 1e9).
+struct Instant {
+    ;; Whole seconds since the Unix epoch (1970-01-01T00:00:00Z).
+    :sec Int
+    ;; Nanosecond offset within the second (0..999_999_999).
+    :nsec Int
+}
+
+impl Eq Instant
+    defn = [a b]
+        and (= (a :sec) (b :sec)) (= (a :nsec) (b :nsec))
+
+impl Hash Instant
+    defn hash [t]
+        hash_combine ((t :sec).hash) ((t :nsec).hash)
+
+impl Ord Instant
+    defn cmp [a b]
+        match ((a :sec).cmp (b :sec))
+            Equal
+                (a :nsec).cmp (b :nsec)
+            ord
+                ord
+
+anno __pair_to_instant [[Int Int]] Instant
+defn __pair_to_instant [[sec nsec]]
+    Instant {:sec sec :nsec nsec}
+
+impl Instant
+    ;; Constructs a UTC Instant from whole Unix epoch seconds.
+    anno from_unix_secs [Int] Instant
+    defn from_unix_secs [s]
+        Instant {:sec s :nsec 0}
+
+    ;; Constructs a UTC Instant from Unix epoch milliseconds.
+    anno from_unix_millis [Int] Instant
+    defn from_unix_millis [ms]
+        __pair_to_instant (__time_from_unix_millis ms)
+
+    ;; Constructs a UTC Instant from Unix epoch nanoseconds.
+    anno from_unix_nanos [Int] Instant
+    defn from_unix_nanos [ns]
+        __pair_to_instant (__time_from_unix_nanos ns)
+
+    ;; Parses an RFC 3339 timestamp (with optional fractional seconds and timezone offset) into UTC.
+    anno parse_rfc3339 [Str] (Result Instant Str)
+    defn parse_rfc3339 [s]
+        (__time_parse_rfc3339 s).map __pair_to_instant
+
+    ;; Parses an RFC 9110 HTTP-date (IMF-fixdate, RFC 850, or ANSIC) into UTC.
+    anno parse_http_date [Str] (Result Instant Str)
+    defn parse_http_date [s]
+        (__time_parse_http_date s).map __pair_to_instant
+
+    ;; Returns whole seconds since the Unix epoch.
+    anno unix_secs [Instant] Int
+    defn unix_secs [t]
+        t :sec
+
+    ;; Returns milliseconds since the Unix epoch.
+    anno unix_millis [Instant] Int
+    defn unix_millis [t]
+        __time_unix_millis (t :sec) (t :nsec)
+
+    ;; Returns nanoseconds since the Unix epoch.
+    anno unix_nanos [Instant] Int
+    defn unix_nanos [t]
+        __time_unix_nanos (t :sec) (t :nsec)
+
+    ;; Returns a new Instant shifted forward by duration d.
+    anno add [Instant Duration] Instant
+    defn add [t d]
+        __pair_to_instant (__time_add (t :sec) (t :nsec) (unwrap d))
+
+    ;; Returns a new Instant shifted backward by duration d.
+    anno sub [Instant Duration] Instant
+    defn sub [t d]
+        __pair_to_instant (__time_add (t :sec) (t :nsec) ((unwrap d).neg))
+
+    ;; Returns the signed Duration elapsed from other to t (t - other).
+    anno diff [Instant Instant] Duration
+    defn diff [t other]
+        Duration (__time_diff (t :sec) (t :nsec) (other :sec) (other :nsec))
+
+    ;; Formats the UTC Instant as RFC 3339 (omitting fractional seconds when nsec is 0).
+    anno format_rfc3339 [Instant] Str
+    defn format_rfc3339 [t]
+        __time_format_rfc3339 (t :sec) (t :nsec)
+
+    ;; Formats the UTC Instant as an RFC 9110 IMF-fixdate HTTP Date header value.
+    anno format_http_date [Instant] Str
+    defn format_http_date [t]
+        __time_format_http_date (t :sec) (t :nsec)
+
+impl ToStr Instant
+    defn to_str [t]
+        t.format_rfc3339
+
+;; A monotonic clock reading immune to wall-clock adjustments, for measuring elapsed durations.
+derive [Eq Hash Ord]
+    type Mono Int
+
+impl ToStr Mono
+    defn to_str [m]
+        format "Mono({})" (__time_format_duration (unwrap m))
+
+impl Mono
+    ;; Returns the monotonic Duration elapsed since reading m was taken.
+    anno elapsed [Mono] Duration
+    defn elapsed [m]
+        Duration ((__time_mono_now).- (unwrap m))
+
+    ;; Returns the signed Duration from earlier to m (m - earlier).
+    anno diff [Mono Mono] Duration
+    defn diff [m earlier]
+        Duration ((unwrap m).- (unwrap earlier))
+
+    ;; Returns a new monotonic reading shifted by duration d.
+    anno add [Mono Duration] Mono
+    defn add [m d]
+        Mono ((unwrap m).+ (unwrap d))
+
+;; Returns the current UTC wall-clock Instant.
+anno now [] Instant
+defn now []
+    __pair_to_instant (__time_now)
+
+;; Returns the current monotonic clock reading.
+anno monotonic_now [] Mono
+defn monotonic_now []
+    Mono (__time_mono_now)

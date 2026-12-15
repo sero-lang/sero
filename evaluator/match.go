@@ -211,6 +211,14 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		}
 		return nil, false
 
+	case *ast.Float:
+		if fl, ok := value.(*ast.Float); ok {
+			if fl.Value == p.Value {
+				return map[string]ast.Node{}, true
+			}
+		}
+		return nil, false
+
 	case *ast.String:
 		if str, ok := value.(*ast.String); ok {
 			if str.Value == p.Value {

@@ -8,15 +8,16 @@ import (
 
 // TypeFn holds a type function attached directly to a NominalDef or EnumDef
 // via an `impl Type` or `impl (Type t...)` block (without a protocol), or a
-// built-in type function on a core type (such as `Vec`, `Str`, `Int`).
+// built-in type function on a core type (such as `Vec`, `Str`, `Int`, `Map`).
 type TypeFn struct {
-	Token      *tokens.Token
-	Name       string
-	Doc        string
-	TypeParams []string // nominal type parameters from the enclosing `impl (Box t)` head
-	Fn         *Fn
-	BuiltIn    *BuiltIn
-	Sig        *FnType // unbound signature with target value at Args[0]
+	Token        *tokens.Token
+	Name         string
+	Doc          string
+	TypeParams   []string // nominal type parameters from the enclosing `impl (Box t)` head
+	IsAssociated bool     // true for receiver-less associated functions callable only via `Type.fn`
+	Fn           *Fn
+	BuiltIn      *BuiltIn
+	Sig          *FnType // unbound signature (with target value at Args[0] when !IsAssociated)
 }
 
 // PartialFn is a first-class runtime callable representing a value-bound

@@ -181,6 +181,7 @@ func structEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (
 func builtinEqHandlers() *ast.BuiltinEqHandlers {
 	return &ast.BuiltinEqHandlers{
 		Int:       intEqNative,
+		Float:     floatEqNative,
 		Str:       strEqNative,
 		Bytes:     bytesEqNative,
 		Bool:      boolEqNative,
@@ -189,6 +190,7 @@ func builtinEqHandlers() *ast.BuiltinEqHandlers {
 		Keyword:   keywordEqNative,
 		List:      listEqNative,
 		Vec:       vecEqNative,
+		Map:       mapEqNative,
 		Struct:    structEqNative,
 		Option:    enumEqNative,
 		Result:    enumEqNative,
@@ -245,8 +247,48 @@ func evalEqBuiltin(defaultEq *ast.Protocol) ast.BuiltInCtxFn {
 	}
 }
 
-// MergeModuleProtocols imports protocols from mod into env, merging any built-in
-// protocol impls (`Eq`, `ToStr`) into env's built-in protocol rather than registering duplicate entries.
+// findRuntimeProtocolByIdentity locates an existing protocol in env that has
+// the same canonical identity as target (accounting for per-environment clones).
+func findRuntimeProtocolByIdentity(env *ast.Environment, target *ast.Protocol) *ast.Protocol {
+	if env == nil || target == nil {
+		return nil
+	}
+	if kind := target.BuiltinKind(); kind != "" {
+		return resolveRuntimeBuiltinProtocol(env, kind)
+	}
+	if target.Name != nil {
+		if raw, ok := env.Get(target.Name.Value); ok {
+			if p, isProto := raw.(*ast.Protocol); isProto && p.SameIdentity(target) {
+				return p
+			}
+		}
+	}
+	for _, p := range env.AllProtocols() {
+		if p != nil && p.SameIdentity(target) {
+			return p
+		}
+	}
+	return nil
+}
+
+// ensureLocalRuntimeProtocol returns env's isolated runtime clone for proto,
+// cloning and registering it on first sight so cached module protocols are never
+// mutated in place (avoiding data races during concurrent LoadModule calls).
+func ensureLocalRuntimeProtocol(env *ast.Environment, proto *ast.Protocol) *ast.Protocol {
+	if env == nil || proto == nil {
+		return proto
+	}
+	if existing := findRuntimeProtocolByIdentity(env, proto); existing != nil {
+		return existing
+	}
+	cp := proto.Clone()
+	env.RegisterProtocol(cp)
+	return cp
+}
+
+// MergeModuleProtocols imports protocols from mod into env, merging impls for
+// any protocol already present (built-in or user-defined, matched by SameIdentity)
+// and cloning newly imported protocols so cached modules stay immutable.
 func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 	if env == nil || mod == nil {
 		return
@@ -261,7 +303,11 @@ func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 				continue
 			}
 		}
-		env.RegisterProtocol(p)
+		if dst := findRuntimeProtocolByIdentity(env, p); dst != nil {
+			ast.MergeBuiltinProtocolImpls(dst, p)
+			continue
+		}
+		env.RegisterProtocol(p.Clone())
 	}
 }
 
@@ -274,9 +320,8 @@ var CorePreludeNames = []string{
 }
 
 // LoadCorePrelude loads the `core` module and binds CorePreludeNames (along
-// with core's protocol impls such as Empty) directly into env without cloning
-// protocols, matching `import core [...]` semantics. Safe to call after
-// LoadBuiltins; explicit `import core [...]` remains idempotent.
+// with isolated clones of core's protocol impls such as Empty) into env.
+// Safe to call after LoadBuiltins; explicit `import core [...]` remains idempotent.
 func LoadCorePrelude(env *ast.Environment) error {
 	return loadCorePreludeWithContext(env, DefaultModuleContext())
 }
@@ -289,6 +334,7 @@ func loadCorePreludeWithContext(env *ast.Environment, caller ModuleContext) erro
 	if err != nil {
 		return fmt.Errorf("unable to load core module: %w", err)
 	}
+	MergeModuleProtocols(env, coreMod)
 	for _, name := range CorePreludeNames {
 		exp, ok := coreMod.Exports[name]
 		if !ok {
@@ -297,12 +343,14 @@ func loadCorePreludeWithContext(env *ast.Environment, caller ModuleContext) erro
 		if _, exists := env.GetLocal(name); exists {
 			continue
 		}
+		if p, isProto := exp.(*ast.Protocol); isProto {
+			exp = ensureLocalRuntimeProtocol(env, p)
+		}
 		env.Set(name, exp)
 		if doc, hasDoc := coreMod.Docs[name]; hasDoc {
 			env.SetBindingDoc(name, doc)
 		}
 	}
-	MergeModuleProtocols(env, coreMod)
 	return nil
 }
 

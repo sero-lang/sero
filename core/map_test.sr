@@ -1,0 +1,88 @@
+import core [-> derive format Empty]
+import core/testing [describe test all eq neq ok is_false is_none]
+
+derive [Eq Hash Ord ToStr]
+    type HeaderName Str
+
+derive [Eq ToStr]
+    struct Config {
+        :name Str
+        :headers (Map Str Str)
+    }
+
+anno make_empty_scores [] (Map Str Int)
+defn make_empty_scores []
+    Map.empty
+
+describe "Runtime immutable (Map k v)"
+    test "Map.empty, ((Map K V).empty), Map.from, assoc, dissoc, get, has?, count, empty?"
+        let empty1 (Map.empty)
+        let empty2 ((Map Str Int).empty)
+        let empty3 (make_empty_scores)
+        let m1 ((Map.empty).assoc "a" 1)
+        let m2 (m1.assoc "b" 2)
+        let m3 (m2.assoc "a" 10)
+        let m4 (m3.dissoc "b")
+        let m5 (m4.dissoc "missing")
+        let from_dup (Map.from [["x" 1] ["y" 2] ["x" 99]])
+        all
+            ok (empty1.empty?)
+            ok (empty2.empty?)
+            ok (empty3.empty?)
+            eq (empty1.count) 0
+            eq (m1.count) 1
+            eq (m1.get "a") (Some 1)
+            is_none (m1.get "b")
+            ok (m2.has? "b")
+            is_false (m1.has? "b")
+            ; Immutability: m1 and m2 are unaffected by m3 / m4
+            eq (m2.get "a") (Some 1)
+            eq (m3.get "a") (Some 10)
+            eq (m4.count) 1
+            is_false (m4.has? "b")
+            eq (m2.count) 2
+            eq m4 m5
+            ; Map.from last duplicate key wins
+            eq (from_dup.count) 2
+            eq (from_dup.get "x") (Some 99)
+            eq (from_dup.get "y") (Some 2)
+
+    test "merge, entries, keys, values, Eq, ToStr, and struct zero value"
+        let a (Map.from [["k1" 1] ["k2" 2]])
+        let b (Map.from [["k2" 20] ["k3" 3]])
+        let merged (a.merge b)
+        let eq_other (Map.from [["k3" 3] ["k1" 1] ["k2" 20]])
+        let cfg (Config {:name "app"})
+        all
+            eq (merged.count) 3
+            eq (merged.get "k1") (Some 1)
+            eq (merged.get "k2") (Some 20)
+            eq (merged.get "k3") (Some 3)
+            eq merged eq_other
+            neq a merged
+            eq ((merged.keys).sort) ["k1" "k2" "k3"]
+            eq ((merged.values).sort) [1 3 20]
+            eq ((merged.entries).sort) [["k1" 1] ["k2" 20] ["k3" 3]]
+            eq (merged.to_str) "Map{k1 1 k2 20 k3 3}"
+            eq ((Map.empty).to_str) "Map{}"
+            eq (format "m={}" (Map.from [["z" 2] ["a" 1]])) "m=Map{a 1 z 2}"
+            ok ((cfg :headers).empty?)
+            eq (cfg :headers) (Map.empty)
+
+    test "nominal keys (derive [Eq Hash]), compound tuple/vec keys, and if-branch joining"
+        let h_ct (HeaderName "content-type")
+        let h_auth (HeaderName "authorization")
+        let hdrs
+            -> ((Map HeaderName Str).empty)
+                .assoc h_ct "application/json"
+                .assoc h_auth "Bearer xyz"
+        let grid (Map.from [[[0 0] "origin"] [[1 2] "target"]])
+        let maybe_map (if true (Map.empty) (Map.from [["a" 1]]))
+        let maybe_map2 (if false (Map.empty) (Map.from [["a" 1]]))
+        all
+            eq (hdrs.get (HeaderName "content-type")) (Some "application/json")
+            ok (hdrs.has? h_auth)
+            eq (grid.get [1 2]) (Some "target")
+            is_none (grid.get [2 1])
+            ok (maybe_map.empty?)
+            eq (maybe_map2.get "a") (Some 1)

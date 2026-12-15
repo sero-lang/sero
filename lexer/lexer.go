@@ -260,9 +260,14 @@ func (l *lexer) NextToken() *tokens.Token {
 	} else if l.ch == '~' {
 		token.Type = tokens.TILD
 		token.Literal = tokens.TILD
-	} else if isDigit(l.ch) {
-		token.Type = tokens.INT
-		token.Literal = l.readInt()
+	} else if isDigit(l.ch) || (l.ch == '-' && l.readPosition < l.inputLength && isDigit(l.input[l.readPosition])) {
+		lit, isFloat := l.readNumber()
+		if isFloat {
+			token.Type = tokens.FLOAT
+		} else {
+			token.Type = tokens.INT
+		}
+		token.Literal = lit
 		l.sawToken = true
 		l.lineHasToken = true
 		return &token
@@ -363,21 +368,55 @@ func (l *lexer) continueLine(line, col int) bool {
 	return true
 }
 
-// readInt reads an integer literal, stripping commas that appear directly
-// between two digits (e.g. "1,000,000" -> "1000000").
-func (l *lexer) readInt() string {
+// readNumber reads an integer or float literal (optional leading '-', digit
+// grouping ',' directly between two digits, optional fractional '.<digits>',
+// and optional scientific exponent '[eE][+-]?<digits>').
+// Requires digits on both sides of '.' so `3.+`, `3.to_float`, and `.fn` remain unambiguous.
+func (l *lexer) readNumber() (string, bool) {
 	var buf []byte
-	for {
-		if isDigit(l.ch) {
-			buf = append(buf, l.ch)
-			l.readChar()
-		} else if l.ch == ',' && l.readPosition < l.inputLength && isDigit(l.input[l.readPosition]) {
-			l.readChar()
-		} else {
-			break
+	isFloat := false
+	if l.ch == '-' {
+		buf = append(buf, '-')
+		l.readChar()
+	}
+	readDigits := func() {
+		for {
+			if isDigit(l.ch) {
+				buf = append(buf, l.ch)
+				l.readChar()
+			} else if l.ch == ',' && l.readPosition < l.inputLength && isDigit(l.input[l.readPosition]) {
+				l.readChar()
+			} else {
+				break
+			}
 		}
 	}
-	return string(buf)
+	readDigits()
+	// Fractional part: '.' immediately followed by a digit (never `3.+` or `3.abs`).
+	if l.ch == '.' && l.readPosition < l.inputLength && isDigit(l.input[l.readPosition]) {
+		isFloat = true
+		buf = append(buf, '.')
+		l.readChar()
+		readDigits()
+	}
+	// Scientific notation: [eE][+-]?<digit>+
+	if l.ch == 'e' || l.ch == 'E' {
+		expPos := l.readPosition
+		if expPos < l.inputLength && (l.input[expPos] == '+' || l.input[expPos] == '-') {
+			expPos++
+		}
+		if expPos < l.inputLength && isDigit(l.input[expPos]) {
+			isFloat = true
+			buf = append(buf, l.ch)
+			l.readChar()
+			if l.ch == '+' || l.ch == '-' {
+				buf = append(buf, l.ch)
+				l.readChar()
+			}
+			readDigits()
+		}
+	}
+	return string(buf), isFloat
 }
 
 // skipComment advances past a `;` comment, stopping at (not consuming) the
@@ -524,6 +563,9 @@ func (l *lexer) readString(startLine, startCol int) (string, bool) {
 // bytes allowed in symbols).
 func IsValidSymbol(s string) bool {
 	if len(s) == 0 || s == "Nil" || s == "true" || s == "false" || isDigit(s[0]) {
+		return false
+	}
+	if s[0] == '-' && len(s) > 1 && isDigit(s[1]) {
 		return false
 	}
 	for i := 0; i < len(s); i++ {

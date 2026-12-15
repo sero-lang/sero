@@ -72,6 +72,23 @@ func resolveUnboundEmptyReturn(ret ast.TypeAsserter, freshVars map[string]bool, 
 			return ast.SubstituteType(ret, fallback)
 		}
 	}
+	// If return is `(Map $k $v)` with unconstrained fresh vars (e.g. `(Map.empty)` or
+	// `(Map.from [])`), replace unbound vars with wildcards (`nil`), yielding empty `Map`.
+	if mt, ok := ret.(*ast.MapType); ok {
+		k, v := mt.KeyType, mt.ValueType
+		changed := false
+		if tv, isTV := k.(*ast.TypeVar); isTV && freshVars[tv.Name] {
+			k = nil
+			changed = true
+		}
+		if tv, isTV := v.(*ast.TypeVar); isTV && freshVars[tv.Name] {
+			v = nil
+			changed = true
+		}
+		if changed {
+			return &ast.MapType{Token: mt.Token, KeyType: k, ValueType: v}
+		}
+	}
 	// If return is an EnumType with unconstrained fresh vars (e.g. `(Ok 42)` -> `(Result $e#1 Int)`
 	// or `(car '())` -> `(Maybe $a#1)`), replace remaining fresh vars inside EnumType args with
 	// wildcards (`nil`), yielding `(Result _ Int)` / `(Maybe _)`.

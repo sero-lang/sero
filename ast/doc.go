@@ -30,26 +30,32 @@
 //	alias.go                 TypeAlias (`alias`, transparent, erased at runtime)
 //	nominal.go               NominalDef / NominalType / NominalValue (`struct` and `type`)
 //	enum.go                  EnumDef / EnumType / EnumValue / EnumConstructor / MethodHost (`enum`)
-//	prelude_enums.go         built-in prelude Option (None/Some) and Result (Ok/Error) enums
+//	prelude_enums.go         built-in prelude Option (None/Some), Result (Ok/Error), and Ordering (Less/Equal/Greater) enums
 //	option_result_methods.go built-in Option (`some?`, `none?`, `unwrap_or`, `map`, `and_then`, `ok_or`) and Result (`ok?`, `error?`, `unwrap_or`, `map`, `and_then`, `map_err`) methods
+//	float.go                 built-in IEEE 754 Float (`float64`) value/type and canonical FormatFloat
+//	float_methods.go         built-in Float inherent method signatures (`+`, `-`, `*`, `/`, `abs`, `neg`, `floor`, `ceil`, `round`, `nan?`, `inf?`, `to_int`)
 //	bytes.go                 built-in immutable Bytes value/type and prelude Utf8Error struct
 //	bytes_methods.go         built-in Bytes (`count`, `nth`, `slice`, `concat`, `index_of`, `to_utf8`, `to_utf8_lossy`) and Utf8Error (`message`) inherent method signatures
-//	conc.go                  built-in parameterized concurrency types (Scope, Task, Chan, SelectCase), runtime handles, and SendError/TimeoutError enums
-//	conc_methods.go          built-in Scope (`spawn`, `cancel`), Task (`await`), and Chan (`send`, `recv`, `close`) inherent method signatures
+//	map.go                   built-in immutable hash-bucketed Map runtime value (`Buckets`, `Size`)
+//	map_methods.go           built-in Map inherent & associated method signatures (`empty`, `from`, `get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`)
+//	conc.go                  built-in parameterized concurrency types (Scope, Task, Chan, Atom, SelectCase), runtime handles, and SendError/TimeoutError enums
+//	conc_methods.go          built-in Scope (`spawn`, `cancel`), Task (`await`), Chan (`send`, `recv`, `close`), and Atom (`deref`, `reset`, `swap`) inherent method signatures
 //	generics.go              TypeVar, TypeConstraint (`where`), substitution, type-var collection
 //	type_assign.go           IsAssignableTo, MatchesDispatchPattern, CombineTypes, MatchesValue
 //	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams
-//	protocol.go              Protocol, ProtocolMethodSpec, ProtocolImplRule (incl. blanket impls)
+//	protocol.go              Protocol, ProtocolMethodSpec (incl. default methods), ProtocolImplRule (incl. blanket impls)
 //	protocol_fn.go           ProtocolFn, ProtocolImpl, ProtocolNativeFn, runtime/static dispatch
 //	protocol_fn_type.go      ProtocolFnType, FindDispatchIndices
-//	type_fn_def.go           TypeFn (`impl Type` + `defn`), PartialFn (`x.fn` partial values)
+//	type_fn_def.go           TypeFn (`impl Type` + `defn`, receiver or associated), PartialFn (`x.fn` partial values)
 //	dot_resolution.go        DotResolution, DotResolutionTable (Phase 2→3 static dot-call resolution cache)
 //	eq.go                    built-in Eq protocol signatures and impl rules
+//	ord.go                   built-in Ord protocol signatures (`cmp` + defaulted `<`/`<=`/`>`/`>=`/`min`/`max`) and impl rules
+//	hash.go                  built-in Hash protocol signatures (`hash`) and impl rules
 //	tostr.go                 built-in ToStr protocol signatures and impl rules
 //	list_methods.go          built-in List inherent method signatures (`count`, `nth`, `first`, `rest`, `last`, `conj`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`)
-//	vec_methods.go           built-in Vec inherent method signatures (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`)
-//	str_methods.go           built-in Str inherent method signatures (`count`, `starts_with?`, `includes?`, `blank?`, `split_lines`, `subs`, `join`, `index_of`, ...)
-//	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `*`, `quot`, `rem`, `mod`, `<`, `<=`, `>`, `>=`, `abs`, `neg`)
+//	vec_methods.go           built-in Vec inherent method signatures (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`, `sort`, `sort_by`)
+//	str_methods.go           built-in Str inherent & associated method signatures (`count`, `starts_with?`, `includes?`, `blank?`, `split_lines`, `subs`, `join`, `index_of`, `parse_int`, `parse_float`, `from_codepoint`, ...)
+//	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `*`, `quot`, `rem`, `mod`, `<`, `<=`, `>`, `>=`, `abs`, `neg`, `to_float`)
 //	bool_methods.go          built-in Bool inherent method signatures (`not`)
 //	symbol_keyword_methods.go built-in Symbol and Keyword inherent method signatures (`name`)
 //	struct_methods.go        built-in unnamed Struct inherent method signatures (`entries`, `count`)

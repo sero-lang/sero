@@ -82,9 +82,11 @@ match res
 
 Cancellation is delivered cooperatively at blocking points (`Task.await`, `Chan.send`, `Chan.recv`, `select`, `sleep`, and `core/cmd` subprocesses) **and** in pure CPU/TCO loops.
 
-## Shielded Cleanup (`ensure`)
+## Shielded Cleanup (`ensure`) & Panic Isolation
 
-`ensure cleanup body...` guarantees `cleanup` runs on normal exit, `Error`, and cancellation. Inside `cleanup`, cancellation is temporarily shielded so closing channels or flushing completes reliably.
+`ensure cleanup body...` guarantees `cleanup` runs on normal exit, `Error`, cancellation, and runtime panics. Inside `cleanup`, cancellation is temporarily shielded so closing channels or flushing completes reliably.
+
+If a spawned child task panics unexpectedly (e.g., an unhandled runtime failure), the scope catches the panic at the task boundary, runs `ensure` cleanups, cancels and drains siblings, and surfaces an `EvalError` rather than crashing the host process (`core/os` `exit` drains siblings and preserves its exit code).
 
 ```clojure
 import core/conc [scope spawn_ok ensure Chan]
@@ -126,6 +128,30 @@ select
                 "closed"
     (after 200)
         "idle"
+```
+
+## Lock-Free Shared State (`(Atom a)`)
+
+Use `(Atom a)` for read-heavy shared concurrent state (counters, caches, config snapshots) holding an immutable snapshot:
+
+- `atom init` creates an `(Atom a)` (invariant in `a`; struct fields of `(Atom a)` have no default zero value).
+- `a.deref` is a lock-free O(1) read of the current immutable snapshot.
+- `a.reset val` atomically replaces the snapshot with `val`.
+- `a.swap f` runs `f` outside any lock and applies a compare-and-swap (CAS) loop, retrying if another task updated the atom concurrently (keep `f` pure).
+
+```clojure
+import core/conc [atom scope spawn_ok]
+
+let counter (atom 0)
+let res
+    scope
+        let t1 (spawn_ok (counter.swap (fn [n] (+ n 10))))
+        let t2 (spawn_ok (counter.swap (fn [n] (+ n 32))))
+        let _ (t1.await)
+        let _ (t2.await)
+        Ok (counter.deref)
+
+res ; => (Ok 42)
 ```
 
 ## Typed Actors (TCO + Channels)
@@ -190,7 +216,8 @@ pmap 4 [1 2 3 4] (fn [n] (Ok (n.* 10))) ; => (Ok [ 10 20 30 40 ])
 | `Scope` | `(Scope e)` — `.spawn [(Scope e) (Fn [] (Result a e))] (Task a)`, `.cancel [(Scope e)] Nil` |
 | `Task` | `(Task a)` — `.await [(Task a)] a` |
 | `Chan` | `(Chan a)` — `.send [(Chan a) a] (Result Nil SendError)`, `.recv [(Chan a)] (Option a)`, `.close [(Chan a)] Nil` |
+| `Atom` | `(Atom a)` — `.deref [(Atom a)] a`, `.reset [(Atom a) a] Nil`, `.swap [(Atom a) (Fn [a] a)] a` |
 | `SelectCase` | `(SelectCase r)` — built by `on_recv`, `on_send`, `on_after`, run by `select_run` |
 | `SendError` / `TimeoutError` | `enum SendError` (`ChannelClosed`); `enum TimeoutError [e]` (`TimedOut`, `Failed e`) |
-| `chan` / `sleep` / `with_finally` | `chan : [Int] (Chan a)`, `sleep : [Int] Nil`, `with_finally : [(Fn [] Nil) (Fn [] a)] a` |
+| `chan` / `atom` / `sleep` / `with_finally` | `chan : [Int] (Chan a)`, `atom : [a] (Atom a)`, `sleep : [Int] Nil`, `with_finally : [(Fn [] Nil) (Fn [] a)] a` |
 | `with_scope` / `with_scope_timeout` | Underlying functions backing the `scope` macro |

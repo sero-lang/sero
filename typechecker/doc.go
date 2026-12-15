@@ -42,12 +42,12 @@
 //	constraints.go       where-constraint verification, recursive discharge, output-var solving
 //	subst.go             substitution map helpers & empty-container return resolution
 //	coherence.go         impl header parsing and overlap (coherence) checks
-//	protocol.go          protocol block checking and method anno parsing
-//	impl.go              impl Protocol checking and rollback
-//	protocol_call.go     protocol method call resolution, cross-variant Eq, union dispatch expansion
-//	selector.go          dot selectors, module members, partial/unbound type functions, struct access
-//	builtin_methods.go   built-in type function tag resolution & receiver instantiation
-//	inherent_impl.go     inherent impl Type checking (`anno` + `defn`) and signature instantiation
+//	protocol.go          protocol block checking, method anno parsing, and default protocol method checking
+//	impl.go              impl Protocol checking, default method inheritance/override, and rollback
+//	protocol_call.go     protocol method call resolution, cross-variant Eq/Ord, union dispatch expansion
+//	selector.go          dot selectors (value, Type.fn, parameterized (Type Args...).fn, associated fns), module members, partials, struct access
+//	builtin_methods.go   built-in type function tag resolution, receiver & associated method instantiation
+//	inherent_impl.go     inherent impl Type checking (`anno` + `defn`, receiver & associated functions) and signature instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type
 //	match.go             match patterns, union narrowing, and compile-time exhaustiveness checking
 //	match_list.go        (list ...) destructuring, quoted atom/'() match patterns, and list length exhaustiveness

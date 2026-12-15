@@ -29,7 +29,7 @@ greet "alice" ; => "Yo, alice!"
 | Syntax | Meaning | Examples |
 |---|---|---|
 | `x :field` / `x :field val` | Struct field read / immutable update | `u :name`, `u :age 31` |
-| `x.fn` / `Type.fn` / `Proto.fn` | Type or protocol function | `u.greet "hi"`, `(xs.count)`, `Int.- 10 3` |
+| `x.fn` / `Type.fn` / `Proto.fn` | Type, associated, or protocol function | `u.greet "hi"`, `(xs.count)`, `Map.empty`, `((Map Str Int).empty)`, `Int.- 10 3` |
 | `mod/member` | Module export | `os/args`, `m/User`, `m/User.greet` |
 
 **0-arg dot call rule:** At the start of a line or inside parens, `xs.count` / `(xs.count)` **calls** `count`. In argument/value position, bare `xs.count` is a first-class `(Fn [] Int)` closure — wrap it in parens `(xs.count)` to invoke it!
@@ -69,8 +69,8 @@ let n (unwrap id)                    ; 7 : Int
 format "{} {}" (u2 :age) n
 ```
 
-- **Zero values:** Omitted primitive/collection fields default to `0`, `""`, `false`, `Nil`, `[]`, `()`. **`enum` fields (including `Option`/`Result`) have no zero value** and must be passed explicitly.
-- **Prelude enums (always in scope):** `Option [a]` (`None`, `Some a`) and `Result [t e]` (`Ok t`, `Error e`).
+- **Zero values:** Omitted primitive/collection fields default to `0`, `0.0`, `""`, `false`, `Nil`, `[]`, `()`, `Map{}`. **`enum` fields (including `Option`/`Result`/`Ordering`) and existential protocol fields have no zero value** and must be passed explicitly.
+- **Prelude enums (always in scope):** `Option [a]` (`None`, `Some a`), `Result [t e]` (`Ok t`, `Error e`), and `Ordering` (`Less`, `Equal`, `Greater`).
 - **No `Any` top type:** Use `enum` (closed sum), `Union` (ad-hoc sum), `Expr` (Lisp ASTs), or a 1-parameter `protocol` (existential).
 
 ---
@@ -227,16 +227,18 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 
 ### Always in Scope (Every `.sr` File & REPL)
 
-- **Globals:** `+ [..Int] Int`, `= [a a ..a] Bool where (Eq a)`, `bytes [(Vec Int)] (Result Bytes Str)`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
-- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq ToStr]`, `format`, `try`
-- **Protocols:** `Eq` (`=`), `ToStr` (`to_str`), `Empty` (`empty?`)
-- **Prelude Enums:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), plus `Utf8Error` (`:offset`, `.message`)
-- **`Int`:** `.+`, `.-`, `.*`, `.quot`, `.rem`, `.mod` (`Option Int`), `.<`, `.<=`, `.>`, `.>=`, `.abs`, `.neg`
+- **Globals:** `+ [..Int] Int`, `= [a a ..a] Bool where (Eq a)`, `bytes [(Vec Int)] (Result Bytes Str)`, `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
+- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr]`, `format`, `try`
+- **Protocols:** `Eq` (`=`), `Ord` (`cmp`, defaulted `<`/`<=`/`>`/`>=`/`min`/`max`), `Hash` (`hash`), `ToStr` (`to_str`), `Empty` (`empty?`)
+- **Prelude Enums:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Ordering` (`Less`, `Equal`, `Greater`), plus `Utf8Error` (`:offset`, `.message`)
+- **`Int`:** `.+`, `.-`, `.*`, `.quot`, `.rem`, `.mod` (`Option Int`), `.<`, `.<=`, `.>`, `.>=`, `.abs`, `.neg`, `.to_float`
+- **`Float`:** `.+`, `.-`, `.*`, `./`, `.abs`, `.neg`, `.floor`, `.ceil`, `.round`, `.nan?`, `.inf?`, `.to_int` (`Option Int`)
 - **`Bool`:** `.not`
-- **`Str`:** `.count` (runes), `.empty?`, `.starts_with?`, `.ends_with?`, `.includes?`, `.blank?`, `.trim`, `.trim_prefix`, `.trim_suffix`, `.replace`, `.split`, `.split_once`, `.split_lines`, `.subs`, `.upper_case`, `.lower_case`, `.concat`, `.index_of`, `.join` (`",".join xs`), `.reverse`, `.parse_int`, `.to_bytes`
+- **`Str`:** `.count` (runes), `.empty?`, `.starts_with?`, `.ends_with?`, `.includes?`, `.blank?`, `.trim`, `.trim_prefix`, `.trim_suffix`, `.replace`, `.split`, `.split_once`, `.split_lines`, `.subs`, `.upper_case`, `.lower_case`, `.concat`, `.index_of`, `.join` (`",".join xs`), `.reverse`, `.parse_int`, `.parse_float`, `Str.from_codepoint`, `.to_bytes`
 - **`Bytes`:** `.count`, `.empty?`, `.nth`, `.slice`, `.concat`, `.index_of`, `.to_utf8` (`Result Str Utf8Error`), `.to_utf8_lossy`
-- **`Vec`:** `.count`, `.empty?`, `.nth`, `.assoc`, `.conj` *(appends)*, `.first`, `.rest`, `.last`, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.subvec`, `.to_list`, `.map`, `.filter`, `.reduce`, `.each`
+- **`Vec`:** `.count`, `.empty?`, `.nth`, `.assoc`, `.conj` *(appends)*, `.first`, `.rest`, `.last`, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.subvec`, `.sort` *(requires `Ord`)*, `.sort_by`, `.to_list`, `.map`, `.filter`, `.reduce`, `.each`
 - **`List`:** `.count`, `.empty?`, `.nth`, `.first`, `.rest`, `.last`, `.conj` *(prepends)*, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.to_vec`, `.map`, `.filter`, `.reduce`, `.each`
+- **`Map`:** `Map.empty`, `((Map K V).empty)`, `Map.from`, `.count`, `.empty?`, `.get`, `.has?`, `.assoc`, `.dissoc`, `.entries`, `.keys`, `.values`, `.merge` *(requires `Hash K`)*
 - **`Option`:** `.some?`, `.none?`, `.unwrap_or`, `.map`, `.and_then`, `.ok_or`
 - **`Result`:** `.ok?`, `.error?`, `.unwrap_or`, `.map`, `.and_then`, `.map_err`
 - **`Symbol` / `Keyword` / `Struct`:** `Symbol.name`, `Keyword.name`, `Struct.entries`, `Struct.count`
@@ -246,12 +248,14 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 | Module | Key Exports |
 |---|---|
 | `core/io` | `print`, `println`, `eprint`, `eprintln` (`[Str] Nil`) |
-| `core/os` | `args [] (Vec Str)`, `env [Str] (Option Str)`, `exit [Int] Nil` |
+| `core/os` | `args [] (Vec Str)`, `env [Str] (Option Str)`, `Signal` (`SigInt`, `SigTerm`), `on_signal [(Vec Signal)] (Chan Signal)`, `exit [Int] Nil` |
 | `core/fs` | `read_file [Str] (Result Str Str)`, `exists? [Str] Bool` |
+| `core/time` | `now`, `monotonic_now`, `Duration` (`nanos`/`micros`/`millis`/`secs`, `.as_*`, `.add`/`.sub`/`.neg`/`.abs`), `Instant` (`from_unix_*`, `parse_rfc3339`/`parse_http_date`, `.format_*`, `.add`/`.sub`/`.diff`), `Mono` (`.elapsed`/`.diff`/`.add`) |
+| `core/crypto` | `CryptoError` (`InvalidLength`, `EntropyFailed`, `.message`), `random_bytes`, `sha256`, `sha1`, `hmac_sha256`, `constant_time_eq` |
 | `core/cli` | `parse_args`, `args`, `flags`, `kwargs`, `Flags` (`.has?`, `.count`, `.all`), `Kwargs` (`.get`, `.get_all`, `.keys`, `.entries`) |
 | `core/cmd` | `$` (live stream), `$!` (capture `Result Output ExecError`), `command`, `run`, `exec`, `Command`, `Stdin`, `Output`, `ExecError` |
 | `core/testing` | `describe`, `test`, `all`, `label`, `eq`, `neq`, `ok`, `is_false`, `is_none`, `pass`, `fail`, `run`, `report` |
-| `core/conc` | `scope`, `spawn`, `try_spawn`, `spawn_ok`, `ensure`, `select`, `chan`, `sleep`, `Scope`, `Task`, `Chan`, `SendError`, `TimeoutError`, `settle`, `all_or_errors`, `first_ok`, `race`, `timeout`, `retry`, `pmap` |
+| `core/conc` | `scope`, `spawn`, `try_spawn`, `spawn_ok`, `ensure`, `select`, `chan`, `atom`, `sleep`, `Scope`, `Task`, `Chan`, `Atom` (`.deref`/`.reset`/`.swap`), `SendError`, `TimeoutError`, `settle`, `all_or_errors`, `first_ok`, `race`, `timeout`, `retry`, `pmap` |
 | `core/parser` | `parse [Str] (Result (List Expr) Str)` |
 
 ---

@@ -90,7 +90,7 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *Ta
 		case "anno":
 			return evalAnno(first, rest, env)
 		case "protocol":
-			return evalProtocol(first, rest, env, module)
+			return evalProtocol(first, rest, env, module, res)
 		case "impl":
 			return evalImpl(first, rest, env, module, res)
 		case "import":

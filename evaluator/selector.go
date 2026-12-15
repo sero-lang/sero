@@ -87,8 +87,9 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment, res 
 	}
 
 	type stagedAnno struct {
-		sig *ast.FnType
-		doc string
+		sig          *ast.FnType
+		isAssociated bool
+		doc          string
 	}
 	annos := make(map[string]stagedAnno)
 	var staged []*ast.TypeFn
@@ -113,11 +114,11 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment, res 
 			hasPendingFnDoc = true
 
 		case "anno":
-			nameSym, _, callSig, err := typechecker.EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
+			nameSym, _, callSig, isAssociated, err := typechecker.EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
 			if err != nil {
 				return nil, err
 			}
-			sa := stagedAnno{sig: callSig}
+			sa := stagedAnno{sig: callSig, isAssociated: isAssociated}
 			if hasPendingFnDoc {
 				sa.doc = pendingFnDoc
 				pendingFnDoc = ""
@@ -178,12 +179,13 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment, res 
 				ResolvedDots: res,
 			}
 			staged = append(staged, &ast.TypeFn{
-				Token:      clauseList.GetToken(),
-				Name:       nameSym.Value,
-				Doc:        fnDoc,
-				TypeParams: append([]string(nil), typeParams...),
-				Fn:         fnNode,
-				Sig:        callSig,
+				Token:        clauseList.GetToken(),
+				Name:         nameSym.Value,
+				Doc:          fnDoc,
+				TypeParams:   append([]string(nil), typeParams...),
+				IsAssociated: sa.isAssociated,
+				Fn:           fnNode,
+				Sig:          callSig,
 			})
 
 		default:
@@ -322,6 +324,16 @@ func resolveRuntimeProtocolForDot(dotRes *ast.DotResolution, env *ast.Environmen
 	if dotRes.ProtoName != "" {
 		if raw, ok := env.Get(dotRes.ProtoName); ok {
 			if p, isProto := raw.(*ast.Protocol); isProto {
+				if dotRes.ProtoModuleKey == "" || p.ModuleKey == dotRes.ProtoModuleKey {
+					if pf, exists := p.Fns[dotRes.Name]; exists {
+						return pf
+					}
+				}
+			}
+		}
+		for _, p := range env.AllProtocols() {
+			if p != nil && p.Name != nil && p.Name.Value == dotRes.ProtoName &&
+				(dotRes.ProtoModuleKey == "" || p.ModuleKey == dotRes.ProtoModuleKey) {
 				if pf, exists := p.Fns[dotRes.Name]; exists {
 					return pf
 				}
@@ -370,6 +382,69 @@ func partialProtocolSig(pf *ast.ProtocolFn, exactKey, dispatchKey string, recv a
 		}
 	}
 	return nil
+}
+
+// resolveRuntimeTypeTarget checks whether target is a named type/protocol/module or a
+// parameterized type expression (e.g. `(Box Int)`, `(Map Str Int)`).
+func resolveRuntimeTypeTarget(target ast.Node, env *ast.Environment) (ast.Node, bool, error) {
+	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
+		return nil, true, err
+	} else if found {
+		if p, isProto := named.(*ast.Protocol); isProto {
+			if local := findRuntimeProtocolByIdentity(env, p); local != nil {
+				return local, true, nil
+			}
+			return p, true, nil
+		}
+		switch named.(type) {
+		case *ast.Module, *ast.NominalDef, *ast.NominalType, *ast.EnumDef, *ast.EnumType, *ast.TypeAlias, ast.TypeAsserter:
+			return named, true, nil
+		}
+	}
+	if l, ok := target.(*ast.List); ok && len(l.Value) >= 2 {
+		head, found, err := resolveRuntimeNamed(l.Value[0], env)
+		if err != nil {
+			return nil, true, err
+		}
+		if found {
+			isParamTypeHead := false
+			switch head.(type) {
+			case *ast.NominalDef, *ast.EnumDef, *ast.TypeAlias:
+				isParamTypeHead = true
+			default:
+				if head == ast.AVecType || head == ast.AListType || head == ast.AMapType ||
+					head == ast.AChanType || head == ast.AAtomType || head == ast.AScopeType ||
+					head == ast.ATaskType || head == ast.ASelectCaseType {
+					isParamTypeHead = true
+				}
+			}
+			if isParamTypeHead {
+				if _, isNomDef := head.(*ast.NominalDef); isNomDef {
+					if len(l.Value) == 2 {
+						if st, isStruct := l.Value[1].(*ast.Struct); isStruct && len(st.Entries) == 0 {
+							return nil, false, nil
+						}
+					}
+					ta, err := typechecker.EvalTypeExpr(nil, l, typechecker.FromEnvDirect(env))
+					if err != nil {
+						return nil, false, nil
+					}
+					if node, ok := ta.(ast.Node); ok {
+						return node, true, nil
+					}
+					return nil, false, nil
+				}
+				ta, err := typechecker.EvalTypeExpr(nil, l, typechecker.FromEnvDirect(env))
+				if err != nil {
+					return nil, true, err
+				}
+				if node, ok := ta.(ast.Node); ok {
+					return node, true, nil
+				}
+			}
+		}
+	}
+	return nil, false, nil
 }
 
 // evalDot evaluates a dot selector expression `(. target member)` in value position.
@@ -467,8 +542,8 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	}
 
 	// Dynamic fallback (untyped Phase 1 defmacro bodies and EvalExpanded without resolutions).
-	// 1. Type or Protocol unbound function expression (`User.show`, `User.greet`, `Box.get`, `Int.show`, `Printable.show`, `m/User.greet`).
-	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
+	// 1. Type or Protocol unbound function expression (`User.show`, `User.greet`, `Box.get`, `(Map Str Int).empty`, `Int.show`, `Printable.show`, `m/User.greet`).
+	if named, found, err := resolveRuntimeTypeTarget(target, env); err != nil {
 		return nil, err
 	} else if found {
 		switch n := named.(type) {
@@ -559,6 +634,12 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	// 3a. Type function partially applied to value.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
+			if m.IsAssociated {
+				return nil, &EvalError{
+					Token:    memberSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("%s.%s is an associated function; call %s.%s instead of on a value", nv.Def.Name.Value, memberSym.Value, nv.Def.Name.Value, memberSym.Value),
+				}
+			}
 			sig := m.Sig
 			if nv.Type != nil {
 				sig = typechecker.InstantiateInherentMethodSig(m, nv.Type.TypeArgs)
@@ -574,6 +655,12 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	}
 	if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
 		if m, exists := ev.Def.Methods[memberSym.Value]; exists {
+			if m.IsAssociated {
+				return nil, &EvalError{
+					Token:    memberSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("%s.%s is an associated function; call %s.%s instead of on a value", ev.Def.Name.Value, memberSym.Value, ev.Def.Name.Value, memberSym.Value),
+				}
+			}
 			sig := m.Sig
 			if ev.Type != nil {
 				sig = typechecker.InstantiateInherentMethodSig(m, ev.Type.TypeArgs)
@@ -591,6 +678,12 @@ func evalDot(form *ast.List, first ast.Node, rest *ast.List, env *ast.Environmen
 	// 3a-builtin. Built-in type function partially applied to value.
 	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+			if m.IsAssociated {
+				return nil, &EvalError{
+					Token:    memberSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("%s.%s is an associated function; call %s.%s instead of on a value", tag, memberSym.Value, tag, memberSym.Value),
+				}
+			}
 			return &ast.PartialFn{
 				Token:    dotTok,
 				Name:     memberSym.Value,
@@ -801,14 +894,14 @@ func applyDirectDotCall(dotForm *ast.List, params *ast.List, env *ast.Environmen
 	}
 
 	// Dynamic fallback (untyped Phase 1 defmacro bodies, same-block local types, EvalExpanded without resolutions).
-	// 1. Type or Protocol unbound function call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
-	if named, found, err := resolveRuntimeNamed(target, env); err != nil {
+	// 1. Type or Protocol unbound function call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `(Map Str Int).empty`, `m/User.greet u "hi"`).
+	if named, found, err := resolveRuntimeTypeTarget(target, env); err != nil {
 		return nil, err
 	} else if found {
 		switch named.(type) {
 		case *ast.Module:
 			return nil, &EvalError{Token: dotTok, ErrorMsg: fmt.Sprintf("cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)}
-		case *ast.Protocol, *ast.NominalDef, *ast.NominalType, *ast.EnumDef, *ast.EnumType, *ast.TypeAlias, ast.TypeAsserter:
+		default:
 			callee, err := evalDot(dotForm, dotForm.Value[0], ast.Cdr(dotForm), env, module, tc, res)
 			if err != nil {
 				return nil, err
@@ -838,11 +931,23 @@ func dispatchDynamicValueDotCall(recv ast.Node, allArgs []ast.Node, memberSym *a
 	// 3a. Nominal/enum type function.
 	if nv, ok := recv.(*ast.NominalValue); ok && nv.Def != nil {
 		if m, exists := nv.Def.Methods[memberSym.Value]; exists {
+			if m.IsAssociated {
+				return nil, &EvalError{
+					Token:    memberSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("%s.%s is an associated function; call %s.%s instead of on a value", nv.Def.Name.Value, memberSym.Value, nv.Def.Name.Value, memberSym.Value),
+				}
+			}
 			return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
 		}
 	}
 	if ev, ok := recv.(*ast.EnumValue); ok && ev.Def != nil {
 		if m, exists := ev.Def.Methods[memberSym.Value]; exists {
+			if m.IsAssociated {
+				return nil, &EvalError{
+					Token:    memberSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("%s.%s is an associated function; call %s.%s instead of on a value", ev.Def.Name.Value, memberSym.Value, ev.Def.Name.Value, memberSym.Value),
+				}
+			}
 			return callFnOrBounce(m.Fn, allArgs, dotTok, env, tc, tail)
 		}
 	}
@@ -850,6 +955,12 @@ func dispatchDynamicValueDotCall(recv ast.Node, allArgs []ast.Node, memberSym *a
 	// 3a-builtin. Built-in type function.
 	if tag := runtimeBuiltinNodeTag(recv); tag != "" {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists && m.BuiltIn != nil {
+			if m.IsAssociated {
+				return nil, &EvalError{
+					Token:    memberSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("%s.%s is an associated function; call %s.%s instead of on a value", tag, memberSym.Value, tag, memberSym.Value),
+				}
+			}
 			return applyBuiltIn(m.BuiltIn, allArgs, dotTok, env, tc)
 		}
 	}
@@ -899,12 +1010,16 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "List"
 	case *ast.Vector:
 		return "Vec"
+	case *ast.Map:
+		return "Map"
 	case *ast.String:
 		return "Str"
 	case *ast.Bytes:
 		return "Bytes"
 	case *ast.Number:
 		return "Int"
+	case *ast.Float:
+		return "Float"
 	case *ast.Boolean:
 		return "Bool"
 	case *ast.Symbol:
@@ -919,6 +1034,8 @@ func runtimeBuiltinNodeTag(n ast.Node) string {
 		return "Task"
 	case *ast.ChanValue:
 		return "Chan"
+	case *ast.AtomValue:
+		return "Atom"
 	case *ast.NominalValue:
 		if v.Def == ast.Utf8ErrorDef {
 			return "Utf8Error"
@@ -950,12 +1067,16 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "List"
 	case *ast.VecType, *ast.VecLiteralType:
 		return "Vec"
+	case *ast.MapType:
+		return "Map"
 	case *ast.StrType:
 		return "Str"
 	case *ast.BytesType:
 		return "Bytes"
 	case *ast.IntType:
 		return "Int"
+	case *ast.FloatType:
+		return "Float"
 	case *ast.BoolType:
 		return "Bool"
 	case *ast.SymbolType:
@@ -970,6 +1091,8 @@ func runtimeBuiltinTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) stri
 		return "Task"
 	case *ast.ChanType:
 		return "Chan"
+	case *ast.AtomType:
+		return "Atom"
 	case *ast.NominalType:
 		if v.Def == ast.Utf8ErrorDef {
 			return "Utf8Error"

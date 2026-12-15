@@ -1,5 +1,5 @@
-import core/os [args env]
-import core/testing [describe test all eq is_none]
+import core/os [args env Signal SigInt SigTerm on_signal]
+import core/testing [describe test all eq ok is_none]
 
 describe "core/os"
     test "args defaults to an empty vector in tests"
@@ -7,3 +7,14 @@ describe "core/os"
 
     test "env returns None for unset environment variables"
         is_none (env "SERO_TEST_DEFINITELY_UNSET_VAR_99999")
+
+    test "Signal derives Eq, Hash, Ord, ToStr and on_signal channel closes cleanly"
+        let sig_ch (on_signal [SigInt SigTerm])
+        sig_ch.close
+        let m (Map.from [[SigInt "interrupt"] [SigTerm "terminate"]])
+        all
+            eq SigInt SigInt
+            ok (SigInt.< SigTerm)
+            eq (SigTerm.to_str) "SigTerm"
+            eq (m.get SigInt) (Some "interrupt")
+            is_none (sig_ch.recv)

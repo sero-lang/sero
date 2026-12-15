@@ -6,7 +6,8 @@ import (
 	"github.com/sero-lang/sero/tokens"
 )
 
-// ProtocolMethodSpec stores the raw signature template for one method declared in a protocol.
+// ProtocolMethodSpec stores the raw signature template (and optional default
+// implementation) for one method declared in a protocol.
 type ProtocolMethodSpec struct {
 	Name              string
 	Doc               string
@@ -16,7 +17,15 @@ type ProtocolMethodSpec struct {
 	DispatchIndices   []int
 	MinArity          int
 	IsVariadic        bool
-	CrossVariantFalse bool // built-in Eq.= returns false when runtime union variants differ
+	CrossVariantFalse bool             // built-in Eq.= returns false when runtime union variants differ
+	DefaultFn         *Fn              // optional default method closure (from `defn` inside `protocol`)
+	DefaultNativeFn   ProtocolNativeFn // optional Go-backed default method (e.g. built-in Ord.<, <=, >, >=, min, max)
+}
+
+// HasDefault reports whether this protocol method provides a default implementation
+// that `impl` blocks inherit automatically if omitted.
+func (s *ProtocolMethodSpec) HasDefault() bool {
+	return s != nil && (s.DefaultFn != nil || s.DefaultNativeFn != nil)
 }
 
 // ProtocolImplRule records one `impl` block's head types and optional `where`
@@ -55,6 +64,8 @@ type Protocol struct {
 	ImplRules        []*ProtocolImplRule
 	IsBuiltinEq      bool
 	IsBuiltinToStr   bool
+	IsBuiltinOrd     bool
+	IsBuiltinHash    bool
 }
 
 // SameIdentity reports whether p and other refer to the same protocol definition
@@ -77,7 +88,7 @@ func (p *Protocol) SameIdentity(other *Protocol) bool {
 }
 
 // BuiltinKind returns the canonical identity for built-in prelude protocols
-// ("Eq", "ToStr"), or "" for user-defined protocols.
+// ("Eq", "ToStr", "Ord", "Hash"), or "" for user-defined protocols.
 func (p *Protocol) BuiltinKind() string {
 	if p == nil {
 		return ""
@@ -88,13 +99,19 @@ func (p *Protocol) BuiltinKind() string {
 	if p.IsBuiltinToStr {
 		return "ToStr"
 	}
+	if p.IsBuiltinOrd {
+		return "Ord"
+	}
+	if p.IsBuiltinHash {
+		return "Hash"
+	}
 	return ""
 }
 
-// IsBuiltin reports whether p is a built-in prelude protocol (`Eq`, `ToStr`) with
+// IsBuiltin reports whether p is a built-in prelude protocol (`Eq`, `ToStr`, `Ord`, `Hash`) with
 // cross-module merging, field-wise unnamed Struct support, and empty-container discharge.
 func (p *Protocol) IsBuiltin() bool {
-	return p != nil && (p.IsBuiltinEq || p.IsBuiltinToStr)
+	return p != nil && (p.IsBuiltinEq || p.IsBuiltinToStr || p.IsBuiltinOrd || p.IsBuiltinHash)
 }
 
 func (p *Protocol) String() string {
@@ -134,8 +151,10 @@ func (p *Protocol) AssertType(node Node) (Node, error) {
 	return nil, fmt.Errorf("type %s does not implement protocol %s", DescribeValueType(node), p.Name.Value)
 }
 
+// ZeroValue returns nil because existential protocol types have no implicit default value;
+// struct fields of protocol type must always be explicitly initialized.
 func (p *Protocol) ZeroValue() Node {
-	return NilValue()
+	return nil
 }
 
 // RegisterImplType records a concrete impl type tuple on the protocol.
@@ -339,6 +358,15 @@ func collectRuntimeVarValues(pattern TypeAsserter, val Node, out map[string][]No
 				}
 			}
 		}
+	case *MapType:
+		if m, ok := val.(*Map); ok {
+			for _, bucket := range m.Buckets {
+				for _, entry := range bucket {
+					collectRuntimeVarValues(p.KeyType, entry.Key, out)
+					collectRuntimeVarValues(p.ValueType, entry.Value, out)
+				}
+			}
+		}
 	case *NominalType:
 		if nv, ok := val.(*NominalValue); ok && nv.Def == p.Def {
 			collectRuntimeVarValues(p.InstantiatedBody(), nv.Value, out)
@@ -367,6 +395,8 @@ func (p *Protocol) Clone() *Protocol {
 		ImplRules:        append([]*ProtocolImplRule(nil), p.ImplRules...),
 		IsBuiltinEq:      p.IsBuiltinEq,
 		IsBuiltinToStr:   p.IsBuiltinToStr,
+		IsBuiltinOrd:     p.IsBuiltinOrd,
+		IsBuiltinHash:    p.IsBuiltinHash,
 	}
 	for k, v := range p.ExactTypes {
 		cp.ExactTypes[k] = v

@@ -203,6 +203,7 @@ func enumToStrNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) 
 func builtinToStrHandlers() *ast.BuiltinToStrHandlers {
 	return &ast.BuiltinToStrHandlers{
 		Int:       intToStrNative,
+		Float:     floatToStrNative,
 		Str:       strToStrNative,
 		Bytes:     bytesToStrNative,
 		Bool:      boolToStrNative,
@@ -211,6 +212,7 @@ func builtinToStrHandlers() *ast.BuiltinToStrHandlers {
 		Keyword:   keywordToStrNative,
 		List:      listToStrNative,
 		Vec:       vecToStrNative,
+		Map:       mapToStrNative,
 		Struct:    structToStrNative,
 		Option:    enumToStrNative,
 		Result:    enumToStrNative,

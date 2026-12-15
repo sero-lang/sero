@@ -12,7 +12,7 @@ import (
 // evalProtocol defines a runtime *ast.Protocol and its *ast.ProtocolFn dispatchers
 // in env (and module.Exports if inside a module). Called by evalRuntime in Phase 3
 // after typechecker.Checker has already validated the protocol block.
-func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
+func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, res *ast.DotResolutionTable) (ast.Node, error) {
 	pd, hasDoc := env.PopPendingDoc()
 	if len(rest.Value) < 3 {
 		return nil, &EvalError{
@@ -129,30 +129,87 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 			continue
 		}
 		clauseList, ok := clause.(*ast.List)
-		if !ok || len(clauseList.Value) == 0 || ast.Car(clauseList).TokenLiteral() != "anno" {
+		if !ok || len(clauseList.Value) == 0 {
 			return nil, &EvalError{
 				Token:    clause.GetToken(),
-				ErrorMsg: fmt.Sprintf("protocol %s body clauses must be 'anno' method declarations", nameSym.Value),
+				ErrorMsg: fmt.Sprintf("protocol %s body clauses must be 'anno' or default 'defn' method declarations", nameSym.Value),
 			}
 		}
-		spec, err := parseRuntimeProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet)
-		if err != nil {
-			return nil, err
-		}
-		if hasPendingMethodDoc {
-			spec.Doc = pendingMethodDoc
-			pendingMethodDoc = ""
-			hasPendingMethodDoc = false
-		}
-		if _, dup := proto.Methods[spec.Name]; dup {
+		switch ast.Car(clauseList).TokenLiteral() {
+		case "anno":
+			spec, err := parseRuntimeProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet)
+			if err != nil {
+				return nil, err
+			}
+			if hasPendingMethodDoc {
+				spec.Doc = pendingMethodDoc
+				pendingMethodDoc = ""
+				hasPendingMethodDoc = false
+			}
+			if _, dup := proto.Methods[spec.Name]; dup {
+				return nil, &EvalError{
+					Token:    clauseList.GetToken(),
+					ErrorMsg: fmt.Sprintf("duplicate method '%s' in protocol %s", spec.Name, nameSym.Value),
+				}
+			}
+			proto.MethodList = append(proto.MethodList, spec)
+			proto.Methods[spec.Name] = spec
+			proto.Fns[spec.Name] = ast.NewProtocolFn(clauseList.GetToken(), proto, spec)
+
+		case "defn":
+			if len(clauseList.Value) < 4 {
+				return nil, &EvalError{
+					Token:    clauseList.GetToken(),
+					ErrorMsg: fmt.Sprintf("protocol %s default defn requires (defn name [args...] body...)", nameSym.Value),
+				}
+			}
+			fnRest := ast.Cdr(clauseList)
+			methodSym, ok := fnRest.Value[0].(*ast.Symbol)
+			if !ok {
+				return nil, &EvalError{
+					Token:    fnRest.Value[0].GetToken(),
+					ErrorMsg: fmt.Sprintf("expected a symbol for default method name in protocol %s, got %T", nameSym.Value, fnRest.Value[0]),
+				}
+			}
+			spec, exists := proto.Methods[methodSym.Value]
+			if !exists {
+				return nil, &EvalError{
+					Token:    methodSym.GetToken(),
+					ErrorMsg: fmt.Sprintf("default method '%s' must follow its 'anno' declaration in protocol %s", methodSym.Value, nameSym.Value),
+				}
+			}
+			if hasPendingMethodDoc {
+				spec.Doc = pendingMethodDoc
+				pendingMethodDoc = ""
+				hasPendingMethodDoc = false
+			}
+			argsNode := fnRest.Value[1]
+			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, nil)
+			if err != nil {
+				return nil, &EvalError{
+					Token:    argsNode.GetToken(),
+					ErrorMsg: fmt.Sprintf("protocol %s.%s: %v", nameSym.Value, methodSym.Value, err),
+				}
+			}
+			spec.DefaultFn = &ast.Fn{
+				Token:        clauseList.GetToken(),
+				Name:         methodSym.Value,
+				Doc:          spec.Doc,
+				Args:         argsNode,
+				Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
+				Env:          env,
+				ParamPats:    paramPats,
+				NormArgs:     normArgs,
+				HasSpread:    hasSpread,
+				ResolvedDots: res,
+			}
+
+		default:
 			return nil, &EvalError{
-				Token:    clauseList.GetToken(),
-				ErrorMsg: fmt.Sprintf("duplicate method '%s' in protocol %s", spec.Name, nameSym.Value),
+				Token:    clause.GetToken(),
+				ErrorMsg: fmt.Sprintf("protocol %s body clauses must be 'anno' or default 'defn' method declarations", nameSym.Value),
 			}
 		}
-		proto.MethodList = append(proto.MethodList, spec)
-		proto.Methods[spec.Name] = spec
-		proto.Fns[spec.Name] = ast.NewProtocolFn(clauseList.GetToken(), proto, spec)
 	}
 
 	if _, err := env.Set(nameSym.Value, proto); err != nil {
@@ -272,12 +329,22 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 	if proto == nil {
 		return evalInherentImpl(first, rest, env, res)
 	}
+	// Never mutate a cached imported module's *ast.Protocol in place; operate on
+	// env's isolated protocol instance (which merges cleanly across importers).
+	proto = ensureLocalRuntimeProtocol(env, proto)
 
 	hdr, err := typechecker.ParseImplHeader(first, rest, proto, typechecker.FromEnvDirect(env))
 	if err != nil {
 		return nil, err
 	}
-	if len(hdr.MethodClauses) == 0 {
+	allHaveDefaults := true
+	for _, spec := range proto.MethodList {
+		if !spec.HasDefault() {
+			allHaveDefaults = false
+			break
+		}
+	}
+	if len(hdr.MethodClauses) == 0 && !allHaveDefaults {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
 			ErrorMsg: fmt.Sprintf("impl %s requires function definitions", proto.Name.Value),
@@ -376,9 +443,24 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 
 	var missing []string
 	for _, spec := range proto.MethodList {
-		if !seen[spec.Name] {
-			missing = append(missing, spec.Name)
+		if seen[spec.Name] {
+			continue
 		}
+		if !spec.HasDefault() {
+			missing = append(missing, spec.Name)
+			continue
+		}
+		sig := hdr.CallSigs[spec.Name]
+		pf := proto.Fns[spec.Name]
+		impl := pf.BuildProtocolImpl(spec.DefaultFn, sig)
+		impl.NativeFn = spec.DefaultNativeFn
+		if pf.HasDispatchKey(impl.DispatchKey) {
+			return nil, &EvalError{
+				Token:    first.GetToken(),
+				ErrorMsg: fmt.Sprintf("duplicate implementation of protocol %s method %s", proto.Name.Value, spec.Name),
+			}
+		}
+		staged = append(staged, stagedMethod{pf: pf, impl: impl, tok: first.GetToken()})
 	}
 	if len(missing) > 0 {
 		return nil, &EvalError{

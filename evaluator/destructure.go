@@ -197,6 +197,42 @@ func preserveConcreteBindingType(sym *ast.Symbol, value ast.Node, env *ast.Envir
 			cp.Type = st
 			return &cp
 		}
+	case *ast.Map:
+		if mt, isMT := resolved.(*ast.MapType); isMT && (v.Type == nil || v.Type == ast.AMapType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = mt
+			return &cp
+		}
+	case *ast.AtomValue:
+		if at, isAT := resolved.(*ast.AtomType); isAT && at.ElementType != nil && (v.Type == nil || v.Type == ast.AAtomType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = at
+			return &cp
+		}
+	case *ast.ChanValue:
+		if ct, isCT := resolved.(*ast.ChanType); isCT && ct.ElementType != nil && (v.Type == nil || v.Type == ast.AChanType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = ct
+			return &cp
+		}
+	case *ast.ScopeValue:
+		if st, isST := resolved.(*ast.ScopeType); isST && st.ErrorType != nil && (v.Type == nil || v.Type == ast.AScopeType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = st
+			return &cp
+		}
+	case *ast.TaskValue:
+		if tt, isTT := resolved.(*ast.TaskType); isTT && tt.ElementType != nil && (v.Type == nil || v.Type == ast.ATaskType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = tt
+			return &cp
+		}
+	case *ast.SelectCaseValue:
+		if st, isST := resolved.(*ast.SelectCaseType); isST && st.ResultType != nil && (v.Type == nil || v.Type == ast.ASelectCaseType || ast.ContainsTypeVar(v.Type)) {
+			cp := *v
+			cp.Type = st
+			return &cp
+		}
 	}
 	return value
 }
@@ -396,6 +432,41 @@ func rebindRuntimeNominalTypesRec(t ast.TypeAsserter, env *ast.Environment, seen
 			return v
 		}
 		return &ast.MapType{Token: v.Token, KeyType: k, ValueType: val}
+
+	case *ast.AtomType:
+		el := rebindRuntimeNominalTypesRec(v.ElementType, env, seen)
+		if el == v.ElementType {
+			return v
+		}
+		return &ast.AtomType{Token: v.Token, ElementType: el}
+
+	case *ast.ChanType:
+		el := rebindRuntimeNominalTypesRec(v.ElementType, env, seen)
+		if el == v.ElementType {
+			return v
+		}
+		return &ast.ChanType{Token: v.Token, ElementType: el}
+
+	case *ast.ScopeType:
+		er := rebindRuntimeNominalTypesRec(v.ErrorType, env, seen)
+		if er == v.ErrorType {
+			return v
+		}
+		return &ast.ScopeType{Token: v.Token, ErrorType: er}
+
+	case *ast.TaskType:
+		el := rebindRuntimeNominalTypesRec(v.ElementType, env, seen)
+		if el == v.ElementType {
+			return v
+		}
+		return &ast.TaskType{Token: v.Token, ElementType: el}
+
+	case *ast.SelectCaseType:
+		res := rebindRuntimeNominalTypesRec(v.ResultType, env, seen)
+		if res == v.ResultType {
+			return v
+		}
+		return &ast.SelectCaseType{Token: v.Token, ResultType: res}
 
 	default:
 		return t

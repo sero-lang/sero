@@ -1,0 +1,82 @@
+import core/conc [sleep]
+import core/testing [describe test all eq ok]
+import core/time [Duration Instant Mono now monotonic_now]
+
+describe "core/time"
+    test "Duration constructors, accessors, arithmetic, and protocols"
+        let d1 (Duration.secs 2)
+        let d2 (Duration.millis 500)
+        let sum (d1.add d2)
+        let diff (d2.sub d1)
+        let d_us (Duration.micros 2500)
+        let d_ns (Duration.nanos 123)
+        let m (Map.from [[d2 "half-sec"] [d1 "two-secs"]])
+        all
+            eq (sum.as_nanos) 2500000000
+            eq (sum.as_micros) 2500000
+            eq (sum.as_millis) 2500
+            eq (sum.as_secs) 2
+            eq (sum.as_secs_float) 2.5
+            eq (d_us.as_millis) 2
+            eq (d_ns.as_nanos) 123
+            eq (diff.as_millis) -1500
+            eq ((diff.neg).as_millis) 1500
+            eq ((diff.abs).as_millis) 1500
+            eq (sum.to_str) "2.5s"
+            eq (d2.to_str) "500ms"
+            ok (d2.< d1)
+            eq (m.get d1) (Some "two-secs")
+
+    test "Instant RFC3339, HTTP-date, unix epochs, arithmetic, and Ord/Hash/Eq"
+        let epoch (Instant.from_unix_secs 0)
+        let t1 (Instant.from_unix_millis 1704153600500)
+        let t2 (t1.add (Duration.secs 60))
+        let t3 (t2.sub (Duration.secs 60))
+        let rfc_rt (Instant.parse_rfc3339 (t1.format_rfc3339))
+        let rfc_offset (Instant.parse_rfc3339 "2024-01-02T02:00:00.5+02:00")
+        let bad_rfc (Instant.parse_rfc3339 "not-a-timestamp")
+        let http_str (epoch.format_http_date)
+        let http_rt (Instant.parse_http_date http_str)
+        let http_rfc850 (Instant.parse_http_date "Sunday, 06-Nov-94 08:49:37 GMT")
+        let bad_http (Instant.parse_http_date "bogus")
+        let a (Instant.from_unix_nanos 1000000999)
+        let b (Instant.from_unix_nanos 2000000001)
+        let pre_epoch (Instant.from_unix_millis -500)
+        let m (Map.from [[t1 "t1"] [t2 "t2"]])
+        all
+            eq (epoch.format_rfc3339) "1970-01-01T00:00:00Z"
+            eq (epoch.unix_secs) 0
+            eq (pre_epoch.format_rfc3339) "1969-12-31T23:59:59.5Z"
+            eq (pre_epoch.unix_millis) -500
+            eq (t1.unix_millis) 1704153600500
+            eq (t1.format_rfc3339) "2024-01-02T00:00:00.5Z"
+            eq (t1.to_str) "2024-01-02T00:00:00.5Z"
+            eq t3 t1
+            eq (t2.diff t1) (Duration.secs 60)
+            eq (t1.diff t2) (Duration.secs -60)
+            eq rfc_rt (Ok t1)
+            eq rfc_offset (Ok t1)
+            ok (bad_rfc.error?)
+            eq http_str "Thu, 01 Jan 1970 00:00:00 GMT"
+            eq http_rt (Ok epoch)
+            ok (http_rfc850.ok?)
+            ok (bad_http.error?)
+            ; Ensure Ord compares :sec before :nsec even when a.:nsec > b.:nsec
+            ok (a.< b)
+            eq (a.cmp b) Less
+            eq (m.get t1) (Some "t1")
+
+    test "now and monotonic_now advance monotonically"
+        let wall1 (now)
+        let mono1 (monotonic_now)
+        sleep 15
+        let mono2 (monotonic_now)
+        let elapsed (mono1.elapsed)
+        let wall2 (now)
+        all
+            ok ((wall1.unix_secs).> 1700000000)
+            ok ((wall2.unix_secs).>= (wall1.unix_secs))
+            ok (mono2.>= mono1)
+            ok ((mono2.diff mono1).>= (Duration.millis 10))
+            ok (elapsed.>= (Duration.millis 10))
+            eq ((mono1.add (Duration.millis 5)).diff mono1) (Duration.millis 5)

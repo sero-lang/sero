@@ -21,7 +21,8 @@ type DotResolution struct {
 	BuiltinTag       string     // e.g. "Int", "Str", "List", "Vec", "Option", "Result", "Scope", "Task", "Chan"
 	LiveProto        *Protocol  // live runtime *Protocol (nil if defined in same Eval pass; resolved via ProtoName/BuiltinProto)
 	ProtoName        string     // protocol name fallback when LiveProto == nil
-	BuiltinProto     string     // "Eq" or "ToStr" when protocol is a built-in protocol
+	ProtoModuleKey   string     // canonical module key of protocol when LiveProto == nil
+	BuiltinProto     string     // "Eq", "Ord", "Hash", or "ToStr" when protocol is a built-in protocol
 	ExactKey         string     // non-empty when Phase 2 resolved a unique concrete ExactImpls key
 	DispatchKey      string     // non-empty when Phase 2 resolved a unique concrete ByDispatchKey key
 }
@@ -42,6 +43,7 @@ func (r *DotResolution) Equal(o *DotResolution) bool {
 		r.BuiltinTag == o.BuiltinTag &&
 		r.LiveProto == o.LiveProto &&
 		r.ProtoName == o.ProtoName &&
+		r.ProtoModuleKey == o.ProtoModuleKey &&
 		r.BuiltinProto == o.BuiltinProto &&
 		r.ExactKey == o.ExactKey &&
 		r.DispatchKey == o.DispatchKey

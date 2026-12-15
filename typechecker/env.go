@@ -102,9 +102,12 @@ func NewTypeEnv() *TypeEnv {
 	ast.ConnectCircularReferences()
 	eqProto := ast.NewBuiltinEqProtocol(nil)
 	toStrProto := ast.NewBuiltinToStrProtocol(nil)
+	ordProto := ast.NewBuiltinOrdProtocol(eqProto, nil)
+	hashProto := ast.NewBuiltinHashProtocol(eqProto, nil)
 	env := &TypeEnv{
 		bindings: map[string]Binding{
 			"Int":       {Kind: BindType, Type: ast.AIntType, Def: ast.AIntType},
+			"Float":     {Kind: BindType, Type: ast.AFloatType, Def: ast.AFloatType},
 			"Str":       {Kind: BindType, Type: ast.AStrType, Def: ast.AStrType},
 			"Bytes":     {Kind: BindType, Type: ast.ABytesType, Def: ast.ABytesType},
 			"Bool":      {Kind: BindType, Type: ast.ABoolType, Def: ast.ABoolType},
@@ -114,6 +117,7 @@ func NewTypeEnv() *TypeEnv {
 			"Expr":      {Kind: BindType, Type: ast.ExpType, Def: ast.ExpType},
 			"List":      {Kind: BindType, Type: ast.AListType, Def: ast.AListType},
 			"Vec":       {Kind: BindType, Type: ast.AVecType, Def: ast.AVecType},
+			"Map":       {Kind: BindType, Type: ast.AMapType, Def: ast.AMapType},
 			"Struct":    {Kind: BindType, Type: ast.AAnyStructType, Def: ast.AAnyStructType},
 			"Option":    {Kind: BindEnumDef, Def: ast.OptionDef},
 			"None":      {Kind: BindValue, Type: ast.OptionDef.WildcardType(), Def: ast.NoneValue()},
@@ -121,12 +125,18 @@ func NewTypeEnv() *TypeEnv {
 			"Result":    {Kind: BindEnumDef, Def: ast.ResultDef},
 			"Ok":        {Kind: BindValue, Type: ast.OkConstructor().Type, Def: ast.OkConstructor()},
 			"Error":     {Kind: BindValue, Type: ast.ErrorConstructor().Type, Def: ast.ErrorConstructor()},
+			"Ordering":  {Kind: BindType, Type: ast.OrderingType(), Def: ast.OrderingType()},
+			"Less":      {Kind: BindValue, Type: ast.OrderingType(), Def: ast.LessValue()},
+			"Equal":     {Kind: BindValue, Type: ast.OrderingType(), Def: ast.EqualValue()},
+			"Greater":   {Kind: BindValue, Type: ast.OrderingType(), Def: ast.GreaterValue()},
 			"Utf8Error": {Kind: BindType, Type: ast.Utf8ErrorType(), Def: ast.Utf8ErrorType()},
 			"Eq":        {Kind: BindProtocol, Type: eqProto, Def: eqProto},
 			"ToStr":     {Kind: BindProtocol, Type: toStrProto, Def: toStrProto},
+			"Ord":       {Kind: BindProtocol, Type: ordProto, Def: ordProto},
+			"Hash":      {Kind: BindProtocol, Type: hashProto, Def: hashProto},
 		},
 		state: &typeEnvState{
-			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto, toStrProto: toStrProto},
+			clonedProtos:  map[*ast.Protocol]*ast.Protocol{eqProto: eqProto, toStrProto: toStrProto, ordProto: ordProto, hashProto: hashProto},
 			cloneToOrig:   make(map[*ast.Protocol]*ast.Protocol),
 			localHosts:    make(map[ast.MethodHost]bool),
 			nominalTables: make(map[ast.MethodHost]*nominalMethodTable),
@@ -134,12 +144,16 @@ func NewTypeEnv() *TypeEnv {
 	}
 	env.RegisterProtocol(eqProto)
 	env.RegisterProtocol(toStrProto)
+	env.RegisterProtocol(ordProto)
+	env.RegisterProtocol(hashProto)
 	env.RegisterBuiltinMethods("List", ast.NewBuiltinListMethods(nil))
-	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(nil))
+	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(ordProto, nil))
+	env.RegisterBuiltinMethods("Map", ast.NewBuiltinMapMethods(hashProto, nil))
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(nil))
 	env.RegisterBuiltinMethods("Bytes", ast.NewBuiltinBytesMethods(nil))
 	env.RegisterBuiltinMethods("Utf8Error", ast.NewBuiltinUtf8ErrorMethods(nil))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(nil))
+	env.RegisterBuiltinMethods("Float", ast.NewBuiltinFloatMethods(nil))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(nil))
 	env.RegisterBuiltinMethods("Symbol", ast.NewBuiltinSymbolMethods(nil))
 	env.RegisterBuiltinMethods("Keyword", ast.NewBuiltinKeywordMethods(nil))
@@ -149,6 +163,7 @@ func NewTypeEnv() *TypeEnv {
 	env.RegisterBuiltinMethods("Scope", ast.NewBuiltinScopeMethods(nil))
 	env.RegisterBuiltinMethods("Task", ast.NewBuiltinTaskMethods(nil))
 	env.RegisterBuiltinMethods("Chan", ast.NewBuiltinChanMethods(nil))
+	env.RegisterBuiltinMethods("Atom", ast.NewBuiltinAtomMethods(nil))
 	return env
 }
 
@@ -462,13 +477,31 @@ func (e *TypeEnv) BuiltinToStrProtocol() *ast.Protocol {
 	return e.BuiltinProtocol("ToStr")
 }
 
-// MergeModuleProtocols imports protocols from mod into env, merging any built-in
-// protocol impls (`Eq`, `ToStr`) into env's cloned built-in protocol instead of
-// registering duplicate protocol pointers.
+// ProtocolByIdentity returns the active (Phase-2 cloned) protocol in env that
+// matches target's canonical identity, if any.
+func (e *TypeEnv) ProtocolByIdentity(target *ast.Protocol) *ast.Protocol {
+	if e == nil || target == nil {
+		return nil
+	}
+	if kind := target.BuiltinKind(); kind != "" {
+		return e.BuiltinProtocol(kind)
+	}
+	for _, p := range e.AllProtocols() {
+		if p != nil && p.SameIdentity(target) {
+			return p
+		}
+	}
+	return nil
+}
+
+// MergeModuleProtocols imports protocols from mod into env, merging impls into
+// any protocol already present (built-in or user-defined, matched by SameIdentity)
+// and cloning newly imported protocols so cached module protocols stay immutable.
 func (e *TypeEnv) MergeModuleProtocols(mod *ast.Module) {
 	if e == nil || mod == nil {
 		return
 	}
+	st := e.rootState()
 	for _, p := range mod.Protocols {
 		if p == nil {
 			continue
@@ -476,10 +509,29 @@ func (e *TypeEnv) MergeModuleProtocols(mod *ast.Module) {
 		if kind := p.BuiltinKind(); kind != "" {
 			if dst := e.BuiltinProtocol(kind); dst != nil {
 				ast.MergeBuiltinProtocolImpls(dst, p)
+				if st != nil && st.clonedProtos != nil {
+					st.clonedProtos[p] = dst
+				}
 				continue
 			}
 		}
-		e.RegisterProtocol(p)
+		if dst := e.ProtocolByIdentity(p); dst != nil {
+			ast.MergeBuiltinProtocolImpls(dst, p)
+			if st != nil && st.clonedProtos != nil {
+				st.clonedProtos[p] = dst
+			}
+			continue
+		}
+		// Newly imported protocol: clone without pointing cloneToOrig at the
+		// cached module's immutable *ast.Protocol, since Phase 3 will clone it
+		// into the runtime env during evalImport. Still alias clonedProtos[p] = cp
+		// so NominalDef-carried ProtocolFns pointing at p resolve to the same cp.
+		cp := p.Clone()
+		e.MarkLocalProtocol(cp)
+		if st != nil && st.clonedProtos != nil {
+			st.clonedProtos[p] = cp
+		}
+		e.RegisterProtocol(cp)
 	}
 }
 
@@ -503,6 +555,12 @@ func (e *TypeEnv) AllProtocols() []*ast.Protocol {
 				return
 			}
 			seenBuiltin[kind] = true
+		} else {
+			for _, existing := range out {
+				if existing.SameIdentity(p) {
+					return
+				}
+			}
 		}
 		seen[p] = true
 		out = append(out, p)

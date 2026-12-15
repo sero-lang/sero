@@ -1,5 +1,22 @@
-; Process arguments, environment variables, and process exit.
+; Process arguments, environment variables, OS signals, and process exit.
 ; Backed by module-private Go primitives injected by evaluator/os.go.
+
+import core [derive]
+import core/conc [Chan]
+
+;; OS process signals supported by on_signal for graceful shutdown.
+derive [Eq Hash Ord ToStr]
+    enum Signal
+        SigInt
+        SigTerm
+
+anno __signal_name [Signal] Str
+defn __signal_name [s]
+    match s
+        SigInt
+            "int"
+        SigTerm
+            "term"
 
 ;; Returns the command-line arguments passed to the script (excluding the script path).
 anno args [] (Vec Str)
@@ -10,6 +27,12 @@ defn args []
 anno env [Str] (Option Str)
 defn env [name]
     __os_env name
+
+;; Subscribes to the specified OS signals and returns a buffered channel delivering them.
+;; Close the returned channel (e.g. via `ensure (sig_ch.close)`) to stop listening and release resources.
+anno on_signal [(Vec Signal)] (Chan Signal)
+defn on_signal [sigs]
+    __os_on_signal (sigs.map __signal_name) SigInt SigTerm
 
 ;; Exits the current process immediately with the given numeric status code.
 anno exit [Int] Nil

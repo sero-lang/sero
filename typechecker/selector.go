@@ -78,6 +78,50 @@ func resolveNamedBinding(node ast.Node, env *TypeEnv) (Binding, bool, error) {
 	return Binding{}, false, nil
 }
 
+// resolveTypeOrModuleTarget checks whether target is a type, protocol, alias, module,
+// or parameterized type expression (e.g. `User`, `Map`, `m/Box`, `(Map Str Int)`, `(Box Int)`).
+// Returns (binding, true, nil) when target denotes a non-value target, or (Binding{}, false, nil)
+// when target should be evaluated as a normal value expression (e.g. `(Box {:value 1}).show`).
+func resolveTypeOrModuleTarget(target ast.Node, env *TypeEnv) (Binding, bool, error) {
+	if b, found, err := resolveNamedBinding(target, env); err != nil {
+		return Binding{}, true, err
+	} else if found && b.Kind != BindValue {
+		return b, true, nil
+	}
+	if l, ok := target.(*ast.List); ok && len(l.Value) >= 2 {
+		b, found, err := resolveNamedBinding(l.Value[0], env)
+		if err != nil {
+			return Binding{}, true, err
+		}
+		if found && (b.Kind == BindNominalDef || b.Kind == BindEnumDef || b.Kind == BindAlias ||
+			(b.Kind == BindType && (b.Type == ast.AVecType || b.Type == ast.AListType || b.Type == ast.AMapType || isUninstantiatedBuiltinGeneric(b.Type)))) {
+			// For nominal constructors like `(Box {:value 1}).show` or `(Box {}).show`,
+			// a value expression (or empty struct literal `{}`) must be evaluated as a value,
+			// not as a type expression.
+			if b.Kind == BindNominalDef {
+				if len(l.Value) == 2 {
+					if st, isStruct := l.Value[1].(*ast.Struct); isStruct && len(st.Entries) == 0 {
+						return Binding{}, false, nil
+					}
+				}
+				t, err := EvalTypeExpr(nil, l, env)
+				if err != nil {
+					return Binding{}, false, nil
+				}
+				node, _ := t.(ast.Node)
+				return Binding{Kind: BindType, Type: t, Def: node}, true, nil
+			}
+			t, err := EvalTypeExpr(nil, l, env)
+			if err != nil {
+				return Binding{}, true, err
+			}
+			node, _ := t.(ast.Node)
+			return Binding{Kind: BindType, Type: t, Def: node}, true, nil
+		}
+	}
+	return Binding{}, false, nil
+}
+
 // checkDot statically evaluates a dot selector expression `(. target member)` in value position.
 func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) != 2 {
@@ -89,13 +133,13 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	}
 	dotTok := nodeToken(first, form.GetToken())
 
-	// Case 1: Type or Protocol unbound function expression (`User.show`, `Box.get`, `Int.=`, `Printable.show`, `m/User.show`).
+	// Case 1: Type or Protocol unbound function expression (`User.show`, `Box.get`, `(Map Str Int).empty`, `Int.=`, `Printable.show`, `m/User.show`).
 	target := rest.Value[0]
-	if b, found, err := resolveNamedBinding(target, env); err != nil {
+	if b, found, err := resolveTypeOrModuleTarget(target, env); err != nil {
 		return nil, err
 	} else if found && b.Kind == BindModule {
 		return nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
-	} else if found && b.Kind != BindValue {
+	} else if found {
 		t, dotRes, err := c.resolveTypeFnExpr(dotTok, target, b, memberSym, env)
 		if err != nil {
 			return nil, err
@@ -116,6 +160,10 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	// 3a. Type function on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
+			if m.IsAssociated {
+				return nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+					nt.Def.Name.Value, memberSym.Value, nt.Def.Name.Value, memberSym.Value)
+			}
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
 			c.recordDot(form, &ast.DotResolution{
@@ -129,6 +177,10 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	}
 	if et, ok := recvType.(*ast.EnumType); ok {
 		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
+			if m.IsAssociated {
+				return nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+					et.Def.Name.Value, memberSym.Value, et.Def.Name.Value, memberSym.Value)
+			}
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
 			c.recordDot(form, &ast.DotResolution{
@@ -144,6 +196,10 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	// 3a-builtin. Built-in type function (e.g. Vec: v.count, v.nth, v.assoc, v.conj).
 	if tag, ok := builtinMethodTypeTag(recvType); ok {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
+			if m.IsAssociated {
+				return nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+					tag, memberSym.Value, tag, memberSym.Value)
+			}
 			sig, err := c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, recvType, env)
 			if err != nil {
 				return nil, err
@@ -187,6 +243,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		Name:             memberSym.Value,
 		LiveProto:        env.LiveProtocol(pf.Protocol),
 		ProtoName:        pf.Protocol.Name.Value,
+		ProtoModuleKey:   pf.Protocol.ModuleKey,
 		BuiltinProto:     pf.Protocol.BuiltinKind(),
 	}
 	if impl != nil && isConcreteForStaticImplKey(recvType) {
@@ -201,36 +258,42 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 	switch b.Kind {
 	case BindProtocol:
 		proto := env.CloneProtocol(b.Def.(*ast.Protocol))
+		if merged := env.ProtocolByIdentity(proto); merged != nil {
+			proto = merged
+		}
 		pf, exists := proto.Fns[memberSym.Value]
 		if !exists {
 			return nil, nil, typeErr(memberSym.GetToken(), "protocol %s has no function '%s'", proto.Name.Value, memberSym.Value)
 		}
 		return &ast.ProtocolFnType{Fn: pf}, &ast.DotResolution{
-			Kind:         ast.DotProtocolFn,
-			IsTypeTarget: true,
-			Name:         memberSym.Value,
-			LiveProto:    env.LiveProtocol(proto),
-			ProtoName:    proto.Name.Value,
-			BuiltinProto: proto.BuiltinKind(),
+			Kind:           ast.DotProtocolFn,
+			IsTypeTarget:   true,
+			Name:           memberSym.Value,
+			LiveProto:      env.LiveProtocol(proto),
+			ProtoName:      proto.Name.Value,
+			ProtoModuleKey: proto.ModuleKey,
+			BuiltinProto:   proto.BuiltinKind(),
 		}, nil
 
 	case BindNominalDef, BindEnumDef:
 		host := b.Def.(ast.MethodHost)
 		if m, exists := env.GetNominalMethod(host, memberSym.Value); exists {
 			return m.Sig, &ast.DotResolution{
-				Kind:         ast.DotNominalFn,
-				IsTypeTarget: true,
-				Name:         memberSym.Value,
-				Host:         env.LiveMethodHost(host),
+				Kind:             ast.DotNominalFn,
+				IsTypeTarget:     true,
+				IsZeroArgPartial: isZeroArgFnType(m.Sig),
+				Name:             memberSym.Value,
+				Host:             env.LiveMethodHost(host),
 			}, nil
 		}
 		if host == ast.OptionDef || host == ast.ResultDef {
 			if m, exists := env.GetBuiltinMethod(host.DefName().Value, memberSym.Value); exists {
 				return m.Sig, &ast.DotResolution{
-					Kind:         ast.DotBuiltinFn,
-					IsTypeTarget: true,
-					Name:         memberSym.Value,
-					BuiltinTag:   host.DefName().Value,
+					Kind:             ast.DotBuiltinFn,
+					IsTypeTarget:     true,
+					IsZeroArgPartial: isZeroArgFnType(m.Sig),
+					Name:             memberSym.Value,
+					BuiltinTag:       host.DefName().Value,
 				}, nil
 			}
 		}
@@ -249,8 +312,8 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		pfs := make([]*ast.ProtocolFn, 0, len(rawPFs))
 		for _, rawPF := range rawPFs {
 			pf := rawPF
-			if pf != nil && pf.Protocol != nil && pf.Protocol.IsBuiltin() {
-				if dst := env.BuiltinProtocol(pf.Protocol.BuiltinKind()); dst != nil {
+			if pf != nil && pf.Protocol != nil {
+				if dst := env.ProtocolByIdentity(pf.Protocol); dst != nil {
 					ast.MergeBuiltinProtocolImpls(dst, pf.Protocol)
 					if mapped, ok := dst.Fns[pf.Name]; ok {
 						pf = mapped
@@ -276,12 +339,13 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		}
 		pf := pfs[0]
 		dotRes := &ast.DotResolution{
-			Kind:         ast.DotProtocolFn,
-			IsTypeTarget: true,
-			Name:         memberSym.Value,
-			LiveProto:    env.LiveProtocol(pf.Protocol),
-			ProtoName:    pf.Protocol.Name.Value,
-			BuiltinProto: pf.Protocol.BuiltinKind(),
+			Kind:           ast.DotProtocolFn,
+			IsTypeTarget:   true,
+			Name:           memberSym.Value,
+			LiveProto:      env.LiveProtocol(pf.Protocol),
+			ProtoName:      pf.Protocol.Name.Value,
+			ProtoModuleKey: pf.Protocol.ModuleKey,
+			BuiltinProto:   pf.Protocol.BuiltinKind(),
 		}
 		if len(pf.Protocol.TypeParams) == 1 {
 			var matching []*ast.ProtocolImpl
@@ -305,39 +369,51 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		}
 		if et, ok := targetType.(*ast.EnumType); ok {
 			if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
-				return InstantiateInherentMethodSig(m, et.TypeArgs), &ast.DotResolution{
-					Kind:         ast.DotNominalFn,
-					IsTypeTarget: true,
-					Name:         memberSym.Value,
-					Host:         env.LiveMethodHost(et.Def),
+				instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
+				return instSig, &ast.DotResolution{
+					Kind:             ast.DotNominalFn,
+					IsTypeTarget:     true,
+					IsZeroArgPartial: isZeroArgFnType(instSig),
+					Name:             memberSym.Value,
+					Host:             env.LiveMethodHost(et.Def),
 				}, nil
 			}
 		}
 		if nt, ok := targetType.(*ast.NominalType); ok {
 			if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
-				return InstantiateInherentMethodSig(m, nt.TypeArgs), &ast.DotResolution{
-					Kind:         ast.DotNominalFn,
-					IsTypeTarget: true,
-					Name:         memberSym.Value,
-					Host:         env.LiveMethodHost(nt.Def),
+				instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
+				return instSig, &ast.DotResolution{
+					Kind:             ast.DotNominalFn,
+					IsTypeTarget:     true,
+					IsZeroArgPartial: isZeroArgFnType(instSig),
+					Name:             memberSym.Value,
+					Host:             env.LiveMethodHost(nt.Def),
 				}, nil
 			}
 		}
 		if tag, ok := builtinMethodTypeTag(targetType); ok {
 			if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
 				dotRes := &ast.DotResolution{
-					Kind:         ast.DotBuiltinFn,
-					IsTypeTarget: true,
-					Name:         memberSym.Value,
-					BuiltinTag:   tag,
+					Kind:             ast.DotBuiltinFn,
+					IsTypeTarget:     true,
+					IsZeroArgPartial: isZeroArgFnType(m.Sig),
+					Name:             memberSym.Value,
+					BuiltinTag:       tag,
 				}
-				if targetType == ast.AVecType || targetType == ast.AListType || isUninstantiatedBuiltinGeneric(targetType) {
+				if targetType == ast.AVecType || targetType == ast.AListType || targetType == ast.AMapType || isUninstantiatedBuiltinGeneric(targetType) {
 					return m.Sig, dotRes, nil
 				}
-				sig, err := c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, targetType, env)
+				var sig *ast.FnType
+				var err error
+				if m.IsAssociated {
+					sig, err = c.instantiateBuiltinAssociatedMethodForType(dotTok, m.Sig, targetType, env)
+				} else {
+					sig, err = c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, targetType, env)
+				}
 				if err != nil {
 					return nil, nil, err
 				}
+				dotRes.IsZeroArgPartial = isZeroArgFnType(sig)
 				return sig, dotRes, nil
 			}
 		}
@@ -355,22 +431,23 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		}
 		pf := matched[0]
 		dotRes := &ast.DotResolution{
-			Kind:         ast.DotProtocolFn,
-			IsTypeTarget: true,
-			Name:         memberSym.Value,
-			LiveProto:    env.LiveProtocol(pf.Protocol),
-			ProtoName:    pf.Protocol.Name.Value,
-			BuiltinProto: pf.Protocol.BuiltinKind(),
+			Kind:           ast.DotProtocolFn,
+			IsTypeTarget:   true,
+			Name:           memberSym.Value,
+			LiveProto:      env.LiveProtocol(pf.Protocol),
+			ProtoName:      pf.Protocol.Name.Value,
+			ProtoModuleKey: pf.Protocol.ModuleKey,
+			BuiltinProto:   pf.Protocol.BuiltinKind(),
 		}
 		if len(pf.Spec.DispatchIndices) == 1 {
-			if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && isUnionOrConcreteStruct(targetType) {
+			if isBuiltinUnaryProtoFn(pf) && isUnionOrConcreteStruct(targetType) {
 				if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{targetType}, env); err != nil {
 					return nil, nil, typeErr(dotTok, "%s: %v", pf.Name, err)
 				}
 				return &ast.FnType{
 					Token:      dotTok,
 					Args:       []ast.TypeAsserter{targetType},
-					ReturnType: ast.AStrType,
+					ReturnType: builtinUnaryReturnType(pf),
 				}, dotRes, nil
 			}
 			if impl, err := pf.ResolveStatic([]ast.TypeAsserter{targetType}); err == nil {
@@ -381,14 +458,14 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				return impl.Sig, dotRes, nil
 			}
 		} else if len(pf.Protocol.TypeParams) == 1 {
-			if pf.Spec.CrossVariantFalse && isUnionOrConcreteStruct(targetType) {
+			if isBuiltinBinaryProtoFn(pf) && isUnionOrConcreteStruct(targetType) {
 				if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{targetType}, env); err != nil {
 					return nil, nil, typeErr(dotTok, "%s: %v", pf.Name, err)
 				}
 				return &ast.FnType{
 					Token:      dotTok,
 					Args:       []ast.TypeAsserter{targetType, targetType},
-					ReturnType: ast.ABoolType,
+					ReturnType: builtinBinaryReturnType(pf, targetType),
 				}, dotRes, nil
 			}
 			repeated := make([]ast.TypeAsserter, len(pf.Spec.DispatchIndices))
@@ -447,16 +524,16 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 		}
 	}
 
-	// Built-in ToStr bound on a Union (Expr, Tree, ...) or concrete unnamed Struct:
-	// verify ToStr constraint (including all variants / fields) and bind to exact recvType.
-	if pf.Protocol != nil && pf.Protocol.IsBuiltinToStr && isUnionOrConcreteStruct(recvType) {
+	// Built-in unary protocol (ToStr, Hash) bound on a Union or concrete unnamed Struct:
+	// verify constraint (including all variants / fields) and bind to exact recvType.
+	if isBuiltinUnaryProtoFn(pf) && isUnionOrConcreteStruct(recvType) {
 		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{recvType}, env); err != nil {
 			return nil, nil, typeErr(callTok, "%s: %v", pf.Name, err)
 		}
 		return &ast.FnType{
 			Token:      callTok,
 			Args:       []ast.TypeAsserter{recvType},
-			ReturnType: ast.AStrType,
+			ReturnType: builtinUnaryReturnType(pf),
 		}, nil, nil
 	}
 
@@ -495,16 +572,16 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 		}
 	}
 
-	// Built-in Eq bound on a Union (Maybe, Result, Expr) or concrete unnamed Struct:
-	// verify Eq constraint (including all variants / fields) and bind to exact recvType.
-	if pf.Spec.CrossVariantFalse && isUnionOrConcreteStruct(recvType) {
+	// Built-in binary protocol (Eq, Ord) bound on a Union or concrete unnamed Struct:
+	// verify constraint (including all variants / fields) and bind to exact recvType.
+	if isBuiltinBinaryProtoFn(pf) && isUnionOrConcreteStruct(recvType) {
 		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{recvType}, env); err != nil {
 			return nil, nil, typeErr(callTok, "%s: %v", pf.Name, err)
 		}
 		return &ast.FnType{
 			Token:      callTok,
 			Args:       []ast.TypeAsserter{recvType, recvType},
-			ReturnType: ast.ABoolType,
+			ReturnType: builtinBinaryReturnType(pf, recvType),
 		}, nil, nil
 	}
 
@@ -595,12 +672,12 @@ func (c *Checker) checkDirectDotCall(callTok *tokens.Token, dotForm *ast.List, r
 func (c *Checker) checkDirectDotCallWithExpected(callTok *tokens.Token, dotForm *ast.List, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	target, memberSym, dotTok, _ := IsDotList(dotForm)
 
-	// 1. Type or Protocol function call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `m/User.greet u "hi"`).
-	if b, found, err := resolveNamedBinding(target, env); err != nil {
+	// 1. Type or Protocol function call (`Printable.show u`, `User.greet u "hi"`, `Box.get b`, `(Map Str Int).empty`, `m/User.greet u "hi"`).
+	if b, found, err := resolveTypeOrModuleTarget(target, env); err != nil {
 		return nil, err
 	} else if found && b.Kind == BindModule {
 		return nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
-	} else if found && b.Kind != BindValue {
+	} else if found {
 		calleeType, dotRes, err := c.resolveTypeFnExpr(dotTok, target, b, memberSym, env)
 		if err != nil {
 			return nil, err
@@ -641,6 +718,10 @@ func (c *Checker) checkDirectDotCallWithExpected(callTok *tokens.Token, dotForm 
 	// 3a. Type function on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
+			if m.IsAssociated {
+				return nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+					nt.Def.Name.Value, memberSym.Value, nt.Def.Name.Value, memberSym.Value)
+			}
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
 			retType, err := c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value), boundSig, rest, expected, env)
@@ -658,6 +739,10 @@ func (c *Checker) checkDirectDotCallWithExpected(callTok *tokens.Token, dotForm 
 	}
 	if et, ok := recvType.(*ast.EnumType); ok {
 		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
+			if m.IsAssociated {
+				return nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+					et.Def.Name.Value, memberSym.Value, et.Def.Name.Value, memberSym.Value)
+			}
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
 			retType, err := c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", et.Def.Name.Value, memberSym.Value), boundSig, rest, expected, env)
@@ -677,6 +762,10 @@ func (c *Checker) checkDirectDotCallWithExpected(callTok *tokens.Token, dotForm 
 	// 3a-builtin. Built-in type function call (e.g. Vec: v.count, v.nth 0, v.assoc 0 1, v.conj 4).
 	if tag, ok := builtinMethodTypeTag(recvType); ok {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
+			if m.IsAssociated {
+				return nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+					tag, memberSym.Value, tag, memberSym.Value)
+			}
 			restArgTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
 			if err != nil {
 				return nil, err
@@ -755,6 +844,7 @@ func (c *Checker) checkDirectDotCallWithExpected(callTok *tokens.Token, dotForm 
 		Name:             memberSym.Value,
 		LiveProto:        env.LiveProtocol(pf.Protocol),
 		ProtoName:        pf.Protocol.Name.Value,
+		ProtoModuleKey:   pf.Protocol.ModuleKey,
 		BuiltinProto:     pf.Protocol.BuiltinKind(),
 	}
 	if impl != nil {

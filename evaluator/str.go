@@ -342,28 +342,41 @@ func strToBytesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return ast.NewBytesOwned([]byte(s)), nil
 }
 
+func strFromCodepointBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	cp, err := requireIntArg("from_codepoint", 0, args[0])
+	if err != nil {
+		return nil, err
+	}
+	if cp < 0 || cp > utf8.MaxRune || !utf8.ValidRune(rune(cp)) {
+		return ast.NoneValue(), nil
+	}
+	return ast.SomeValue(strNode(string(rune(cp)))), nil
+}
+
 func builtinStrHandlers() *ast.BuiltinStrHandlers {
 	return &ast.BuiltinStrHandlers{
-		Count:      strCountBuiltin,
-		StartsWith: strStartsWithBuiltin,
-		EndsWith:   strEndsWithBuiltin,
-		Includes:   strIncludesBuiltin,
-		Trim:       strTrimBuiltin,
-		TrimPrefix: strTrimPrefixBuiltin,
-		TrimSuffix: strTrimSuffixBuiltin,
-		Replace:    strReplaceBuiltin,
-		Split:      strSplitBuiltin,
-		SplitOnce:  strSplitOnceBuiltin,
-		SplitLines: strSplitLinesBuiltin,
-		Subs:       strSubsBuiltin,
-		UpperCase:  strUpperCaseBuiltin,
-		LowerCase:  strLowerCaseBuiltin,
-		ParseInt:   strParseIntBuiltin,
-		Concat:     strConcatBuiltin,
-		Blank:      strBlankBuiltin,
-		IndexOf:    strIndexOfBuiltin,
-		Join:       strJoinBuiltin,
-		Reverse:    strReverseBuiltin,
-		ToBytes:    strToBytesBuiltin,
+		Count:         strCountBuiltin,
+		StartsWith:    strStartsWithBuiltin,
+		EndsWith:      strEndsWithBuiltin,
+		Includes:      strIncludesBuiltin,
+		Trim:          strTrimBuiltin,
+		TrimPrefix:    strTrimPrefixBuiltin,
+		TrimSuffix:    strTrimSuffixBuiltin,
+		Replace:       strReplaceBuiltin,
+		Split:         strSplitBuiltin,
+		SplitOnce:     strSplitOnceBuiltin,
+		SplitLines:    strSplitLinesBuiltin,
+		Subs:          strSubsBuiltin,
+		UpperCase:     strUpperCaseBuiltin,
+		LowerCase:     strLowerCaseBuiltin,
+		ParseInt:      strParseIntBuiltin,
+		ParseFloat:    strParseFloatBuiltin,
+		Concat:        strConcatBuiltin,
+		Blank:         strBlankBuiltin,
+		IndexOf:       strIndexOfBuiltin,
+		Join:          strJoinBuiltin,
+		Reverse:       strReverseBuiltin,
+		ToBytes:       strToBytesBuiltin,
+		FromCodepoint: strFromCodepointBuiltin,
 	}
 }

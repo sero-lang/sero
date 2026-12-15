@@ -21,12 +21,16 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "List", true
 	case *ast.VecType, *ast.VecLiteralType:
 		return "Vec", true
+	case *ast.MapType:
+		return "Map", true
 	case *ast.StrType:
 		return "Str", true
 	case *ast.BytesType:
 		return "Bytes", true
 	case *ast.IntType:
 		return "Int", true
+	case *ast.FloatType:
+		return "Float", true
 	case *ast.BoolType:
 		return "Bool", true
 	case *ast.SymbolType:
@@ -41,6 +45,8 @@ func builtinMethodTypeTagRec(t ast.TypeAsserter, seen map[*ast.Union]bool) (stri
 		return "Task", true
 	case *ast.ChanType:
 		return "Chan", true
+	case *ast.AtomType:
+		return "Atom", true
 	case *ast.NominalType:
 		if v.Def == ast.Utf8ErrorDef {
 			return "Utf8Error", true
@@ -141,6 +147,79 @@ func (c *Checker) instantiateBuiltinMethodForReceiver(callTok *tokens.Token, sig
 	if containsAnyFreshVar(instRet, freshVars) {
 		instRet = resolveUnboundEmptyReturn(instRet, freshVars, emptyVars, false)
 	}
+
+	var instConstraints []*ast.TypeConstraint
+	for _, cs := range inst.Constraints {
+		instCS := ast.SubstituteConstraint(cs, cleanSubst)
+		allConcrete := true
+		for _, a := range instCS.Args {
+			if ast.ContainsTypeVar(a) {
+				allConcrete = false
+				break
+			}
+		}
+		if allConcrete {
+			if proto := resolveProtocolInEnv(instCS, env); proto != nil {
+				if err := checkConcreteConstraint(proto, instCS.Args, env); err != nil {
+					return nil, typeErr(callTok, "%v", err)
+				}
+				continue
+			}
+		}
+		instConstraints = append(instConstraints, instCS)
+	}
+
+	return &ast.FnType{
+		Token:       inst.Token,
+		TypeParams:  remaining,
+		Constraints: instConstraints,
+		Args:        instArgs,
+		ReturnType:  instRet,
+	}, nil
+}
+
+// instantiateBuiltinAssociatedMethodForType specializes a built-in associated method
+// (e.g. `Map.empty : (Fn [] (Map k v))` or `Map.from : (Fn [(Vec [k v])] (Map k v) where (Hash k))`)
+// against a concrete parameterized target type (e.g. `(Map Str Int)`), unifying targetType
+// with sig.ReturnType and discharging any constraints that become concrete.
+func (c *Checker) instantiateBuiltinAssociatedMethodForType(callTok *tokens.Token, sig *ast.FnType, targetType ast.TypeAsserter, env *TypeEnv) (*ast.FnType, error) {
+	if sig == nil || !sig.IsGeneric() {
+		return sig, nil
+	}
+	inst, freshVars := c.InstantiateFnType(sig)
+	origNames := make(map[string]string, len(sig.TypeParams))
+	for i, orig := range sig.TypeParams {
+		if i < len(inst.TypeParams) {
+			origNames[inst.TypeParams[i]] = orig
+		}
+	}
+
+	subst := make(map[string]ast.TypeAsserter, len(freshVars))
+	emptyVars := make(map[string]bool)
+	if err := c.unify(inst.ReturnType, targetType, subst, freshVars, emptyVars, env); err != nil {
+		return sig, nil
+	}
+	resolveSubstTransitive(subst)
+
+	cleanSubst := make(map[string]ast.TypeAsserter, len(subst)+len(freshVars))
+	for k, v := range subst {
+		cleanSubst[k] = v
+	}
+	var remaining []string
+	for _, fv := range inst.TypeParams {
+		if _, bound := subst[fv]; bound {
+			continue
+		}
+		orig := origNames[fv]
+		cleanSubst[fv] = &ast.TypeVar{Token: sig.Token, Name: orig}
+		remaining = append(remaining, orig)
+	}
+
+	instArgs := make([]ast.TypeAsserter, len(inst.Args))
+	for i, a := range inst.Args {
+		instArgs[i] = ast.SubstituteType(a, cleanSubst)
+	}
+	instRet := ast.SubstituteType(inst.ReturnType, cleanSubst)
 
 	var instConstraints []*ast.TypeConstraint
 	for _, cs := range inst.Constraints {

@@ -48,7 +48,18 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 		}
 		return fmt.Sprintf("[%s]", strings.Join(elems, " "))
 	case *MapType:
-		return fmt.Sprintf("(Map %s %s)", typeNameRec(v.KeyType, seen), typeNameRec(v.ValueType, seen))
+		if v.KeyType == nil && v.ValueType == nil {
+			return "Map"
+		}
+		kName := "_"
+		if v.KeyType != nil {
+			kName = typeNameRec(v.KeyType, seen)
+		}
+		vName := "_"
+		if v.ValueType != nil {
+			vName = typeNameRec(v.ValueType, seen)
+		}
+		return fmt.Sprintf("(Map %s %s)", kName, vName)
 	case *ScopeType:
 		if v.ErrorType == nil {
 			return "Scope"
@@ -69,6 +80,11 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 			return "SelectCase"
 		}
 		return fmt.Sprintf("(SelectCase %s)", typeNameRec(v.ResultType, seen))
+	case *AtomType:
+		if v.ElementType == nil {
+			return "Atom"
+		}
+		return fmt.Sprintf("(Atom %s)", typeNameRec(v.ElementType, seen))
 	case *StructType:
 		if v.Entries == nil {
 			return "Struct"
@@ -170,6 +186,8 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 	switch v := t.(type) {
 	case *IntType:
 		return "Int"
+	case *FloatType:
+		return "Float"
 	case *StrType:
 		return "Str"
 	case *BytesType:
@@ -235,7 +253,15 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 		}
 		return "[" + strings.Join(parts, " ") + "]"
 	case *MapType:
-		return "(Map " + typeKeyRec(v.KeyType, seen) + " " + typeKeyRec(v.ValueType, seen) + ")"
+		kKey := "_"
+		if v.KeyType != nil {
+			kKey = typeKeyRec(v.KeyType, seen)
+		}
+		vKey := "_"
+		if v.ValueType != nil {
+			vKey = typeKeyRec(v.ValueType, seen)
+		}
+		return "(Map " + kKey + " " + vKey + ")"
 	case *ScopeType:
 		if v.ErrorType == nil {
 			return "Scope"
@@ -256,6 +282,11 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 			return "SelectCase"
 		}
 		return "(SelectCase " + typeKeyRec(v.ResultType, seen) + ")"
+	case *AtomType:
+		if v.ElementType == nil {
+			return "Atom"
+		}
+		return "(Atom " + typeKeyRec(v.ElementType, seen) + ")"
 	case *StructType:
 		if v.Entries == nil {
 			return "Struct"
@@ -355,6 +386,8 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Fn", false
 	case *Number:
 		return "Int", true
+	case *Float:
+		return "Float", true
 	case *String:
 		return "Str", true
 	case *Bytes:
@@ -373,6 +406,8 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Vec", false
 	case *Struct:
 		return "Struct", false
+	case *Map:
+		return "Map", false
 	case *ScopeValue:
 		return "Scope", false
 	case *TaskValue:
@@ -381,6 +416,8 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "Chan", false
 	case *SelectCaseValue:
 		return "SelectCase", false
+	case *AtomValue:
+		return "Atom", false
 	case *Fn, *BuiltIn, *ProtocolFn, *PartialFn:
 		return "Fn", false
 	default:
@@ -394,6 +431,8 @@ func ExactTagForType(t TypeAsserter) (string, bool) {
 	switch v := t.(type) {
 	case *IntType:
 		return "Int", true
+	case *FloatType:
+		return "Float", true
 	case *StrType:
 		return "Str", true
 	case *BytesType:
@@ -453,7 +492,7 @@ func TypeSpecificity(t TypeAsserter) int {
 			return 85
 		}
 		return 95
-	case *IntType, *StrType, *BytesType, *BoolType, *NilType, *SymbolType, *KeywordType:
+	case *IntType, *FloatType, *StrType, *BytesType, *BoolType, *NilType, *SymbolType, *KeywordType:
 		return 80
 	case *VecLiteralType:
 		return 75

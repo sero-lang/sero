@@ -72,12 +72,20 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	toStrProto := ast.NewBuiltinToStrProtocol(builtinToStrHandlers())
 	env.Set("ToStr", toStrProto)
 	env.RegisterProtocol(toStrProto)
+	ordProto := ast.NewBuiltinOrdProtocol(eqProto, builtinOrdHandlers())
+	env.Set("Ord", ordProto)
+	env.RegisterProtocol(ordProto)
+	hashProto := ast.NewBuiltinHashProtocol(eqProto, builtinHashHandlers())
+	env.Set("Hash", hashProto)
+	env.RegisterProtocol(hashProto)
 	env.RegisterBuiltinMethods("List", ast.NewBuiltinListMethods(builtinListHandlers()))
-	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(builtinVecHandlers()))
+	env.RegisterBuiltinMethods("Vec", ast.NewBuiltinVecMethods(ordProto, builtinVecHandlers()))
+	env.RegisterBuiltinMethods("Map", ast.NewBuiltinMapMethods(hashProto, builtinMapHandlers()))
 	env.RegisterBuiltinMethods("Str", ast.NewBuiltinStrMethods(builtinStrHandlers()))
 	env.RegisterBuiltinMethods("Bytes", ast.NewBuiltinBytesMethods(builtinBytesHandlers()))
 	env.RegisterBuiltinMethods("Utf8Error", ast.NewBuiltinUtf8ErrorMethods(builtinUtf8ErrorHandlers()))
 	env.RegisterBuiltinMethods("Int", ast.NewBuiltinIntMethods(builtinIntHandlers()))
+	env.RegisterBuiltinMethods("Float", ast.NewBuiltinFloatMethods(builtinFloatHandlers()))
 	env.RegisterBuiltinMethods("Bool", ast.NewBuiltinBoolMethods(builtinBoolHandlers()))
 	env.RegisterBuiltinMethods("Symbol", ast.NewBuiltinSymbolMethods(builtinSymbolHandlers()))
 	env.RegisterBuiltinMethods("Keyword", ast.NewBuiltinKeywordMethods(builtinKeywordHandlers()))
@@ -87,6 +95,7 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.RegisterBuiltinMethods("Scope", ast.NewBuiltinScopeMethods(builtinScopeHandlers()))
 	env.RegisterBuiltinMethods("Task", ast.NewBuiltinTaskMethods(builtinTaskHandlers()))
 	env.RegisterBuiltinMethods("Chan", ast.NewBuiltinChanMethods(builtinChanHandlers()))
+	env.RegisterBuiltinMethods("Atom", ast.NewBuiltinAtomMethods(builtinAtomHandlers()))
 
 	env.Set("=", &ast.BuiltIn{
 		Token:     &tokens.Token{Type: "builtin", Literal: "="},
@@ -131,6 +140,14 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 				&ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AIntType},
 			},
 			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
+		},
+	})
+	env.Set("hash_combine", &ast.BuiltIn{
+		Token:     &tokens.Token{Type: "builtin", Literal: "hash_combine"},
+		EnvEvalFn: hashCombineBuiltin,
+		Type: &ast.FnType{
+			Args:       []ast.TypeAsserter{ast.AIntType, ast.AIntType},
+			ReturnType: ast.AIntType,
 		},
 	})
 	return env, nil

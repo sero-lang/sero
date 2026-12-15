@@ -9,6 +9,7 @@ Everything on this page is **available automatically in every `.sr` file and the
 | `+` | `(Fn [..Int] Int)` | Variadic integer addition (`+ 1 2 3`) |
 | `=` | `(Fn [a a ..a] Bool where (Eq a))` | Variadic (2+) structural equality via `Eq.=` |
 | `bytes` | `(Fn [(Vec Int)] (Result Bytes Str))` | Construct `Bytes` from integer byte values (`0..255`) |
+| `hash_combine` | `(Fn [Int Int] Int)` | Mix two hash values (for manual `Hash` impls) |
 | `source_loc` | `(Fn [Expr] {:line Int :col Int})` | Source `{:line :col}` of an AST node (for macros) |
 | `gensym` | `(Fn [Str] Symbol)` | Unique lowercase symbol for macro hygiene |
 
@@ -19,21 +20,23 @@ Everything on this page is **available automatically in every `.sr` file and the
 | `cond` | Multi-way `Bool` conditional with optional `else` |
 | `and` / `or` | Variadic, short-circuiting logical ops over strict `Bool` |
 | `->` / `->>` | Thread-first (`.fn`, `:key`, fn) and thread-last pipelines |
-| `derive` | Generate `Eq` and/or `ToStr` impls (`derive [Eq ToStr]`) |
+| `derive` | Generate `Eq`, `Hash`, `Ord`, and/or `ToStr` impls (`derive [Eq Hash Ord ToStr]`) |
 | `format` | Compile-time `{}` string interpolation via `ToStr` (`{{`/`}}` escapes) |
 | `try` | Short-circuiting `Result` bindings (`try [x expr ...] body`) |
 
 ## Built-in & Prelude Protocols
 
-| Protocol | Method | Pre-implemented For |
+| Protocol | Methods | Pre-implemented For |
 |---|---|---|
-| `Eq [a]` | `= [a a] Bool` | `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, unnamed `Struct`, `Option`, `Result`, `Utf8Error`, `Expr`, `Eq`-only `Union`s; opt in on nominal types via `impl Eq` or `derive [Eq]` |
-| `ToStr [a]` | `to_str [a] Str` | Same built-ins as `Eq` (`Str.to_str` is identity/unquoted); opt in via `impl ToStr` or `derive [ToStr]` |
-| `Empty [a]` | `empty? [a] Bool` | `(List a)`, `(Vec a)`, `Str`, `Bytes`, unnamed `Struct` |
+| `Eq [a]` | `= [a a] Bool` | `Int`, `Float` (IEEE 754: `NaN = NaN` is `false`), `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, `(Map k v)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `Expr`, `Eq`-only `Union`s; opt in via `impl Eq` or `derive [Eq]` |
+| `Ord [a]` *(where `Eq a`)* | `cmp [a a] Ordering`, defaulted `<`, `<=`, `>`, `>=` (`[a a] Bool`), `min`, `max` (`[a a] a`) | `Int`, `Float` (total order: `NaN < -Inf`, `NaN.cmp NaN = Equal`), `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `Expr`, `Ord`-only `Union`s; opt in via `impl Ord` or `derive [Ord]` |
+| `Hash [a]` *(where `Eq a`)* | `hash [a] Int` | `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `Hash`-only `Union`s (not `Float` or `Map`); opt in via `impl Hash` or `derive [Hash]` |
+| `ToStr [a]` | `to_str [a] Str` | All built-ins above plus `Map` (`Map{...}` sorted display) and `ToStr`-only `Union`s (`Str.to_str` is identity/unquoted); opt in via `impl ToStr` or `derive [ToStr]` |
+| `Empty [a]` | `empty? [a] Bool` | `(List a)`, `(Vec a)`, `(Map k v)`, `Str`, `Bytes`, unnamed `Struct` |
 
-## `Option` & `Result`
+## `Option`, `Result` & `Ordering`
 
-Prelude enums: `enum Option [a]` (`None`, `Some a`) and `enum Result [t e]` (`Ok t`, `Error e`).
+Prelude enums: `enum Option [a]` (`None`, `Some a`), `enum Result [t e]` (`Ok t`, `Error e`), and `enum Ordering` (`Less`, `Equal`, `Greater`).
 
 | Type Function | Signature | Behavior |
 |---|---|---|
@@ -48,14 +51,20 @@ Prelude enums: `enum Option [a]` (`None`, `Some a`) and `enum Result [t e]` (`Ok
 | `Result.and_then` | `[(Result t e) (Fn [t] (Result u e))] (Result u e)` | Chain fallible step |
 | `Result.map_err` | `[(Result t e) (Fn [e] f)] (Result t f)` | Transform `Error` value |
 
-## `Int` & `Bool`
+## `Int`, `Float` & `Bool`
 
 | Type Function | Signature | Behavior |
 |---|---|---|
 | `Int.+` / `-` / `*` | `[Int Int] Int` | Binary addition, subtraction, multiplication |
 | `Int.quot` / `rem` / `mod` | `[Int Int] (Option Int)` | Truncating division, remainder, divisor-sign mod (`None` on `/ 0`) |
-| `Int.<` / `<=` / `>` / `>=` | `[Int Int] Bool` | Ordering comparisons |
+| `Int.<` / `<=` / `>` / `>=` | `[Int Int] Bool` | Ordering comparisons (also implements `Ord`) |
 | `Int.abs` / `neg` | `[Int] Int` | Absolute value and negation |
+| `Int.to_float` | `[Int] Float` | Convert `Int` to IEEE 754 `Float` |
+| `Float.+` / `-` / `*` / `/` | `[Float Float] Float` | IEEE 754 arithmetic (`/` produces `±Inf` / `NaN` on `0.0`) |
+| `Float.abs` / `neg` | `[Float] Float` | Absolute value and negation |
+| `Float.floor` / `ceil` / `round` | `[Float] Float` | Rounding to nearest integral `Float` |
+| `Float.nan?` / `inf?` | `[Float] Bool` | IEEE `NaN` / `±Inf` predicates |
+| `Float.to_int` | `[Float] (Option Int)` | Truncate toward zero (`None` on `NaN`, `±Inf`, or out-of-range) |
 | `Bool.not` | `[Bool] Bool` | Logical negation |
 
 ## `Str`
@@ -76,7 +85,8 @@ All indices and `.count` operate on **Unicode runes**.
 | `index_of` | `[Str Str] (Option Int)` | First rune index (`None` if absent) |
 | `join` | `[Str (Vec Str)] Str` | Join vector with receiver separator (`",".join xs`) |
 | `reverse` | `[Str] Str` | Rune-safe reversal |
-| `parse_int` | `[Str] (Option Int)` | Strict base-10 integer parse |
+| `parse_int` / `parse_float` | `[Str] (Option Int)` / `[Str] (Option Float)` | Strict base-10 `Int` or finite IEEE `Float` parse |
+| `Str.from_codepoint` | `[Int] (Option Str)` | Associated function: single-rune string from Unicode scalar (`None` on surrogate / out-of-range) |
 | `to_bytes` | `[Str] Bytes` | UTF-8 byte sequence |
 
 ## `Bytes` & `Utf8Error`
@@ -112,7 +122,30 @@ Both are immutable. `Vec.conj` **appends** (and `peek`/`pop` work on the end); `
 | `reduce` | `[(Vec a) b (Fn [b a] b)] b` | `[(List a) b (Fn [b a] b)] b` | Left fold (`xs.reduce init f`) |
 | `each` | `[(Vec a) (Fn [a] Nil)] Nil` | `[(List a) (Fn [a] Nil)] Nil` | Eager side-effecting iteration |
 | `assoc` / `subvec` | `[(Vec a) Int a] (Option (Vec a))` / `[(Vec a) Int Int] (Option (Vec a))` | — | Update index / half-open slice (`Vec` only) |
+| `sort` / `sort_by` | `[(Vec a)] (Vec a) where (Ord a)` / `[(Vec a) (Fn [a a] Ordering)] (Vec a)` | — | Immutable stable sort (`Vec` only) |
 | `to_list` / `to_vec` | `[(Vec a)] (List a)` | `[(List a)] (Vec a)` | Convert between `Vec` and `List` |
+
+## `Map`
+
+`(Map k v)` is an immutable hash-bucketed map. Keys must satisfy `Hash k` (which implies `Eq k`). Iteration order (`entries`/`keys`/`values`) is unspecified.
+
+| Type Function | Signature | Behavior |
+|---|---|---|
+| `Map.empty` | `[] (Map k v) where (Hash k)` | Associated constructor: empty map (also `((Map Str Int).empty)`) |
+| `Map.from` | `[(Vec [k v])] (Map k v) where (Hash k)` | Associated constructor from `[k v]` pairs (last duplicate key wins) |
+| `get` | `[(Map k v) k] (Option v) where (Hash k)` | Look up value by key |
+| `has?` | `[(Map k v) k] Bool where (Hash k)` | Key membership check |
+| `assoc` | `[(Map k v) k v] (Map k v) where (Hash k)` | Return updated map with `k -> v` |
+| `dissoc` | `[(Map k v) k] (Map k v) where (Hash k)` | Return updated map without `k` |
+| `entries` / `keys` / `values` | `[(Map k v)] (Vec [k v])` / `(Vec k)` / `(Vec v)` | Snapshot of pairs / keys / values (unspecified order) |
+| `count` | `[(Map k v)] Int` | Entry count |
+| `merge` | `[(Map k v) (Map k v)] (Map k v) where (Hash k)` | Merge two maps (right-hand map wins on key conflict) |
+
+```clojure
+let m (Map.from [["a" 1] ["b" 2]])
+let m2 (m.assoc "c" 3)
+[ (m2.count) (m2.get "b") (m2.has? "z") ] ; => [ 3 (Some 2) false ]
+```
 
 ## `Symbol`, `Keyword` & `Struct`
 

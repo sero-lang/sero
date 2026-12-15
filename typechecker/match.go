@@ -472,6 +472,9 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 	case *ast.Number:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AIntType, targetType)
 		return patternMatchInfo{bindings: b}, err
+	case *ast.Float:
+		b, err := checkLiteralPattern(p.GetToken(), ast.AFloatType, targetType)
+		return patternMatchInfo{bindings: b}, err
 	case *ast.String:
 		b, err := checkLiteralPattern(p.GetToken(), ast.AStrType, targetType)
 		return patternMatchInfo{bindings: b}, err

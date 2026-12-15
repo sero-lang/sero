@@ -265,7 +265,7 @@ func TestGenericsHelpersAndCyclicUnionSubstitute(t *testing.T) {
 func TestBuiltinVecMethodsAndStripReceiverFnType(t *testing.T) {
 	ConnectCircularReferences()
 
-	methods := NewBuiltinVecMethods(nil)
+	methods := NewBuiltinVecMethods(nil, nil)
 	require.Contains(t, methods, "count")
 	require.Contains(t, methods, "nth")
 	require.Contains(t, methods, "assoc")

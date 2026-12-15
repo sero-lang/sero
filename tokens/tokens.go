@@ -2,6 +2,7 @@ package tokens
 
 const (
 	INT         = "INT"
+	FLOAT       = "FLOAT"
 	STRING      = "STRING"
 	TRUE        = "true"
 	FALSE       = "false"

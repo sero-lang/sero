@@ -21,6 +21,14 @@
 //   - A ',' directly between two digits is a digit-grouping separator and is
 //     stripped (1,000 → 1000, [1,2,3] → [123]).
 //
+// # Numbers
+//
+// Decimal integers and IEEE 754 floats (with optional leading `-` directly before
+// a digit, `,` digit grouping inside integer parts, required digits on both sides
+// of `.`, and scientific notation like `1e5`, `-1.5E-3`) produce INT and FLOAT
+// tokens. Bare `-` remains a valid symbol (e.g. `Int.-`), while `-<digit>` is
+// reserved for negative numeric literals.
+//
 // # Comments & Doc Comments
 //
 // ';' starts a line comment outside string literals, running to end of line

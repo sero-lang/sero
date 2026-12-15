@@ -16,8 +16,8 @@ func collectProtocolFnsForType(recvType ast.TypeAsserter, methodName string, env
 		if pf == nil {
 			return
 		}
-		if kind := pf.Protocol.BuiltinKind(); kind != "" {
-			if dst := env.BuiltinProtocol(kind); dst != nil {
+		if pf.Protocol != nil {
+			if dst := env.ProtocolByIdentity(pf.Protocol); dst != nil {
 				ast.MergeBuiltinProtocolImpls(dst, pf.Protocol)
 				if mapped, ok := dst.Fns[pf.Name]; ok {
 					pf = mapped

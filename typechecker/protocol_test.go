@@ -184,4 +184,56 @@ x.show
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "does not implement function 'show' (protocol Printable)")
 	})
+
+	t.Run("existential protocol struct fields require explicit initialization", func(t *testing.T) {
+		missingField := `
+protocol Reader [r]
+    anno read [r] Str
+
+struct Request {:path Str :body Reader}
+Request {:path "/"}
+`
+		_, err := checkCode(t, missingField)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "missing required field :body (type Reader has no default value)")
+
+		validInit := `
+protocol Reader [r]
+    anno read [r] Str
+
+impl Reader Str
+    defn read [s]
+        s
+
+struct Request {:path Str :body Reader}
+let r (Request {:path "/" :body "hello"})
+(r :body).read
+`
+		typ, err := checkCode(t, validInit)
+		require.NoError(t, err)
+		assert.Equal(t, "Str", ast.TypeName(typ))
+	})
+
+	t.Run("default protocol methods validate body types and missing anno", func(t *testing.T) {
+		badRet := `
+protocol Show [a]
+    anno show [a] Str
+    anno shout [a] Str
+    defn shout [x]
+        42
+`
+		_, err := checkCode(t, badRet)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "protocol Show.shout: return type mismatch: expected Str, got Int")
+
+		missingAnno := `
+protocol Show [a]
+    anno show [a] Str
+    defn shout [x]
+        "hi"
+`
+		_, err = checkCode(t, missingAnno)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "default method 'shout' must follow its 'anno' declaration")
+	})
 }

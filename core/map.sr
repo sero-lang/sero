@@ -1,0 +1,3 @@
+impl Empty (Map k v)
+    defn empty? [m]
+        = (m.count) 0

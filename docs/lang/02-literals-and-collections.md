@@ -4,7 +4,8 @@ All values in Sero are **immutable**. Operations on collections, strings, bytes,
 
 | Literal | Example | Type |
 |---|---|---|
-| Integer | `0`, `42`, `1,000` | `Int` |
+| Integer | `0`, `-5`, `42`, `1,000` | `Int` |
+| Float | `0.5`, `-3.14`, `1e5`, `-1.5e-3` | `Float` |
 | String | `"hello"`, `"a\nb"` (`\n`, `\t`, `\r`, `\"`, `\\`, raw multi-line) | `Str` |
 | Bytes | `"hi".to_bytes`, `bytes [72 105]` | `Bytes` |
 | Boolean | `true`, `false` | `Bool` |
@@ -13,6 +14,7 @@ All values in Sero are **immutable**. Operations on collections, strings, bytes,
 | Keyword | `:id`, `:username` | `Keyword` |
 | Vector | `[1 2 3]` | `(Vec T)` or tuple `[T1 T2]` |
 | List | `'(1 2 3)`, `(list 1 2 3)` | `(List T)` |
+| Map | `Map.from [["a" 1]]`, `((Map Str Int).empty)` | `(Map K V)` |
 | Struct | `{:name "alice" :age 30}` | `{:name Str :age Int}` / `Struct` |
 
 ## Strings & `format`
@@ -78,13 +80,26 @@ xs.reduce 0 +                ; => 60
 xs.to_vec                    ; => [ 10 20 30 ]
 ```
 
-## Integers, Booleans & Unnamed Structs
+## Maps (`Map`)
 
-Top-level `+` adds any number of `Int`s (`+ 1 2 3`) and `=` compares 2+ `Eq` values (`= 1 1 1`). Other arithmetic, ordering, and boolean negation live as type functions:
+Maps (`(Map K V)`) are immutable hash-bucketed key/value collections requiring `Hash K` (which implies `Eq K`). Construct them with `Map.empty`, `((Map K V).empty)`, or `Map.from`:
 
 ```clojure
-10.- 3                       ; => 7  (also +, *, <, <=, >, >=, abs, neg)
+let m (Map.from [["a" 1] ["b" 2]])
+let m2 (m.assoc "c" 3)
+let m3 (m2.dissoc "a")
+[ (m.count) (m2.get "c") (m3.has? "a") ] ; => [ 2 (Some 3) false ]
+```
+
+## Numbers (`Int`, `Float`), Booleans & Unnamed Structs
+
+Top-level `+` adds any number of `Int`s (`+ 1 2 3`) and `=` compares 2+ `Eq` values (`= 1 1 1`). Float literals require digits on both sides of `.` (`0.5`, `3.0`) or scientific notation (`1e5`, `-1.5e-3`). Other arithmetic, ordering (`Ord`), and boolean negation live as type/protocol functions:
+
+```clojure
+10.- 3                       ; => 7  (also +, *, <, <=, >, >=, abs, neg, to_float)
 10.quot 3                    ; => (Some 3) — None on divide-by-zero (also rem, mod)
+(3.5./ 2.0).to_int           ; => (Some 1) (None on NaN / Inf / out-of-range)
+"3.14".parse_float           ; => (Some 3.14)
 true.not                     ; => false
 {:b "x" :a 1}.entries        ; => ( [ :a 1 ] [ :b "x" ] ) (sorted by key)
 ```

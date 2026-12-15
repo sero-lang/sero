@@ -343,7 +343,7 @@ func (c *aliasRecCtx) withGuarded() *aliasRecCtx {
 }
 
 func isUninstantiatedBuiltinGeneric(t ast.TypeAsserter) bool {
-	return t == ast.AScopeType || t == ast.ATaskType || t == ast.AChanType || t == ast.ASelectCaseType
+	return t == ast.AScopeType || t == ast.ATaskType || t == ast.AChanType || t == ast.ASelectCaseType || t == ast.AAtomType
 }
 
 func instantiateBuiltinGenericType(tok *tokens.Token, ctor ast.TypeAsserter, typeName ast.Node, rest *ast.List, env *TypeEnv, rec *aliasRecCtx) (ast.TypeAsserter, error) {
@@ -363,6 +363,8 @@ func instantiateBuiltinGenericType(tok *tokens.Token, ctor ast.TypeAsserter, typ
 		return &ast.ChanType{Token: tok, ElementType: argType}, nil
 	case ast.ASelectCaseType:
 		return &ast.SelectCaseType{Token: tok, ResultType: argType}, nil
+	case ast.AAtomType:
+		return &ast.AtomType{Token: tok, ElementType: argType}, nil
 	default:
 		return nil, typeErr(tok, "type %s does not take type arguments", ast.TypeName(ctor))
 	}

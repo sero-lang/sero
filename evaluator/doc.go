@@ -40,26 +40,33 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      dot selectors, type function impls, partial functions, ResolvedDots fast-path dispatch
-//	builtin.go       LoadBuiltins: Eq ToStr = + source_loc gensym bytes and built-in methods
+//	builtin.go       LoadBuiltins: Eq Ord Hash ToStr = + hash_combine source_loc gensym bytes and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
+//	ord.go           Go handlers for the built-in Ord protocol (`cmp` + defaulted `<`/`<=`/`>`/`>=`/`min`/`max`)
+//	hash.go          Go handlers for the built-in Hash protocol (per-process random-seeded maphash) and `hash_combine`
 //	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader
 //	list.go          Go handlers for built-in List messages (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec, map, filter, reduce, each)
-//	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each)
-//	str.go           Go handlers for built-in Str messages (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, to_bytes, ...)
+//	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each, sort, sort_by)
+//	map.go           Go handlers for built-in immutable Map functions (empty, from, get, has?, assoc, dissoc, entries, keys, values, count, merge)
+//	str.go           Go handlers for built-in Str messages & associated fns (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, parse_int, parse_float, from_codepoint, to_bytes, ...)
 //	bytes.go         Go handlers for built-in Bytes messages (count, nth, slice, concat, index_of, to_utf8, to_utf8_lossy), bytes constructor, and Utf8Error.message
-//	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg)
+//	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg, to_float)
+//	float.go         Go handlers for built-in Float messages (+, -, *, /, abs, neg, floor, ceil, round, nan?, inf?, to_int)
 //	bool.go          Go handlers for built-in Bool messages (not)
 //	symbol_keyword.go Go handlers for built-in Symbol and Keyword messages (name)
 //	struct_methods.go Go handlers for built-in unnamed Struct messages (entries, count) and Struct constructor from pairs
 //	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or, map, and_then, ok_or) and Result (ok?, error?, unwrap_or, map, and_then, map_err) messages
 //	cmd.go           Native module preloader for core/cmd (concurrent OS-pipe __cmd_exec / __cmd_exec_stream primitives, Bytes stdio, pipefail + SIGPIPE handling)
-//	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally)
+//	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally, panic isolation & ExitSignal drain)
 //	conc_chan.go     Safe non-panicking typed channel runtime (chan, Chan.send/recv/close, cancellation-aware sleep)
+//	conc_atom.go     Lock-free atomic reference runtime (atom, Atom.deref/reset/swap via atomic.Pointer CAS)
 //	conc_select.go   Cancellation-aware select runtime (on_recv, on_send, on_after, select_run via reflect.Select)
 //	conc_preload.go  Native module preloader and type exports for core/conc
+//	crypto.go        Native module preloader for core/crypto (__crypto_random_bytes, __crypto_sha256, __crypto_sha1, __crypto_hmac_sha256, __crypto_constant_time_eq)
 //	fs.go            Native module preloader for core/fs (__fs_read_file, __fs_exists)
 //	io.go            Native module preloader for core/io (print, println, eprint, eprintln)
-//	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, exit)
+//	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, on_signal, exit)
 //	parse.go         Native module preloader for core/parser (__parser_parse)
+//	time.go          Native module preloader for core/time (UTC Instant, monotonic Mono, Duration formatting/parsing)
 package evaluator

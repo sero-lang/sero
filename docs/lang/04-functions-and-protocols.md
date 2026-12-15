@@ -62,12 +62,16 @@ let eq1 1.=                  ; (Fn [Int] Bool)
 
 ## Type Functions (`impl Type`)
 
-Attach functions directly to any nominal `struct`, `type`, or `enum` (concrete or generic). Each function needs `anno` + `defn` with the target type at argument 0.
+Attach receiver functions or associated (receiver-less) constructors directly to any nominal `struct`, `type`, or `enum` (concrete or generic). Each function needs `anno` + `defn`: when parameter 0 is the target type, it can be called on a value (`u.greet "Hello"`) or qualified (`User.greet u "Hello"`); otherwise it is an **associated function** called only via `Type.fn` or `((Type Args...).fn)` (never on a value).
 
 ```clojure
 struct User {:name Str :age Int}
 
 impl User
+    anno new [Str Int] User
+    defn new [name age]
+        User {:name name :age age}
+
     anno label [User] Str
     defn label [u]
         format "{}({})" (u :name) (u :age)
@@ -76,7 +80,7 @@ impl User
     defn greet [u prefix]
         format "{}, {}" prefix (u.label)
 
-let u (User {:name "alice" :age 30})
+let u (User.new "alice" 30)
 let users [u]
 [(u.greet "Hello") (users.map User.label)]
 ; => [ "Hello, alice(30)" [ "alice(30)" ] ]
@@ -84,18 +88,18 @@ let users [u]
 
 ## Protocols (`protocol` & `impl Protocol Type`)
 
-`protocol` declares polymorphic signatures (primary dispatch type at argument 0). `impl Protocol Type` implements every declared method with `defn` (without repeating `anno`).
+`protocol` declares polymorphic signatures (primary dispatch type at argument 0), and may optionally include **default method implementations** (`defn` directly after an `anno` inside `protocol`). `impl Protocol Type` implements every required method with `defn` (without repeating `anno`) and inherits defaults unless overridden.
 
 ```clojure
 protocol Printable [a]
     anno show [a] Str
     anno describe [a Str] Str
+    defn describe [x prefix]
+        format "{}: {}" prefix (x.show)
 
 impl Printable Int
     defn show [n]
         n.to_str
-    defn describe [n prefix]
-        format "{}: Int({})" prefix n
 
 impl Printable Str
     defn show [s]
@@ -103,8 +107,8 @@ impl Printable Str
     defn describe [s prefix]
         format "{}: Str({})" prefix s
 
-[ (42.show) ("hi".describe "tag") ([1 2 3].map Printable.show) ]
-; => [ "42" "tag: Str(hi)" [ "1" "2" "3" ] ]
+[ (42.show) (42.describe "tag") ("hi".describe "tag") ([1 2 3].map Printable.show) ]
+; => [ "42" "tag: 42" "tag: Str(hi)" [ "1" "2" "3" ] ]
 ```
 
 Multi-parameter protocols dispatch on all positions referencing protocol type parameters:
@@ -170,9 +174,9 @@ anno double_val [a] a
 defn double_val [x]
     x.combine x
 
-protocol Ord [a]
+protocol Sortable [a]
     where (Eq a)
-    anno cmp [a a] Int
+    anno sort_key [a] Int
 
 [ (id 42) (double_val "ha") ] ; => [ 42 "haha" ]
 ```

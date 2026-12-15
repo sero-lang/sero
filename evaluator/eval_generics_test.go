@@ -188,20 +188,20 @@ let m (merge_and_show "v" 7)
 protocol Equatable [a]
     anno eq [a a] Bool
 
-protocol Ord [a]
+protocol Orderable [a]
     where (Equatable a)
-    anno cmp [a a] Int
+    anno rank [a a] Int
 
 impl Equatable Int
     defn eq [x y]
         = x y
 
-impl Ord Int
-    defn cmp [x y]
+impl Orderable Int
+    defn rank [x y]
         if (= x y) 0 1
 
 anno same_ord [a a] Bool
-    where (Ord a)
+    where (Orderable a)
 defn same_ord [x y]
     x.eq y
 

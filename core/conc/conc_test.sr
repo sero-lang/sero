@@ -1,11 +1,11 @@
 import core [derive]
 import core/cmd [$!]
 import core/conc [
-    Scope Task Chan SelectCase
+    Scope Task Chan Atom SelectCase
     SendError ChannelClosed
     TimeoutError TimedOut Failed
     scope spawn try_spawn spawn_ok ensure select
-    chan sleep
+    chan atom sleep
     settle all_or_errors first_ok race timeout retry pmap
 ]
 import core/testing [describe test all eq ok is_false is_none]
@@ -441,3 +441,31 @@ describe "core/conc"
                 eq doubled (Ok [2 4 6 8 10 12 14 16])
                 eq failed (Error "bad-four")
                 eq empty_res (Ok [])
+
+    describe "Atom shared concurrent state"
+        test "deref, reset, swap, and concurrent CAS updates"
+            let counter (atom 0)
+            let initial (counter.deref)
+            counter.reset 10
+            let after_reset (counter.deref)
+            let after_swap (counter.swap (fn [x] (+ x 5)))
+            let workers
+                scope
+                    let t1
+                        spawn_ok
+                            let _ (counter.swap (fn [x] (+ x 1)))
+                            let _ (counter.swap (fn [x] (+ x 1)))
+                            Nil
+                    let t2
+                        spawn_ok
+                            let _ (counter.swap (fn [x] (+ x 1)))
+                            let _ (counter.swap (fn [x] (+ x 1)))
+                            Nil
+                    let _ (t1.await)
+                    let _ (t2.await)
+                    Ok (counter.deref)
+            all
+                eq initial 0
+                eq after_reset 10
+                eq after_swap 15
+                eq workers (Ok 19)

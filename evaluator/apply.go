@@ -69,6 +69,11 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 				if fnVal, isFn := callee.(*ast.Fn); isFn && len(fnVal.NormArgs) == 0 && !fnVal.HasSpread {
 					return callFnOrBounce(fnVal, nil, el.GetToken(), env, tc, tail)
 				}
+				if bi, isBI := callee.(*ast.BuiltIn); isBI {
+					if ft, isFT := bi.Type.(*ast.FnType); isFT && len(ft.Args) == 0 {
+						return applyBuiltIn(bi, nil, el.GetToken(), env, tc)
+					}
+				}
 				return callee, nil
 			}
 			return applyDirectDotCall(el, params, env, module, tc, res, tail)

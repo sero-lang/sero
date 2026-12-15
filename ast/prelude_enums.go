@@ -12,17 +12,26 @@ import "github.com/sero-lang/sero/tokens"
 //	    Ok t
 //	    Error e
 //
+//	enum Ordering
+//	    Less
+//	    Equal
+//	    Greater
+//
 // Registered in NewEnvironment() and typechecker.NewTypeEnv() along with their
-// variant constructors (`None`, `Some`, `Ok`, `Error`) so builtins (`car`,
-// `Vec.get`, `Str.*`, `os/env`, ...) and user macros always have them in scope.
+// variant constructors (`None`, `Some`, `Ok`, `Error`, `Less`, `Equal`, `Greater`) so builtins
+// and user macros always have them in scope.
 var (
-	OptionDef *EnumDef
-	ResultDef *EnumDef
+	OptionDef   *EnumDef
+	ResultDef   *EnumDef
+	OrderingDef *EnumDef
 
-	optionNoneVariant  *EnumVariant
-	optionSomeVariant  *EnumVariant
-	resultOkVariant    *EnumVariant
-	resultErrorVariant *EnumVariant
+	optionNoneVariant      *EnumVariant
+	optionSomeVariant      *EnumVariant
+	resultOkVariant        *EnumVariant
+	resultErrorVariant     *EnumVariant
+	orderingLessVariant    *EnumVariant
+	orderingEqualVariant   *EnumVariant
+	orderingGreaterVariant *EnumVariant
 )
 
 func init() {
@@ -64,6 +73,27 @@ func init() {
 			"Error": resultErrorVariant,
 		},
 	}
+
+	ordTok := &tokens.Token{Type: "builtin", Literal: "Ordering"}
+	lessTok := &tokens.Token{Type: "builtin", Literal: "Less"}
+	equalTok := &tokens.Token{Type: "builtin", Literal: "Equal"}
+	greaterTok := &tokens.Token{Type: "builtin", Literal: "Greater"}
+
+	orderingLessVariant = &EnumVariant{Token: lessTok, Name: "Less"}
+	orderingEqualVariant = &EnumVariant{Token: equalTok, Name: "Equal"}
+	orderingGreaterVariant = &EnumVariant{Token: greaterTok, Name: "Greater"}
+	OrderingDef = &EnumDef{
+		Token:     ordTok,
+		Name:      &Symbol{Token: ordTok, Value: "Ordering", Type: ASymbolType},
+		PackageID: "core",
+		Variants:  []*EnumVariant{orderingLessVariant, orderingEqualVariant, orderingGreaterVariant},
+		VariantByName: map[string]*EnumVariant{
+			"Less":    orderingLessVariant,
+			"Equal":   orderingEqualVariant,
+			"Greater": orderingGreaterVariant,
+		},
+	}
+	OrderingDef.ZeroType = &EnumType{Token: ordTok, Def: OrderingDef}
 }
 
 // OptionOf constructs the static type `(Option elem)` (pass nil for `(Option _)`).
@@ -151,5 +181,53 @@ func ErrorConstructor() *EnumConstructor {
 		Def:     ResultDef,
 		Variant: resultErrorVariant,
 		Type:    ResultDef.VariantConstructorFnType(resultErrorVariant),
+	}
+}
+
+// OrderingType returns the concrete static EnumType `Ordering`.
+func OrderingType() *EnumType {
+	return OrderingDef.ZeroType
+}
+
+// LessValue returns a runtime `Less` *EnumValue of type `Ordering`.
+func LessValue() *EnumValue {
+	return &EnumValue{
+		Token:   orderingLessVariant.Token,
+		Def:     OrderingDef,
+		Variant: "Less",
+		Type:    OrderingDef.ZeroType,
+	}
+}
+
+// EqualValue returns a runtime `Equal` *EnumValue of type `Ordering`.
+func EqualValue() *EnumValue {
+	return &EnumValue{
+		Token:   orderingEqualVariant.Token,
+		Def:     OrderingDef,
+		Variant: "Equal",
+		Type:    OrderingDef.ZeroType,
+	}
+}
+
+// GreaterValue returns a runtime `Greater` *EnumValue of type `Ordering`.
+func GreaterValue() *EnumValue {
+	return &EnumValue{
+		Token:   orderingGreaterVariant.Token,
+		Def:     OrderingDef,
+		Variant: "Greater",
+		Type:    OrderingDef.ZeroType,
+	}
+}
+
+// OrderingFromCmp converts a standard three-way int comparison result (<0, 0, >0)
+// into the corresponding `Ordering` variant (`Less`, `Equal`, `Greater`).
+func OrderingFromCmp(c int) *EnumValue {
+	switch {
+	case c < 0:
+		return LessValue()
+	case c > 0:
+		return GreaterValue()
+	default:
+		return EqualValue()
 	}
 }

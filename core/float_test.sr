@@ -1,0 +1,87 @@
+import core [-> derive format]
+import core/testing [describe test all eq neq ok is_false is_none]
+
+describe "Float primitive & negative numeric literals"
+    test "negative Int and Float literals, scientific notation, and arithmetic"
+        let a -5
+        let b -1,000
+        let f1 3.14
+        let f2 -0.5
+        let f3 1e-2
+        let f4 -2.5E+2
+        all
+            eq a (0.- 5)
+            eq b (0.- 1000)
+            eq (-5.abs) 5
+            eq (-5.+ 12) 7
+            eq (f1.+ f2) 2.64
+            eq (f1.- f2) 3.64
+            eq (f2.* 4.0) -2.0
+            eq (10.0./ 4.0) 2.5
+            eq (f3.* 100.0) 1.0
+            eq f4 -250.0
+            eq (-3.7.abs) 3.7
+            eq (-3.7.neg) 3.7
+            eq (-3.7.floor) -4.0
+            eq (-3.7.ceil) -3.0
+            eq (2.5.round) 3.0
+            eq (-2.5.round) -3.0
+
+    test "IEEE 754 division, NaN/Inf predicates, safe to_int, and Str.parse_float"
+        let pos_inf (1.0./ 0.0)
+        let neg_inf (-1.0./ 0.0)
+        let nan_val (0.0./ 0.0)
+        all
+            ok (pos_inf.inf?)
+            ok (neg_inf.inf?)
+            is_false (pos_inf.nan?)
+            ok (nan_val.nan?)
+            is_false (nan_val.inf?)
+            is_false (3.14.nan?)
+            is_false (3.14.inf?)
+            is_false (= nan_val nan_val)
+            ok (= -0.0 0.0)
+            eq (3.9.to_int) (Some 3)
+            eq (-3.9.to_int) (Some -3)
+            is_none (nan_val.to_int)
+            is_none (pos_inf.to_int)
+            is_none (neg_inf.to_int)
+            is_none (1e25.to_int)
+            eq (42.to_float) 42.0
+            eq (-7.to_float) -7.0
+            eq ("3.25".parse_float) (Some 3.25)
+            eq ("-1.5e2".parse_float) (Some -150.0)
+            eq ("42".parse_float) (Some 42.0)
+            is_none ("".parse_float)
+            is_none ("1_000.0".parse_float)
+            is_none ("0x1p2".parse_float)
+            is_none ("abc".parse_float)
+
+    test "Go-style total Ord on Float handles NaN, +/-Inf, and Vec.sort safely"
+        let pos_inf (1.0./ 0.0)
+        let neg_inf (-1.0./ 0.0)
+        let nan_val (0.0./ 0.0)
+        let sorted ([3.5 pos_inf -1.0 nan_val neg_inf 0.0].sort)
+        let first_is_nan
+            match (sorted.first)
+                (Some f)
+                    f.nan?
+                None
+                    false
+        all
+            eq (nan_val.cmp nan_val) Equal
+            eq (nan_val.cmp neg_inf) Less
+            eq (neg_inf.cmp 0.0) Less
+            eq (0.0.cmp pos_inf) Less
+            ok (1.5.< 2.5)
+            ok (2.5.<= 2.5)
+            ok (2.5.> 1.5)
+            ok (2.5.>= 2.5)
+            eq (1.5.min 2.5) 1.5
+            eq (1.5.max 2.5) 2.5
+            ok first_is_nan
+            eq (sorted.rest) [neg_inf -1.0 0.0 3.5 pos_inf]
+            eq (format "{}" 1.0) "1.0"
+            eq (format "{}" nan_val) "NaN"
+            eq (format "{}" pos_inf) "+Inf"
+            eq (format "{}" neg_inf) "-Inf"

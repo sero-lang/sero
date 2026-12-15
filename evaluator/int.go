@@ -138,19 +138,28 @@ func intNegBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	return intNode(-a), nil
 }
 
+func intToFloatBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+	a, err := requireIntSingle("to_float", args)
+	if err != nil {
+		return nil, err
+	}
+	return floatNode(float64(a)), nil
+}
+
 func builtinIntHandlers() *ast.BuiltinIntHandlers {
 	return &ast.BuiltinIntHandlers{
-		Add:  intAddBuiltin,
-		Sub:  intSubBuiltin,
-		Mul:  intMulBuiltin,
-		Quot: intQuotBuiltin,
-		Rem:  intRemBuiltin,
-		Mod:  intModBuiltin,
-		Lt:   intLtBuiltin,
-		Lte:  intLteBuiltin,
-		Gt:   intGtBuiltin,
-		Gte:  intGteBuiltin,
-		Abs:  intAbsBuiltin,
-		Neg:  intNegBuiltin,
+		Add:     intAddBuiltin,
+		Sub:     intSubBuiltin,
+		Mul:     intMulBuiltin,
+		Quot:    intQuotBuiltin,
+		Rem:     intRemBuiltin,
+		Mod:     intModBuiltin,
+		Lt:      intLtBuiltin,
+		Lte:     intLteBuiltin,
+		Gt:      intGtBuiltin,
+		Gte:     intGteBuiltin,
+		Abs:     intAbsBuiltin,
+		Neg:     intNegBuiltin,
+		ToFloat: intToFloatBuiltin,
 	}
 }

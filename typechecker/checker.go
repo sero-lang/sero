@@ -190,6 +190,8 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, erro
 	switch n := node.(type) {
 	case *ast.Number:
 		return ast.AIntType, nil
+	case *ast.Float:
+		return ast.AFloatType, nil
 	case *ast.String:
 		return ast.AStrType, nil
 	case *ast.Boolean:
@@ -509,6 +511,12 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		if !ok {
 			return nil, typeErr(sym.GetToken(), "module %s does not export '%s'", imp.RawPath, varName)
 		}
+		if p, isProto := exported.(*ast.Protocol); isProto {
+			if merged := env.ProtocolByIdentity(p); merged != nil {
+				env.SetReplace(varName, Binding{Kind: BindProtocol, Def: merged})
+				continue
+			}
+		}
 		if b, ok := bindingFromNodeWithState(exported, st); ok {
 			env.SetReplace(varName, b)
 		}
@@ -599,6 +607,8 @@ func quotedNodeType(n ast.Node) ast.TypeAsserter {
 	switch n := n.(type) {
 	case *ast.Number:
 		return ast.AIntType
+	case *ast.Float:
+		return ast.AFloatType
 	case *ast.String:
 		return ast.AStrType
 	case *ast.Boolean:

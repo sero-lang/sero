@@ -1,14 +1,14 @@
 # 5. Type System
 
-Built-in types are capitalized: `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Struct`, `Fn`, `Union`, plus prelude `enum`s `Option` and `Result` and built-in protocols `Eq` and `ToStr`.
+Built-in types are capitalized: `Int`, `Float`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `Expr`, `List`, `Vec`, `Map`, `Struct`, `Fn`, `Union`, plus prelude `enum`s `Option`, `Result`, and `Ordering`, and built-in protocols `Eq`, `Ord`, `Hash`, and `ToStr`.
 
 Sero intentionally has **no `Any` top type** and **no nullability**:
 - Use **`enum`** for closed tagged sums.
 - Use **`Union`** for open/ad-hoc structural unions.
 - Use **`Option`** (`None` / `Some x`) for optional values and **`Result`** (`Ok x` / `Error e`) for fallible operations.
 - Use **`Nil`** strictly for side-effect return values (`println`, `exit`, 1-armed `if`).
-- Use **`Expr`** for Lisp ASTs in macros and `core/parser` (closed union of `Nil`, `Int`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct`). Nominal `struct`/`type`/`enum` values never silently decay into `Struct` or `Expr`.
-- Use **1-parameter protocols** for existential polymorphism.
+- Use **`Expr`** for Lisp ASTs in macros and `core/parser` (closed union of `Nil`, `Int`, `Float`, `Str`, `Bool`, `Symbol`, `Keyword`, `List`, `Vec`, `Struct`). Nominal `struct`/`type`/`enum` values never silently decay into `Struct` or `Expr`.
+- Use **1-parameter protocols** for existential polymorphism (no implicit zero value).
 
 ## Tagged Enums (`enum`) & Prelude `Option` / `Result`
 
@@ -100,13 +100,13 @@ sum_tree (list 1 (list 2 3) 4) ; => 10
 ```clojure
 type Names (List Str)
 type Scores (Vec Int)
+type Counts (Map Str Int)
 type Point [Int Int]
 
 let ns (Names (list "alice" "bob"))
 let sc (Scores [10 20 30])
+let cs (Counts (Map.from [["a" 1]]))
 let pt (Point [3 4])
-[ ((unwrap ns).count) ((unwrap sc).count) (unwrap pt) ]
-; => [ 2 3 [ 3 4 ] ]
+[ ((unwrap ns).count) ((unwrap sc).count) ((unwrap cs).count) (unwrap pt) ]
+; => [ 2 3 1 [ 3 4 ] ]
 ```
-
-> **Note:** `Map` is reserved as a type name; runtime map literals and operations are not yet implemented. Use `struct` / `{...}` for named-field records.

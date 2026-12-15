@@ -99,13 +99,14 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodH
 }
 
 // EvalInherentMethodAnno validates one `anno` clause inside an inherent `impl Type` block.
-// Returns the function name symbol, bodySig (impl typeParams rigid), and callSig (impl typeParams quantified).
+// Returns the function name symbol, bodySig (impl typeParams rigid), callSig (impl typeParams quantified),
+// and isAssociated (true when the function does not take targetType as its first argument).
 func EvalInherentMethodAnno(
 	clause *ast.List,
 	implTypeParams []string,
 	targetType ast.TypeAsserter,
 	implScopeEnv *TypeEnv,
-) (nameSym *ast.Symbol, bodySig *ast.FnType, callSig *ast.FnType, err error) {
+) (nameSym *ast.Symbol, bodySig *ast.FnType, callSig *ast.FnType, isAssociated bool, err error) {
 	sigParts := ast.Cdr(clause).Value
 	var whereList *ast.List
 	if len(sigParts) >= 3 {
@@ -115,12 +116,12 @@ func EvalInherentMethodAnno(
 		}
 	}
 	if len(sigParts) < 2 || len(sigParts) > 3 {
-		return nil, nil, nil, typeErr(nodeToken(clause, nil),
-			"impl method anno requires (anno name [ReceiverType Args...] ReturnType) or (anno name (Fn [ReceiverType Args...] ReturnType))")
+		return nil, nil, nil, false, typeErr(nodeToken(clause, nil),
+			"impl method anno requires (anno name [ArgTypes...] ReturnType) or (anno name (Fn [ArgTypes...] ReturnType))")
 	}
 	nameSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
-		return nil, nil, nil, typeErr(sigParts[0].GetToken(), "expected a symbol for function name in anno, got %T", sigParts[0])
+		return nil, nil, nil, false, typeErr(sigParts[0].GetToken(), "expected a symbol for function name in anno, got %T", sigParts[0])
 	}
 
 	outerParamSet := make(map[string]bool, len(implTypeParams))
@@ -132,14 +133,14 @@ func EvalInherentMethodAnno(
 	var retNode ast.Node
 	if len(sigParts) == 3 {
 		if _, ok := sigParts[1].(*ast.Vector); !ok {
-			return nil, nil, nil, typeErr(sigParts[1].GetToken(), "expected a vector of argument types in anno, got %T", sigParts[1])
+			return nil, nil, nil, false, typeErr(sigParts[1].GetToken(), "expected a vector of argument types in anno, got %T", sigParts[1])
 		}
 		argsNode = sigParts[1]
 		retNode = sigParts[2]
 	} else {
 		fnList, ok := sigParts[1].(*ast.List)
 		if !ok || len(fnList.Value) != 3 || ast.Car(fnList).TokenLiteral() != "Fn" {
-			return nil, nil, nil, typeErr(sigParts[1].GetToken(), "2-arg impl method anno requires (Fn [ArgTypes] ReturnType)")
+			return nil, nil, nil, false, typeErr(sigParts[1].GetToken(), "2-arg impl method anno requires (Fn [ArgTypes] ReturnType)")
 		}
 		argsNode = fnList.Value[1]
 		retNode = fnList.Value[2]
@@ -147,17 +148,13 @@ func EvalInherentMethodAnno(
 
 	bodySig, err = EvalGenericFnType(nodeToken(clause, nil), nameSym, argsNode, retNode, whereList, implScopeEnv, outerParamSet)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, false, err
 	}
-	if len(bodySig.Args) == 0 {
-		return nil, nil, nil, typeErr(nodeToken(argsNode, clause.GetToken()),
-			"impl %s.%s: function must take %s as its first argument",
-			ast.TypeName(targetType), nameSym.Value, ast.TypeName(targetType))
-	}
-	if _, isVar := bodySig.Args[0].(*ast.VariadicType); isVar || ast.TypeKey(bodySig.Args[0]) != ast.TypeKey(targetType) {
-		return nil, nil, nil, typeErr(nodeToken(argsNode, clause.GetToken()),
-			"impl %s.%s: first argument must be %s, got %s",
-			ast.TypeName(targetType), nameSym.Value, ast.TypeName(targetType), ast.TypeName(bodySig.Args[0]))
+	isAssociated = len(bodySig.Args) == 0
+	if !isAssociated {
+		if _, isVar := bodySig.Args[0].(*ast.VariadicType); isVar || ast.TypeKey(bodySig.Args[0]) != ast.TypeKey(targetType) {
+			isAssociated = true
+		}
 	}
 
 	if len(implTypeParams) == 0 {
@@ -185,7 +182,7 @@ func EvalInherentMethodAnno(
 			ReturnType:  bodySig.ReturnType,
 		}
 	}
-	return nameSym, bodySig, callSig, nil
+	return nameSym, bodySig, callSig, isAssociated, nil
 }
 
 type pendingInherentMethod struct {
@@ -232,11 +229,12 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 	}
 
 	type pendingAnno struct {
-		bodySig *ast.FnType
-		callSig *ast.FnType
-		tok     *tokens.Token
-		doc     string
-		hasDoc  bool
+		bodySig      *ast.FnType
+		callSig      *ast.FnType
+		isAssociated bool
+		tok          *tokens.Token
+		doc          string
+		hasDoc       bool
 	}
 	annos := make(map[string]pendingAnno)
 	seen := make(map[string]bool)
@@ -262,7 +260,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			pendingFnDoc = &ast.PendingDoc{Text: docText, Token: docTok}
 
 		case "anno":
-			nameSym, bodySig, callSig, err := EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
+			nameSym, bodySig, callSig, isAssociated, err := EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
 			if err != nil {
 				return nil, err
 			}
@@ -275,7 +273,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			if err := checkNominalMemberCollision(nameSym.GetToken(), def, nameSym.Value, env, true); err != nil {
 				return nil, err
 			}
-			pa := pendingAnno{bodySig: bodySig, callSig: callSig, tok: nameSym.GetToken()}
+			pa := pendingAnno{bodySig: bodySig, callSig: callSig, isAssociated: isAssociated, tok: nameSym.GetToken()}
 			if pendingFnDoc != nil {
 				pa.doc = pendingFnDoc.Text
 				pa.hasDoc = true
@@ -331,12 +329,13 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				HasSpread: hasSpread,
 			}
 			method := &ast.TypeFn{
-				Token:      clauseTok,
-				Name:       nameSym.Value,
-				Doc:        fnDoc,
-				TypeParams: append([]string(nil), typeParams...),
-				Fn:         fnNode,
-				Sig:        pa.callSig,
+				Token:        clauseTok,
+				Name:         nameSym.Value,
+				Doc:          fnDoc,
+				TypeParams:   append([]string(nil), typeParams...),
+				IsAssociated: pa.isAssociated,
+				Fn:           fnNode,
+				Sig:          pa.callSig,
 			}
 			pending = append(pending, &pendingInherentMethod{
 				method:    method,

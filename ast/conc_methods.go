@@ -24,6 +24,14 @@ type BuiltinChanHandlers struct {
 	Close BuiltInCtxFn
 }
 
+// BuiltinAtomHandlers holds optional Go-backed implementations for built-in `Atom`
+// inherent messages (`deref`, `reset`, `swap`).
+type BuiltinAtomHandlers struct {
+	Deref BuiltInCtxFn
+	Reset BuiltInCtxFn
+	Swap  BuiltInCtxFn
+}
+
 func makeCtxTypeFn(prefix, name string, sig *FnType, fn BuiltInCtxFn) *TypeFn {
 	tok := &tokens.Token{Type: "builtin", Literal: prefix + "." + name}
 	sig.Token = tok
@@ -127,5 +135,43 @@ func NewBuiltinChanMethods(handlers *BuiltinChanHandlers) map[string]*TypeFn {
 			Args:       []TypeAsserter{chanOfA},
 			ReturnType: ANilType,
 		}, h.Close),
+	}
+}
+
+// NewBuiltinAtomMethods builds the built-in inherent method table for `(Atom a)`:
+//   - deref : (Fn [(Atom a)] a)
+//   - reset : (Fn [(Atom a) a] Nil)
+//   - swap  : (Fn [(Atom a) (Fn [a] a)] a)
+func NewBuiltinAtomMethods(handlers *BuiltinAtomHandlers) map[string]*TypeFn {
+	ConnectCircularReferences()
+
+	var h BuiltinAtomHandlers
+	if handlers != nil {
+		h = *handlers
+	}
+
+	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
+	atomOfA := AtomOf(tvA)
+	updateFn := &FnType{
+		Token:      &tokens.Token{Type: "builtin", Literal: "Fn"},
+		Args:       []TypeAsserter{tvA},
+		ReturnType: tvA,
+	}
+	return map[string]*TypeFn{
+		"deref": makeCtxTypeFn("Atom", "deref", &FnType{
+			TypeParams: []string{"a"},
+			Args:       []TypeAsserter{atomOfA},
+			ReturnType: tvA,
+		}, h.Deref),
+		"reset": makeCtxTypeFn("Atom", "reset", &FnType{
+			TypeParams: []string{"a"},
+			Args:       []TypeAsserter{atomOfA, tvA},
+			ReturnType: ANilType,
+		}, h.Reset),
+		"swap": makeCtxTypeFn("Atom", "swap", &FnType{
+			TypeParams: []string{"a"},
+			Args:       []TypeAsserter{atomOfA, updateFn},
+			ReturnType: tvA,
+		}, h.Swap),
 	}
 }
