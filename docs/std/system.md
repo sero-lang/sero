@@ -1,20 +1,29 @@
 # System, Time, Crypto & Parsing (`core/io`, `core/os`, `core/fs`, `core/time`, `core/crypto`, `core/cli`, `core/parser`)
 
-## `core/io` — Standard Output & Error
+## `core/io` — Standard Output, Error & Byte Streams
 
-Plain `[Str] Nil` writers that compose with `format` and `ToStr.to_str`.
+Plain `[Str] Nil` writers (`print`/`println`/`eprint`/`eprintln`) plus pull-based stream protocols (`Reader`, `Writer`, `Closer`), `IoError`, bounded pure-Sero stream helpers (`read_all`, `write_all`, `copy`), and in-memory streams (`BytesReader`, `BytesWriter`).
 
 ```clojure
-import core/io [print println eprint eprintln]
+import core/io [print println eprint eprintln BytesReader BytesWriter copy read_all]
 
 println (format "ready on port {}" 8080)
 eprintln "warning: using defaults"
+
+def src (BytesReader.from_bytes ("stream me".to_bytes))
+def dst (BytesWriter.new)
+def _ (copy src dst)
+(dst.to_bytes).to_utf8_lossy ; => "stream me"
 ```
 
-| Export | Signature | Behavior |
+| Export | Signature / Definition | Behavior |
 |---|---|---|
 | `print` / `println` | `(Fn [Str] Nil)` | Write to stdout without / with trailing newline |
 | `eprint` / `eprintln` | `(Fn [Str] Nil)` | Write to stderr without / with trailing newline |
+| `IoError` | `enum IoError` (`Eof`, `UnexpectedEof`, `BrokenPipe`, `TimedOut`, `PermissionDenied`, `NotFound`, `TooLarge Int`, `Closed`, `InvalidInput Str`, `ConnectionRefused`, `ConnectionReset`, `AddrInUse`, `Other Str`) | `Eq`, `ToStr`, and `IoError.message : [IoError] Str` |
+| `Reader` / `Writer` / `Closer` | `read [r Int] (Result Bytes IoError)` / `write [w Bytes] (Result Int IoError)` / `close [c] (Result Nil IoError)` | Universal stream protocols (empty `Bytes` signals EOF) |
+| `read_all` / `write_all` / `copy` | `[r Int] (Result Bytes IoError)` / `[w Bytes] (Result Nil IoError)` / `[r w] (Result Int IoError)` | Bounded read (returns `TooLarge` on overflow), full write, and `copy src dst` |
+| `BytesReader` / `BytesWriter` | `BytesReader.from_bytes [Bytes] BytesReader` / `BytesWriter.new [] BytesWriter`, `.to_bytes` | Pure-Sero in-memory `Reader` / `Writer` (`Closer`) |
 
 ---
 
@@ -42,23 +51,34 @@ format "mode={} argc={}" mode (argv.count)
 
 ## `core/fs` — Filesystem
 
+All fallible filesystem operations return `core/io.IoError` (`NotFound`, `PermissionDenied`, etc.).
+
 ```clojure
-import core/fs [exists? read_file]
+import core/fs [exists? read_file stat]
 
 def has_readme (exists? "readme.md")
 def first_line
     match (read_file "readme.md")
         (Ok content)
             ((content.split_lines).first).unwrap_or ""
-        (Error msg)
-            format "read failed: {}" msg
+        (Error err)
+            format "read failed: {}" (err.message)
+def readme_size
+    match (stat "readme.md")
+        (Ok info)
+            info :size
+        (Error _)
+            0
 
-[has_readme first_line]
+[has_readme first_line (readme_size.> 0)]
 ```
 
 | Export | Signature | Behavior |
 |---|---|---|
-| `read_file` | `(Fn [Str] (Result Str Str))` | Read entire file at `path` into `Str`, or `Error` message |
+| `read_file` / `read_bytes` | `[Str] (Result Str IoError)` / `[Str] (Result Bytes IoError)` | Read entire file as validated UTF-8 `Str` or immutable `Bytes` |
+| `write_file` / `write_bytes` | `[Str Str] (Result Nil IoError)` / `[Str Bytes] (Result Nil IoError)` | Create/truncate file and write UTF-8 `Str` or `Bytes` |
+| `open` / `create` | `[Str] (Result File IoError)` | Open existing file for reading or create/truncate for writing (`File` implements `Reader`, `Writer`, `Closer`) |
+| `stat` | `[Str] (Result FileInfo IoError)` | Metadata `struct FileInfo {:size Int :mtime Instant :is_dir? Bool}` (`Eq`, `ToStr`) |
 | `exists?` | `(Fn [Str] Bool)` | `true` if `path` exists on disk |
 
 ---

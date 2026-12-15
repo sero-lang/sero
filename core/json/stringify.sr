@@ -1,0 +1,173 @@
+; Pure-sero deterministic RFC 8259 JSON serializer (compact and pretty-printed).
+
+import core [or]
+
+anno __hex_char [Int] Str
+defn __hex_char [n]
+    match n
+        0
+            "0"
+        1
+            "1"
+        2
+            "2"
+        3
+            "3"
+        4
+            "4"
+        5
+            "5"
+        6
+            "6"
+        7
+            "7"
+        8
+            "8"
+        9
+            "9"
+        10
+            "a"
+        11
+            "b"
+        12
+            "c"
+        13
+            "d"
+        14
+            "e"
+        _
+            "f"
+
+anno __escape_ctrl [Int] Str
+defn __escape_ctrl [b]
+    def hi ((b.quot 16).unwrap_or 0)
+    def lo ((b.rem 16).unwrap_or 0)
+    "\\u00".concat ((__hex_char hi).concat (__hex_char lo))
+
+anno __escape_byte [Int] (Option Str)
+defn __escape_byte [b]
+    match b
+        34
+            Some "\\\""
+        92
+            Some "\\\\"
+        8
+            Some "\\b"
+        12
+            Some "\\f"
+        10
+            Some "\\n"
+        13
+            Some "\\r"
+        9
+            Some "\\t"
+        _
+            if (b.< 32)
+                Some (__escape_ctrl b)
+                None
+
+anno __escape_str_loop [Bytes Int Int Int (Vec Str)] Str
+defn __escape_str_loop [bs len seg_start pos parts]
+    if (pos.>= len)
+        do
+            def tail
+                if (= seg_start pos)
+                    ""
+                    ((bs.slice seg_start pos).map (fn [s] (s.to_utf8_lossy))).unwrap_or ""
+            def parts1 (if (= tail "") parts (parts.conj tail))
+            "".join (parts1.conj "\"")
+        match (bs.nth pos)
+            None
+                "".join (parts.conj "\"")
+            (Some b)
+                match (__escape_byte b)
+                    None
+                        __escape_str_loop bs len seg_start (+ pos 1) parts
+                    (Some esc)
+                        def prefix
+                            if (= seg_start pos)
+                                ""
+                                ((bs.slice seg_start pos).map (fn [s] (s.to_utf8_lossy))).unwrap_or ""
+                        def parts1 (if (= prefix "") parts (parts.conj prefix))
+                        __escape_str_loop bs len (+ pos 1) (+ pos 1) (parts1.conj esc)
+
+anno __quote_json_str [Str] Str
+defn __quote_json_str [s]
+    def bs (s.to_bytes)
+    __escape_str_loop bs (bs.count) 0 0 ["\""]
+
+anno __repeat_spaces [Int Str] Str
+defn __repeat_spaces [n acc]
+    if (n.<= 0)
+        acc
+        __repeat_spaces (n.- 1) (acc.concat " ")
+
+anno __stringify_array_loop [(Vec Json) Int Int Int (Vec Str) (Fn [Json Int Int] Str)] (Vec Str)
+defn __stringify_array_loop [xs i indent depth acc fmt_fn]
+    match (xs.nth i)
+        None
+            acc
+        (Some el)
+            __stringify_array_loop xs (+ i 1) indent depth (acc.conj (fmt_fn el indent depth)) fmt_fn
+
+anno __stringify_obj_loop [(Vec [Str Json]) Int Int Int Str (Vec Str) (Fn [Json Int Int] Str)] (Vec Str)
+defn __stringify_obj_loop [entries i indent depth sep acc fmt_fn]
+    match (entries.nth i)
+        None
+            acc
+        (Some [k v])
+            def rendered ((__quote_json_str k).concat (sep.concat (fmt_fn v indent depth)))
+            __stringify_obj_loop entries (+ i 1) indent depth sep (acc.conj rendered) fmt_fn
+
+anno __stringify_rec [Json Int Int] Str
+defn __stringify_rec [val indent depth]
+    match val
+        JsonNull
+            "null"
+        (JsonBool b)
+            if b "true" "false"
+        (JsonInt n)
+            n.to_str
+        (JsonFloat f)
+            if (or (f.nan?) (f.inf?))
+                "null"
+                f.to_str
+        (JsonStr s)
+            __quote_json_str s
+        (JsonArray xs)
+            if (= (xs.count) 0)
+                "[]"
+                if (indent.<= 0)
+                    let [parts (__stringify_array_loop xs 0 0 (+ depth 1) [] __stringify_rec)]
+                        "[".concat ((",".join parts).concat "]")
+                    let [next_depth (+ depth 1)
+                         pad (__repeat_spaces (next_depth.* indent) "")
+                         close_pad (__repeat_spaces (depth.* indent) "")
+                         parts (__stringify_array_loop xs 0 indent next_depth [] __stringify_rec)
+                         joined ((",\n".concat pad).join parts)]
+                        ("[\n".concat pad).concat (joined.concat (("\n".concat close_pad).concat "]"))
+        (JsonObject m)
+            if (= (m.count) 0)
+                "{}"
+                let [sorted ((m.entries).sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2)))]
+                    if (indent.<= 0)
+                        let [parts (__stringify_obj_loop sorted 0 0 (+ depth 1) ":" [] __stringify_rec)]
+                            "{".concat ((",".join parts).concat "}")
+                        let [next_depth (+ depth 1)
+                             pad (__repeat_spaces (next_depth.* indent) "")
+                             close_pad (__repeat_spaces (depth.* indent) "")
+                             parts (__stringify_obj_loop sorted 0 indent next_depth ": " [] __stringify_rec)
+                             joined ((",\n".concat pad).join parts)]
+                            ("{\n".concat pad).concat (joined.concat (("\n".concat close_pad).concat "}"))
+
+;; Serializes a Json value into compact RFC 8259 JSON with sorted object keys.
+;; Non-finite Float values (NaN, +/-Inf) serialize as "null".
+anno stringify [Json] Str
+defn stringify [val]
+    __stringify_rec val 0 0
+
+;; Serializes a Json value into pretty-printed RFC 8259 JSON using indent spaces per level
+;; (values <= 0 produce compact output), with sorted object keys.
+anno stringify_pretty [Json Int] Str
+defn stringify_pretty [val indent]
+    __stringify_rec val indent 0

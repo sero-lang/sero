@@ -40,6 +40,7 @@
 //	map_methods.go           built-in Map inherent & associated method signatures (`empty`, `from`, `get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`)
 //	conc.go                  built-in parameterized concurrency types (Scope, Task, Chan, Atom, SelectCase), runtime handles, and SendError/TimeoutError enums
 //	conc_methods.go          built-in Scope (`spawn`, `cancel`), Task (`await`), Chan (`send`, `recv`, `close`), and Atom (`deref`, `reset`, `swap`) inherent method signatures
+//	handle.go                module-private opaque native resource handle type (`__Handle`) backing File, TcpConn, TcpListener, TlsConn, TlsListener, HttpBody, and HttpClient
 //	generics.go              TypeVar, TypeConstraint (`where`), substitution, type-var collection
 //	type_assign.go           IsAssignableTo, MatchesDispatchPattern, CombineTypes, MatchesValue
 //	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams

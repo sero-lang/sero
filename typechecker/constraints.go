@@ -140,6 +140,14 @@ func checkConstraintRec(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeE
 		return nil
 	}
 
+	// 1a. Existential 1-parameter single-dispatch protocol value (e.g. `r : Reader`)
+	// satisfies `where (Reader r)` soundly because every method dispatches only on arg 0.
+	if len(args) == 1 && proto.IsSingleDispatch() {
+		if actProto, ok := args[0].(*ast.Protocol); ok && actProto.SameIdentity(proto) {
+			return nil
+		}
+	}
+
 	visitKey := proto.Name.Value + ":" + ast.TupleTypeKey(args)
 	if coinductive[visitKey] {
 		return nil
@@ -457,6 +465,11 @@ func isAssignableInEnv(actual, expected ast.TypeAsserter, env *TypeEnv) bool {
 		return true
 	}
 	if expProto, ok := expected.(*ast.Protocol); ok && len(expProto.TypeParams) == 1 {
+		if env != nil {
+			if merged := env.ProtocolByIdentity(expProto); merged != nil {
+				expProto = merged
+			}
+		}
 		if checkConcreteConstraint(expProto, []ast.TypeAsserter{actual}, env) == nil {
 			return true
 		}
@@ -508,10 +521,8 @@ func resolveProtocolInEnv(cs *ast.TypeConstraint, env *TypeEnv) *ast.Protocol {
 	}
 	if env != nil {
 		if cs.Protocol != nil {
-			if kind := cs.Protocol.BuiltinKind(); kind != "" {
-				if bp := env.BuiltinProtocol(kind); bp != nil {
-					return bp
-				}
+			if resolved := env.ProtocolByIdentity(cs.Protocol); resolved != nil {
+				return resolved
 			}
 			return env.CloneProtocol(cs.Protocol)
 		}

@@ -455,7 +455,7 @@ func needsExplicitInitRec(t TypeAsserter, seen map[TypeAsserter]bool) bool {
 	defer delete(seen, t)
 
 	switch v := t.(type) {
-	case *EnumType, *Protocol, *ScopeType, *TaskType, *ChanType, *SelectCaseType, *AtomType:
+	case *EnumType, *Protocol, *ScopeType, *TaskType, *ChanType, *SelectCaseType, *AtomType, *HandleType:
 		return true
 	case *NominalType:
 		return needsExplicitInitRec(v.InstantiatedBody(), seen)

@@ -1,21 +1,60 @@
-import core/fs [read_file exists?]
-import core/testing [describe test eq ok]
+import core/fs [read_file read_bytes open stat exists? File FileInfo]
+import core/io [IoError NotFound read_all]
+import core/testing [describe test all eq ok is_false]
 
 describe "core/fs"
     test "exists? reports true for existing files and false for missing files"
-        eq (exists? "main.go") true
-        eq (exists? "__definitely_missing_file_99999.sr") false
+        all
+            eq (exists? "main.go") true
+            eq (exists? "__definitely_missing_file_99999.sr") false
 
-    test "read_file reads an existing file"
-        match (read_file "core/fs/fs.sr")
-            (Error msg)
-                ok false
-            (Ok content)
-                ok (content.includes? "defn read_file")
+    test "read_file and read_bytes read an existing file and return NotFound when missing"
+        def ok_text
+            match (read_file "core/fs/fs.sr")
+                (Ok content)
+                    content.includes? "defn read_file"
+                (Error _)
+                    false
+        def ok_bytes
+            match (read_bytes "core/fs/fs.sr")
+                (Ok bs)
+                    (bs.count).> 0
+                (Error _)
+                    false
+        all
+            ok ok_text
+            ok ok_bytes
+            eq (read_file "__definitely_missing_file_99999.sr") (Error NotFound)
+            eq (read_bytes "__definitely_missing_file_99999.sr") (Error NotFound)
 
-    test "read_file returns Error for missing file"
-        match (read_file "__definitely_missing_file_99999.sr")
-            (Error msg)
-                ok ((msg.count).> 0)
-            (Ok _)
-                ok false
+    test "open streams via core/io Reader/Closer and stat returns FileInfo"
+        def stream_ok
+            match (open "core/fs/fs.sr")
+                (Error _)
+                    false
+                (Ok f)
+                    def first (f.read 16)
+                    def rest (read_all f 65536)
+                    def closed (f.close)
+                    match [first rest closed]
+                        [(Ok a) (Ok b) (Ok Nil)]
+                            and (= (a.count) 16) ((b.count).> 0)
+                        _
+                            false
+        def stat_file_ok
+            match (stat "core/fs/fs.sr")
+                (Ok info)
+                    and ((info :size).> 0) (and (((info :mtime).unix_secs).> 0) ((info :is_dir?).not))
+                (Error _)
+                    false
+        def stat_dir_ok
+            match (stat "core/fs")
+                (Ok info)
+                    info :is_dir?
+                (Error _)
+                    false
+        all
+            ok stream_ok
+            ok stat_file_ok
+            ok stat_dir_ok
+            eq (stat "__definitely_missing_file_99999.sr") (Error NotFound)

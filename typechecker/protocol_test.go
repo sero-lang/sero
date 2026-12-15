@@ -236,4 +236,43 @@ protocol Show [a]
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "default method 'shout' must follow its 'anno' declaration")
 	})
+
+	t.Run("single-dispatch existential satisfies where constraint while multi-position does not", func(t *testing.T) {
+		okCode := `
+protocol Reader [r]
+    anno read [r] Str
+
+impl Reader Str
+    defn read [s]
+        s
+
+anno read_all [r] Str
+    where (Reader r)
+defn read_all [x]
+    x.read
+
+anno handle [Reader] Str
+defn handle [r]
+    read_all r
+
+handle "hi"
+`
+		typ, err := checkCode(t, okCode)
+		require.NoError(t, err)
+		assert.Equal(t, "Str", ast.TypeName(typ))
+
+		badCode := `
+anno same [a a] Bool
+    where (Eq a)
+defn same [x y]
+    = x y
+
+anno bad_eq [Eq Eq] Bool
+defn bad_eq [a b]
+    same a b
+`
+		_, err = checkCode(t, badCode)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not satisfy constraint (Eq Eq)")
+	})
 }

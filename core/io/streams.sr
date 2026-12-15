@@ -1,0 +1,253 @@
+; Pull-based byte stream protocols (Reader, Writer, Closer), IoError,
+; bounded stream helpers (read_all, write_all, copy), and pure-sero in-memory streams.
+
+import core [derive format]
+import core/conc [Atom atom]
+
+;; Structured error type for stream, filesystem, network, and TLS I/O operations.
+derive [Eq ToStr]
+    enum IoError
+        Eof
+        UnexpectedEof
+        BrokenPipe
+        TimedOut
+        PermissionDenied
+        NotFound
+        TooLarge Int
+        Closed
+        InvalidInput Str
+        ConnectionRefused
+        ConnectionReset
+        AddrInUse
+        Other Str
+
+impl IoError
+    ;; Returns a human-readable description of the I/O error.
+    anno message [IoError] Str
+    defn message [err]
+        match err
+            Eof
+                "end of file"
+            UnexpectedEof
+                "unexpected end of file"
+            BrokenPipe
+                "broken pipe"
+            TimedOut
+                "operation timed out"
+            PermissionDenied
+                "permission denied"
+            NotFound
+                "not found"
+            (TooLarge limit)
+                format "stream exceeded maximum limit of {} bytes" limit
+            Closed
+                "stream is closed"
+            (InvalidInput msg)
+                format "invalid input: {}" msg
+            ConnectionRefused
+                "connection refused"
+            ConnectionReset
+                "connection reset"
+            AddrInUse
+                "address already in use"
+            (Other msg)
+                msg
+
+;; Internal helper decoding Go shim [tag detail] pairs into IoError.
+anno __to_io_error [[Str Str]] IoError
+defn __to_io_error [[tag detail]]
+    match tag
+        "eof"
+            Eof
+        "unexpected_eof"
+            UnexpectedEof
+        "broken_pipe"
+            BrokenPipe
+        "timed_out"
+            TimedOut
+        "permission_denied"
+            PermissionDenied
+        "not_found"
+            NotFound
+        "closed"
+            Closed
+        "invalid_input"
+            InvalidInput detail
+        "conn_refused"
+            ConnectionRefused
+        "conn_reset"
+            ConnectionReset
+        "addr_in_use"
+            AddrInUse
+        _
+            Other detail
+
+;; Pull-based immutable byte stream reader.
+;; `read r max_bytes` returns up to max_bytes bytes; an empty Bytes value signals EOF.
+protocol Reader [r]
+    anno read [r Int] (Result Bytes IoError)
+
+;; Immutable byte stream writer.
+;; `write w data` writes up to (data.count) bytes and returns the number of bytes written.
+protocol Writer [w]
+    anno write [w Bytes] (Result Int IoError)
+
+;; Resource that can be closed to release underlying OS or stream handles.
+protocol Closer [c]
+    anno close [c] (Result Nil IoError)
+
+anno __read_all_loop [r Int Int (Vec Bytes)] (Result Bytes IoError)
+    where (Reader r)
+defn __read_all_loop [r max_bytes total chunks]
+    def remaining (max_bytes.- total)
+    def want
+        if ((remaining.+ 1).< 32768)
+            remaining.+ 1
+            32768
+    match (r.read want)
+        (Error e)
+            Error e
+        (Ok chunk)
+            def n (chunk.count)
+            if (= n 0)
+                Ok (__io_concat_bytes chunks)
+                do
+                    def next_total (+ total n)
+                    if (next_total.> max_bytes)
+                        Error (TooLarge max_bytes)
+                        __read_all_loop r max_bytes next_total (chunks.conj chunk)
+
+;; Reads the entire stream into Bytes up to max_bytes.
+;; Returns (Error (TooLarge max_bytes)) if the stream produces more than max_bytes bytes.
+anno read_all [r Int] (Result Bytes IoError)
+    where (Reader r)
+defn read_all [r max_bytes]
+    if (max_bytes.< 0)
+        Error (InvalidInput "max_bytes must be >= 0")
+        __read_all_loop r max_bytes 0 []
+
+anno __write_all_loop [w Bytes] (Result Nil IoError)
+    where (Writer w)
+defn __write_all_loop [w data]
+    def n (data.count)
+    if (= n 0)
+        Ok Nil
+        match (w.write data)
+            (Error e)
+                Error e
+            (Ok written)
+                if (written.<= 0)
+                    Error (Other "short write: writer made no progress")
+                    if (written.>= n)
+                        Ok Nil
+                        match (data.slice written n)
+                            (Some rest)
+                                __write_all_loop w rest
+                            None
+                                Ok Nil
+
+;; Writes all bytes in data to w, looping until the entire buffer is written or an error occurs.
+anno write_all [w Bytes] (Result Nil IoError)
+    where (Writer w)
+defn write_all [w data]
+    __write_all_loop w data
+
+anno __copy_loop [r w Int] (Result Int IoError)
+    where (Reader r) (Writer w)
+defn __copy_loop [src dst total]
+    match (src.read 32768)
+        (Error e)
+            Error e
+        (Ok chunk)
+            def n (chunk.count)
+            if (= n 0)
+                Ok total
+                match (write_all dst chunk)
+                    (Error e)
+                        Error e
+                    (Ok _)
+                        __copy_loop src dst (+ total n)
+
+;; Copies all bytes from src to dst in 32 KiB chunks, returning total bytes copied.
+anno copy [r w] (Result Int IoError)
+    where (Reader r) (Writer w)
+defn copy [src dst]
+    __copy_loop src dst 0
+
+;; Pure-sero in-memory Reader backed by an immutable Bytes buffer.
+struct BytesReader {
+    :data Bytes
+    :pos (Atom Int)
+    :closed (Atom Bool)
+}
+
+impl BytesReader
+    ;; Creates a BytesReader positioned at offset 0 over data.
+    anno from_bytes [Bytes] BytesReader
+    defn from_bytes [data]
+        BytesReader {:data data :pos (atom 0) :closed (atom false)}
+
+impl Reader BytesReader
+    defn read [r max_bytes]
+        if ((r :closed).deref)
+            Error Closed
+            if (max_bytes.< 0)
+                Error (InvalidInput "max_bytes must be >= 0")
+                if (= max_bytes 0)
+                    Ok ("".to_bytes)
+                    do
+                        def data (r :data)
+                        def total (data.count)
+                        def start ((r :pos).deref)
+                        if (start.>= total)
+                            Ok ("".to_bytes)
+                            do
+                                def end
+                                    if ((start.+ max_bytes).> total)
+                                        total
+                                        start.+ max_bytes
+                                (r :pos).reset end
+                                Ok ((data.slice start end).unwrap_or ("".to_bytes))
+
+impl Closer BytesReader
+    defn close [r]
+        (r :closed).reset true
+        Ok Nil
+
+;; Pure-sero in-memory Writer accumulating immutable Bytes chunks.
+struct BytesWriter {
+    :chunks (Atom (Vec Bytes))
+    :closed (Atom Bool)
+}
+
+anno __empty_byte_chunks [] (Vec Bytes)
+defn __empty_byte_chunks []
+    []
+
+impl BytesWriter
+    ;; Creates an empty BytesWriter.
+    anno new [] BytesWriter
+    defn new []
+        BytesWriter {:chunks (atom (__empty_byte_chunks)) :closed (atom false)}
+
+    ;; Returns all bytes written so far concatenated into a single immutable Bytes value.
+    anno to_bytes [BytesWriter] Bytes
+    defn to_bytes [w]
+        __io_concat_bytes ((w :chunks).deref)
+
+impl Writer BytesWriter
+    defn write [w data]
+        if ((w :closed).deref)
+            Error Closed
+            do
+                def n (data.count)
+                if (n.> 0)
+                    do
+                        def _ ((w :chunks).swap (fn [cs] (cs.conj data)))
+                        Nil
+                Ok n
+
+impl Closer BytesWriter
+    defn close [w]
+        (w :closed).reset true
+        Ok Nil

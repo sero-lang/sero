@@ -85,6 +85,8 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 			return "Atom"
 		}
 		return fmt.Sprintf("(Atom %s)", typeNameRec(v.ElementType, seen))
+	case *HandleType:
+		return "__Handle"
 	case *StructType:
 		if v.Entries == nil {
 			return "Struct"
@@ -287,6 +289,8 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 			return "Atom"
 		}
 		return "(Atom " + typeKeyRec(v.ElementType, seen) + ")"
+	case *HandleType:
+		return "__Handle"
 	case *StructType:
 		if v.Entries == nil {
 			return "Struct"
@@ -418,6 +422,8 @@ func RuntimeTypeTag(n Node) (tag string, exact bool) {
 		return "SelectCase", false
 	case *AtomValue:
 		return "Atom", false
+	case *HandleValue:
+		return "__Handle", false
 	case *Fn, *BuiltIn, *ProtocolFn, *PartialFn:
 		return "Fn", false
 	default:

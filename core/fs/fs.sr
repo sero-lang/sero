@@ -1,13 +1,78 @@
-; Minimal filesystem primitives: reading files and checking path existence.
+; Filesystem primitives: reading, writing, streaming files, stat, and existence checks.
 ; Backed by module-private Go primitives injected by evaluator/fs.go.
 
-;; Reads the entire file at path as a UTF-8 string.
-anno read_file [Str] (Result Str Str)
+import core [derive]
+import core/io [IoError InvalidInput Reader Writer Closer __to_io_error]
+import core/time [Instant]
+
+;; Opaque handle to an open OS file implementing core/io Reader, Writer, and Closer.
+type File __Handle
+
+impl Reader File
+    defn read [f max_bytes]
+        (__fs_file_read (unwrap f) max_bytes).map_err __to_io_error
+
+impl Writer File
+    defn write [f data]
+        (__fs_file_write (unwrap f) data).map_err __to_io_error
+
+impl Closer File
+    defn close [f]
+        (__fs_file_close (unwrap f)).map_err __to_io_error
+
+;; Metadata returned by stat for a file or directory.
+derive [Eq ToStr]
+    struct FileInfo {
+        ;; Size of the file in bytes.
+        :size Int
+        ;; Last modification time in UTC.
+        :mtime Instant
+        ;; True if the path refers to a directory.
+        :is_dir? Bool
+    }
+
+;; Reads the entire file at path as immutable Bytes.
+anno read_bytes [Str] (Result Bytes IoError)
+defn read_bytes [path]
+    (__fs_read_bytes path).map_err __to_io_error
+
+;; Reads the entire file at path as a valid UTF-8 string.
+anno read_file [Str] (Result Str IoError)
 defn read_file [path]
-    def res (__fs_read_file path)
-    if (res :ok)
-        Ok (res :content)
-        Error (res :err)
+    match (read_bytes path)
+        (Error e)
+            Error e
+        (Ok data)
+            (data.to_utf8).map_err (fn [u] (InvalidInput (u.message)))
+
+;; Writes data to path, creating or truncating the file.
+anno write_bytes [Str Bytes] (Result Nil IoError)
+defn write_bytes [path data]
+    (__fs_write_bytes path data).map_err __to_io_error
+
+;; Writes UTF-8 text content to path, creating or truncating the file.
+anno write_file [Str Str] (Result Nil IoError)
+defn write_file [path content]
+    write_bytes path (content.to_bytes)
+
+;; Opens an existing file at path for streaming reads (implements Reader and Closer).
+anno open [Str] (Result File IoError)
+defn open [path]
+    ((__fs_open path).map (fn [h] (File h))).map_err __to_io_error
+
+;; Creates or truncates a file at path for streaming writes (implements Writer and Closer).
+anno create [Str] (Result File IoError)
+defn create [path]
+    ((__fs_create path).map (fn [h] (File h))).map_err __to_io_error
+
+;; Returns size, UTC modification time, and directory flag for path.
+anno stat [Str] (Result FileInfo IoError)
+defn stat [path]
+    match (__fs_stat path)
+        (Error pair)
+            Error (__to_io_error pair)
+        (Ok [size sec nsec is_dir])
+            Ok (FileInfo {:size size :mtime (Instant {:sec sec :nsec nsec}) :is_dir? is_dir})
 
 ;; Reports whether a file or directory exists at path.
 anno exists? [Str] Bool

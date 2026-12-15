@@ -1,0 +1,33 @@
+; Pure-sero RFC 8259 JSON ADT and ParseError definitions (zero Go shims).
+
+import core [derive format]
+
+;; Closed algebraic data type representing any RFC 8259 JSON value.
+derive [Eq ToStr]
+    enum Json
+        JsonNull
+        JsonBool Bool
+        JsonInt Int
+        JsonFloat Float
+        JsonStr Str
+        JsonArray (Vec Json)
+        JsonObject (Map Str Json)
+
+;; Error returned by core/json.parse and core/json.parse_bytes with exact source location.
+derive [Eq ToStr]
+    struct ParseError {
+        ;; Human-readable description of the syntax error.
+        :message Str
+        ;; 0-based byte offset where the error occurred.
+        :offset Int
+        ;; 1-based line number where the error occurred.
+        :line Int
+        ;; 1-based column number (byte offset within line) where the error occurred.
+        :col Int
+    }
+
+impl ParseError
+    ;; Formats the parse error with line and column coordinates.
+    anno message [ParseError] Str
+    defn message [err]
+        format "JSON parse error at {}:{}: {}" (err :line) (err :col) (err :message)

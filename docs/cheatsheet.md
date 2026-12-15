@@ -247,11 +247,15 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 
 | Module | Key Exports |
 |---|---|
-| `core/io` | `print`, `println`, `eprint`, `eprintln` (`[Str] Nil`) |
+| `core/io` | `print`, `println`, `eprint`, `eprintln`, `IoError` (`.message`), `Reader`/`Writer`/`Closer`, `read_all`, `write_all`, `copy` (`src dst`), `BytesReader`, `BytesWriter` |
 | `core/os` | `args [] (Vec Str)`, `env [Str] (Option Str)`, `Signal` (`SigInt`, `SigTerm`), `on_signal [(Vec Signal)] (Chan Signal)`, `exit [Int] Nil` |
-| `core/fs` | `read_file [Str] (Result Str Str)`, `exists? [Str] Bool` |
+| `core/fs` | `read_file`, `read_bytes`, `write_file`, `write_bytes`, `open`, `create` (`File` = `Reader`/`Writer`/`Closer`), `stat` (`FileInfo`), `exists?` (errors: `IoError`) |
 | `core/time` | `now`, `monotonic_now`, `Duration` (`nanos`/`micros`/`millis`/`secs`, `.as_*`, `.add`/`.sub`/`.neg`/`.abs`), `Instant` (`from_unix_*`, `parse_rfc3339`/`parse_http_date`, `.format_*`, `.add`/`.sub`/`.diff`), `Mono` (`.elapsed`/`.diff`/`.add`) |
 | `core/crypto` | `CryptoError` (`InvalidLength`, `EntropyFailed`, `.message`), `random_bytes`, `sha256`, `sha1`, `hmac_sha256`, `constant_time_eq` |
+| `core/net` | `listen`, `dial`, `TcpListener` (`.accept`/`.addr`/`Closer`), `TcpConn` (`Reader`/`Writer`/`Closer`, `.remote_addr`/`.local_addr`, `.set_*_deadline`) |
+| `core/tls` | `TlsClientConfig` (`default`), `TlsServerConfig`, `dial`, `wrap_client`, `listen`, `TlsListener`, `TlsConn` |
+| `core/http` | `Headers`, `Body` (`EmptyBody`/`BytesBody`/`StreamBody`), `HttpError`, `Request`, `Response` (`text`/`bytes`/`stream`), `ServerConfig`, `serve`, `serve_listener`, `Client` (`default`/`new`/`.send`), `ClientConfig`, `ClientRequest`, `ClientResponse` |
+| `core/json` | `Json` (`JsonNull`/`JsonBool`/`JsonInt`/`JsonFloat`/`JsonStr`/`JsonArray`/`JsonObject`), `ParseError`, `parse`, `parse_bytes`, `stringify`, `stringify_pretty` |
 | `core/cli` | `parse_args`, `args`, `flags`, `kwargs`, `Flags` (`.has?`, `.count`, `.all`), `Kwargs` (`.get`, `.get_all`, `.keys`, `.entries`) |
 | `core/cmd` | `$` (live stream), `$!` (capture `Result Output ExecError`), `command`, `run`, `exec`, `Command`, `Stdin`, `Output`, `ExecError` |
 | `core/testing` | `describe`, `test`, `all`, `label`, `eq`, `neq`, `ok`, `is_false`, `is_none`, `pass`, `fail`, `run`, `report` |

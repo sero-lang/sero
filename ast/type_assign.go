@@ -347,6 +347,9 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	case *ProtocolFnType:
 		actPM, ok := actual.(*ProtocolFnType)
 		return ok && actPM.Fn == exp.Fn
+	case *HandleType:
+		_, ok := actual.(*HandleType)
+		return ok
 	default:
 		return false
 	}
@@ -772,6 +775,9 @@ func MatchesValue(t TypeAsserter, n Node) bool {
 	case *AtomType:
 		_, ok := n.(*AtomValue)
 		return ok
+	case *HandleType:
+		_, ok := n.(*HandleValue)
+		return ok
 	case *TypeVar:
 		return true
 	case *FnType:
@@ -877,6 +883,8 @@ func DescribeValueType(n Node) string {
 		return TypeName(v.GetType())
 	case *AtomValue:
 		return TypeName(v.GetType())
+	case *HandleValue:
+		return v.String()
 	case *Fn:
 		return fmt.Sprintf("Fn(%s)", TypeName(n.GetType()))
 	case *BuiltIn:

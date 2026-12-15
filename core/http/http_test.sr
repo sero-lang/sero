@@ -1,0 +1,137 @@
+import core/conc [scope spawn ensure Atom atom]
+import core/http [
+    Headers Body EmptyBody BytesBody StreamBody
+    HttpError BodyTooLarge
+    Request Response ServerConfig
+    Client ClientConfig ClientRequest ClientResponse
+    serve_listener
+]
+import core/io [BytesReader]
+import core/json [Json JsonObject JsonStr JsonInt parse_bytes stringify]
+import core/net [listen]
+import core/testing [describe test all eq ok is_false]
+
+describe "core/http"
+    test "Headers preserves multi-value entries case-insensitively"
+        def h
+            -> (Headers.empty)
+                .set "Content-Type" "application/json"
+                .add "Set-Cookie" "a=1"
+                .add "set-cookie" "b=2"
+        def h2 (h.remove "CONTENT-TYPE")
+        all
+            ok ((Headers.empty).empty?)
+            is_false (h.empty?)
+            eq (h.get "content-type") (Some "application/json")
+            eq (h.get "CONTENT-TYPE") (Some "application/json")
+            eq (h.get_all "SET-COOKIE") ["a=1" "b=2"]
+            ok (h.has? "Set-Cookie")
+            is_false (h2.has? "content-type")
+
+    test "serve_listener + pooled Client: GET, POST, multi-headers, StreamBody, BodyTooLarge, and graceful shutdown"
+        def res
+            scope [s]
+                try [ln ((listen "127.0.0.1:0").map_err (fn [e] (e.message)))]
+                    def addr (ln.addr)
+                    def base (format "http://{}" addr)
+                    anno handler [Request] Response
+                    defn handler [req]
+                        match (req :path)
+                            "/hello"
+                                def hdrs
+                                    -> (Headers.empty)
+                                        .set "content-type" "text/plain"
+                                        .add "X-Multi" "one"
+                                        .add "x-multi" "two"
+                                Response.new 200 hdrs (BytesBody ((format "hi:{}?" (req :raw_query)).to_bytes))
+                            "/echo"
+                                match (req.body_str 1024)
+                                    (Ok body)
+                                        Response.text 200 (format "{}:{}" (req :method) body)
+                                    (Error e)
+                                        Response.text 413 (e.message)
+                            "/stream"
+                                Response.stream 200 "application/octet-stream" (BytesReader.from_bytes ("streamed-payload".to_bytes))
+                            "/redir"
+                                Response.new 302 ((Headers.empty).set "location" "/hello") EmptyBody
+                            _
+                                Response.text 404 "not found"
+                    def _
+                        spawn
+                            (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
+
+                    def client (Client.default)
+                    def no_redir_cfg ((ClientConfig.default) :follow_redirects false)
+                    try [no_redir_client ((Client.new no_redir_cfg).map_err (fn [e] (e.message)))
+                         r1 ((client.send (ClientRequest.get (format "{}/hello?x=1" base))).map_err (fn [e] (e.message)))
+                         b1 ((r1.body_str 1024).map_err (fn [e] (e.message)))
+                         r2 ((client.send (ClientRequest.post (format "{}/echo" base) "text/plain" ("ping".to_bytes))).map_err (fn [e] (e.message)))
+                         b2 ((r2.body_str 1024).map_err (fn [e] (e.message)))
+                         r3 ((client.send (ClientRequest.get (format "{}/stream" base))).map_err (fn [e] (e.message)))
+                         b3 ((r3.body_str 1024).map_err (fn [e] (e.message)))
+                         r4 ((client.send (ClientRequest.get (format "{}/stream" base))).map_err (fn [e] (e.message)))
+                         r5 ((no_redir_client.send (ClientRequest.get (format "{}/redir" base))).map_err (fn [e] (e.message)))
+                         _  ((r5.close).map_err (fn [e] (e.message)))]
+                        def too_big (r4.body_bytes 4)
+                        s.cancel
+                        Ok [
+                            (r1 :status)
+                            b1
+                            ((r1 :headers).get_all "x-multi")
+                            (r2 :status)
+                            b2
+                            (r3 :status)
+                            b3
+                            (= too_big (Error (BodyTooLarge 4)))
+                            (r5 :status)
+                            ((r5 :headers).get "location")
+                        ]
+        eq res (Ok [200 "hi:x=1?" ["one" "two"] 200 "POST:ping" 200 "streamed-payload" true 302 (Some "/hello")])
+
+    test "end-to-end JSON API roundtrip over core/http + pure-sero core/json"
+        def res
+            scope [s]
+                try [ln ((listen "127.0.0.1:0").map_err (fn [e] (e.message)))]
+                    def addr (ln.addr)
+                    anno json_handler [Request] Response
+                    defn json_handler [req]
+                        match (req.body_bytes 4096)
+                            (Error e)
+                                Response.text 400 (e.message)
+                            (Ok raw)
+                                match (parse_bytes raw)
+                                    (Error pe)
+                                        Response.text 400 (pe.message)
+                                    (Ok (JsonObject m))
+                                        def name
+                                            match (m.get "name")
+                                                (Some (JsonStr v))
+                                                    v
+                                                _
+                                                    "anon"
+                                        def out
+                                            JsonObject
+                                                Map.from [
+                                                    ["greeting" (JsonStr (format "hello, {}" name))]
+                                                    ["status" (JsonInt 200)]
+                                                ]
+                                        Response.bytes 200 "application/json" ((stringify out).to_bytes)
+                                    (Ok _)
+                                        Response.text 400 "expected object"
+                    def _
+                        spawn
+                            (serve_listener ln (ServerConfig.new addr) json_handler).map_err (fn [e] (e.message))
+                    def client (Client.default)
+                    def payload (stringify (JsonObject (Map.from [["name" (JsonStr "sero")]])))
+                    try [resp ((client.send (ClientRequest.post (format "http://{}/greet" addr) "application/json" (payload.to_bytes))).map_err (fn [e] (e.message)))
+                         body ((resp.body_bytes 4096).map_err (fn [e] (e.message)))
+                         parsed ((parse_bytes body).map_err (fn [e] (e.message)))]
+                        s.cancel
+                        Ok [(resp :status) ((resp :headers).get "content-type") parsed]
+        def expected_json
+            JsonObject
+                Map.from [
+                    ["greeting" (JsonStr "hello, sero")]
+                    ["status" (JsonInt 200)]
+                ]
+        eq res (Ok [200 (Some "application/json") expected_json])

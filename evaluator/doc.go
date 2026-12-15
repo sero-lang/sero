@@ -64,9 +64,14 @@
 //	conc_select.go   Cancellation-aware select runtime (on_recv, on_send, on_after, select_run via reflect.Select)
 //	conc_preload.go  Native module preloader and type exports for core/conc
 //	crypto.go        Native module preloader for core/crypto (__crypto_random_bytes, __crypto_sha256, __crypto_sha1, __crypto_hmac_sha256, __crypto_constant_time_eq)
-//	fs.go            Native module preloader for core/fs (__fs_read_file, __fs_exists)
-//	io.go            Native module preloader for core/io (print, println, eprint, eprintln)
+//	fs.go            Native module preloader for core/fs (read_bytes, write_bytes, open, create, File Reader/Writer/Closer, stat, exists?)
+//	http_bridge.go   Go HTTP body/client shims (__http_body_*, __http_client_*) and header/stream adapters for core/http
+//	http_server.go   Native module preloader and Go net/http server bridge (__http_serve, __http_serve_listener, panic isolation, graceful TaskCtx shutdown)
+//	io.go            Native module preloader for core/io (print, println, eprint, eprintln, __io_concat_bytes)
+//	io_errors.go     Shared Go I/O & network error classifier mapping OS/net errors to core/io.IoError tags
+//	net.go           Native module preloader for core/net (TcpListener, TcpConn, absolute deadlines, TaskCtx cancellation)
 //	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, on_signal, exit)
 //	parse.go         Native module preloader for core/parser (__parser_parse)
 //	time.go          Native module preloader for core/time (UTC Instant, monotonic Mono, Duration formatting/parsing)
+//	tls.go           Native module preloader for core/tls (TlsListener, TlsConn, PEM-bytes TLS config, dial/wrap_client/listen)
 package evaluator

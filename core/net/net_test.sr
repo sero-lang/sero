@@ -1,0 +1,60 @@
+import core/conc [scope spawn ensure timeout TimeoutError]
+import core/conc conc
+import core/io [IoError TimedOut read_all write_all]
+import core/net [listen dial TcpListener TcpConn]
+import core/time [now Duration]
+import core/testing [describe test all eq ok]
+
+describe "core/net"
+    test "TCP echo roundtrip over ephemeral loopback listener using core/io Reader/Writer/Closer"
+        def res
+            scope
+                try [ln (listen "127.0.0.1:0")]
+                    ensure (do (def _ (ln.close)) Nil)
+                        def addr (ln.addr)
+                        def server
+                            spawn
+                                try [conn (ln.accept)]
+                                    ensure (do (def _ (conn.close)) Nil)
+                                        try [chunk (conn.read 1024)
+                                             _     (write_all conn chunk)]
+                                            Ok (conn.remote_addr)
+                        try [client (dial addr)]
+                            ensure (do (def _ (client.close)) Nil)
+                                try [_     (write_all client ("ping-tcp".to_bytes))
+                                     reply (read_all client 1024)]
+                                    def peer (server.await)
+                                    Ok [reply ((peer.count).> 0) (((client.local_addr).count).> 0)]
+        eq res (Ok [("ping-tcp".to_bytes) true true])
+
+    test "set_read_deadline expires with IoError.TimedOut and TaskCtx cancels blocked accept"
+        def deadline_res
+            scope
+                try [ln (listen "127.0.0.1:0")]
+                    ensure (do (def _ (ln.close)) Nil)
+                        def addr (ln.addr)
+                        def server
+                            spawn
+                                try [conn (ln.accept)]
+                                    ensure (do (def _ (conn.close)) Nil)
+                                        try [_ (conn.set_read_deadline (Some ((now).add (Duration.millis 30))))]
+                                            def r (conn.read 64)
+                                            Ok r
+                        try [client (dial addr)]
+                            ensure (do (def _ (client.close)) Nil)
+                                def got (server.await)
+                                Ok got
+        def cancel_accept
+            match (listen "127.0.0.1:0")
+                (Error _)
+                    false
+                (Ok ln)
+                    ensure (do (def _ (ln.close)) Nil)
+                        match (timeout 30 (fn [] (ln.accept)))
+                            (Error conc/TimedOut)
+                                true
+                            _
+                                false
+        all
+            eq deadline_res (Ok (Error TimedOut))
+            ok cancel_accept

@@ -1,0 +1,354 @@
+; Core HTTP data types: Headers, Body, HttpError, HttpBody, Request, Response,
+; ServerConfig, ClientConfig, Client, ClientRequest, and ClientResponse.
+
+import core [Empty derive format]
+import core/io [IoError TooLarge Reader Closer read_all __to_io_error]
+import core/time [Duration]
+import core/tls [TlsClientConfig TlsServerConfig]
+
+;; Structured error type for HTTP client, server, and body decoding operations.
+derive [Eq ToStr]
+    enum HttpError
+        InvalidUrl Str
+        InvalidHeader Str
+        InvalidTls Str
+        RequestFailed Str
+        ServerFailed Str
+        BodyTooLarge Int
+        InvalidUtf8 Utf8Error
+        Io IoError
+
+impl HttpError
+    ;; Returns a human-readable description of the HTTP error.
+    anno message [HttpError] Str
+    defn message [err]
+        match err
+            (InvalidUrl msg)
+                format "invalid URL: {}" msg
+            (InvalidHeader msg)
+                format "invalid header: {}" msg
+            (InvalidTls msg)
+                format "invalid TLS configuration: {}" msg
+            (RequestFailed msg)
+                format "HTTP request failed: {}" msg
+            (ServerFailed msg)
+                format "HTTP server failed: {}" msg
+            (BodyTooLarge limit)
+                format "HTTP body exceeded limit of {} bytes" limit
+            (InvalidUtf8 u)
+                u.message
+            (Io e)
+                e.message
+
+anno __to_http_error [[Str Str]] HttpError
+defn __to_http_error [[tag detail]]
+    match tag
+        "invalid_url"
+            InvalidUrl detail
+        "invalid_header"
+            InvalidHeader detail
+        "invalid_tls"
+            InvalidTls detail
+        "request_failed"
+            RequestFailed detail
+        "server_failed"
+            ServerFailed detail
+        _
+            Io (__to_io_error [tag detail])
+
+anno __io_to_http_error [IoError] HttpError
+defn __io_to_http_error [e]
+    match e
+        (TooLarge limit)
+            BodyTooLarge limit
+        other
+            Io other
+
+;; Case-insensitive multi-valued HTTP headers backed by an immutable (Map Str (Vec Str)).
+;; Keys are normalized to lowercase (RFC 9110 / HTTP/2 convention).
+derive [Eq ToStr]
+    type Headers (Map Str (Vec Str))
+
+impl Empty Headers
+    defn empty? [h]
+        (unwrap h).empty?
+
+anno __headers_add_raw [(Map Str (Vec Str)) Str Str] (Map Str (Vec Str))
+defn __headers_add_raw [m name val]
+    def key (name.lower_case)
+    def cur ((m.get key).unwrap_or [])
+    m.assoc key (cur.conj val)
+
+anno __headers_add_pairs [(Map Str (Vec Str)) (Vec [Str Str]) Int] (Map Str (Vec Str))
+defn __headers_add_pairs [m pairs i]
+    match (pairs.nth i)
+        None
+            m
+        (Some [k v])
+            __headers_add_pairs (__headers_add_raw m k v) pairs (+ i 1)
+
+anno __append_header_vals [Str (Vec Str) Int (Vec [Str Str])] (Vec [Str Str])
+defn __append_header_vals [k vals i acc]
+    match (vals.nth i)
+        None
+            acc
+        (Some v)
+            __append_header_vals k vals (+ i 1) (acc.conj [k v])
+
+anno __headers_flatten [(Vec [Str (Vec Str)]) Int (Vec [Str Str])] (Vec [Str Str])
+defn __headers_flatten [entries i acc]
+    match (entries.nth i)
+        None
+            acc
+        (Some [k vals])
+            __headers_flatten entries (+ i 1) (__append_header_vals k vals 0 acc)
+
+impl Headers
+    ;; Returns an empty Headers map.
+    anno empty [] Headers
+    defn empty []
+        Headers ((Map Str (Vec Str)).empty)
+
+    ;; Builds Headers from a vector of [name value] pairs, preserving multiple values per header.
+    anno from [(Vec [Str Str])] Headers
+    defn from [pairs]
+        Headers (__headers_add_pairs ((Map Str (Vec Str)).empty) pairs 0)
+
+    ;; Returns the first value for name (case-insensitive), or None if absent.
+    anno get [Headers Str] (Option Str)
+    defn get [h name]
+        ((unwrap h).get (name.lower_case)).and_then (fn [vs] (vs.first))
+
+    ;; Returns all values for name (case-insensitive), or [] if absent.
+    anno get_all [Headers Str] (Vec Str)
+    defn get_all [h name]
+        ((unwrap h).get (name.lower_case)).unwrap_or []
+
+    ;; Reports whether name is present (case-insensitive).
+    anno has? [Headers Str] Bool
+    defn has? [h name]
+        (unwrap h).has? (name.lower_case)
+
+    ;; Replaces all values for name (case-insensitive) with a single value.
+    anno set [Headers Str Str] Headers
+    defn set [h name val]
+        Headers ((unwrap h).assoc (name.lower_case) [val])
+
+    ;; Appends val to any existing values for name (case-insensitive).
+    anno add [Headers Str Str] Headers
+    defn add [h name val]
+        Headers (__headers_add_raw (unwrap h) name val)
+
+    ;; Removes all values for name (case-insensitive).
+    anno remove [Headers Str] Headers
+    defn remove [h name]
+        Headers ((unwrap h).dissoc (name.lower_case))
+
+    ;; Returns all [name values] entries sorted lexicographically by lowercase header name.
+    anno entries [Headers] (Vec [Str (Vec Str)])
+    defn entries [h]
+        ((unwrap h).entries).sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2))
+
+    ;; Internal helper flattening Headers into ordered [name value] pairs for the Go HTTP bridge.
+    anno __to_pairs [Headers] (Vec [Str Str])
+    defn __to_pairs [h]
+        __headers_flatten (h.entries) 0 []
+
+;; Opaque handle to a streaming HTTP request or response body implementing Reader and Closer.
+type HttpBody __Handle
+
+impl Reader HttpBody
+    defn read [b max_bytes]
+        (__http_body_read (unwrap b) max_bytes).map_err __to_io_error
+
+impl Closer HttpBody
+    defn close [b]
+        (__http_body_close (unwrap b)).map_err __to_io_error
+
+;; Outgoing HTTP payload for server Response or client ClientRequest.
+enum Body
+    ;; No body bytes.
+    EmptyBody
+    ;; Fixed immutable byte buffer.
+    BytesBody Bytes
+    ;; Pull-based streaming body read from any core/io Reader.
+    StreamBody Reader
+
+;; Incoming HTTP request passed to server handlers.
+struct Request {
+    :method Str
+    :url Str
+    :path Str
+    :raw_query Str
+    :headers Headers
+    :body Reader
+    :remote_addr Str
+}
+
+impl Request
+    ;; Reads the entire request body up to max_bytes, returning BodyTooLarge if exceeded.
+    anno body_bytes [Request Int] (Result Bytes HttpError)
+    defn body_bytes [req max_bytes]
+        (read_all (req :body) max_bytes).map_err __io_to_http_error
+
+    ;; Reads the entire request body up to max_bytes and validates it as UTF-8.
+    anno body_str [Request Int] (Result Str HttpError)
+    defn body_str [req max_bytes]
+        match (req.body_bytes max_bytes)
+            (Error e)
+                Error e
+            (Ok bs)
+                (bs.to_utf8).map_err InvalidUtf8
+
+;; HTTP response returned by server handlers.
+struct Response {
+    :status Int
+    :headers Headers
+    :body Body
+}
+
+impl Response
+    ;; Constructs a Response with explicit status, headers, and body.
+    anno new [Int Headers Body] Response
+    defn new [status headers body]
+        Response {:status status :headers headers :body body}
+
+    ;; Constructs a UTF-8 plain-text Response with content-type "text/plain; charset=utf-8".
+    anno text [Int Str] Response
+    defn text [status text]
+        Response {
+            :status status
+            :headers ((Headers.empty).set "content-type" "text/plain; charset=utf-8")
+            :body (BytesBody (text.to_bytes))
+        }
+
+    ;; Constructs a binary Response with the given content-type and Bytes payload.
+    anno bytes [Int Str Bytes] Response
+    defn bytes [status content_type data]
+        Response {
+            :status status
+            :headers ((Headers.empty).set "content-type" content_type)
+            :body (BytesBody data)
+        }
+
+    ;; Constructs a streaming Response backed by any core/io Reader.
+    anno stream [Int Str Reader] Response
+    defn stream [status content_type reader]
+        Response {
+            :status status
+            :headers ((Headers.empty).set "content-type" content_type)
+            :body (StreamBody reader)
+        }
+
+;; HTTP server configuration passed to serve / serve_listener.
+struct ServerConfig {
+    ;; Listen address for serve (e.g. ":8080" or "127.0.0.1:0"); ignored by serve_listener.
+    :addr Str
+    ;; Maximum duration for reading request headers (defaults to 10s when None).
+    :read_header_timeout (Option Duration)
+    ;; Maximum duration for reading the entire request including body.
+    :read_timeout (Option Duration)
+    ;; Maximum duration before timing out writes of the response.
+    :write_timeout (Option Duration)
+    ;; Maximum idle keep-alive wait time between requests.
+    :idle_timeout (Option Duration)
+    ;; Maximum graceful drain duration on TaskCtx cancellation (defaults to 5s when None).
+    :shutdown_timeout (Option Duration)
+    ;; Optional TLS server configuration for HTTPS.
+    :tls (Option TlsServerConfig)
+    ;; Optional callback invoked when a handler panics or returns an EvalError (before HTTP 500).
+    :on_error (Option (Fn [Str] Nil))
+}
+
+impl ServerConfig
+    ;; Creates a ServerConfig for addr with safe defaults (10s read-header timeout, 5s shutdown drain).
+    anno new [Str] ServerConfig
+    defn new [addr]
+        ServerConfig {
+            :addr addr
+            :read_header_timeout None
+            :read_timeout None
+            :write_timeout None
+            :idle_timeout None
+            :shutdown_timeout None
+            :tls None
+            :on_error None
+        }
+
+;; HTTP client configuration passed to Client.new.
+struct ClientConfig {
+    ;; Optional overall per-request timeout (in addition to TaskCtx cancellation).
+    :timeout (Option Duration)
+    ;; Optional custom client TLS configuration (None uses system root CAs).
+    :tls (Option TlsClientConfig)
+    ;; When true, automatically follows HTTP 3xx redirects (up to Go's default 10 hops).
+    :follow_redirects Bool
+}
+
+impl ClientConfig
+    ;; Returns the default ClientConfig (no fixed timeout, system TLS roots, follow redirects).
+    anno default [] ClientConfig
+    defn default []
+        ClientConfig {:timeout None :tls None :follow_redirects true}
+
+;; Opaque reusable pooled HTTP/1.1 + HTTP/2 client handle.
+type Client __Handle
+
+;; Outgoing HTTP request passed to client.send.
+struct ClientRequest {
+    :method Str
+    :url Str
+    :headers Headers
+    :body Body
+}
+
+impl ClientRequest
+    ;; Constructs a ClientRequest with explicit method, url, headers, and body.
+    anno new [Str Str Headers Body] ClientRequest
+    defn new [method url headers body]
+        ClientRequest {:method method :url url :headers headers :body body}
+
+    ;; Constructs a GET request with empty headers and body.
+    anno get [Str] ClientRequest
+    defn get [url]
+        ClientRequest {:method "GET" :url url :headers (Headers.empty) :body EmptyBody}
+
+    ;; Constructs a POST request with content-type and Bytes payload.
+    anno post [Str Str Bytes] ClientRequest
+    defn post [url content_type data]
+        ClientRequest {
+            :method "POST"
+            :url url
+            :headers ((Headers.empty).set "content-type" content_type)
+            :body (BytesBody data)
+        }
+
+;; Incoming HTTP response returned by client.send.
+;; Close the response (via resp.close, resp.body_bytes, or resp.body_str) to return the connection to the pool.
+struct ClientResponse {
+    :status Int
+    :headers Headers
+    :body HttpBody
+}
+
+impl ClientResponse
+    ;; Closes the underlying response body stream.
+    anno close [ClientResponse] (Result Nil IoError)
+    defn close [resp]
+        (resp :body).close
+
+    ;; Reads the entire response body up to max_bytes and closes the body stream automatically.
+    anno body_bytes [ClientResponse Int] (Result Bytes HttpError)
+    defn body_bytes [resp max_bytes]
+        def res ((read_all (resp :body) max_bytes).map_err __io_to_http_error)
+        def _ ((resp :body).close)
+        res
+
+    ;; Reads the entire response body up to max_bytes as valid UTF-8 and closes the body stream automatically.
+    anno body_str [ClientResponse Int] (Result Str HttpError)
+    defn body_str [resp max_bytes]
+        match (resp.body_bytes max_bytes)
+            (Error e)
+                Error e
+            (Ok bs)
+                (bs.to_utf8).map_err InvalidUtf8

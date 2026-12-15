@@ -183,7 +183,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).
 - **Go transpilation backend** (`sero run <file.sr> [args...]` CLI `.sr` file execution is implemented in `runner/`).
 - **Identity vs. structural equality:** `is?` (same reference) alongside structural `=`.
-- **Remaining `web-core` stage (Stage 3):** `core/io` streams (`Reader`/`Writer`/`Closer`/`IoError`), `core/fs` binary/stream/stat APIs, `core/net`, `core/tls`, `core/http`, and pure-`sero` `core/json` are specified in [web-core.md](web-core.md) (Stages 1, 2, and 4 — core data primitives, `(Atom a)`, `core/conc` panic isolation, `core/time`, `core/os` signals, `core/crypto`, and git-backed packages in [packages.md](packages.md) — are implemented).
+- **Web ecosystem packages (outside `core/`):** All 4 stages of [web-core.md](web-core.md) (`Bytes`, `Float`, `Ord`/`Hash`, `(Map k v)`, `(Atom a)`, panic isolation, `core/time`, `core/os` signals, `core/crypto`, `core/io` streams, `core/fs` binary/files/stat, `core/net`, `core/tls`, `core/http`, pure-`sero` `core/json`, and git-backed packages in [packages.md](packages.md)) are implemented; routers, middleware frameworks, HTML templating, schema JSON decoders, and database drivers belong in external packages.
 
 ---
 

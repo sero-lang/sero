@@ -1,0 +1,109 @@
+; TLS transport primitives over TCP with PEM-bytes configuration and TaskCtx cancellation.
+; Backed by module-private Go primitives injected by evaluator/tls.go.
+
+import core/io [IoError Reader Writer Closer __to_io_error]
+import core/net [TcpConn]
+import core/time [Instant]
+
+;; Client TLS configuration. Leave :server_name empty to infer SNI from the dialed host,
+;; and :ca_pem None to trust the operating system root CA store.
+struct TlsClientConfig {
+    ;; Optional SNI / hostname to verify against the server certificate.
+    :server_name Str
+    ;; Optional PEM-encoded trusted root CA bundle (None uses OS root CAs).
+    :ca_pem (Option Bytes)
+    ;; Disables certificate verification when true (use only in local tests).
+    :insecure_skip_verify Bool
+}
+
+impl TlsClientConfig
+    ;; Returns the default client TLS configuration using OS root CAs and automatic SNI.
+    anno default [] TlsClientConfig
+    defn default []
+        TlsClientConfig {:server_name "" :ca_pem None :insecure_skip_verify false}
+
+;; Server TLS configuration holding PEM-encoded certificate chain and private key bytes.
+struct TlsServerConfig {
+    ;; PEM-encoded X.509 certificate chain.
+    :cert_pem Bytes
+    ;; PEM-encoded private key matching :cert_pem.
+    :key_pem Bytes
+}
+
+;; Opaque handle to an active TLS connection implementing Reader, Writer, and Closer.
+type TlsConn __Handle
+
+;; Opaque handle to a bound TLS listener implementing Closer.
+type TlsListener __Handle
+
+anno __opt_instant_pair [(Option Instant)] (Option [Int Int])
+defn __opt_instant_pair [opt]
+    opt.map (fn [t] [(t :sec) (t :nsec)])
+
+impl Reader TlsConn
+    defn read [c max_bytes]
+        (__tls_conn_read (unwrap c) max_bytes).map_err __to_io_error
+
+impl Writer TlsConn
+    defn write [c data]
+        (__tls_conn_write (unwrap c) data).map_err __to_io_error
+
+impl Closer TlsConn
+    defn close [c]
+        (__tls_conn_close (unwrap c)).map_err __to_io_error
+
+impl TlsConn
+    ;; Returns the remote peer network address.
+    anno remote_addr [TlsConn] Str
+    defn remote_addr [c]
+        __tls_conn_remote_addr (unwrap c)
+
+    ;; Returns the local bound network address.
+    anno local_addr [TlsConn] Str
+    defn local_addr [c]
+        __tls_conn_local_addr (unwrap c)
+
+    ;; Sets (Some deadline) or clears (None) both read and write deadlines.
+    anno set_deadline [TlsConn (Option Instant)] (Result Nil IoError)
+    defn set_deadline [c deadline]
+        (__tls_conn_set_deadline (unwrap c) "both" (__opt_instant_pair deadline)).map_err __to_io_error
+
+    ;; Sets (Some deadline) or clears (None) the read deadline.
+    anno set_read_deadline [TlsConn (Option Instant)] (Result Nil IoError)
+    defn set_read_deadline [c deadline]
+        (__tls_conn_set_deadline (unwrap c) "read" (__opt_instant_pair deadline)).map_err __to_io_error
+
+    ;; Sets (Some deadline) or clears (None) the write deadline.
+    anno set_write_deadline [TlsConn (Option Instant)] (Result Nil IoError)
+    defn set_write_deadline [c deadline]
+        (__tls_conn_set_deadline (unwrap c) "write" (__opt_instant_pair deadline)).map_err __to_io_error
+
+impl Closer TlsListener
+    defn close [ln]
+        (__tls_listener_close (unwrap ln)).map_err __to_io_error
+
+impl TlsListener
+    ;; Accepts the next incoming TLS connection, honoring enclosing TaskCtx cancellation.
+    anno accept [TlsListener] (Result TlsConn IoError)
+    defn accept [ln]
+        ((__tls_listener_accept (unwrap ln)).map (fn [h] (TlsConn h))).map_err __to_io_error
+
+    ;; Returns the listener's bound address.
+    anno addr [TlsListener] Str
+    defn addr [ln]
+        __tls_listener_addr (unwrap ln)
+
+;; Dials addr over TCP and performs a TLS client handshake, honoring TaskCtx cancellation.
+anno dial [Str TlsClientConfig] (Result TlsConn IoError)
+defn dial [addr cfg]
+    ((__tls_dial addr (cfg :server_name) (cfg :ca_pem) (cfg :insecure_skip_verify)).map (fn [h] (TlsConn h))).map_err __to_io_error
+
+;; Upgrades an existing TcpConn to TLS by running a client handshake (e.g. STARTTLS / Postgres SSL).
+anno wrap_client [TcpConn TlsClientConfig] (Result TlsConn IoError)
+defn wrap_client [conn cfg]
+    ((__tls_wrap_client (unwrap conn) (cfg :server_name) (cfg :ca_pem) (cfg :insecure_skip_verify)).map (fn [h] (TlsConn h))).map_err __to_io_error
+
+;; Binds a TLS listener on addr using the PEM certificate and private key in cfg.
+anno listen [Str TlsServerConfig] (Result TlsListener IoError)
+defn listen [addr cfg]
+    ((__tls_listen addr (cfg :cert_pem) (cfg :key_pem)).map (fn [h] (TlsListener h))).map_err __to_io_error

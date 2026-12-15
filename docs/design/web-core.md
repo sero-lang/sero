@@ -1,6 +1,6 @@
 # `sero` Web, HTTP & Networking Core Foundations
 
-**Status:** In progress (Stages 1, 2, and 4 implemented; Stage 3 ready for implementation).
+**Status:** Implemented (All 4 stages complete).
 
 This document defines the minimal language-core primitives and `core/*` stdlib contracts required to run web applications, make HTTP requests, and let external `sero` packages and web frameworks live cleanly outside `core/`.
 
@@ -131,36 +131,31 @@ Zero new syntax or special forms in the lexer/parser/typechecker/evaluator:
 - **`core/os` signals:**
   - `enum Signal` (`SigInt`, `SigTerm`, `derive [Eq Hash Ord ToStr]`) and `on_signal : (Fn [(Vec Signal)] (Chan Signal))` so servers compose graceful shutdown cleanly inside `core/conc` `scope` + `select`; closing the returned `Chan` (`sig_ch.close`) automatically calls `signal.Stop` and stops the forwarding goroutine.
 
-### 7. Pull-Based `core/io` Streams & Binary `core/fs`
+### 7. Pull-Based `core/io` Streams & Binary `core/fs` *(Implemented)*
 - **`core/io` protocols & error type:**
-  - `enum IoError` (`Eof`, `UnexpectedEof`, `BrokenPipe`, `TimedOut`, `PermissionDenied`, `NotFound`, `Other Str`)
+  - `enum IoError` (`Eof`, `UnexpectedEof`, `BrokenPipe`, `TimedOut`, `PermissionDenied`, `NotFound`, `TooLarge Int`, `Closed`, `InvalidInput Str`, `ConnectionRefused`, `ConnectionReset`, `AddrInUse`, `Other Str`) with `IoError.message`.
   - `protocol Reader [r]` with `anno read [r Int] (Result Bytes IoError)` — returns an immutable `Bytes` chunk of up to `max_bytes`; empty `Bytes` signals EOF.
   - `protocol Writer [w]` with `anno write [w Bytes] (Result Int IoError)`
   - `protocol Closer [c]` with `anno close [c] (Result Nil IoError)`
-  - Pure-`sero` stream helpers in `core/io`: `read_all` (with `max_bytes` bound), `write_all`, `copy`.
+  - Pure-`sero` stream helpers in `core/io`: `read_all` (bounded by `max_bytes`), `write_all`, `copy` (`src dst` order), plus in-memory `BytesReader` and `BytesWriter`.
 - **`core/fs` extensions:**
-  - `read_bytes : (Fn [Str] (Result Bytes IoError))`
-  - `open : (Fn [Str] (Result File IoError))` where `File` implements `Reader` + `Closer` (for streaming large static files safely)
-  - `stat : (Fn [Str] (Result FileInfo IoError))` returning size, `mtime` (`Instant`), `is_dir?` (for `Content-Length`, `Last-Modified`, `ETag`).
+  - `read_file : (Fn [Str] (Result Str IoError))` (migrated to `IoError`), `read_bytes : (Fn [Str] (Result Bytes IoError))`, `write_bytes`, `write_file`.
+  - `open : (Fn [Str] (Result File IoError))` and `create : (Fn [Str] (Result File IoError))` where `File` implements `Reader` + `Writer` + `Closer`.
+  - `stat : (Fn [Str] (Result FileInfo IoError))` returning `FileInfo {:size Int :mtime Instant :is_dir? Bool}`.
 
-### 8. `core/net`, `core/tls`, and Minimal `core/http`
+### 8. `core/net`, `core/tls`, and Minimal `core/http` *(Implemented)*
 - **`core/net` & `core/tls`:**
-  - `TcpListener` (`listen`, `accept`, `addr`, `Closer`) and `TcpConn` (`dial`, `set_deadline`, `remote_addr`, `Reader`, `Writer`, `Closer`).
-  - `TlsConn` (`tls/dial`, `tls/wrap_client`, `tls/listen`, `Reader`, `Writer`, `Closer`).
+  - `TcpListener` (`listen`, `accept`, `addr`, `Closer`) and `TcpConn` (`dial`, `set_deadline`/`set_read_deadline`/`set_write_deadline` taking `(Option Instant)`, `remote_addr`, `local_addr`, `Reader`, `Writer`, `Closer`).
+  - `TlsListener` (`tls/listen`, `accept`, `addr`, `Closer`) and `TlsConn` (`tls/dial`, `tls/wrap_client`, deadlines, `Reader`, `Writer`, `Closer`) with PEM-bytes `TlsServerConfig` and `TlsClientConfig` (`TlsClientConfig.default`).
   - All blocking operations honor the active `TaskCtx` for cooperative cancellation and timeouts.
 - **Minimal, framework-free `core/http` contract:**
-  - **`Headers`:** Nominal wrapper over `(Map Str (Vec Str))` preserving multi-valued headers (e.g. multiple `Set-Cookie`) with case-insensitive lookup (`.get`, `.get_all`, `.set`, `.add`, `.remove`, `.entries`).
-  - **`Body` enum:**
-    ```lisp
-    enum Body
-        Empty
-        BytesBody Bytes
-        StreamBody Reader
-    ```
-  - **`Request`:** `{:method Str :url Str :path Str :raw_query Str :headers Headers :body Reader :remote_addr Str}` plus bounded convenience messages `req.body_bytes max_bytes` and `req.body_str max_bytes` (preventing unbounded OOM DoS).
-  - **`Response`:** `{:status Int :headers Headers :body Body}` plus constructors (`response`, `text`, `bytes`, `stream`).
-  - **Server:** `serve : (Fn [ServerConfig (Fn [Request] Response)] (Result Nil HttpError))` — links each incoming `r.Context()` to its handler's `TaskCtx` (cancelling in-flight child tasks on client disconnect or server shutdown), drains gracefully on scope cancellation, and isolates handler panics/`EvalError`s.
-  - **Client:** Reusable pooled `Client` (or default client) with `send : (Fn [Client ClientRequest] (Result ClientResponse HttpError))` honoring `TaskCtx` timeouts/cancellation, TLS, HTTP/1.1 & HTTP/2, and streaming response bodies (`Closer` + bounded `.body_bytes` / `.body_str`).
+  - **`Headers`:** Nominal wrapper over `(Map Str (Vec Str))` with lowercased keys preserving multi-valued headers (`.get`, `.get_all`, `.has?`, `.set`, `.add`, `.remove`, `.entries`, `Headers.empty`, `Headers.from`, `Eq`, `ToStr`, `Empty`).
+  - **`Body` enum:** `EmptyBody` (avoiding collision with prelude `protocol Empty`), `BytesBody Bytes`, `StreamBody Reader`.
+  - **`Request`:** `{:method Str :url Str :path Str :raw_query Str :headers Headers :body Reader :remote_addr Str}` plus bounded `req.body_bytes max_bytes` and `req.body_str max_bytes`.
+  - **`Response`:** `{:status Int :headers Headers :body Body}` plus constructors (`Response.new`, `Response.text`, `Response.bytes`, `Response.stream`).
+  - **Server:** `serve` and `serve_listener` (`ServerConfig.new`, optional timeouts/TLS/`on_error` callback) — links each `r.Context()` to its handler's `TaskCtx`, drains gracefully on scope cancellation, streams `StreamBody`, and isolates handler panics/`EvalError`s as HTTP `500`.
+  - **Client:** Pooled `Client` (`Client.default`, `Client.new` with `ClientConfig`) and `client.send` honoring `TaskCtx` cancellation, TLS, HTTP/1.1 & HTTP/2, and `ClientResponse` (`HttpBody` implementing `Reader`/`Closer`, plus auto-closing bounded `.body_bytes` / `.body_str`).
+  - **Pure-`sero` `core/json`:** `enum Json`, `struct ParseError`, RFC 8259 `parse` / `parse_bytes` (max depth 512), and deterministic `stringify` / `stringify_pretty`.
 
 ### 9. Minimal Native-Speed `core/crypto` *(Implemented)*
 Only the security-critical primitives that cannot be implemented safely or in constant time in pure `sero` (backed by Go's hardware-accelerated `crypto/*` stdlib):
@@ -196,12 +191,12 @@ Each stage is self-contained and keeps `lake check` (`gofmt` + `go vet` + `go te
    - `core/os` signal subscription (`enum Signal`, `on_signal`, automatic `signal.Stop` on `Chan.close`).
    - `core/crypto` (`enum CryptoError`, `random_bytes`, `sha256`, `sha1`, `hmac_sha256`, `constant_time_eq`).
 
-3. **Stage 3 — Streams, Networking, HTTP & JSON:**
-   - `core/io` `Reader`, `Writer`, `Closer` protocols, `IoError`, and pure-`sero` stream helpers.
-   - `core/fs` `read_bytes`, `open` (`File` implementing `Reader`/`Closer`), and `stat`.
-   - `core/net` (`TcpListener`, `TcpConn`) and `core/tls` (`TlsConn`).
-   - Thin Go-backed `core/http` (`Headers`, `Body`, `Request`, `Response`, `serve` with `TaskCtx` + panic isolation, and pooled `Client`/`send`).
-   - Pure-`sero` `core/json` (`enum Json`, `parse`, `parse_bytes`, `stringify`).
+3. **Stage 3 — Streams, Networking, HTTP & JSON *(Implemented)*:**
+   - `core/io` `Reader`, `Writer`, `Closer` protocols, `IoError`, pure-`sero` `read_all`/`write_all`/`copy`, and `BytesReader`/`BytesWriter`.
+   - `core/fs` `IoError`-based `read_file`/`read_bytes`/`write_bytes`/`write_file`, `open`/`create` (`File` implementing `Reader`/`Writer`/`Closer`), and `stat` (`FileInfo`).
+   - `core/net` (`TcpListener`, `TcpConn`, `Option Instant` deadlines) and `core/tls` (`TlsListener`, `TlsConn`, PEM-bytes configs).
+   - Thin Go-backed `core/http` (`Headers`, `Body`, `HttpError`, `Request`, `Response`, `serve`/`serve_listener` with `TaskCtx` + panic isolation, and pooled `Client`/`send`).
+   - Pure-`sero` `core/json` (`enum Json`, `ParseError`, RFC 8259 `parse`/`parse_bytes`, deterministic `stringify`/`stringify_pretty`).
 
 4. **Stage 4 — External Package System ([packages.md](packages.md)) *(Implemented)*:**
    - Pure-AST `pkg.xdn` / `pkg.lock.xdn` parser, MVS resolver, `internal/` visibility, caller-scoped module resolution, relative imports, package-qualified `TypeKey`, and protocol ownership/orphan rules.

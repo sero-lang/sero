@@ -1,0 +1,118 @@
+import core/json [
+    Json JsonNull JsonBool JsonInt JsonFloat JsonStr JsonArray JsonObject
+    ParseError parse parse_bytes stringify stringify_pretty
+]
+import core/testing [describe test all eq ok]
+
+describe "core/json"
+    test "parses primitives, numbers, arrays, nested objects, and whitespace"
+        def doc "{\"b\": [1, -42, 3.5, 1e-2, true, false, null], \"a\": {\"nested\": \"ok\"}}"
+        def expected
+            JsonObject
+                Map.from [
+                    ["a" (JsonObject (Map.from [["nested" (JsonStr "ok")]]))]
+                    ["b" (JsonArray [(JsonInt 1) (JsonInt -42) (JsonFloat 3.5) (JsonFloat 0.01) (JsonBool true) (JsonBool false) JsonNull])]
+                ]
+        all
+            eq (parse "null") (Ok JsonNull)
+            eq (parse "  true\n\t ") (Ok (JsonBool true))
+            eq (parse "false") (Ok (JsonBool false))
+            eq (parse "0") (Ok (JsonInt 0))
+            eq (parse "-0") (Ok (JsonInt 0))
+            eq (parse "12345") (Ok (JsonInt 12345))
+            eq (parse "-3.14") (Ok (JsonFloat -3.14))
+            eq (parse "1e5") (Ok (JsonFloat 100000.0))
+            eq (parse "[]") (Ok (JsonArray []))
+            eq (parse "{}") (Ok (JsonObject ((Map Str Json).empty)))
+            eq (parse doc) (Ok expected)
+            eq (parse_bytes (doc.to_bytes)) (Ok expected)
+
+    test "decodes string escapes, UTF-8, and UTF-16 surrogate pairs"
+        def s_escapes (parse "\"a\\\"b\\\\c\\/d\\ne\\rf\\tg\"")
+        def s_bmp (parse "\"caf\\u00e9\"")
+        def s_emoji (parse "\"hi \\uD83D\\uDE00!\"")
+        def s_ctrl (parse "\"\\u0008\\u000c\\u0001\"")
+        all
+            eq s_escapes (Ok (JsonStr "a\"b\\c/d\ne\rf\tg"))
+            eq s_bmp (Ok (JsonStr "café"))
+            eq s_emoji (Ok (JsonStr "hi 😀!"))
+            ok (s_ctrl.ok?)
+
+    test "rejects malformed RFC 8259 inputs with line/col ParseError"
+        def bad_cases [
+            ""
+            "   "
+            "[1, 2,]"
+            "{\"a\": 1,}"
+            "{a: 1}"
+            "01"
+            "-01"
+            "+1"
+            "1."
+            "1e"
+            "\"unterminated"
+            "\"bad\nctrl\""
+            "\"\\x20\""
+            "\"\\uD83D\""
+            "\"\\uDE00\""
+            "\"\\uD83D\\u0041\""
+            "true false"
+            "NaN"
+            "Infinity"
+        ]
+        def all_rejected
+            bad_cases.reduce true
+                fn [acc src]
+                    match (parse src)
+                        (Error e)
+                            and acc (and ((e :line).>= 1) ((e :col).>= 1))
+                        (Ok _)
+                            false
+        def multiline_err
+            match (parse "{\n  \"a\": [1,\n  @]}")
+                (Error e)
+                    [(e :line) (e :col) ((e.message).includes? "3:3")]
+                (Ok _)
+                    [0 0 false]
+        all
+            ok all_rejected
+            eq multiline_err [3 3 true]
+
+    test "stringify and stringify_pretty emit deterministic sorted JSON and round-trip"
+        def val
+            JsonObject
+                Map.from [
+                    ["z" (JsonStr "line1\n\"quoted\"\\end")]
+                    ["a" (JsonArray [(JsonInt 1) (JsonFloat (0.0./ 0.0)) (JsonFloat (1.0./ 0.0)) (JsonBool false) JsonNull])]
+                    ["m" (JsonObject (Map.from [["k" (JsonFloat 2.5)]]))]
+                ]
+        def compact (stringify val)
+        def pretty (stringify_pretty val 2)
+        def roundtrip (parse compact)
+        def expected_rt
+            JsonObject
+                Map.from [
+                    ["z" (JsonStr "line1\n\"quoted\"\\end")]
+                    ["a" (JsonArray [(JsonInt 1) JsonNull JsonNull (JsonBool false) JsonNull])]
+                    ["m" (JsonObject (Map.from [["k" (JsonFloat 2.5)]]))]
+                ]
+        all
+            eq compact "{\"a\":[1,null,null,false,null],\"m\":{\"k\":2.5},\"z\":\"line1\\n\\\"quoted\\\"\\\\end\"}"
+            eq roundtrip (Ok expected_rt)
+            eq (parse pretty) (Ok expected_rt)
+            ok (pretty.includes? "\n  \"a\": [")
+
+    test "rejects nesting deeper than 512 levels"
+        anno repeat_str [Int Str Str] Str
+        defn repeat_str [n unit acc]
+            if (n.<= 0)
+                acc
+                repeat_str (n.- 1) unit (acc.concat unit)
+        def deep ((repeat_str 520 "[" "").concat (repeat_str 520 "]" ""))
+        def too_deep
+            match (parse deep)
+                (Error e)
+                    (e :message).includes? "nesting depth"
+                (Ok _)
+                    false
+        ok too_deep

@@ -1,0 +1,78 @@
+; TCP networking primitives with cooperative TaskCtx cancellation and absolute deadlines.
+; Backed by module-private Go primitives injected by evaluator/net.go.
+
+import core/io [IoError Reader Writer Closer __to_io_error]
+import core/time [Instant]
+
+;; Opaque handle to an active TCP connection implementing Reader, Writer, and Closer.
+type TcpConn __Handle
+
+;; Opaque handle to a bound TCP listener implementing Closer.
+type TcpListener __Handle
+
+anno __opt_instant_pair [(Option Instant)] (Option [Int Int])
+defn __opt_instant_pair [opt]
+    opt.map (fn [t] [(t :sec) (t :nsec)])
+
+impl Reader TcpConn
+    defn read [c max_bytes]
+        (__net_conn_read (unwrap c) max_bytes).map_err __to_io_error
+
+impl Writer TcpConn
+    defn write [c data]
+        (__net_conn_write (unwrap c) data).map_err __to_io_error
+
+impl Closer TcpConn
+    defn close [c]
+        (__net_conn_close (unwrap c)).map_err __to_io_error
+
+impl TcpConn
+    ;; Returns the remote peer network address (e.g. "127.0.0.1:54321").
+    anno remote_addr [TcpConn] Str
+    defn remote_addr [c]
+        __net_conn_remote_addr (unwrap c)
+
+    ;; Returns the local bound network address.
+    anno local_addr [TcpConn] Str
+    defn local_addr [c]
+        __net_conn_local_addr (unwrap c)
+
+    ;; Sets (Some deadline) or clears (None) both read and write deadlines.
+    anno set_deadline [TcpConn (Option Instant)] (Result Nil IoError)
+    defn set_deadline [c deadline]
+        (__net_conn_set_deadline (unwrap c) "both" (__opt_instant_pair deadline)).map_err __to_io_error
+
+    ;; Sets (Some deadline) or clears (None) the read deadline.
+    anno set_read_deadline [TcpConn (Option Instant)] (Result Nil IoError)
+    defn set_read_deadline [c deadline]
+        (__net_conn_set_deadline (unwrap c) "read" (__opt_instant_pair deadline)).map_err __to_io_error
+
+    ;; Sets (Some deadline) or clears (None) the write deadline.
+    anno set_write_deadline [TcpConn (Option Instant)] (Result Nil IoError)
+    defn set_write_deadline [c deadline]
+        (__net_conn_set_deadline (unwrap c) "write" (__opt_instant_pair deadline)).map_err __to_io_error
+
+impl Closer TcpListener
+    defn close [ln]
+        (__net_listener_close (unwrap ln)).map_err __to_io_error
+
+impl TcpListener
+    ;; Accepts the next incoming TCP connection, honoring enclosing TaskCtx cancellation.
+    anno accept [TcpListener] (Result TcpConn IoError)
+    defn accept [ln]
+        ((__net_listener_accept (unwrap ln)).map (fn [h] (TcpConn h))).map_err __to_io_error
+
+    ;; Returns the listener's bound address (useful when listening on ephemeral port ":0").
+    anno addr [TcpListener] Str
+    defn addr [ln]
+        __net_listener_addr (unwrap ln)
+
+;; Binds a TCP listener on addr (e.g. "127.0.0.1:0" or ":8080").
+anno listen [Str] (Result TcpListener IoError)
+defn listen [addr]
+    ((__net_listen addr).map (fn [h] (TcpListener h))).map_err __to_io_error
+
+;; Connects to a remote TCP address, honoring enclosing TaskCtx cancellation.
+anno dial [Str] (Result TcpConn IoError)
+defn dial [addr]
+    ((__net_dial addr).map (fn [h] (TcpConn h))).map_err __to_io_error

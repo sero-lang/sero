@@ -108,6 +108,21 @@ func (p *Protocol) BuiltinKind() string {
 	return ""
 }
 
+// IsSingleDispatch reports whether p is a 1-parameter protocol whose methods
+// all dispatch solely on argument 0 (making existential values of type p sound
+// to pass wherever `where (p a)` is required, e.g. Reader/Writer/Closer).
+func (p *Protocol) IsSingleDispatch() bool {
+	if p == nil || len(p.TypeParams) != 1 {
+		return false
+	}
+	for _, spec := range p.MethodList {
+		if len(spec.DispatchIndices) != 1 || spec.DispatchIndices[0] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // IsBuiltin reports whether p is a built-in prelude protocol (`Eq`, `ToStr`, `Ord`, `Hash`) with
 // cross-module merging, field-wise unnamed Struct support, and empty-container discharge.
 func (p *Protocol) IsBuiltin() bool {
