@@ -19,8 +19,8 @@ anno unbox [(Box a)] a
 defn unbox [b]
     b :value
 
-let b1 (Box {:value 42})
-let b2 ((Box Int) {})
+def b1 (Box {:value 42})
+def b2 ((Box Int) {})
 + (unbox b1) (unbox b2)
 `
 		typ, err := checkGenericsCode(t, code)
@@ -34,7 +34,7 @@ struct Pair [a] {
     :first a
     :second a
 }
-let p (Pair {:first 10})
+def p (Pair {:first 10})
 p :second
 `
 		_, err := checkGenericsCode(t, code)
@@ -46,7 +46,7 @@ struct Pair [a] {
     :first a
     :second a
 }
-let p ((Pair Int) {:first 10})
+def p ((Pair Int) {:first 10})
 + (p :first) (p :second)
 `
 		typ, err := checkGenericsCode(t, explicit)
@@ -61,8 +61,8 @@ struct Node [a] {
     :next (Option (Node a))
 }
 
-let n1 (Node {:val 1 :next None})
-let n2 (Node {:val 2 :next (Some n1)})
+def n1 (Node {:val 1 :next None})
+def n2 (Node {:val 2 :next (Some n1)})
 n2 :val
 `
 		typ, err := checkGenericsCode(t, good)
@@ -272,8 +272,8 @@ anno make_user [Bool] (Result User Str)
 defn make_user [ok]
     if ok (Ok (User {:name "alice"})) (Error "missing")
 
-let r (map_ok get_name (make_user true))
-let r_lambda (map_ok (fn [s] (s.concat "!")) r)
+def r (map_ok get_name (make_user true))
+def r_lambda (map_ok (fn [s] (s.concat "!")) r)
 match r_lambda
     (Error msg)
         msg
@@ -319,17 +319,17 @@ defn same_type_res [ok]
     if ok (Ok "good") (Error "bad")
 
 ; Match Ok before Error on Result Str Str
-let m1
+def m1
     match (same_type_res true)
         (Ok s)
             "OK:".concat s
         (Error e)
             "ERR:".concat e
 
-let from_ok (unwrap_or (Ok 10) 0)
-let from_err (unwrap_or (Error "boom") 5)
-let chained (and_then parse_num (read_text true))
-let num
+def from_ok (unwrap_or (Ok 10) 0)
+def from_err (unwrap_or (Error "boom") 5)
+def chained (and_then parse_num (read_text true))
+def num
     match chained
         (Error e)
             match e

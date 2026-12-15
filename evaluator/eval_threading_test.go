@@ -32,29 +32,29 @@ anno wrap [Str Str Str] Str
 defn wrap [s left right]
     "".join [left s right]
 
-let n1 (-> 10 (+ 5) (+ 27))
-let n2 (-> 42)
+def n1 (-> 10 (+ 5) (+ 27))
+def n2 (-> 42)
 
-let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-let s1
+def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+def s1
     -> u
         User.greet "hello"
         wrap "[" "]"
         shout
 
-let s2
+def s2
     -> u
         User.label
         (fn [s] ("label=".concat s))
 
-let s3 (-> u User.label (fn [s] ("inline=".concat s)))
-let city1 (-> u :profile :city)
-let city2
+def s3 (-> u User.label (fn [s] ("inline=".concat s)))
+def city1 (-> u :profile :city)
+def city2
     -> u
         :profile
         :city
 
-let updated
+def updated
     -> u
         :age 31
         :name "bob"
@@ -106,19 +106,19 @@ anno not_two [Int] Bool
 defn not_two [n]
     if (= n 2) false true
 
-let single (->> 99)
-let joined
+def single (->> 99)
+def joined
     ->> (list 1 2 3 4)
         filter not_two
         map Int.show
         reduce Str.concat ""
 
-let via_proto
+def via_proto
     ->> (list 7 8)
         map Printable.show
         reduce Str.concat ""
 
-let inline (->> "c" (Str.concat "b-") (Str.concat "a-"))
+def inline (->> "c" (Str.concat "b-") (Str.concat "a-"))
 "|".join [(single.to_str) joined via_proto inline]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -174,26 +174,26 @@ anno shout [Str] Str
 defn shout [s]
     s.concat "!"
 
-let u (User {:name "alice" :age 30})
-let s1
+def u (User {:name "alice" :age 30})
+def s1
     -> u
         .greet "hello"
         shout
 
-let s2 (-> u .label shout)
-let s3
+def s2 (-> u .label shout)
+def s3
     -> u
         .label
 
-let n1
+def n1
     -> [1 2]
         .conj 3
         .conj 4
         .count
 
-let n2 (-> [10 20] (.conj 30) .count)
-let p1 (-> 7 .show)
-let p2
+def n2 (-> [10 20] (.conj 30) .count)
+def p1 (-> 7 .show)
+def p2
     -> 8
         .show
 
@@ -208,7 +208,7 @@ let p2
 		env := setupTestEnv(t)
 		code := `
 struct User {:name Str}
-let u (User {:name "alice"})
+def u (User {:name "alice"})
 u .name
 `
 		_, err := evalTestCode(t, env, nil, code)

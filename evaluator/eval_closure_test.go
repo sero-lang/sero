@@ -13,7 +13,7 @@ func TestClosuresAndAnonymousFnRuntime(t *testing.T) {
 	t.Run("lexical scoping: closure ignores caller shadowing and isolates instances", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let n 100
+def n 100
 
 anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [n]
@@ -21,11 +21,11 @@ defn make_adder [n]
 
 anno call_with_shadow [(Fn [Int] Int) Int] Int
 defn call_with_shadow [f v]
-    let n 9999
+    def n 9999
     f v
 
-let add5 (make_adder 5)
-let add10 (make_adder 10)
+def add5 (make_adder 5)
+def add10 (make_adder 10)
 + (call_with_shadow add5 1) (call_with_shadow add10 1) n
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -44,8 +44,8 @@ defn make_tagger [tag]
         "".join ["[" tag "] " msg]
     inner
 
-let info (make_tagger "INFO")
-let warn (make_tagger "WARN")
+def info (make_tagger "INFO")
+def warn (make_tagger "WARN")
 " | ".join [(info "started") (warn "low mem")]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -93,13 +93,13 @@ defn labeler [n]
         (= n 22) (Some "ok")
         else (Some "nope")
 
-let nums (list 1 2 3 4)
-let kept (filter (fn [x] (if (= x 2) false true)) nums)
-let inc_and_double (compose (fn [y] (+ y y)) inc)
-let mapped (map inc_and_double kept)
-let total (reduce (fn [acc x] (+ acc x)) 0 mapped)
-let label (labeler total)
-let label_str
+def nums (list 1 2 3 4)
+def kept (filter (fn [x] (if (= x 2) false true)) nums)
+def inc_and_double (compose (fn [y] (+ y y)) inc)
+def mapped (map inc_and_double kept)
+def total (reduce (fn [acc x] (+ acc x)) 0 mapped)
+def label (labeler total)
+def label_str
     match label
         (Some s)
             s
@@ -133,9 +133,9 @@ defn make_head_var []
             (Some head)
                 head
 
-let add (make_adder_pair)
-let always_hi (make_const "hi")
-let sum_all (make_head_var)
+def add (make_adder_pair)
+def always_hi (make_const "hi")
+def sum_all (make_head_var)
 `)
 		require.NoError(t, err)
 
@@ -167,13 +167,13 @@ defn make_sum3 [a]
 
 		helperFile := filepath.Join(modDir, "a_helper.sr")
 		apiFile := filepath.Join(modDir, "b_api.sr")
-		require.NoError(t, os.WriteFile(helperFile, []byte("let secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0o644))
+		require.NoError(t, os.WriteFile(helperFile, []byte("def secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0o644))
 		require.NoError(t, os.WriteFile(apiFile, []byte("anno public_calc [Int] Int\ndefn public_calc [n]\n    helper_inc n\n"), 0o644))
 
 		WithIsolatedModules(func() {
 			WithProcessContext(ProcessContext{ScriptDir: tmpRoot}, func() {
 				env := setupTestEnv(t)
-				code := "import " + modName + " [public_calc]\nlet secret_base 9999\npublic_calc 2\n"
+				code := "import " + modName + " [public_calc]\ndef secret_base 9999\npublic_calc 2\n"
 				val, err := evalTestCode(t, env, nil, code)
 				require.NoError(t, err)
 				assert.Equal(t, "42", val.String())

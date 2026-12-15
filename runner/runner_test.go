@@ -72,7 +72,7 @@ func TestRunCLIFlagsAndErrors(t *testing.T) {
 			withMod bool
 			wantSub string
 		}{
-			{name: "parse error", src: `let s "unterminated`, wantSub: "Parser error"},
+			{name: "parse error", src: `def s "unterminated`, wantSub: "Parser error"},
 			{name: "type error", src: `+ 1 "bad"`, wantSub: "TypeError:"},
 			{name: "runtime panic", src: "import runner_panic_mod [boom]\nboom 1\n", withMod: true, wantSub: "Runtime panic:"},
 		}
@@ -154,14 +154,14 @@ import core/os [args exit]
 import core/io [print println eprintln]
 
 defmacro defcmd [cmd_name ..clauses]
-    let unwrap_some
+    def unwrap_some
         fn [m]
             match m
                 None
                     Nil
                 (Some v)
                     v
-    let lookup_entry
+    def lookup_entry
         fn [self target entries]
             match (entries.first)
                 None
@@ -172,10 +172,10 @@ defmacro defcmd [cmd_name ..clauses]
                             if (= k target)
                                 Some v
                                 self self target (entries.rest)
-    let flag_field_kw
+    def flag_field_kw
         fn [raw]
             Keyword ((raw.trim_prefix "--").replace "-" "_")
-    let capitalize_str
+    def capitalize_str
         fn [s]
             match (s.subs 0 1)
                 None
@@ -186,20 +186,20 @@ defmacro defcmd [cmd_name ..clauses]
                             first.upper_case
                         (Some rest)
                             (first.upper_case).concat rest
-    let pad_right
+    def pad_right
         fn [self s width]
             if ((s.count).< width)
                 self self (s.concat " ") width
                 s
 
-    let cmd_str (cmd_name.to_str)
-    let struct_sym (Symbol ((capitalize_str cmd_str).concat "Opts"))
-    let parse_sym (Symbol ("parse_".concat cmd_str))
-    let help_sym (Symbol (cmd_str.concat "_help"))
-    let run_sym (Symbol ("run_".concat cmd_str))
-    let opts_tmp (gensym "opts")
+    def cmd_str (cmd_name.to_str)
+    def struct_sym (Symbol ((capitalize_str cmd_str).concat "Opts"))
+    def parse_sym (Symbol ("parse_".concat cmd_str))
+    def help_sym (Symbol (cmd_str.concat "_help"))
+    def run_sym (Symbol ("run_".concat cmd_str))
+    def opts_tmp (gensym "opts")
 
-    let find_doc
+    def find_doc
         fn [self cs]
             match (cs.first)
                 None
@@ -209,7 +209,7 @@ defmacro defcmd [cmd_name ..clauses]
                         unwrap_some ((c.rest).first)
                         self self (cs.rest)
 
-    let find_run
+    def find_run
         fn [self cs]
             match (cs.first)
                 None
@@ -219,7 +219,7 @@ defmacro defcmd [cmd_name ..clauses]
                         c.rest
                         self self (cs.rest)
 
-    let collect_flags
+    def collect_flags
         fn [self cs]
             match (cs.first)
                 None
@@ -229,54 +229,54 @@ defmacro defcmd [cmd_name ..clauses]
                         (self self (cs.rest)).conj (c.rest)
                         self self (cs.rest)
 
-    let doc_text (find_doc find_doc clauses)
-    let run_clause (find_run find_run clauses)
-    let run_params (unwrap_some (run_clause.first))
-    let run_param (unwrap_some (run_params.nth 0))
-    let run_body (run_clause.rest)
-    let flags (collect_flags collect_flags clauses)
+    def doc_text (find_doc find_doc clauses)
+    def run_clause (find_run find_run clauses)
+    def run_params (unwrap_some (run_clause.first))
+    def run_param (unwrap_some (run_params.nth 0))
+    def run_body (run_clause.rest)
+    def flags (collect_flags collect_flags clauses)
 
-    let build_struct_fields
+    def build_struct_fields
         fn [self fs]
             match (fs.first)
                 None
                     '()
                 (Some f)
-                    let flag_name ((unwrap_some (f.first)).to_str)
-                    let flag_type (unwrap_some ((f.rest).first))
-                    let kw (flag_field_kw flag_name)
+                    def flag_name ((unwrap_some (f.first)).to_str)
+                    def flag_type (unwrap_some ((f.rest).first))
+                    def kw (flag_field_kw flag_name)
                     (self self (fs.rest)).conj [kw flag_type]
 
-    let build_defaults
+    def build_defaults
         fn [self fs]
             match (fs.first)
                 None
                     '()
                 (Some f)
-                    let flag_name ((unwrap_some (f.first)).to_str)
-                    let opts_ast (unwrap_some (((f.rest).rest).first))
-                    let kw (flag_field_kw flag_name)
-                    let entries (opts_ast.entries)
-                    let def_val (unwrap_some (lookup_entry lookup_entry :default entries))
+                    def flag_name ((unwrap_some (f.first)).to_str)
+                    def opts_ast (unwrap_some (((f.rest).rest).first))
+                    def kw (flag_field_kw flag_name)
+                    def entries (opts_ast.entries)
+                    def def_val (unwrap_some (lookup_entry lookup_entry :default entries))
                     (self self (fs.rest)).conj [kw def_val]
 
-    let build_help_lines
+    def build_help_lines
         fn [self fs]
             match (fs.first)
                 None
                     ""
                 (Some f)
-                    let flag_name ((unwrap_some (f.first)).to_str)
-                    let opts_ast (unwrap_some (((f.rest).rest).first))
-                    let entries (opts_ast.entries)
-                    let short_sym (lookup_entry lookup_entry :short entries)
-                    let fdoc
+                    def flag_name ((unwrap_some (f.first)).to_str)
+                    def opts_ast (unwrap_some (((f.rest).rest).first))
+                    def entries (opts_ast.entries)
+                    def short_sym (lookup_entry lookup_entry :short entries)
+                    def fdoc
                         match (lookup_entry lookup_entry :doc entries)
                             None
                                 ""
                             (Some d)
                                 d.to_str
-                    let label
+                    def label
                         match short_sym
                             None
                                 "    ".concat flag_name
@@ -284,36 +284,36 @@ defmacro defcmd [cmd_name ..clauses]
                                 "".join ["  " (s.to_str) ", " flag_name]
                     "".join [(pad_right pad_right label 16) fdoc "\n" (self self (fs.rest))]
 
-    let build_step_if
+    def build_step_if
         fn [self fs tok_sym next_sym acc_sym idx_sym loop_sym]
             match (fs.first)
                 None
                     ` + "`" + `(Error ("unknown flag: ".concat ~tok_sym))
                 (Some f)
-                    let flag_name ((unwrap_some (f.first)).to_str)
-                    let flag_type (unwrap_some ((f.rest).first))
-                    let opts_ast (unwrap_some (((f.rest).rest).first))
-                    let kw (flag_field_kw flag_name)
-                    let entries (opts_ast.entries)
-                    let short_sym (lookup_entry lookup_entry :short entries)
-                    let short_str
+                    def flag_name ((unwrap_some (f.first)).to_str)
+                    def flag_type (unwrap_some ((f.rest).first))
+                    def opts_ast (unwrap_some (((f.rest).rest).first))
+                    def kw (flag_field_kw flag_name)
+                    def entries (opts_ast.entries)
+                    def short_sym (lookup_entry lookup_entry :short entries)
+                    def short_str
                         match short_sym
                             None
                                 ""
                             (Some s)
                                 s.to_str
-                    let eq_prefix (flag_name.concat "=")
-                    let match_flag
+                    def eq_prefix (flag_name.concat "=")
+                    def match_flag
                         if (= short_str "")
                             ` + "`" + `(= ~tok_sym ~flag_name)
                             ` + "`" + `(or (= ~tok_sym ~flag_name) (= ~tok_sym ~short_str))
-                    let rest_expr (self self (fs.rest) tok_sym next_sym acc_sym idx_sym loop_sym)
+                    def rest_expr (self self (fs.rest) tok_sym next_sym acc_sym idx_sym loop_sym)
                     if (= flag_type 'Bool)
                         ` + "`" + `(if ~match_flag
                             (~loop_sym (~acc_sym ~kw true) ((. ~idx_sym +) 1))
                             ~rest_expr)
                         do
-                            let eq_branch
+                            def eq_branch
                                 ` + "`" + `(if ((. ~tok_sym starts_with?) ~eq_prefix)
                                     (match ((. ~tok_sym split_once) "=")
                                         (None (Error "bad flag"))
@@ -331,10 +331,10 @@ defmacro defcmd [cmd_name ..clauses]
                                             ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
                                 ~eq_branch)
 
-    let struct_body (Struct (build_struct_fields build_struct_fields flags))
-    let default_body (Struct (build_defaults build_defaults flags))
-    let help_str ("".join ["Usage: " cmd_str " [flags]\n\n" doc_text "\n\nFlags:\n" (build_help_lines build_help_lines flags)])
-    let step_body (build_step_if build_step_if flags 'tok 'next 'acc 'i 'step)
+    def struct_body (Struct (build_struct_fields build_struct_fields flags))
+    def default_body (Struct (build_defaults build_defaults flags))
+    def help_str ("".join ["Usage: " cmd_str " [flags]\n\n" doc_text "\n\nFlags:\n" (build_help_lines build_help_lines flags)])
+    def step_body (build_step_if build_step_if flags 'tok 'next 'acc 'i 'step)
 
     ` + "`" + `(do
         (struct ~struct_sym ~struct_body)
@@ -348,12 +348,12 @@ defmacro defcmd [cmd_name ..clauses]
                 (match (argv.nth i)
                     (None (Ok acc))
                     ((Some tok)
-                        (let next (argv.nth (i.+ 1)))
+                        (def next (argv.nth (i.+ 1)))
                         ~step_body)))
             (step (~struct_sym ~default_body) 0))
         (anno ~run_sym [(Vec Str)] Nil)
         (defn ~run_sym [argv]
-            (let wants_help
+            (def wants_help
                 (and ((argv.count).> 0)
                     (or (= (argv.nth 0) (Some "--help")) (= (argv.nth 0) (Some "-h")))))
             (if wants_help
@@ -442,17 +442,17 @@ import core/os os
 import core/io [println]
 import core/cli [args flags kwargs]
 
-let raw (os/args)
-let pos (args)
-let fl (flags)
-let kw (kwargs)
-let env
+def raw (os/args)
+def pos (args)
+def fl (flags)
+def kw (kwargs)
+def env
     match (kw.get "env")
         None
             "none"
         (Some v)
             v
-let missing
+def missing
     match (kw.get "missing")
         None
             "none"
@@ -500,7 +500,7 @@ derive [Eq ToStr]
 
 anno describe_item [Item] Str
 defn describe_item [it]
-    let status
+    def status
         cond
             (and (= (it :qty) 0) (((it :name).empty?).not)) "out"
             (or ((it :qty).> 0) false) "in"
@@ -521,7 +521,7 @@ anno ok_qty [Int] (Result Int Str)
 defn ok_qty [n]
     if (n.>= 0) (Ok n) (Error "neg")
 
-let res
+def res
     try [q (ok_qty 3)]
         Ok (describe_item (Item {:name "tea" :qty q}))
 

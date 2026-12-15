@@ -143,7 +143,7 @@ defn parse_args [raw]
             if (tok.starts_with? "--")
                 ((tok.trim_prefix "--").starts_with? "=").not
                 if (and (tok.starts_with? "-") ((= tok "-").not))
-                    local [short_rest (tok.trim_prefix "-")]
+                    let [short_rest (tok.trim_prefix "-")]
                         and ((short_rest.starts_with? "=").not) ((starts_with_digit? short_rest).not)
                     false
 
@@ -180,7 +180,7 @@ defn parse_args [raw]
                         :kwargs (Kwargs kw)
                     }
                     if (tok.starts_with? "--")
-                        local [long_rest (tok.trim_prefix "--")]
+                        let [long_rest (tok.trim_prefix "--")]
                             match (long_rest.split_once "=")
                                 None
                                     match (raw.nth (i.+ 1))
@@ -195,7 +195,7 @@ defn parse_args [raw]
                                         step (i.+ 1) (pos.conj tok) fl kw
                                         step (i.+ 1) pos fl (kw.conj [k v])
                         if (and (tok.starts_with? "-") ((= tok "-").not))
-                            local [short_rest (tok.trim_prefix "-")]
+                            let [short_rest (tok.trim_prefix "-")]
                                 if (starts_with_digit? short_rest)
                                     step (i.+ 1) (pos.conj tok) fl kw
                                     match (short_rest.split_once "=")

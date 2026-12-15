@@ -13,18 +13,18 @@ func TestGenericDefnScopedTypeParams(t *testing.T) {
 		got, err := checkConcCode(t, `
 anno make_box [a] (Chan a)
 defn make_box [x]
-    let ch ((Chan a) 1)
-    let _ (ch.send x)
+    def ch ((Chan a) 1)
+    def _ (ch.send x)
     ch
 
 anno make_res_chan [Int (Fn [] (Result a e))] (Chan (Result a e))
 defn make_res_chan [cap f]
-    let ch ((Chan (Result a e)) cap)
-    let _ (ch.send (f))
+    def ch ((Chan (Result a e)) cap)
+    def _ (ch.send (f))
     ch
 
-let c1 (make_box "hi")
-let c2 (make_res_chan 2 (fn [] (if true (Ok 7) (Error "e"))))
+def c1 (make_box "hi")
+def c2 (make_res_chan 2 (fn [] (if true (Ok 7) (Error "e"))))
 [(c1.recv) (c2.recv)]
 `)
 		require.NoError(t, err)
@@ -39,7 +39,7 @@ defn id [a]
 
 anno shadow_let [a] Int
 defn shadow_let [x]
-    let a 42
+    def a 42
     a
 
 [(id "ok") (shadow_let true)]
@@ -89,10 +89,10 @@ func TestMergeFnTypesWithWildcardEnums(t *testing.T) {
 		got, err := checkConcCode(t, `
 anno run_all [(Vec (Fn [] (Result a e)))] (Result a e)
 defn run_all [tasks]
-    let first ((tasks.nth 0).unwrap_or (fn [] (run_all tasks)))
+    def first ((tasks.nth 0).unwrap_or (fn [] (run_all tasks)))
     first
 
-let tasks [
+def tasks [
     (fn [] (Ok 1))
     (fn [] (Error "bad"))
     (fn [] (Ok 3))
@@ -105,7 +105,7 @@ run_all tasks
 
 	t.Run("if branches returning wildcard Option thunks merge into homogeneous FnType", func(t *testing.T) {
 		got, err := checkConcCode(t, `
-let f
+def f
     if true
         fn [] None
         fn [] (Some 42)
@@ -121,7 +121,7 @@ anno pick [Bool a a] a
 defn pick [cond x y]
     if cond x y
 
-let f (pick true (fn [] (Ok 10)) (fn [] (Error "oops")))
+def f (pick true (fn [] (Ok 10)) (fn [] (Error "oops")))
 f
 `)
 		require.NoError(t, err)
@@ -130,7 +130,7 @@ f
 
 	t.Run("incompatible FnType enum returns stay a Union without unsound widening", func(t *testing.T) {
 		got, err := checkConcCode(t, `
-let f
+def f
     if true
         fn [] (Some 1)
         fn [] (Some "one")

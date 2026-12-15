@@ -31,8 +31,8 @@ anno get_inc [] (Fn [Int] Int)
 defn get_inc []
     inc
 
-let f inc
-let g (get_inc)
+def f inc
+def g (get_inc)
 + (f (+ 1 2)) (apply_int inc (+ 10 20)) (apply_bin + (+ 2 3) (+ 4 5)) (g 5)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -64,7 +64,7 @@ defn double [x]
 		mustLoadBuiltins(t, env)
 
 		code := `
-let x 100
+def x 100
 
 anno use_shadow [Int] Int
 defn use_shadow [x]
@@ -148,7 +148,7 @@ defn join_with_prefix [prefix ..parts]
 		mustLoadBuiltins(t, env)
 
 		code := `
-let sentinel 123
+def sentinel 123
 anno broken [Int] Str
 defn broken [x]
     + x 1
@@ -168,8 +168,8 @@ defn broken [x]
 
 		code := `
 type MyInt Int
-let num (MyInt 10)
-let sum (+ (unwrap num) 5)
+def num (MyInt 10)
+def sum (+ (unwrap num) 5)
 
 anno expect_myint [MyInt] Int
 defn expect_myint [m]
@@ -180,8 +180,8 @@ anno make_box [Int] Box
 defn make_box [v]
     Box {:val v}
 
-let b1 (make_box 1)
-let b2 (make_box 2)
+def b1 (make_box 1)
+def b2 (make_box 2)
 + sum (expect_myint num) (b1 :val) (b2 :val)
 `
 		val, err := evalTestCode(t, env, nil, code)

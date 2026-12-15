@@ -23,9 +23,9 @@ eprintln "warning: using defaults"
 ```clojure
 import core/os [args env exit Signal SigInt SigTerm on_signal]
 
-let argv (args)
-let mode ((env "APP_ENV").unwrap_or "dev")
-let sigs (on_signal [SigInt SigTerm])
+def argv (args)
+def mode ((env "APP_ENV").unwrap_or "dev")
+def sigs (on_signal [SigInt SigTerm])
 sigs.close
 format "mode={} argc={}" mode (argv.count)
 ```
@@ -45,8 +45,8 @@ format "mode={} argc={}" mode (argv.count)
 ```clojure
 import core/fs [exists? read_file]
 
-let has_readme (exists? "readme.md")
-let first_line
+def has_readme (exists? "readme.md")
+def first_line
     match (read_file "readme.md")
         (Ok content)
             ((content.split_lines).first).unwrap_or ""
@@ -70,11 +70,11 @@ let first_line
 ```clojure
 import core/time [Duration Instant Mono now monotonic_now]
 
-let start (monotonic_now)
-let d ((Duration.secs 1).add (Duration.millis 500))
-let t (Instant.from_unix_secs 0)
-let parsed (Instant.parse_rfc3339 "2024-01-02T00:00:00Z")
-let elapsed (start.elapsed)
+def start (monotonic_now)
+def d ((Duration.secs 1).add (Duration.millis 500))
+def t (Instant.from_unix_secs 0)
+def parsed (Instant.parse_rfc3339 "2024-01-02T00:00:00Z")
+def elapsed (start.elapsed)
 
 [ (d.as_millis) (t.format_http_date) (parsed.ok?) ((elapsed.as_nanos).>= 0) ]
 ; => [ 1500 "Thu, 01 Jan 1970 00:00:00 GMT" true true ]
@@ -96,10 +96,10 @@ Security-critical CSPRNG, hashing, HMAC, and constant-time comparison backed by 
 ```clojure
 import core/crypto [CryptoError InvalidLength random_bytes sha256 sha1 hmac_sha256 constant_time_eq]
 
-let digest (sha256 ("hello".to_bytes))
-let tag (hmac_sha256 ("secret".to_bytes) ("payload".to_bytes))
-let same (constant_time_eq tag (hmac_sha256 ("secret".to_bytes) ("payload".to_bytes)))
-let rand_ok ((random_bytes 16).ok?)
+def digest (sha256 ("hello".to_bytes))
+def tag (hmac_sha256 ("secret".to_bytes) ("payload".to_bytes))
+def same (constant_time_eq tag (hmac_sha256 ("secret".to_bytes) ("payload".to_bytes)))
+def rand_ok ((random_bytes 16).ok?)
 
 [ (digest.count) (tag.count) same rand_ok ] ; => [ 32 32 true true ]
 ```
@@ -121,8 +121,8 @@ Unix/GNU flag parser built on `core/os`. Splits argv into positional args, bare 
 ```clojure
 import core/cli [parse_args]
 
-let raw ["deploy" "--env" "prod" "-vv" "--tag=web" "--tag" "api" "--" "--extra"]
-let {:args pos :flags fl :kwargs kw} (parse_args raw)
+def raw ["deploy" "--env" "prod" "-vv" "--tag=web" "--tag" "api" "--" "--extra"]
+def {:args pos :flags fl :kwargs kw} (parse_args raw)
 
 [ pos
   (fl.count "v")

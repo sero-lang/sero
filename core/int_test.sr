@@ -3,12 +3,12 @@ import core/testing [describe test all eq is_none]
 
 describe "Int messages"
     test "multiplication, abs, and neg"
-        let mul Int.*
-        let n12 (12.neg)
-        let n3 (3.neg)
-        let n9 (9.neg)
-        let n5 (5.neg)
-        let neg_abs
+        def mul Int.*
+        def n12 (12.neg)
+        def n3 (3.neg)
+        def n9 (9.neg)
+        def n5 (5.neg)
+        def neg_abs
             -> n12
                 .abs
                 .neg
@@ -25,9 +25,9 @@ describe "Int messages"
             eq neg_abs n12
 
     test "quot truncates toward zero and returns None on divide-by-zero"
-        let n7 (7.neg)
-        let n2 (2.neg)
-        let n3 (3.neg)
+        def n7 (7.neg)
+        def n2 (2.neg)
+        def n3 (3.neg)
         all
             eq (7.quot 2) (Some 3)
             eq (n7.quot 2) (Some n3)
@@ -37,11 +37,11 @@ describe "Int messages"
             is_none (7.quot 0)
 
     test "rem keeps dividend sign and mod keeps divisor sign"
-        let n7 (7.neg)
-        let n6 (6.neg)
-        let n3 (3.neg)
-        let n2 (2.neg)
-        let n1 (1.neg)
+        def n7 (7.neg)
+        def n6 (6.neg)
+        def n3 (3.neg)
+        def n2 (2.neg)
+        def n1 (1.neg)
         all
             eq (7.rem 3) (Some 1)
             eq (n7.rem 3) (Some n1)

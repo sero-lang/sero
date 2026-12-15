@@ -43,7 +43,7 @@ add 3 4
 		{
 			name: "comment inside a multi-line vector",
 			code: `
-let xs [1 ; one
+def xs [1 ; one
     2 ; two
     ]
 xs

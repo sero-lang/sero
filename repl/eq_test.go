@@ -29,11 +29,11 @@ func TestREPLBuiltinEqAndRedefinition(t *testing.T) {
 	// First-class =, Int.=, and partial functions persist exact static types across lines.
 	assert.Equal(t, "<builtin => : (Fn [a a ..a] Bool where (Eq a))", evalSession(session, `=`))
 	assert.Equal(t, "<protocol-fn Eq.=> : (Fn [Int Int] Bool)", evalSession(session, `Int.=`))
-	assert.Equal(t, "<fn => : (Fn [{:x Int}] Bool)", evalSession(session, `let eq_pt {:x 1}.=`))
+	assert.Equal(t, "<fn => : (Fn [{:x Int}] Bool)", evalSession(session, `def eq_pt {:x 1}.=`))
 	assert.Equal(t, "true : Bool", evalSession(session, `eq_pt {:x 1}`))
 	assert.Contains(t, evalSession(session, `eq_pt {:y 1}`), "expected {:x Int}, got {:y Int}")
 
-	assert.Equal(t, "<fn => : (Fn [(List Int)] Bool)", evalSession(session, `let eq_nums (list 1 2).=`))
+	assert.Equal(t, "<fn => : (Fn [(List Int)] Bool)", evalSession(session, `def eq_nums (list 1 2).=`))
 	assert.Equal(t, "true : Bool", evalSession(session, `eq_nums (list 1 2)`))
 	assert.Contains(t, evalSession(session, `eq_nums (list "a")`), "expected (List Int), got (List Str)")
 

@@ -77,7 +77,7 @@ impl ExecError
     defn message [e]
         match e
             (Exit prog {:code code :stderr stderr})
-                let err_txt ((stderr.to_utf8_lossy).trim)
+                def err_txt ((stderr.to_utf8_lossy).trim)
                 if (err_txt.empty?)
                     format "command '{}' exited with status {}" prog code
                     format "command '{}' exited with status {}: {}" prog code err_txt
@@ -132,13 +132,13 @@ impl Command
     defn run [c]
         anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
         defn flatten [stage]
-            let prev
+            def prev
                 match (stage :stdin)
                     (FromPipe up)
                         flatten up
                     _
                         []
-            let [mode data]
+            def [mode data]
                 match (stage :stdin)
                     Inherit
                         [:inherit ("".to_bytes)]
@@ -160,7 +160,7 @@ impl Command
                 :allow_nonzero (stage :allow_nonzero)
             }
 
-        let res (__cmd_exec (flatten c))
+        def res (__cmd_exec (flatten c))
         if (res :ok)
             Ok (Output {
                 :code (res :code)
@@ -194,13 +194,13 @@ impl Command
     defn exec [c]
         anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
         defn flatten [stage]
-            let prev
+            def prev
                 match (stage :stdin)
                     (FromPipe up)
                         flatten up
                     _
                         []
-            let [mode data]
+            def [mode data]
                 match (stage :stdin)
                     Inherit
                         [:inherit ("".to_bytes)]
@@ -222,7 +222,7 @@ impl Command
                 :allow_nonzero (stage :allow_nonzero)
             }
 
-        let res (__cmd_exec_stream (flatten c))
+        def res (__cmd_exec_stream (flatten c))
         if (res :ok)
             Ok Nil
             match (res :err_kind)

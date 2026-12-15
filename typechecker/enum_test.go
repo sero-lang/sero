@@ -43,9 +43,9 @@ enum Either [e t]
     Left e
     Right t
 
-let e Vacant
-let m (if true Vacant (Full 42))
-let r (if true (Left "err") (Right 10))
+def e Vacant
+def m (if true Vacant (Full 42))
+def r (if true (Left "err") (Right 10))
 
 anno unwrap_opt [(Opt Int) Int] Int
 defn unwrap_opt [x d]
@@ -106,8 +106,8 @@ impl (Opt a)
             (Full v)
                 v
 
-let a (Vacant.unwrap_or 42)
-let b ((Full 10).unwrap_or 0)
+def a (Vacant.unwrap_or 42)
+def b ((Full 10).unwrap_or 0)
 + a b
 `
 		got, err := checkCode(t, code)
@@ -202,7 +202,7 @@ enum Opt [a]
     Vacant
     Full a
 
-let x (Full 1)
+def x (Full 1)
 match x
     Vacant
         0

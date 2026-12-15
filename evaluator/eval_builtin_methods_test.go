@@ -12,11 +12,11 @@ func TestBuiltinStrIntBoolStructMessages(t *testing.T) {
 	t.Run("Str messages and escapes work end-to-end", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let lines (("line1\nline2\n".trim).split "\n")
-let split_ok ("--env=FOO=bar".split_once "=")
-let split_none ("--flag".split_once "=")
-let parsed_neg ("-99".parse_int)
-let parsed_bad ("99x".parse_int)
+def lines (("line1\nline2\n".trim).split "\n")
+def split_ok ("--env=FOO=bar".split_once "=")
+def split_none ("--flag".split_once "=")
+def parsed_neg ("-99".parse_int)
+def parsed_bad ("99x".parse_int)
 list
     "café".count
     "café".subs 2 4
@@ -53,9 +53,9 @@ list
 		env := setupTestEnv(t)
 		code := `
 import core [->]
-let sub Int.-
-let lt5 5.<
-let piped
+def sub Int.-
+def lt5 5.<
+def piped
     -> 20
         .- 7
         .+ 2
@@ -71,8 +71,8 @@ list (5.+ 3) (5.- 8) (sub 10 4) (lt5 6) (lt5 5) (2.< 3) (2.<= 2) (3.> 2) (2.>= 3
 		mustLoadBuiltins(t, env)
 		code := `
 import core [-> Empty]
-let inv Bool.not
-let piped
+def inv Bool.not
+def piped
     -> ("".empty?)
         .not
 list (true.not) (false.not) (inv true) piped
@@ -86,7 +86,7 @@ list (true.not) (false.not) (inv true) piped
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let s {:entries 42 :name "ok"}
+def s {:entries 42 :name "ok"}
 list (s :entries) (s.entries)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -108,13 +108,13 @@ anno fetch [Bool] (Result Int Str)
 defn fetch [flag]
     if flag (Ok 42) (Error "boom")
 
-let mapped_ok ((fetch true).map_err UserFailed)
-let mapped_err ((fetch false).map_err UserFailed)
-let mapped_fn ((fetch false).map_err (fn [e] ("wrapped:".concat e)))
-let piped
+def mapped_ok ((fetch true).map_err UserFailed)
+def mapped_err ((fetch false).map_err UserFailed)
+def mapped_fn ((fetch false).map_err (fn [e] ("wrapped:".concat e)))
+def piped
     -> (Error 500)
         .map_err OrdersFailed
-let unbound (Result.map_err (Error "x") UserFailed)
+def unbound (Result.map_err (Error "x") UserFailed)
 
 list mapped_ok mapped_err mapped_fn piped unbound
 `
@@ -128,11 +128,11 @@ list mapped_ok mapped_err mapped_fn piped unbound
 		mustLoadBuiltins(t, env)
 		code := `
 import core [->]
-let n7 (7.neg)
-let n6 (6.neg)
-let n5 (5.neg)
-let n3 (3.neg)
-let piped
+def n7 (7.neg)
+def n6 (6.neg)
+def n5 (5.neg)
+def n3 (3.neg)
+def piped
     -> n7
         .abs
         .* 3
@@ -169,10 +169,10 @@ list
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let sym 'hello_world
-let dyn_sym (Symbol "Foo")
-let kw :dry_run
-let dyn_kw (Keyword "verbose")
+def sym 'hello_world
+def dyn_sym (Symbol "Foo")
+def kw :dry_run
+def dyn_kw (Keyword "verbose")
 list (sym.name) (Symbol.name dyn_sym) (:port.name) (kw.name) (Keyword.name dyn_kw)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -185,8 +185,8 @@ list (sym.name) (Symbol.name dyn_sym) (:port.name) (kw.name) (Keyword.name dyn_k
 		mustLoadBuiltins(t, env)
 		code := `
 import core [Empty]
-let empty_s {}
-let full_s {:count 99 :name "ok"}
+def empty_s {}
+def full_s {:count 99 :name "ok"}
 list (empty_s.count) (full_s.count) (full_s :count) (empty_s.empty?) (full_s.empty?) (Struct.count full_s)
 `
 		val, err := evalTestCode(t, env, nil, code)

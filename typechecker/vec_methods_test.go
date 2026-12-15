@@ -51,13 +51,13 @@ func TestVecMethodsStaticTypesAndSelectors(t *testing.T) {
 			code string
 			want string
 		}{
-			{name: "concrete count", code: `let f [1 2].count`, want: "(Fn [] Int)"},
+			{name: "concrete count", code: `def f [1 2].count`, want: "(Fn [] Int)"},
 			{name: "bare concrete count auto-calls", code: `[1 2].count`, want: "Int"},
-			{name: "empty count", code: `let f [].count`, want: "(Fn [] Int)"},
+			{name: "empty count", code: `def f [].count`, want: "(Fn [] Int)"},
 			{name: "bare empty count auto-calls", code: `[].count`, want: "Int"},
-			{name: "concrete empty?", code: `let f [1 2].empty?`, want: "(Fn [] Bool)"},
+			{name: "concrete empty?", code: `def f [1 2].empty?`, want: "(Fn [] Bool)"},
 			{name: "bare concrete empty? auto-calls", code: `[1 2].empty?`, want: "Bool"},
-			{name: "empty empty?", code: `let f [].empty?`, want: "(Fn [] Bool)"},
+			{name: "empty empty?", code: `def f [].empty?`, want: "(Fn [] Bool)"},
 			{name: "bare empty empty? auto-calls", code: `[].empty?`, want: "Bool"},
 			{name: "concrete nth", code: `[1 2].nth`, want: "(Fn [Int] (Option Int))"},
 			{name: "empty nth", code: `[].nth`, want: "(Fn [Int] (Option _))"},
@@ -140,38 +140,38 @@ anno bare_empty [(Vec Int)] Bool
 defn bare_empty [v]
     v.empty?
 
-let u (if true [1 2] [1 2 3])
-let u_count (u.count)
-let u_conj (u.conj 4)
-let u_empty (u.empty?)
+def u (if true [1 2] [1 2 3])
+def u_count (u.count)
+def u_conj (u.conj 4)
+def u_empty (u.empty?)
 
-let e_count ([].count)
-let e_empty ([].empty?)
-let e_nth ([].nth 0)
-let e_conj ([].conj "hi")
-let e_assoc ([].assoc 0 42)
+def e_count ([].count)
+def e_empty ([].empty?)
+def e_nth ([].nth 0)
+def e_conj ([].conj "hi")
+def e_assoc ([].assoc 0 42)
 
 alias FnVec (Vec (Fn [Int] Int))
-let fs (FnVec [])
-let fs2 (fs.conj (fn [x] (+ x 1)))
-let fs3 (fs2.assoc 0 (fn [x] (+ x 2)))
+def fs (FnVec [])
+def fs2 (fs.conj (fn [x] (+ x 1)))
+def fs3 (fs2.assoc 0 (fn [x] (+ x 2)))
 
-let m1 (map_list Vec.count (list [1] [2 3]))
-let m2 (map_list Empty.empty? (list [1] [2 3]))
-let m3 (is_empty_generic [1 2])
-let m4 (is_empty_vec (conj_all [1 2] 3))
-let g1 (nth_or 0 [10 20] 1)
-let up1 (update_or_keep [10 20] 0 99)
-let b1 (bare_count up1)
-let b2 (bare_empty u_conj)
-let b3 (Vec.empty? e_conj)
-let f0 [1 2].count
-let f0_copy f0
-let f0_res
+def m1 (map_list Vec.count (list [1] [2 3]))
+def m2 (map_list Empty.empty? (list [1] [2 3]))
+def m3 (is_empty_generic [1 2])
+def m4 (is_empty_vec (conj_all [1 2] 3))
+def g1 (nth_or 0 [10 20] 1)
+def up1 (update_or_keep [10 20] 0 99)
+def b1 (bare_count up1)
+def b2 (bare_empty u_conj)
+def b3 (Vec.empty? e_conj)
+def f0 [1 2].count
+def f0_copy f0
+def f0_res
     f0
-let f0_paren (f0)
-let g0 [].nth
-let g0_res (g0 0)
+def f0_paren (f0)
+def g0 [].nth
+def g0_res (g0 0)
 [u_count u_empty e_count e_empty g1 b1 b2 b3 f0_copy f0_res f0_paren e_nth g0_res]
 `
 		got, err := checkCode(t, code)
@@ -212,7 +212,7 @@ let g0_res (g0 0)
 			},
 			{
 				name:    "bound conj wrong element type",
-				code:    "let p [1 2].conj\np \"bad\"",
+				code:    "def p [1 2].conj\np \"bad\"",
 				wantErr: "expected Int, got Str",
 			},
 			{
@@ -308,7 +308,7 @@ impl Printable Int
 				name: "map with struct destructuring in fn",
 				code: `
 struct User {:name Str :age Int}
-let users [(User {:name "a" :age 1}) (User {:name "b" :age 2})]
+def users [(User {:name "a" :age 1}) (User {:name "b" :age 2})]
 users.map (fn [(User {:name n})] n)
 `,
 				want: "(Vec Str)",

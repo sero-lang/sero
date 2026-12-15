@@ -8,9 +8,9 @@ defn check_empty [x]
 
 describe "core/struct"
     test "Struct.count reports field count and keeps :count field separate"
-        let empty_s {}
-        let one {:a 1}
-        let two {:count 42 :name "alice"}
+        def empty_s {}
+        def one {:a 1}
+        def two {:count 42 :name "alice"}
         all
             eq (empty_s.count) 0
             eq (one.count) 1
@@ -19,8 +19,8 @@ describe "core/struct"
             eq (Struct.count two) 2
 
     test "Empty.empty? works on unnamed Struct directly and generically"
-        let empty_s {}
-        let full_s {:a 1}
+        def empty_s {}
+        def full_s {:a 1}
         all
             ok (empty_s.empty?)
             is_false (full_s.empty?)

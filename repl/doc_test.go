@@ -49,14 +49,14 @@ func TestREPLDocAcrossPromptsAndRedefinition(t *testing.T) {
 
 	// Redefining let clears old binding doc unless a new doc is provided
 	out.Reset()
-	session.EvalInput(";; First doc.\nlet x 1", &out)
+	session.EvalInput(";; First doc.\ndef x 1", &out)
 	assert.NotContains(t, out.String(), "Error")
 	doc, hasDoc := session.Env.GetBindingDoc("x")
 	assert.True(t, hasDoc)
 	assert.Equal(t, "First doc.", doc)
 
 	out.Reset()
-	session.EvalInput("let x 2", &out)
+	session.EvalInput("def x 2", &out)
 	assert.NotContains(t, out.String(), "Error")
 	_, hasDoc = session.Env.GetBindingDoc("x")
 	assert.False(t, hasDoc)
@@ -73,7 +73,7 @@ func TestREPLDocAcrossPromptsAndRedefinition(t *testing.T) {
 	assert.Equal(t, "Next constant.", session.Env.PendingDoc().Text)
 
 	out.Reset()
-	session.EvalInput("let y 99", &out)
+	session.EvalInput("def y 99", &out)
 	assert.NotContains(t, out.String(), "Error")
 	assert.Nil(t, session.Env.PendingDoc())
 	doc, hasDoc = session.Env.GetBindingDoc("y")
@@ -103,7 +103,7 @@ func TestREPLIndentDocCommentHelpers(t *testing.T) {
 	assert.True(t, isDocCommentLine([]rune(";;")))
 	assert.False(t, isDocCommentLine([]rune("; ordinary")))
 	assert.False(t, isDocCommentLine([]rune(";;; banner")))
-	assert.False(t, isDocCommentLine([]rune("let x 1 ;; trailing")))
+	assert.False(t, isDocCommentLine([]rune("def x 1 ;; trailing")))
 
 	// Single-line `;;` stays open at indent 0 so multiline doc + declaration can be typed together
 	lines := [][]rune{[]rune(";; doc line")}

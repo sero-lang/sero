@@ -34,10 +34,10 @@ defn from_option [m]
         (Some n)
             fn [x] (+ x n)
 
-let f1 (make_adder 5)
-let f2 ((make_adder3 1) 2)
-let f3 (pick_op true)
-let f4 (from_option (Some 10))
+def f1 (make_adder 5)
+def f2 ((make_adder3 1) 2)
+def f3 (pick_op true)
+def f4 (from_option (Some 10))
 + (f1 1) (f2 3) (f3 4) (f4 5)
 `
 		typ, err := checkGenericsCode(t, code)
@@ -69,16 +69,16 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [xs acc f]
-        let items (unwrap xs)
+        def items (unwrap xs)
         match (car items)
             None
                 acc
             (Some head)
                 (IntList (cdr items)).fold (f acc head) f
 
-let doubled (map (fn [x] (+ x x)) (list 1 2 3))
-let total (reduce (fn [acc x] (+ acc x)) 0 doubled)
-let folded ((IntList doubled).fold 0 (fn [acc x] (+ acc x)))
+def doubled (map (fn [x] (+ x x)) (list 1 2 3))
+def total (reduce (fn [acc x] (+ acc x)) 0 doubled)
+def folded ((IntList doubled).fold 0 (fn [acc x] (+ acc x)))
 + total folded
 `
 		typ, err := checkGenericsCode(t, code)
@@ -96,13 +96,13 @@ anno make_first_int [] (Fn [..Int] (Option Int))
 defn make_first_int []
     fn [..xs] (car xs)
 
-let add (make_add)
-let answer (fn [] 42)
-let first_int (make_first_int)
-let iife ((fn [a b] (+ a b)) 1 2)
+def add (make_add)
+def answer (fn [] 42)
+def first_int (make_first_int)
+def iife ((fn [a b] (+ a b)) 1 2)
 
-let r1 (add 10 20)
-let r2 (answer)
+def r1 (add 10 20)
+def r2 (answer)
 match (first_int 1 2 3)
     None
         + r1 r2 iife
@@ -115,7 +115,7 @@ match (first_int 1 2 3)
 	})
 
 	t.Run("rejects unannotated standalone fn, inline type annotation, arity mismatch, and wrong body types", func(t *testing.T) {
-		_, err := checkGenericsCode(t, `let f (fn [x] (+ x 1))`)
+		_, err := checkGenericsCode(t, `def f (fn [x] (+ x 1))`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot infer parameter type for 'x' in anonymous fn")
 

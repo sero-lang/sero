@@ -8,19 +8,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLetDestructuring(t *testing.T) {
+func TestDefDestructuring(t *testing.T) {
 	t.Run("unnamed struct, nominal struct, nested struct, tuple, nominal wrapper, wildcard", func(t *testing.T) {
 		code := `
 struct Profile {:city Str}
 struct User {:name Str :age Int :profile Profile}
 type Flags (Vec Str)
 
-let {:a x :b y} {:a 10 :b "hi"}
-let {:name n :profile {:city c}} (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-let (User {:age age}) (User {:name "bob" :age 40 :profile (Profile {:city "Rome"})})
-let [k v] ["env" "prod"]
-let (Flags items) (Flags ["v" "q"])
-let _ (+ x age)
+def {:a x :b y} {:a 10 :b "hi"}
+def {:name n :profile {:city c}} (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+def (User {:age age}) (User {:name "bob" :age 40 :profile (Profile {:city "Rome"})})
+def [k v] ["env" "prod"]
+def (Flags items) (Flags ["v" "q"])
+def _ (+ x age)
 ":".join [n c y k v ((items.count).to_str)]
 `
 		typ, err := checkCode(t, code)
@@ -33,8 +33,8 @@ let _ (+ x age)
 struct Box [a] {:val a}
 type Wrap [a] a
 
-let {:val n} (Box {:val 42})
-let (Wrap s) (Wrap "ok")
+def {:val n} (Box {:val 42})
+def (Wrap s) (Wrap "ok")
 ":".join [s ((+ n 1).to_str)]
 `
 		typ, err := checkCode(t, code)
@@ -42,41 +42,41 @@ let (Wrap s) (Wrap "ok")
 		assert.Equal(t, "Str", ast.TypeName(typ))
 	})
 
-	t.Run("rejects dynamic Vec in let", func(t *testing.T) {
+	t.Run("rejects dynamic Vec in def", func(t *testing.T) {
 		code := `
 anno f [(Vec Int)] Int
 defn f [xs]
-    let [a b] xs
+    def [a b] xs
     + a b
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot destructure dynamic (Vec Int) in let/local")
+		assert.Contains(t, err.Error(), "cannot destructure dynamic (Vec Int) in def/let")
 	})
 
-	t.Run("rejects tuple length mismatch in let", func(t *testing.T) {
-		code := `let [a b c] [1 2]`
+	t.Run("rejects tuple length mismatch in def", func(t *testing.T) {
+		code := `def [a b c] [1 2]`
 		_, err := checkCode(t, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "vector pattern has 3 elements, but target tuple has 2")
 	})
 
-	t.Run("rejects unknown struct field in let", func(t *testing.T) {
+	t.Run("rejects unknown struct field in def", func(t *testing.T) {
 		code := `
 struct User {:name Str}
-let {:missing m} (User {:name "a"})
+def {:missing m} (User {:name "a"})
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "struct User has no field :missing")
 	})
 
-	t.Run("rejects refutable union pattern in let", func(t *testing.T) {
+	t.Run("rejects refutable union pattern in def", func(t *testing.T) {
 		code := `
 type Fail [e] e
 anno f [(Union (Fail Str) Int)] Int
 defn f [r]
-    let (Fail msg) r
+    def (Fail msg) r
     1
 `
 		_, err := checkCode(t, code)
@@ -84,30 +84,30 @@ defn f [r]
 		assert.Contains(t, err.Error(), "cannot destructure nominal pattern Fail against")
 	})
 
-	t.Run("rejects literal pattern in let", func(t *testing.T) {
-		code := `let 1 1`
+	t.Run("rejects literal pattern in def", func(t *testing.T) {
+		code := `def 1 1`
 		_, err := checkCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot use refutable pattern 1 in let/local")
+		assert.Contains(t, err.Error(), "cannot use refutable pattern 1 in def/let")
 	})
 
 	t.Run("rejects duplicate binding name in same pattern", func(t *testing.T) {
-		code := `let [x x] [1 2]`
+		code := `def [x x] [1 2]`
 		_, err := checkCode(t, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "duplicate binding 'x' in pattern")
 	})
 }
 
-func TestLocalSpecialForm(t *testing.T) {
+func TestLetSpecialForm(t *testing.T) {
 	t.Run("sequential bindings, destructuring, outer shadowing, and isolation", func(t *testing.T) {
 		code := `
 struct User {:name Str :age Int}
-let x 100
-let r
-    local [x 10
-           y (+ x 5)
-           {:name n :age a} (User {:name "ada" :age y})]
+def x 100
+def r
+    let [x 10
+         y (+ x 5)
+         {:name n :age a} (User {:name "ada" :age y})]
         + a x
 + x r
 `
@@ -116,9 +116,9 @@ let r
 		assert.Equal(t, "Int", ast.TypeName(typ))
 	})
 
-	t.Run("local bindings do not leak outside local", func(t *testing.T) {
+	t.Run("let bindings do not leak outside let", func(t *testing.T) {
 		code := `
-local [secret 42]
+let [secret 42]
     secret
 secret
 `
@@ -127,10 +127,10 @@ secret
 		assert.Contains(t, err.Error(), "Undeclared symbol secret")
 	})
 
-	t.Run("rejects duplicate binding in same local frame", func(t *testing.T) {
+	t.Run("rejects duplicate binding in same let frame", func(t *testing.T) {
 		code := `
-local [x 1
-       x 2]
+let [x 1
+     x 2]
     x
 `
 		_, err := checkCode(t, code)
@@ -139,20 +139,20 @@ local [x 1
 	})
 
 	t.Run("rejects odd binding vector and missing body", func(t *testing.T) {
-		_, err := checkCode(t, `local [x 1 y] x`)
+		_, err := checkCode(t, `let [x 1 y] x`)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "even number of forms")
 
-		_, err = checkCode(t, `local [x 1]`)
+		_, err = checkCode(t, `let [x 1]`)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "local requires a binding vector and at least one body expression")
+		assert.Contains(t, err.Error(), "let requires a binding vector and at least one body expression")
 	})
 
-	t.Run("bidirectional expected type flows into local body", func(t *testing.T) {
+	t.Run("bidirectional expected type flows into let body", func(t *testing.T) {
 		code := `
 anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [base]
-    local [offset (+ base 1)]
+    let [offset (+ base 1)]
         fn [x]
             + x offset
 `
@@ -252,10 +252,10 @@ func TestUnwrapNominalStructAndParamDestructuring(t *testing.T) {
 struct User {:name Str :age Int}
 struct Box [a] {:val a}
 
-let u (User {:name "ada" :age 36})
-let raw (unwrap u)
-let raw_box (unwrap (Box {:val 42}))
-let rebuilt (User raw)
+def u (User {:name "ada" :age 36})
+def raw (unwrap u)
+def raw_box (unwrap (Box {:val 42}))
+def rebuilt (User raw)
 + (raw :age) (raw_box :val) (rebuilt :age)
 `
 		typ, err := checkCode(t, code)
@@ -304,13 +304,13 @@ anno make_fns [] (Vec (Fn [Int] Int))
 defn make_fns []
     [(fn [x] (+ x 1)) (fn [_] 0)]
 
-let u (User {:name "alice" :profile (Profile {:city "Paris"})})
-let r1 (combine u ["p" 10] (Box 5) "ignored" 1 2 3)
-let r2 (u.label)
-let r3 (apply_pair (fn [[a b]] (+ a b)) [2 3])
-let r4 (apply_flags (fn [(Flags xs)] (xs.count)) (Flags ["a" "b"]))
-let r5 ((fn [{:name n} ..rest] (":".join [n (rest.to_str)])) u 9)
-let fns (make_fns)
+def u (User {:name "alice" :profile (Profile {:city "Paris"})})
+def r1 (combine u ["p" 10] (Box 5) "ignored" 1 2 3)
+def r2 (u.label)
+def r3 (apply_pair (fn [[a b]] (+ a b)) [2 3])
+def r4 (apply_flags (fn [(Flags xs)] (xs.count)) (Flags ["a" "b"]))
+def r5 ((fn [{:name n} ..rest] (":".join [n (rest.to_str)])) u 9)
+def fns (make_fns)
 "|".join [r1 r2 (r3.to_str) (r4.to_str) r5 ((fns.count).to_str)]
 `
 		typ, err := checkCode(t, code)

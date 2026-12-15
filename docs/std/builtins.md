@@ -142,8 +142,8 @@ Both are immutable. `Vec.conj` **appends** (and `peek`/`pop` work on the end); `
 | `merge` | `[(Map k v) (Map k v)] (Map k v) where (Hash k)` | Merge two maps (right-hand map wins on key conflict) |
 
 ```clojure
-let m (Map.from [["a" 1] ["b" 2]])
-let m2 (m.assoc "c" 3)
+def m (Map.from [["a" 1] ["b" 2]])
+def m2 (m.assoc "c" 3)
 [ (m2.count) (m2.get "b") (m2.has? "z") ] ; => [ 3 (Some 2) false ]
 ```
 

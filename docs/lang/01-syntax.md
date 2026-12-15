@@ -7,7 +7,7 @@ A line starting at column 1 begins a top-level expression (no outer parentheses)
 ```clojure
 anno greet [Str] Str
 defn greet [name]
-    let greeting
+    def greeting
         if (= name "alice") "Yo" "Hello"
     " ".join [greeting name]
 
@@ -20,7 +20,7 @@ That code parses equivalently to:
 ```clojure
 (anno greet [Str] Str)
 (defn greet [name]
-  (let greeting
+  (def greeting
     (if (= name "alice") "Yo" "Hello"))
   ((. " " join) [greeting name]))
 ```
@@ -49,12 +49,12 @@ alias Atom
                , Bool
                , Keyword
 
-let total
+def total
     + 1,000
       , 2,500
       , 500
 
-let grid
+def grid
     [ 1 2
     , 3 4 ]
 
@@ -84,7 +84,7 @@ defn add [x y]
 A line-leading **exact `;;`** (not `;` and not `;;;`+) attaches Markdown documentation to the immediately following declaration or struct field:
 
 - Consecutive `;;` lines at the same indent merge with `\n`, stripping `;;` and at most one leading space.
-- Supported targets: `defn` (above `anno` or `defn`), `defmacro`, `struct` (and `:keyword` fields), `enum` (and variants), `type`, `alias`, `protocol` (and method `anno`s), `impl Type` methods, `impl Protocol Type` methods, `let` bindings, and `derive [...]` wrappers.
+- Supported targets: `defn` (above `anno` or `defn`), `defmacro`, `struct` (and `:keyword` fields), `enum` (and variants), `type`, `alias`, `protocol` (and method `anno`s), `impl Type` methods, `impl Protocol Type` methods, `def` bindings, and `derive [...]` wrappers.
 - Duplicate, dangling, or misplaced `;;` comments (e.g. above `impl`, `if`, or calls) are compile-time errors — use single `;` for ordinary comments.
 
 ```clojure

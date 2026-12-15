@@ -9,8 +9,8 @@ defn is_empty_any [x]
 describe "core/list"
     describe "Empty.empty?"
         test "works on empty and non-empty lists directly, generically, and via List.empty?"
-            let empty_l '()
-            let xs (list 10 20)
+            def empty_l '()
+            def xs (list 10 20)
             all
                 ok (empty_l.empty?)
                 ok ((list).empty?)
@@ -22,9 +22,9 @@ describe "core/list"
 
     describe "List core messages"
         test "count, nth, first, rest, and last"
-            let xs (list 10 20 30)
-            let single (list 42)
-            let empty_l '()
+            def xs (list 10 20 30)
+            def single (list 42)
+            def empty_l '()
             all
                 eq (xs.count) 3
                 eq (empty_l.count) 0
@@ -43,10 +43,10 @@ describe "core/list"
                 is_none (empty_l.last)
 
         test "conj prepends, peek reads front, and pop removes front (Clojure PersistentList semantics)"
-            let xs (list 20 30)
-            let single (list 42)
-            let empty_l '()
-            let prepended (xs.conj 10)
+            def xs (list 20 30)
+            def single (list 42)
+            def empty_l '()
+            def prepended (xs.conj 10)
             all
                 eq prepended (list 10 20 30)
                 eq xs (list 20 30)
@@ -58,8 +58,8 @@ describe "core/list"
                 is_none (empty_l.pop)
 
         test "concat, reverse, take, drop, to_vec, and -> pipelines"
-            let xs (list 1 2 3 4)
-            let piped
+            def xs (list 1 2 3 4)
+            def piped
                 -> (list 2 3)
                     .conj 1
                     .concat (list 4 5)
@@ -95,21 +95,21 @@ describe "core/list"
                         = r 0
                     None
                         false
-            let xs (list 1 2 3 4)
-            let piped
+            def xs (list 1 2 3 4)
+            def piped
                 -> (list 1 2 3 4 5)
                     .filter (fn [x] (x.> 1))
                     .map (fn [x] (x.* 10))
                     .reduce 0 +
-            let ch ((Chan Int) 4)
-            let each_res
+            def ch ((Chan Int) 4)
+            def each_res
                 (list 10 20 30).each
                     fn [x]
-                        let _ (ch.send x)
+                        ch.send x
                         Nil
-            let _ (ch.close)
-            let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
-            let struct_keys (({:a 1 :b 2}.entries).map (fn [[k _]] (k.name)))
+            ch.close
+            def seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+            def struct_keys (({:a 1 :b 2}.entries).map (fn [[k _]] (k.name)))
             all
                 eq (xs.map (fn [x] (x.* 2))) (list 2 4 6 8)
                 eq (xs.map ToStr.to_str) (list "1" "2" "3" "4")

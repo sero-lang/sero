@@ -42,13 +42,13 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	// Float, Ordering, and cross-line Map persistence/formatting
 	assert.Equal(t, "-3.14 : Float", eval("-3.14"))
 	assert.Equal(t, "Less : Ordering", eval("1.cmp 2"))
-	assert.Equal(t, `Map{"a" 1} : (Map Str Int)`, eval(`let m (Map.from [["a" 1]])`))
+	assert.Equal(t, `Map{"a" 1} : (Map Str Int)`, eval(`def m (Map.from [["a" 1]])`))
 	assert.Equal(t, `Map{"a" 1 "b" 2} : (Map Str Int)`, eval(`m.assoc "b" 2`))
 	assert.Equal(t, `Map{} : (Map Str Int)`, eval(`(Map Str Int).empty`))
 
 	// Cross-line Atom persistence in REPL
 	assert.Equal(t, `<module core/conc>`, eval(`import core/conc [atom]`))
-	assert.Equal(t, `<atom> : (Atom Int)`, eval(`let a (atom 1)`))
+	assert.Equal(t, `<atom> : (Atom Int)`, eval(`def a (atom 1)`))
 	assert.Equal(t, `2 : Int`, eval(`a.swap (fn [x] (+ x 1))`))
 	assert.Equal(t, `2 : Int`, eval(`a.deref`))
 
@@ -94,7 +94,7 @@ func TestSessionRecoversFromLexerParserAndRuntimePanics(t *testing.T) {
 	}
 
 	// Lexer errors should not panic
-	assert.Contains(t, eval(`let s "unclosed`), "Unterminated string")
+	assert.Contains(t, eval(`def s "unclosed`), "Unterminated string")
 	assert.Contains(t, eval("do\n        + 1 2"), "Invalid increase in indent")
 
 	// Missing module import should return error instead of log.Fatal
@@ -123,12 +123,12 @@ func TestSessionLoadsPackageDepsAndDevDeps(t *testing.T) {
 	ws := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(ws, "mocklib"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "pkg.xdn"), []byte("package \"github.com/org/mocklib\"\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "m.sr"), []byte("let magic 123\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "m.sr"), []byte("def magic 123\n"), 0o644))
 
 	appDir := filepath.Join(ws, "app")
 	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "localmod"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(appDir, "pkg.xdn"), []byte("package \"my_app\"\ndev_deps\n    mock {:path \"../mocklib\"}\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(appDir, "localmod", "l.sr"), []byte("let extra 7\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "localmod", "l.sr"), []byte("def extra 7\n"), 0o644))
 
 	orig, err := os.Getwd()
 	require.NoError(t, err)
@@ -185,7 +185,7 @@ func TestEditorReadLoopHistoryArrowEditingAndBackspace(t *testing.T) {
 	assert.Equal(t, 3, drawn3)
 
 	// 4. Ctrl+C cancels cleanly without returning EOF.
-	_, drawn4, err := runEditor("let x 1\x03", 8)
+	_, drawn4, err := runEditor("def x 1\x03", 8)
 	assert.ErrorIs(t, err, ErrInterrupted)
 	assert.Equal(t, 1, drawn4)
 

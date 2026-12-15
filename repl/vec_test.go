@@ -14,7 +14,7 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Built-in Vec inherent messages & core Empty.empty? across REPL lines
-	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `let v [10 20 30]`))
+	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `def v [10 20 30]`))
 	assert.Equal(t, "3 : Int", evalSession(session, `v.count`))
 	assert.Equal(t, "false : Bool", evalSession(session, `v.empty?`))
 	assert.Equal(t, "true : Bool", evalSession(session, `[].empty?`))
@@ -22,7 +22,7 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 	assert.Equal(t, "None : (Option Int)", evalSession(session, `v.nth 99`))
 	assert.Equal(t, "None : (Option _)", evalSession(session, `[].nth 0`))
 
-	assert.Equal(t, "[10 20 30 40] : (Vec Int)", evalSession(session, `let v2 (v.conj 40)`))
+	assert.Equal(t, "[10 20 30 40] : (Vec Int)", evalSession(session, `def v2 (v.conj 40)`))
 	assert.Equal(t, "[10 20 30] : [Int Int Int]", evalSession(session, `v`))
 	assert.Contains(t, evalSession(session, `v2.conj "bad"`), "expected Int, got Str")
 	assert.Equal(t, "[10 20 30 40 50] : (Vec Int)", evalSession(session, `v2.conj 50`))
@@ -30,11 +30,11 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 
 	// Partial and unbound first-class type functions persist static types across REPL lines
 	assert.Equal(t, "<builtin Vec.conj> : (Fn [(Vec a) a] (Vec a))", evalSession(session, `Vec.conj`))
-	assert.Equal(t, "<fn count> : (Fn [] Int)", evalSession(session, `let vcount v.count`))
+	assert.Equal(t, "<fn count> : (Fn [] Int)", evalSession(session, `def vcount v.count`))
 	assert.Equal(t, "3 : Int", evalSession(session, `vcount`))
-	assert.Equal(t, "<fn empty?> : (Fn [] Bool)", evalSession(session, `let eempty [].empty?`))
+	assert.Equal(t, "<fn empty?> : (Fn [] Bool)", evalSession(session, `def eempty [].empty?`))
 	assert.Equal(t, "true : Bool", evalSession(session, `eempty`))
-	assert.Equal(t, "<fn conj> : (Fn [a] (Vec a))", evalSession(session, `let econj [].conj`))
+	assert.Equal(t, "<fn conj> : (Fn [a] (Vec a))", evalSession(session, `def econj [].conj`))
 	assert.Equal(t, "[42] : (Vec Int)", evalSession(session, `econj 42`))
 	assert.Equal(t, `["hi"] : (Vec Str)`, evalSession(session, `econj "hi"`))
 

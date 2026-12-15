@@ -16,15 +16,15 @@ defn make_empty_scores []
 
 describe "Runtime immutable (Map k v)"
     test "Map.empty, ((Map K V).empty), Map.from, assoc, dissoc, get, has?, count, empty?"
-        let empty1 (Map.empty)
-        let empty2 ((Map Str Int).empty)
-        let empty3 (make_empty_scores)
-        let m1 ((Map.empty).assoc "a" 1)
-        let m2 (m1.assoc "b" 2)
-        let m3 (m2.assoc "a" 10)
-        let m4 (m3.dissoc "b")
-        let m5 (m4.dissoc "missing")
-        let from_dup (Map.from [["x" 1] ["y" 2] ["x" 99]])
+        def empty1 (Map.empty)
+        def empty2 ((Map Str Int).empty)
+        def empty3 (make_empty_scores)
+        def m1 ((Map.empty).assoc "a" 1)
+        def m2 (m1.assoc "b" 2)
+        def m3 (m2.assoc "a" 10)
+        def m4 (m3.dissoc "b")
+        def m5 (m4.dissoc "missing")
+        def from_dup (Map.from [["x" 1] ["y" 2] ["x" 99]])
         all
             ok (empty1.empty?)
             ok (empty2.empty?)
@@ -48,11 +48,11 @@ describe "Runtime immutable (Map k v)"
             eq (from_dup.get "y") (Some 2)
 
     test "merge, entries, keys, values, Eq, ToStr, and struct zero value"
-        let a (Map.from [["k1" 1] ["k2" 2]])
-        let b (Map.from [["k2" 20] ["k3" 3]])
-        let merged (a.merge b)
-        let eq_other (Map.from [["k3" 3] ["k1" 1] ["k2" 20]])
-        let cfg (Config {:name "app"})
+        def a (Map.from [["k1" 1] ["k2" 2]])
+        def b (Map.from [["k2" 20] ["k3" 3]])
+        def merged (a.merge b)
+        def eq_other (Map.from [["k3" 3] ["k1" 1] ["k2" 20]])
+        def cfg (Config {:name "app"})
         all
             eq (merged.count) 3
             eq (merged.get "k1") (Some 1)
@@ -70,15 +70,15 @@ describe "Runtime immutable (Map k v)"
             eq (cfg :headers) (Map.empty)
 
     test "nominal keys (derive [Eq Hash]), compound tuple/vec keys, and if-branch joining"
-        let h_ct (HeaderName "content-type")
-        let h_auth (HeaderName "authorization")
-        let hdrs
+        def h_ct (HeaderName "content-type")
+        def h_auth (HeaderName "authorization")
+        def hdrs
             -> ((Map HeaderName Str).empty)
                 .assoc h_ct "application/json"
                 .assoc h_auth "Bearer xyz"
-        let grid (Map.from [[[0 0] "origin"] [[1 2] "target"]])
-        let maybe_map (if true (Map.empty) (Map.from [["a" 1]]))
-        let maybe_map2 (if false (Map.empty) (Map.from [["a" 1]]))
+        def grid (Map.from [[[0 0] "origin"] [[1 2] "target"]])
+        def maybe_map (if true (Map.empty) (Map.from [["a" 1]]))
+        def maybe_map2 (if false (Map.empty) (Map.from [["a" 1]]))
         all
             eq (hdrs.get (HeaderName "content-type")) (Some "application/json")
             ok (hdrs.has? h_auth)

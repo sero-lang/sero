@@ -177,7 +177,7 @@ impl Printable Int
     defn show [n]
         n.to_str
 
-let x (if true 1 false)
+def x (if true 1 false)
 x.show
 `
 		_, err = checkCode(t, unionMissing)
@@ -206,7 +206,7 @@ impl Reader Str
         s
 
 struct Request {:path Str :body Reader}
-let r (Request {:path "/" :body "hello"})
+def r (Request {:path "/" :body "hello"})
 (r :body).read
 `
 		typ, err := checkCode(t, validInit)

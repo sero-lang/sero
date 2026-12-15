@@ -41,8 +41,8 @@ func TestBuiltinStrIntBoolStructMethods(t *testing.T) {
 		{name: "unbound Option.some?", code: `Option.some?`, want: "(Fn [(Option a)] Bool)"},
 		{name: "unbound Option.none?", code: `Option.none?`, want: "(Fn [(Option a)] Bool)"},
 		{name: "unbound Option.unwrap_or", code: `Option.unwrap_or`, want: "(Fn [(Option a) a] a)"},
-		{name: "bound None.unwrap_or", code: `let f None.unwrap_or`, want: "(Fn [a] a)"},
-		{name: "bound (Some 1).unwrap_or", code: `let f (Some 1).unwrap_or`, want: "(Fn [Int] Int)"},
+		{name: "bound None.unwrap_or", code: `def f None.unwrap_or`, want: "(Fn [a] a)"},
+		{name: "bound (Some 1).unwrap_or", code: `def f (Some 1).unwrap_or`, want: "(Fn [Int] Int)"},
 		{name: "Result.ok? call", code: `(Ok 1).ok?`, want: "Bool"},
 		{name: "Result.error? call", code: `(Error "x").error?`, want: "Bool"},
 		{name: "Result.unwrap_or Ok", code: `(Ok 1).unwrap_or 0`, want: "Int"},
@@ -50,22 +50,22 @@ func TestBuiltinStrIntBoolStructMethods(t *testing.T) {
 		{name: "unbound Result.ok?", code: `Result.ok?`, want: "(Fn [(Result t e)] Bool)"},
 		{name: "unbound Result.error?", code: `Result.error?`, want: "(Fn [(Result t e)] Bool)"},
 		{name: "unbound Result.unwrap_or", code: `Result.unwrap_or`, want: "(Fn [(Result t e) t] t)"},
-		{name: "bound (Error \"x\").unwrap_or", code: `let f (Error "x").unwrap_or`, want: "(Fn [t] t)"},
-		{name: "bound (Ok 1).unwrap_or", code: `let f (Ok 1).unwrap_or`, want: "(Fn [Int] Int)"},
-		{name: "unbound Str.trim", code: `let f Str.trim`, want: "(Fn [Str] Str)"},
-		{name: "bound Str.starts_with?", code: `let f "--port".starts_with?`, want: "(Fn [Str] Bool)"},
+		{name: "bound (Error \"x\").unwrap_or", code: `def f (Error "x").unwrap_or`, want: "(Fn [t] t)"},
+		{name: "bound (Ok 1).unwrap_or", code: `def f (Ok 1).unwrap_or`, want: "(Fn [Int] Int)"},
+		{name: "unbound Str.trim", code: `def f Str.trim`, want: "(Fn [Str] Str)"},
+		{name: "bound Str.starts_with?", code: `def f "--port".starts_with?`, want: "(Fn [Str] Bool)"},
 		{name: "Int.+ call", code: `5.+ 2`, want: "Int"},
 		{name: "Int.- call", code: `5.- 2`, want: "Int"},
 		{name: "Int.< call", code: `1.< 2`, want: "Bool"},
 		{name: "Int.<= call", code: `2.<= 2`, want: "Bool"},
 		{name: "Int.> call", code: `3.> 2`, want: "Bool"},
 		{name: "Int.>= call", code: `2.>= 2`, want: "Bool"},
-		{name: "unbound Int.-", code: `let f Int.-`, want: "(Fn [Int Int] Int)"},
-		{name: "bound 1.<", code: `let f 1.<`, want: "(Fn [Int] Bool)"},
+		{name: "unbound Int.-", code: `def f Int.-`, want: "(Fn [Int Int] Int)"},
+		{name: "bound 1.<", code: `def f 1.<`, want: "(Fn [Int] Bool)"},
 		{name: "Bool.not call", code: `true.not`, want: "Bool"},
-		{name: "Bool.not unbound", code: `let f Bool.not`, want: "(Fn [Bool] Bool)"},
+		{name: "Bool.not unbound", code: `def f Bool.not`, want: "(Fn [Bool] Bool)"},
 		{name: "Struct.entries call", code: `{:a 1 :b "x"}.entries`, want: "(List [Keyword Expr])"},
-		{name: "Struct.entries unbound", code: `let f Struct.entries`, want: "(Fn [Struct] (List [Keyword Expr]))"},
+		{name: "Struct.entries unbound", code: `def f Struct.entries`, want: "(Fn [Struct] (List [Keyword Expr]))"},
 		{name: "Symbol from Str", code: `Symbol "DeployArgs"`, want: "Symbol"},
 		{name: "Symbol from Symbol", code: `Symbol 'foo`, want: "Symbol"},
 		{name: "Keyword from Str", code: `Keyword "dry_run"`, want: "Keyword"},
@@ -73,8 +73,8 @@ func TestBuiltinStrIntBoolStructMethods(t *testing.T) {
 		{name: "Struct from list of pairs", code: `Struct (list [:a 1] [:b "hi"])`, want: "Struct"},
 		{name: "Struct from empty list", code: `Struct '()`, want: "Struct"},
 		{name: "Struct round-trip entries", code: `Struct ({:a 1 :b "x"}.entries)`, want: "Struct"},
-		{name: "quasiquote vector type", code: "let x 1\n`[1 ~x]", want: "Vec"},
-		{name: "quasiquote struct type", code: "let x 1\n`{:a ~x}", want: "Struct"},
+		{name: "quasiquote vector type", code: "def x 1\n`[1 ~x]", want: "Vec"},
+		{name: "quasiquote struct type", code: "def x 1\n`{:a ~x}", want: "Struct"},
 		{name: "gensym type", code: `gensym "opts"`, want: "Symbol"},
 	}
 
@@ -200,7 +200,7 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 		},
 		{
 			name:    "unquote outside quasiquote in struct literal rejected",
-			code:    "let x 1\n{:a ~x}",
+			code:    "def x 1\n{:a ~x}",
 			wantSub: "unquote '~' can only be used inside quasiquote",
 		},
 		{
@@ -335,7 +335,7 @@ func TestPhase1IntSymbolKeywordStructMessagesTypechecking(t *testing.T) {
 			{`Int.mod`, "(Fn [Int Int] (Option Int))"},
 			{`Int.abs`, "(Fn [Int] Int)"},
 			{`Int.neg`, "(Fn [Int] Int)"},
-			{`let s 'hello
+			{`def s 'hello
 s.name`, "Str"},
 			{`Symbol.name 'hello`, "Str"},
 			{`Symbol.name`, "(Fn [Symbol] Str)"},
@@ -364,16 +364,16 @@ s.name`, "Str"},
 			{`7.abs 1`, "expected 1 arguments, got 2"},
 			{`:foo.name 1`, "expected 1 arguments, got 2"},
 			{`struct User {:name Str}
-let u (User {:name "a"})
+def u (User {:name "a"})
 u.count`, "no function 'count'"},
 			{`type UserId Int
-let id (UserId 1)
+def id (UserId 1)
 id.abs`, "no function 'abs'"},
 			{`type Tag Symbol
-let tg (Tag 'x)
+def tg (Tag 'x)
 tg.name`, "no function 'name'"},
 			{`type Key Keyword
-let k (Key :x)
+def k (Key :x)
 k.name`, "no function 'name'"},
 		}
 		for _, tc := range cases {

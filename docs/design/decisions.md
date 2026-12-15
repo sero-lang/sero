@@ -37,7 +37,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   defn add [x y]
       + x y
   ```
-- **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn` (top-level or inside `impl`) or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`let`, `local`, `match`, `defn`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `let pat expr` is flat irrefutable binding in the current scope, and `local [pat expr ...] body...` is scoped sequential multi-binding in a fresh child frame.
+- **Single-definition, fixed-arity `defn`, uniform parameter destructuring, & one-shape binding forms:** No multi-arity functions, no `MultiFn`, no positional default arguments, and no inline parameter type annotations in `defn` (top-level or inside `impl`) or `fn` (Elm-style: types come from `anno` or bidirectional inference, including IIFEs/`->`/`->>` and struct/vector/list literals). Every binding site (`def`, `let`, `match`, `defn`, `fn`) shares one uniform pattern syntax (`_`, `{:k pat}`, `[a b]`, `(Type pat)`). Each binding/sequencing form keeps one canonical AST shape: `do` is strictly unscoped sequencing (so macros can emit multiple top-level definitions), `def pat expr` is flat lexical irrefutable binding in the current scope (Janet/Scheme style: exports at module top level, stays strictly lexical inside functions/blocks like nested `defn`, returns the bound value, accepts `;;` doc comments, stays type-inferred without `anno`), and `let [pat expr ...] body...` is scoped sequential multi-binding in a single fresh child frame (allows outer shadowing, rejects duplicate names within the same vector, mirrors `try [pat expr ...] body...`).
   - **Why:** Keeps `Environment.store`, `anno` signatures, higher-order functions, and future deep destructuring simple and unambiguous.
   - Trailing variadic `[..xs]` is supported.
   - For optional values, use the prelude `Option` enum (`None` / `(Some a)`) or an options `struct`.
@@ -84,11 +84,11 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 - **Keyword-keyed structs vs. dot-selector type & protocol functions (plus Phase 2→3 `ResolvedDots`):**
   Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector type functions (`[<module>/]<Type>.<func>`, `(<Type> <Args>...).<func>`, `<Protocol>.<func>`, and value-first sugar `val.func`):
   - `impl Type` (`anno` + `defn`) defines both receiver type functions (arg 0 is `Type`) and associated (receiver-less) constructors/factories (`Map.empty`, `Map.from`, `Str.from_codepoint`, user `Type.new`, callable only via `Type.fn` or `((Type Args...).fn)` and rejected on `val.fn`). `impl Protocol Type` (`defn`) defines protocol functions (the older `msg` keyword was removed).
-  - Value-position `val.func` (e.g. `let f xs.count`, `let add10 10.+`) binds an eager `PartialFn` (`(Fn [] Int)`, `(Fn [Int] Int)`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, and bare-indented 0-arg lines fuse directly without closure allocation.
+  - Value-position `val.func` (e.g. `def f xs.count`, `def add10 10.+`) binds an eager `PartialFn` (`(Fn [] Int)`, `(Fn [Int] Int)`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, and bare-indented 0-arg lines fuse directly without closure allocation.
   - Phase 2 populates an immutable `ast.DotResolutionTable` (`ResolvedDots`) attached to the eval pass and to each `*ast.Fn`, caching live target hosts, built-in tags, live `*ast.Protocol` pointers, and concrete `ExactKey`/`DispatchKey` impl keys so Phase 3 skips `env.AllProtocols()` and frame-walking built-in lookups while staying REPL-safe (via `RemapLiveProtocols`) and macro-safe (invalidating shared AST pointers with divergent resolutions back to dynamic fallback).
   ```lisp
   struct User {:name Str :age Int}
-  let user (User {:name "alice" :age 30})
+  def user (User {:name "alice" :age 30})
   user :name          ; get -> "alice"
   user :name "alicia" ; set -> returns an updated shallow copy without mutating user
   ```
@@ -104,7 +104,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 
 ## Mutability, Value Semantics & Performance
 
-- **Decision — Immutable by default:** `sero` adopts Elm/Clojure-style immutable value semantics. Bindings (`let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
+- **Decision — Immutable by default:** `sero` adopts Elm/Clojure-style immutable value semantics. Bindings (`def`, `let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
 - **Why immutable by default fits `sero`:**
   - **AST-as-value & macro safety:** Because quoted AST nodes are runtime values, immutability guarantees user code can never accidentally corrupt quoted code.
   - **Type system simplicity & soundness:** Eliminates mutable-container variance bugs and aliasing hazards without needing borrow checking, lifetimes, or `mut`/`readonly` qualifiers.
@@ -155,10 +155,10 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 - **`;` line comments & `;;` doc comments:** Everything after `;` (outside strings) until end of line is a comment.
   - Closing delimiters inside a comment are ignored too, so `(+ 1 2 ; add)` is a syntax error.
   - Ordinary comment-only lines (`;`, `;;;`+, trailing `;;`, and `;;` inside `()`/`[]`) behave like blank lines (no indent change).
-  - **Line-leading exact `;;` doc comments** (chosen over in-body Python/Common Lisp strings because indentation turns in-body strings into 1-element lists and in-body strings cannot unify `protocol`, `struct`, `enum`, `type`, `alias`, and `let`; chosen over Go-style plain `;` comments so Lisp macros, `derive`, and `; TODO` notes stay unambiguous):
+  - **Line-leading exact `;;` doc comments** (chosen over in-body Python/Common Lisp strings because indentation turns in-body strings into 1-element lists and in-body strings cannot unify `protocol`, `struct`, `enum`, `type`, `alias`, and `def`; chosen over Go-style plain `;` comments so Lisp macros, `derive`, and `; TODO` notes stay unambiguous):
     - Consecutive `;;` lines at the same indent merge into a `DOC_COMMENT` token, stripping `;;` and at most one leading space per line.
     - Outside `{...}`, the parser lowers `DOC_COMMENT` to `(doc "...")` (a core special form in `ast.SpecialForms`) so macros can inspect/generate docs as plain lists; inside `{...}`, it attaches to the following `:keyword` field on `StructField.Doc` → `FieldType.Doc`.
-    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `let`). Module-level docs (e.g. `;;!`), query/CLI tooling (`sero doc`, REPL inspection), and `.sr` doc-tests in `sero test` (testing fenced examples inside `;;` doc comments) are planned follow-ups.
+    - Phase 2 enforces strict attachment (passes through `anno` and unscoped `do`/`derive`; rejects duplicates, dangling docs, non-declaration targets, and `;;` in struct value literals/patterns); Phase 3 stores `Doc` on runtime AST nodes (`Fn`, `Macro`, `NominalDef`, `FieldType`, `EnumDef`, `EnumVariant`, `TypeAlias`, `Protocol`, `ProtocolMethodSpec`, `TypeFn`) and per-binding maps (`Environment` / `Module.Docs` for `def`). Module-level docs (e.g. `;;!`), query/CLI tooling (`sero doc`, REPL inspection), and `.sr` doc-tests in `sero test` (testing fenced examples inside `;;` doc comments) are planned follow-ups.
 
 ---
 

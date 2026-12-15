@@ -9,9 +9,9 @@ describe "core/os"
         is_none (env "SERO_TEST_DEFINITELY_UNSET_VAR_99999")
 
     test "Signal derives Eq, Hash, Ord, ToStr and on_signal channel closes cleanly"
-        let sig_ch (on_signal [SigInt SigTerm])
+        def sig_ch (on_signal [SigInt SigTerm])
         sig_ch.close
-        let m (Map.from [[SigInt "interrupt"] [SigTerm "terminate"]])
+        def m (Map.from [[SigInt "interrupt"] [SigTerm "terminate"]])
         all
             eq SigInt SigInt
             ok (SigInt.< SigTerm)

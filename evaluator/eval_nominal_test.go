@@ -20,9 +20,9 @@ anno unbox [(Box a)] a
 defn unbox [b]
     b :value
 
-let b1 (Box {:value 41})
-let b1_updated (b1 :value (+ (b1 :value) 1))
-let b2 ((Box Int) {})
+def b1 (Box {:value 41})
+def b1_updated (b1 :value (+ (b1 :value) 1))
+def b2 ((Box Int) {})
 
 anno inspect_box [(Option (Box Int))] Int
 defn inspect_box [m]
@@ -55,9 +55,9 @@ defn sum_nodes [n]
         (Some (Node node))
             + (node :val) (sum_nodes (node :next))
 
-let n3 (Node {:val 30 :next None})
-let n2 (Node {:val 10 :next (Some n3)})
-let n1 (Node {:val 2 :next (Some n2)})
+def n3 (Node {:val 30 :next None})
+def n2 (Node {:val 10 :next (Some n3)})
+def n1 (Node {:val 2 :next (Some n2)})
 sum_nodes (Some n1)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -84,23 +84,23 @@ anno as_result_err [Int] (Result Int Int)
 defn as_result_err [n]
     Error n
 
-let raw {:name "alice"}
-let u (User raw)
-let err_user (Error u)
-let err_myint (Error (MyInt 7))
+def raw {:name "alice"}
+def u (User raw)
+def err_user (Error u)
+def err_myint (Error (MyInt 7))
 
-let eq1 (= (MyInt 1) (MyInt 1))
-let eq2 (= (MyInt 1) (MyInt 2))
-let eq3 (= (as_result_ok 1) (as_result_err 1))
-let eq4 (= (Error 1) (Error 1))
+def eq1 (= (MyInt 1) (MyInt 1))
+def eq2 (= (MyInt 1) (MyInt 2))
+def eq3 (= (as_result_ok 1) (as_result_err 1))
+def eq4 (= (Error 1) (Error 1))
 
-let name
+def name
     match err_user
         (Error usr)
             usr :name
         (Ok _)
             ""
-let num
+def num
     match err_myint
         (Error m)
             unwrap m
@@ -252,8 +252,8 @@ sum_tree (list 1 (list 2 3) (list 4 (list 5)))
 		_, err := evalTestCode(t, env, nil, `
 struct Box [t] {:value t}
 type Tag [t] t
-let b (Box {:value 41})
-let tag_val (Tag "hi")
+def b (Box {:value 41})
+def tag_val (Tag "hi")
 `)
 		require.NoError(t, err)
 

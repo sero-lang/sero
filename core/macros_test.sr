@@ -86,7 +86,7 @@ defn not_two [n]
 describe "core/macros"
     describe "cond"
         test "selects first matching branch and ignores later matches"
-            let res
+            def res
                 cond
                     (= 1 2) "first"
                     (= 2 2) "second"
@@ -94,17 +94,17 @@ describe "core/macros"
                     else "none"
             eq res "second"
         test "falls through to Nil when no clause matches and no else is provided"
-            let res
+            def res
                 cond
                     (= 1 2) Nil
                     false Nil
             eq res Nil
         test "supports else and true catch-all branches with clean non-Union return type"
-            let r_else
+            def r_else
                 cond
                     (= 1 2) "nope"
                     else "fallback"
-            let r_true
+            def r_true
                 cond
                     (= 1 2) "nope"
                     true "fallback-true"
@@ -112,7 +112,7 @@ describe "core/macros"
                 eq r_else "fallback"
                 eq r_true "fallback-true"
         test "works inside defn, anonymous fn, and nested cond"
-            let tags
+            def tags
                 map
                     fn [n]
                         cond
@@ -134,31 +134,31 @@ describe "core/macros"
                 eq (-> 42) 42
                 eq (-> 10 (+ 5) (+ 27)) 42
         test "threads through unbound messages, multi-arg calls, and bare functions"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            let res
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def res
                 -> u
                     User.greet "hello"
                     wrap "[" "]"
                     shout
             eq res "[hello alice]!"
         test "threads through inline and multiline anonymous fn steps"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            let multiline
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def multiline
                 -> u
                     User.label
                     (fn [s] ("label=".concat s))
-            let inline (-> u User.label (fn [s] ("inline=".concat s)))
+            def inline (-> u User.label (fn [s] ("inline=".concat s)))
             all
                 eq multiline "label=alice:30"
                 eq inline "inline=alice:30"
         test "threads through keyword struct reads and immutable chained writes"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            let city_inline (-> u :profile :city)
-            let city_multiline
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def city_inline (-> u :profile :city)
+            def city_multiline
                 -> u
                     :profile
                     :city
-            let updated
+            def updated
                 -> u
                     :age 31
                     :name "bob"
@@ -168,22 +168,22 @@ describe "core/macros"
                 eq (u.label) "alice:30"
                 eq (updated.label) "bob:31"
         test "threads through Vec messages"
-            let n (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
+            def n (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
             eq n 4
         test "threads through leading .fn partial type function calls"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            let ml
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def ml
                 -> u
                     .greet "hi"
                     shout
-            let inl (-> u .label shout)
-            let v_ml
+            def inl (-> u .label shout)
+            def v_ml
                 -> [1 2]
                     .conj 3
                     .conj 4
                     .count
-            let v_inl (-> [1 2] (.conj 3) .count)
-            let proto_res
+            def v_inl (-> [1 2] (.conj 3) .count)
+            def proto_res
                 -> 9
                     .show
             all
@@ -199,16 +199,16 @@ describe "core/macros"
                 eq (->> 99) 99
                 eq (->> "c" (cat "b-") (cat "a-")) "a-b-c"
         test "threads list pipelines through filter, map, reduce, type messages, and protocol methods"
-            let via_type
+            def via_type
                 ->> (list 1 2 3 4)
                     filter not_two
                     map Int.show
                     reduce cat ""
-            let via_proto
+            def via_proto
                 ->> (list 7 8)
                     map Printable.show
                     reduce cat ""
-            let via_fn
+            def via_fn
                 ->> (list 1 2 3)
                     map (fn [n] (+ n 10))
                     (fn [xs] (reduce + 0 xs))
@@ -240,9 +240,9 @@ describe "core/macros"
                 is_false (and false (boom))
                 ok (or true (boom))
 
-    describe "derive [Eq], local, and destructuring"
+    describe "derive [Eq], let, and destructuring"
         test "derive [Eq] works on concrete and parameterized structs, types, and enums"
-            local [u1 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            let [u1 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
                    u2 (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
                    u3 (User {:name "bob" :age 30 :profile (Profile {:city "Paris"})})]
                 all
@@ -257,10 +257,10 @@ describe "core/macros"
                     eq (Rect 3 4) (Rect 3 4)
                     neq (Rect 3 4) (Rect 3 5)
 
-        test "local scopes sequential bindings, shadows outer bindings, and supports destructuring"
-            let outer 100
-            let res
-                local [outer 10
+        test "let scopes sequential bindings, shadows outer bindings, and supports destructuring"
+            def outer 100
+            def res
+                let [outer 10
                        {:name n :profile {:city c}} (User {:name "ada" :age outer :profile (Profile {:city "London"})})
                        (Tag t) (Tag "v1")
                        [k v] ["env" "prod"]]
@@ -270,8 +270,8 @@ describe "core/macros"
                 eq res "ada@London:v1:env=prod:10"
 
         test "match supports deep struct and nested tuple patterns"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            let city_check
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def city_check
                 match u
                     {:name "alice" :profile {:city c}}
                         "alice-in-".concat c
@@ -280,9 +280,9 @@ describe "core/macros"
             eq city_check "alice-in-Paris"
 
         test "unwrap extracts unnamed struct from concrete and generic nominal structs"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            let raw (unwrap u)
-            let raw_box (unwrap (Box {:val 42}))
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def raw (unwrap u)
+            def raw_box (unwrap (Box {:val 42}))
             all
                 eq (raw :name) "alice"
                 eq (raw :age) 30
@@ -302,10 +302,10 @@ describe "core/macros"
             defn tag_label [(Tag s)]
                 "#".concat s
 
-            let u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
-            let cities (map (fn [{:profile {:city c}}] c) (list u))
-            let unwrapped_tags (map (fn [(Tag s)] s) (list (Tag "a") (Tag "b")))
-            let piped (-> u (fn [{:name n :age a}] (":".join [n (a.to_str)])))
+            def u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
+            def cities (map (fn [{:profile {:city c}}] c) (list u))
+            def unwrapped_tags (map (fn [(Tag s)] s) (list (Tag "a") (Tag "b")))
+            def piped (-> u (fn [{:name n :age a}] (":".join [n (a.to_str)])))
             all
                 eq (user_summary u) "ada@London"
                 eq (swap_pair ["k" 1]) [1 "k"]
@@ -316,7 +316,7 @@ describe "core/macros"
 
     describe "derive [ToStr] and format"
         test "derive [ToStr] formats concrete and parameterized structs, types, and enums"
-            let u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+            def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
             all
                 eq (u.to_str) "(User {:age 30 :name alice :profile (Profile {:city Paris})})"
                 eq ((Box {:val 42}).to_str) "(Box {:val 42})"
@@ -326,7 +326,7 @@ describe "core/macros"
                 eq ((Rect 3 4).to_str) "(Rect 3 4)"
 
         test "format interpolates heterogeneous ToStr values and literal brace escapes"
-            let u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
+            def u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})
             all
                 eq (format "") ""
                 eq (format "hello") "hello"
@@ -353,13 +353,13 @@ describe "core/macros"
                     ,y     (step_parse b)]
                     Ok (format "{}:{}:{}" p q y)
 
-            let empty_try
+            def empty_try
                 try []
                     Ok 99
 
-            let multi_body
+            def multi_body
                 try [x (step_parse "10")]
-                    let doubled (x.* 2)
+                    def doubled (x.* 2)
                     Ok (+ doubled 1)
 
             all

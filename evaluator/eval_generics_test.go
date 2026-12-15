@@ -29,10 +29,10 @@ defn unwrap_or [m fallback]
         (Some val)
             val
 
-let a (+ (id 40) 2)
-let b (first_of "ok" 999)
-let c (unwrap_or ((list 10 20).first) 0)
-let d (unwrap_or None 7)
+def a (+ (id 40) 2)
+def b (first_of "ok" 999)
+def c (unwrap_or ((list 10 20).first) 0)
+def d (unwrap_or None 7)
 ":".join [(a.to_str) b (c.to_str) (d.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -80,12 +80,12 @@ anno is_two [Int] Bool
 defn is_two [n]
     = n 2
 
-let nums (list 1 2 3)
-let bumped (map inc nums)
-let same (map id bumped)
-let sum (reduce + 0 same)
-let joined (reduce Str.concat "" (list "a" "b" "c"))
-let twos (filter is_two (list 1 2 3 2))
+def nums (list 1 2 3)
+def bumped (map inc nums)
+def same (map id bumped)
+def sum (reduce + 0 same)
+def joined (reduce Str.concat "" (list "a" "b" "c"))
+def twos (filter is_two (list 1 2 3 2))
 "|".join [(sum.to_str) joined (twos.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -171,9 +171,9 @@ anno merge_and_show [a b] Str
 defn merge_and_show [x y]
     (x.merge y).show
 
-let n (+ (quadruple 5) 2)
-let s (double "ha")
-let m (merge_and_show "v" 7)
+def n (+ (quadruple 5) 2)
+def s (double "ha")
+def m (merge_and_show "v" 7)
 ":".join [(n.to_str) s m]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -212,7 +212,7 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [xs acc f]
-        let items (unwrap xs)
+        def items (unwrap xs)
         match (items.first)
             None
                 acc
@@ -223,8 +223,8 @@ anno append_num [Str Int] Str
 defn append_num [acc n]
     acc.concat (n.to_str)
 
-let s1 ((IntList (list 10 20 12)).fold 0 +)
-let s2 ((IntList (list 1 2 3)).fold "nums:" append_num)
+def s1 ((IntList (list 10 20 12)).fold 0 +)
+def s2 ((IntList (list 1 2 3)).fold "nums:" append_num)
 "|".join [((same_ord 4 4).to_str) (s1.to_str) s2]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -301,12 +301,12 @@ anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f n]
     f n
 
-let picked
+def picked
     match [10 20]
         [first _]
             first
 
-let fallback
+def fallback
     match 99
         1
             "one"

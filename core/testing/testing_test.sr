@@ -30,21 +30,21 @@ defn result_statuses [xs]
 describe "core/testing"
     describe "pass and fail"
         test "pass succeeds with empty failures"
-            let c (pass)
+            def c (pass)
             all
                 ok (c.passed?)
                 eq (c.failures) '()
                 eq (c.messages) '()
         test "fail records failure message"
-            let c (fail "something broke")
+            def c (fail "something broke")
             all
                 is_false (c.passed?)
                 eq (c.messages) (list "something broke")
 
     describe "eq and neq"
         test "eq passes across primitives, collections, structs, Option, and custom Eq"
-            let maybe_hit ((list 10 20).first)
-            let maybe_miss (List.first '())
+            def maybe_hit ((list 10 20).first)
+            def maybe_miss (List.first '())
             all
                 eq 42 42
                 eq "hello" "hello"
@@ -61,12 +61,12 @@ describe "core/testing"
                 + 5
                 eq 15
         test "eq reports expected and actual on mismatch"
-            let c (eq 2 3)
+            def c (eq 2 3)
             all
                 is_false (c.passed?)
                 eq (c.messages) (list "expected 3, got 2")
         test "neq passes on unequal values and fails on equal values"
-            let bad (neq "same" "same")
+            def bad (neq "same" "same")
             all
                 neq 1 2
                 neq [1 2] [1 3]
@@ -76,8 +76,8 @@ describe "core/testing"
 
     describe "ok, is_false, and is_none"
         test "ok and is_false check booleans and format failure messages"
-            let bad_ok (ok false)
-            let bad_false (is_false true)
+            def bad_ok (ok false)
+            def bad_false (is_false true)
             all
                 ok true
                 is_false false
@@ -86,7 +86,7 @@ describe "core/testing"
                 is_false (bad_false.passed?)
                 eq (bad_false.messages) (list "expected false, got true")
         test "is_none accepts None and rejects Some values"
-            let bad_none (is_none (Some 99))
+            def bad_none (is_none (Some 99))
             all
                 is_none None
                 is_none (List.first '())
@@ -99,7 +99,7 @@ describe "core/testing"
                 ok ((all).passed?)
                 ok ((all (eq 1 1) (ok true) (is_none None)).passed?)
         test "all collects every failure message in order"
-            let combined
+            def combined
                 all
                     eq 1 2
                     ok true
@@ -109,25 +109,25 @@ describe "core/testing"
                 is_false (combined.passed?)
                 eq (combined.messages) (list "expected 2, got 1" "expected false, got true" "custom")
         test "label leaves passing checks empty and prefixes failing checks"
-            let ok_labeled (label "step 1" (eq 3 3))
-            let err_labeled (label "step 2" (all (eq 1 2) (ok false)))
+            def ok_labeled (label "step 1" (eq 3 3))
+            def err_labeled (label "step 2" (all (eq 1 2) (ok false)))
             all
                 ok (ok_labeled.passed?)
                 eq (ok_labeled.failures) '()
                 is_false (err_labeled.passed?)
                 eq (err_labeled.messages) (list "step 2: expected 2, got 1" "step 2: expected true, got false")
         test "captures per-assertion line and col including pipelines and label"
-            let first_bad
+            def first_bad
                 eq 1 2
-            let second_bad (label "ctx" (ok false))
-            let piped_bad
+            def second_bad (label "ctx" (ok false))
+            def piped_bad
                 -> 10
                     + 5
                     eq 99
-            let empty_fail (Failure {:msg "" :line 0 :col 0})
-            let f1 (((first_bad.failures).first).unwrap_or empty_fail)
-            let f2 (((second_bad.failures).first).unwrap_or empty_fail)
-            let f3 (((piped_bad.failures).first).unwrap_or empty_fail)
+            def empty_fail (Failure {:msg "" :line 0 :col 0})
+            def f1 (((first_bad.failures).first).unwrap_or empty_fail)
+            def f2 (((second_bad.failures).first).unwrap_or empty_fail)
+            def f3 (((piped_bad.failures).first).unwrap_or empty_fail)
             all
                 eq (f1 :msg) "expected 2, got 1"
                 neq (f1 :line) 0
@@ -142,7 +142,7 @@ describe "core/testing"
 
     describe "suite runner"
         test "run executes nested suites, test_case, and computes Summary"
-            let inner
+            def inner
                 describe "outer"
                     describe "inner"
                         test "passes"
@@ -152,7 +152,7 @@ describe "core/testing"
                                 eq 1 9
                     test "top leaf"
                         ok true
-            let summary (run inner)
+            def summary (run inner)
             all
                 is_false (summary.ok?)
                 eq (summary :passed) 2
@@ -160,7 +160,7 @@ describe "core/testing"
                 eq (result_names (summary :results)) (list "outer/inner/passes" "outer/inner/plain fn fails" "outer/top leaf")
                 eq (result_statuses (summary :results)) (list true false true)
         test "Summary.ok? is true when all cases pass"
-            let summary
+            def summary
                 run
                     describe "green"
                         test "a"

@@ -15,10 +15,10 @@ func TestListCoreMessages(t *testing.T) {
 		code := `
 import core [-> Empty]
 
-let xs (list 10 20 30)
-let empty_l '()
-let single (list 42)
-let piped
+def xs (list 10 20 30)
+def empty_l '()
+def single (list 42)
+def piped
     -> (list 2 3)
         .conj 1
         .concat (list 4 5)
@@ -108,37 +108,37 @@ defn even? [x]
         None
             false
 
-let xs (list 1 2 3 4)
-let mapped (xs.map (fn [x] (x.* 2)))
-let mapped_str (xs.map Printable.show)
-let mapped_bound (xs.map 10.+)
-let mapped_some ((list 1 2).map Some)
-let mapped_empty (List.map '() inc)
-let filtered (xs.filter even?)
-let filtered_empty (List.filter '() even?)
-let sum (xs.reduce 0 +)
-let sum_empty ((list).reduce 42 +)
-let built (xs.reduce '() (fn [acc x] (acc.conj (+ x 10))))
-let last_opt (xs.reduce None (fn [_ x] (Some x)))
-let piped
+def xs (list 1 2 3 4)
+def mapped (xs.map (fn [x] (x.* 2)))
+def mapped_str (xs.map Printable.show)
+def mapped_bound (xs.map 10.+)
+def mapped_some ((list 1 2).map Some)
+def mapped_empty (List.map '() inc)
+def filtered (xs.filter even?)
+def filtered_empty (List.filter '() even?)
+def sum (xs.reduce 0 +)
+def sum_empty ((list).reduce 42 +)
+def built (xs.reduce '() (fn [acc x] (acc.conj (+ x 10))))
+def last_opt (xs.reduce None (fn [_ x] (Some x)))
+def piped
     -> (list 1 2 3 4 5)
         .filter (fn [x] (x.> 1))
         .map (fn [x] (x.* 10))
         .reduce 0 +
 
-let ch ((Chan Int) 4)
+def ch ((Chan Int) 4)
 anno send_one [Int] Nil
 defn send_one [x]
-    let _ (ch.send x)
+    def _ (ch.send x)
     Nil
-let each_res
+def each_res
     (list 10 20 30).each
         fn [x]
-            let _ (ch.send x)
+            def _ (ch.send x)
             Nil
-let empty_each (List.each '() send_one)
-let _ (ch.close)
-let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+def empty_each (List.each '() send_one)
+def _ (ch.close)
+def seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
 
 list mapped mapped_str mapped_bound mapped_some mapped_empty filtered filtered_empty sum sum_empty built last_opt piped each_res empty_each seen xs
 `

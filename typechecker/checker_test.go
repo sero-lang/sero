@@ -224,7 +224,7 @@ anno g [Str] Str
 	t.Run("struct getter and setter field validation", func(t *testing.T) {
 		unknownField := `
 struct User {:name Str :age Int}
-let u (User {:name "Alice" :age 30})
+def u (User {:name "Alice" :age 30})
 u :missing
 `
 		_, err := checkCode(t, unknownField)
@@ -233,7 +233,7 @@ u :missing
 
 		wrongSetterType := `
 struct User {:name Str :age Int}
-let u (User {:name "Alice" :age 30})
+def u (User {:name "Alice" :age 30})
 u :age "thirty"
 `
 		_, err = checkCode(t, wrongSetterType)
@@ -275,7 +275,7 @@ apply_int to_str 41
 
 	t.Run("match vector destructuring and narrowing", func(t *testing.T) {
 		code := `
-let pair [10 "ten"]
+def pair [10 "ten"]
 match pair
     [n s]
         ": ".join [s ((+ n 1).to_str)]
@@ -303,7 +303,7 @@ describe_kw :ok
 		assert.Equal(t, "Str", ast.TypeName(typ))
 
 		bad := `
-let n 42
+def n 42
 match n
     :ok
         "oops"

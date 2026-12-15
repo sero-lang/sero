@@ -4,7 +4,7 @@
 ;; Reads the entire file at path as a UTF-8 string.
 anno read_file [Str] (Result Str Str)
 defn read_file [path]
-    let res (__fs_read_file path)
+    def res (__fs_read_file path)
     if (res :ok)
         Ok (res :content)
         Error (res :err)

@@ -5,7 +5,7 @@
 Every `defn` requires an immediately preceding `anno` declaring its parameter and return types (`anno name [ArgTypes...] ReturnType`). Bodies are statically type-checked at definition time.
 
 - **Single-definition, fixed-arity:** a `defn` cannot be redefined in the same scope (except interactively in the REPL). Trailing variadic `[..xs]` is supported.
-- **Uniform parameter destructuring:** `defn` and `fn` accept the same irrefutable patterns as `let` (`_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`). Never write inline types on parameters.
+- **Uniform parameter destructuring:** `defn` and `fn` accept the same irrefutable patterns as `def` and `let` (`_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`). Never write inline types on parameters.
 - **Tail-call optimization (TCO):** tail-recursive `defn` calls run in O(1) stack space.
 
 ```clojure
@@ -27,8 +27,8 @@ anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [n]
     fn [x] (+ x n)
 
-let add5 (make_adder 5)
-let nums [1 2 3]
+def add5 (make_adder 5)
+def nums [1 2 3]
 nums.map add5 ; => [ 6 7 8 ]
 ```
 
@@ -54,9 +54,9 @@ Type functions and protocol functions are invoked or referenced with `.` (strict
 - **First-class partials & unbound functions:** `u.greet : (Fn [Str] Str)`, `1.= : (Fn [Int] Bool)`, `User.label : (Fn [User] Str)`, `Printable.show`.
 
 ```clojure
-let xs [1 2 3]
-let get_count xs.count       ; (Fn [] Int)
-let eq1 1.=                  ; (Fn [Int] Bool)
+def xs [1 2 3]
+def get_count xs.count       ; (Fn [] Int)
+def eq1 1.=                  ; (Fn [Int] Bool)
 [(get_count) (eq1 1) (xs.count)] ; => [ 3 true 3 ]
 ```
 
@@ -80,8 +80,8 @@ impl User
     defn greet [u prefix]
         format "{}, {}" prefix (u.label)
 
-let u (User.new "alice" 30)
-let users [u]
+def u (User.new "alice" 30)
+def users [u]
 [(u.greet "Hello") (users.map User.label)]
 ; => [ "Hello, alice(30)" [ "alice(30)" ] ]
 ```

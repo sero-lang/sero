@@ -87,7 +87,7 @@ func TestImportDefaultBindingsCollisionsAndRelativePaths(t *testing.T) {
 	})
 
 	t.Run("binding module over an existing non-module local binding errors", func(t *testing.T) {
-		_, err := checkWithLoader(t, "let os 1\nimport core/os\n", loader)
+		_, err := checkWithLoader(t, "def os 1\nimport core/os\n", loader)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "already defined in this scope")
 	})

@@ -104,10 +104,10 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *Ta
 		case "`":
 			syntaxQuote := evalSyntaxQuote(ast.Car(rest), env)
 			return evalRuntime(syntaxQuote, env, module, tc, res, false)
+		case "def":
+			return evalDef(rest, env, module, tc, res)
 		case "let":
-			return evalLet(rest, env, module, tc, res)
-		case "local":
-			return evalLocal(first, rest, env, tc, res, tail)
+			return evalLet(first, rest, env, tc, res, tail)
 		case ".":
 			return evalDot(form, first, rest, env, module, tc, res)
 		case "fn":

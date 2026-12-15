@@ -6,8 +6,8 @@ import core/testing [describe test all eq neq ok is_false]
 
 describe "core/crypto"
     test "sha256 matches NIST test vectors"
-        let empty_digest (sha256 ("".to_bytes))
-        let abc_digest (sha256 ("abc".to_bytes))
+        def empty_digest (sha256 ("".to_bytes))
+        def abc_digest (sha256 ("abc".to_bytes))
         all
             eq (empty_digest.count) 32
             eq (empty_digest.to_str) "Bytes[e3 b0 c4 42 98 fc 1c 14 9a fb f4 c8 99 6f b9 24 27 ae 41 e4 64 9b 93 4c a4 95 99 1b 78 52 b8 55]"
@@ -15,9 +15,9 @@ describe "core/crypto"
             eq (abc_digest.to_str) "Bytes[ba 78 16 bf 8f 01 cf ea 41 41 40 de 5d ae 22 23 b0 03 61 a3 96 17 7a 9c b4 10 ff 61 f2 00 15 ad]"
 
     test "sha1 matches NIST and RFC 6455 WebSocket handshake vectors"
-        let abc_sha1 (sha1 ("abc".to_bytes))
-        let ws_key ("dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes)
-        let ws_sha1 (sha1 ws_key)
+        def abc_sha1 (sha1 ("abc".to_bytes))
+        def ws_key ("dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes)
+        def ws_sha1 (sha1 ws_key)
         all
             eq (abc_sha1.count) 20
             eq (abc_sha1.to_str) "Bytes[a9 99 3e 36 47 06 81 6a ba 3e 25 71 78 50 c2 6c 9c d0 d8 9d]"
@@ -25,16 +25,16 @@ describe "core/crypto"
             eq (ws_sha1.to_str) "Bytes[b3 7a 4f 2c c0 62 4f 16 90 f6 46 06 cf 38 59 45 b2 be c4 ea]"
 
     test "hmac_sha256 matches RFC 4231 test case 2"
-        let tag (hmac_sha256 ("Jefe".to_bytes) ("what do ya want for nothing?".to_bytes))
+        def tag (hmac_sha256 ("Jefe".to_bytes) ("what do ya want for nothing?".to_bytes))
         all
             eq (tag.count) 32
             eq (tag.to_str) "Bytes[5b dc c1 46 bf 60 75 4e 6a 04 24 26 08 95 75 c7 5a 00 3f 08 9d 27 39 83 9d ec 58 b9 64 ec 38 43]"
 
     test "constant_time_eq compares equal, unequal, and different-length byte slices"
-        let a ("secret-token".to_bytes)
-        let b ("secret-token".to_bytes)
-        let c ("secret-tokem".to_bytes)
-        let d ("short".to_bytes)
+        def a ("secret-token".to_bytes)
+        def b ("secret-token".to_bytes)
+        def c ("secret-tokem".to_bytes)
+        def d ("short".to_bytes)
         all
             ok (constant_time_eq a b)
             ok (constant_time_eq ("".to_bytes) ("".to_bytes))
@@ -42,11 +42,11 @@ describe "core/crypto"
             is_false (constant_time_eq a d)
 
     test "random_bytes validates length and generates distinct OS CSPRNG buffers"
-        let zero (random_bytes 0)
-        let neg (random_bytes -5)
-        let r1 (random_bytes 32)
-        let r2 (random_bytes 32)
-        let distinct
+        def zero (random_bytes 0)
+        def neg (random_bytes -5)
+        def r1 (random_bytes 32)
+        def r2 (random_bytes 32)
+        def distinct
             match [r1 r2]
                 [(Ok b1) (Ok b2)]
                     and (= (b1.count) 32) (and (= (b2.count) 32) ((constant_time_eq b1 b2).not))

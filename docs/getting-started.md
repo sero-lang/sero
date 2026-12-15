@@ -59,7 +59,7 @@ sero version                      # print version and build metadata
 Run `sero` with no arguments for a multi-line terminal REPL:
 
 - **4-space auto-indentation** with cumulative line prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` numbers.
-- **Top-level redefinition:** unlike `.sr` files, the REPL lets you redefine `let`, `defn`, `struct`, `enum`, `type`, `alias`, `protocol`, and `impl` interactively (and rolls back cleanly if an expression fails type-checking).
+- **Top-level redefinition:** unlike `.sr` files, the REPL lets you redefine `def`, `defn`, `struct`, `enum`, `type`, `alias`, `protocol`, and `impl` interactively (and rolls back cleanly if an expression fails type-checking).
 - **Universal prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `Empty`, `Option`, `Result`, `Eq`, and `ToStr` are available immediately — the same prelude loaded into every `.sr` file.
 
 ## Standalone Executable Scripts
@@ -72,7 +72,7 @@ import core/io [println]
 import core/cli [parse_args]
 import core/os [args]
 
-let {:args pos :flags fl} (parse_args (args))
+def {:args pos :flags fl} (parse_args (args))
 println (format "args={} verbose={}" pos (fl.has? "v"))
 ```
 

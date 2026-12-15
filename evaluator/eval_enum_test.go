@@ -94,9 +94,9 @@ impl Show (Opt a)
             (Full v)
                 "".join ["Full(" (v.show) ")"]
 
-let a (Vacant.unwrap_or 5)
-let b ((Full 12).unwrap_or 0)
-let s ((Full 12).show)
+def a (Vacant.unwrap_or 5)
+def b ((Full 12).unwrap_or 0)
+def s ((Full 12).show)
 list a b s
 `
 		val, err := evalTestCode(t, env, nil, code)

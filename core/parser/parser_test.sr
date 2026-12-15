@@ -3,7 +3,7 @@ import core/testing [describe test all eq ok]
 
 describe "core/parser"
     test "parse returns a top-level (do ...) AST list"
-        match (parse "let x 1\n+ x 2\n")
+        match (parse "def x 1\n+ x 2\n")
             (Error msg)
                 ok false
             (Ok prog)
@@ -11,7 +11,7 @@ describe "core/parser"
                     eq (prog.first) (Some 'do)
                     eq (prog.count) 3
                     match prog
-                        (list 'do (list 'let 'x 1) (list '+ 'x 2))
+                        (list 'do (list 'def 'x 1) (list '+ 'x 2))
                             ok true
                         _
                             ok false
@@ -25,7 +25,7 @@ describe "core/parser"
                     None
                         ok false
                     (Some form)
-                        let loc (source_loc form)
+                        def loc (source_loc form)
                         eq (loc :line) 3
 
     test "parse returns Error on invalid syntax"

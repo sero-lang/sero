@@ -28,7 +28,7 @@
 // File map:
 //
 //	eval.go          EvalError, Eval, EvalExpanded, evalRuntime dispatch, do/if/list/vector/struct
-//	destructure.go   let, local, irrefutable deep destructuring at runtime
+//	destructure.go   def, let, irrefutable deep destructuring at runtime
 //	apply.go         Apply, applyForm, applyResolved, struct field access, type construction
 //	eval_defs.go     anno, unwrap, fn, defn, defmacro, struct, type, enum, alias runtime definitions
 //	module.go        GetProjectRoot, LoadModule, LoadModuleWithContext, RegisterNativeModulePreloader, WithIsolatedModules, import

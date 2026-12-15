@@ -19,7 +19,7 @@ func mustEvalDestructure(t *testing.T, code string, env *ast.Environment) ast.No
 	return res
 }
 
-func TestEvalLetDestructuring(t *testing.T) {
+func TestEvalDefDestructuring(t *testing.T) {
 	t.Run("structs, nested structs, tuples, nominal wrappers, wildcards", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -29,26 +29,26 @@ struct Profile {:city Str}
 struct User {:name Str :age Int :profile Profile}
 type Flags (Vec Str)
 
-let {:a x :b y} {:a 10 :b 20}
-let {:name n :profile {:city c}} (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-let (User {:age age}) (User {:name "bob" :age 5 :profile (Profile {:city "Rome"})})
-let [k v] ["env" "prod"]
-let (Flags items) (Flags ["v" "q"])
-let _ (+ x y)
+def {:a x :b y} {:a 10 :b 20}
+def {:name n :profile {:city c}} (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+def (User {:age age}) (User {:name "bob" :age 5 :profile (Profile {:city "Rome"})})
+def [k v] ["env" "prod"]
+def (Flags items) (Flags ["v" "q"])
+def _ (+ x y)
 "".join [n ":" c ":" k "=" v ":" ((+ x y age (items.count)).to_str)]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "alice:Paris:env=prod:37", got.String())
 	})
 
-	t.Run("top-level destructured let exports all bound names from module", func(t *testing.T) {
+	t.Run("top-level destructured def exports all bound names from module", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		mod := &ast.Module{Exports: make(map[string]ast.Node)}
 
 		code := `
-let {:x exported_x :y exported_y} {:x 7 :y 8}
-let [exported_a _] [100 200]
+def {:x exported_x :y exported_y} {:x 7 :y 8}
+def [exported_a _] [100 200]
 + exported_x exported_y exported_a
 `
 		p := parser.NewParser(code)
@@ -65,16 +65,16 @@ let [exported_a _] [100 200]
 	})
 }
 
-func TestEvalLocal(t *testing.T) {
+func TestEvalLet(t *testing.T) {
 	t.Run("scoped sequential bindings, outer shadowing, and destructuring", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
 		code := `
 struct Pair {:first Int :second Int}
-let x 100
-let res
-    local [x 10
+def x 100
+def res
+    let [x 10
            y (+ x 5)
            {:first a :second b} (Pair {:first x :second y})]
         + a b
@@ -84,7 +84,7 @@ let res
 		assert.Equal(t, "125", got.String())
 	})
 
-	t.Run("separate if branches can reuse the same local binding name without collision", func(t *testing.T) {
+	t.Run("separate if branches can reuse the same let binding name without collision", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
@@ -92,9 +92,9 @@ let res
 anno pick [Bool Int] Int
 defn pick [flag n]
     if flag
-        local [tmp (+ n 10)]
+        let [tmp (+ n 10)]
             + tmp 1
-        local [tmp (+ n 100)]
+        let [tmp (+ n 100)]
             + tmp 2
 
 + (pick true 5) (pick false 5)
@@ -103,13 +103,13 @@ defn pick [flag n]
 		assert.Equal(t, "123", got.String())
 	})
 
-	t.Run("macro expansion runs inside local values and body while keeping patterns verbatim", func(t *testing.T) {
+	t.Run("macro expansion runs inside let values and body while keeping patterns verbatim", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 import core [->]
 type Wrap Int
 
-local [(Wrap n) (Wrap (-> 5 (.+ 3)))
+let [(Wrap n) (Wrap (-> 5 (.+ 3)))
        doubled (-> n (.+ n))]
     -> doubled
         .+ 1
@@ -219,11 +219,11 @@ func TestUnwrapNominalStructAndParamDestructuringRuntime(t *testing.T) {
 struct User {:name Str :age Int}
 struct Box [a] {:val a}
 
-let u (User {:name "alice" :age 30})
-let raw (unwrap u)
-let raw_box (unwrap (Box {:val 42}))
-let rebuilt (User raw)
-let first_entry
+def u (User {:name "alice" :age 30})
+def raw (unwrap u)
+def raw_box (unwrap (Box {:val 42}))
+def rebuilt (User raw)
+def first_entry
     match ((raw.entries).first)
         (Some [k (Int v)])
             "".join ["(Some [ " (k.to_str) " " (v.to_str) " ])"]
@@ -271,16 +271,16 @@ defn map_list [f xs]
 
 struct Handler {:on_user (Fn [User] Str)}
 
-let u (User {:name "ada" :profile (Profile {:city "London"})})
-let h (Handler {:on_user (fn [{:name n :profile {:city c}}] (" in ".join [n c]))})
-let fl (Flags ["v" "q"])
-let from_defn (summarize u ["port" 8080] (Tag "prod") "skip" 1 2)
-let from_proto (u.label)
-let from_inherent (fl.count_all)
-let from_hof (map_list (fn [(Tag s)] ("#".concat s)) (list (Tag "a") (Tag "b")))
-let from_iife (-> u (fn [{:name n}] ("hi:".concat n)))
-let from_handler ((h :on_user) u)
-let from_var_iife ((fn [_ ..xs] (xs.to_str)) "ignored" 7 8)
+def u (User {:name "ada" :profile (Profile {:city "London"})})
+def h (Handler {:on_user (fn [{:name n :profile {:city c}}] (" in ".join [n c]))})
+def fl (Flags ["v" "q"])
+def from_defn (summarize u ["port" 8080] (Tag "prod") "skip" 1 2)
+def from_proto (u.label)
+def from_inherent (fl.count_all)
+def from_hof (map_list (fn [(Tag s)] ("#".concat s)) (list (Tag "a") (Tag "b")))
+def from_iife (-> u (fn [{:name n}] ("hi:".concat n)))
+def from_handler ((h :on_user) u)
+def from_var_iife ((fn [_ ..xs] (xs.to_str)) "ignored" 7 8)
 " / ".join [from_defn from_proto (from_inherent.to_str) (from_hof.to_str) from_iife from_handler from_var_iife]
 `
 		got := mustEvalDestructure(t, code, env)

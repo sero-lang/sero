@@ -32,8 +32,8 @@ defn fetch_orders [id]
 anno load_dashboard [Int] (Result [Str Int] DashErr)
 defn load_dashboard [id]
     scope
-        let u (spawn ((fetch_user id).map_err UserFailed))
-        let o (spawn ((fetch_orders id).map_err OrdersFailed))
+        def u (spawn ((fetch_user id).map_err UserFailed))
+        def o (spawn ((fetch_orders id).map_err OrdersFailed))
         Ok [(u.await) (o.await)]
 
 anno spin_forever [Int] (Result Nil Str)
@@ -44,7 +44,7 @@ anno start_helper [(Scope Str) (Chan Str)] (Task Nil)
 defn start_helper [s out]
     s.spawn
         fn []
-            ensure (do (let _ (out.send "helper-cleaned")) Nil)
+            ensure (do (out.send "helper-cleaned") Nil)
                 sleep 5000
                 Ok Nil
 
@@ -53,7 +53,7 @@ defn produce_nums [out cur limit]
     if (cur.> limit)
         Ok Nil
         do
-            let _ (out.send cur)
+            out.send cur
             produce_nums out (+ cur 1) limit
 
 anno transform_nums [(Chan Int) (Chan Int)] (Result Nil Str)
@@ -62,7 +62,7 @@ defn transform_nums [in out]
         None
             Ok Nil
         (Some x)
-            let _ (out.send (+ x x))
+            out.send (+ x x)
             transform_nums in out
 
 anno sum_chan [(Chan Int) Int] (Result Int Str)
@@ -87,7 +87,7 @@ defn counter_actor [inbox state]
                 (Inc delta)
                     counter_actor inbox (+ state delta)
                 (Get reply)
-                    let _ (reply.send state)
+                    reply.send state
                     counter_actor inbox state
 
 anno empty_tasks [] (Vec (Fn [] (Result Int Str)))
@@ -100,7 +100,7 @@ defn empty_ints []
 
 anno roundtrip_chan [(Chan Int) Int] (Option Int)
 defn roundtrip_chan [ch v]
-    let _ (ch.send v)
+    ch.send v
     ch.recv
 
 describe "core/conc"
@@ -112,11 +112,11 @@ describe "core/conc"
                 eq (load_dashboard (0.- 1)) (Error (OrdersFailed 500))
 
         test "explicit scope [s], passing Scope handle to helpers, and s.cancel"
-            let log ((Chan Str) 4)
-            let res
+            def log ((Chan Str) 4)
+            def res
                 scope [s]
-                    let _ (start_helper s log)
-                    let quick (spawn_ok (+ 20 22))
+                    start_helper s log
+                    def quick (spawn_ok (+ 20 22))
                     sleep 15
                     s.cancel
                     Ok (quick.await)
@@ -126,35 +126,33 @@ describe "core/conc"
                 eq (log.recv) (Some "helper-cleaned")
 
         test "try_spawn isolates non-fatal errors without cancelling siblings"
-            let res
+            def res
                 scope
-                    let maybe_user (try_spawn (fetch_user 0))
-                    let ok_orders (spawn (fetch_orders 5))
-                    let fallback ((maybe_user.await).unwrap_or "guest")
+                    def maybe_user (try_spawn (fetch_user 0))
+                    def ok_orders (spawn (fetch_orders 5))
+                    def fallback ((maybe_user.await).unwrap_or "guest")
                     Ok [fallback (ok_orders.await)]
             eq res (Ok ["guest" 105])
 
         test "scope {:timeout_ms ...} cancels slow CPU/sleep tasks and runs ensure"
-            let cleanups ((Chan Str) 2)
-            let timed
+            def cleanups ((Chan Str) 2)
+            def timed
                 scope {:timeout_ms 30}
-                    let _
-                        spawn
-                            ensure (do (let _ (cleanups.send "cpu-stopped")) Nil)
-                                spin_forever 0
+                    spawn
+                        ensure (do (cleanups.send "cpu-stopped") Nil)
+                            spin_forever 0
                     sleep 5000
                     Ok "never"
             cleanups.close
-            let fast
+            def fast
                 scope {:timeout_ms 500}
-                    let t (spawn_ok (+ 1 2))
+                    def t (spawn_ok (+ 1 2))
                     Ok (t.await)
-            let err_before_timeout
+            def err_before_timeout
                 scope {:timeout_ms 500}
-                    let _
-                        spawn
-                            sleep 10
-                            Error "early-fail"
+                    spawn
+                        sleep 10
+                        Error "early-fail"
                     sleep 5000
                     Ok "never"
             all
@@ -164,17 +162,17 @@ describe "core/conc"
                 eq err_before_timeout (Error (Failed "early-fail"))
 
         test "scope accepts [s] {:timeout_ms ...} in either order and cancels subprocesses"
-            let a
+            def a
                 scope [s] {:timeout_ms 500}
-                    let t (s.spawn (fn [] (Ok 10)))
+                    def t (s.spawn (fn [] (Ok 10)))
                     Ok (t.await)
-            let b
+            def b
                 scope {:timeout_ms 500} [s]
-                    let t (s.spawn (fn [] (Ok 20)))
+                    def t (s.spawn (fn [] (Ok 20)))
                     Ok (t.await)
-            let cmd_timed
+            def cmd_timed
                 scope {:timeout_ms 40}
-                    let t (spawn ($! sleep 10))
+                    def t (spawn ($! sleep 10))
                     Ok (t.await)
             all
                 eq a (Ok 10)
@@ -182,25 +180,21 @@ describe "core/conc"
                 eq cmd_timed (Error TimedOut)
 
         test "nested scopes keep independent error types and propagate cancellation"
-            let log ((Chan Str) 2)
-            let res
+            def log ((Chan Str) 2)
+            def res
                 scope
-                    let _
-                        spawn
-                            let _
-                                scope
-                                    let _
-                                        spawn
-                                            ensure (do (let _ (log.send "inner-cleaned")) Nil)
-                                                sleep 5000
-                                                Ok 1
+                    spawn
+                        scope
+                            spawn
+                                ensure (do (log.send "inner-cleaned") Nil)
                                     sleep 5000
                                     Ok 1
-                            Ok Nil
-                    let _
-                        spawn
-                            sleep 15
-                            Error "outer-err"
+                            sleep 5000
+                            Ok 1
+                        Ok Nil
+                    spawn
+                        sleep 15
+                        Error "outer-err"
                     sleep 5000
                     Ok Nil
             log.close
@@ -210,13 +204,13 @@ describe "core/conc"
 
     describe "channels, select, pipelines, and self-hosted actors"
         test "safe idempotent channel close, buffered drain, and bidirectional chan"
-            let ch ((Chan Str) 2)
-            let s1 (ch.send "first")
-            let s2 (ch.send "second")
+            def ch ((Chan Str) 2)
+            def s1 (ch.send "first")
+            def s2 (ch.send "second")
             ch.close
             ch.close
-            let s3 (ch.send "third")
-            let inferred (roundtrip_chan (chan 1) 77)
+            def s3 (ch.send "third")
+            def inferred (roundtrip_chan (chan 1) 77)
             all
                 eq s1 (Ok Nil)
                 eq s2 (Ok Nil)
@@ -227,40 +221,38 @@ describe "core/conc"
                 eq inferred (Some 77)
 
         test "multi-stage pipeline with back-pressure and ensure"
-            let stage1 ((Chan Int) 4)
-            let stage2 ((Chan Int) 4)
-            let res
+            def stage1 ((Chan Int) 4)
+            def stage2 ((Chan Int) 4)
+            def res
                 scope
-                    let _
-                        spawn
-                            ensure (stage1.close)
-                                produce_nums stage1 1 50
-                    let _
-                        spawn
-                            ensure (stage2.close)
-                                transform_nums stage1 stage2
-                    let total (spawn (sum_chan stage2 0))
+                    spawn
+                        ensure (stage1.close)
+                            produce_nums stage1 1 50
+                    spawn
+                        ensure (stage2.close)
+                            transform_nums stage1 stage2
+                    def total (spawn (sum_chan stage2 0))
                     Ok (total.await)
             eq res (Ok 2550)
 
         test "select macro multiplexes recv, send, and after"
-            let rx ((Chan Str) 1)
-            let tx ((Chan Int) 1)
-            let idle ((Chan Int) 0)
-            let _ (rx.send "ping")
-            let got_rx
+            def rx ((Chan Str) 1)
+            def tx ((Chan Int) 1)
+            def idle ((Chan Int) 0)
+            rx.send "ping"
+            def got_rx
                 select
                     (recv rx msg)
                         msg.unwrap_or "closed"
                     (after 500)
                         "timeout"
-            let got_after
+            def got_after
                 select
                     (recv idle _)
                         "never"
                     (after 15)
                         "timer"
-            let got_send
+            def got_send
                 select
                     (send tx 99 r)
                         match r
@@ -270,15 +262,15 @@ describe "core/conc"
                                 "closed"
                     (after 500)
                         "timeout"
-            let rx2 ((Chan Int) 1)
-            let _ (rx2.send 1)
-            let ignored_recv
+            def rx2 ((Chan Int) 1)
+            rx2.send 1
+            def ignored_recv
                 select
                     (recv rx2)
                         "got-ignored"
                     (after 500)
                         "timeout"
-            let ignored_send
+            def ignored_send
                 select
                     (send rx2 2)
                         "sent-ignored"
@@ -294,22 +286,22 @@ describe "core/conc"
                 eq (rx2.recv) (Some 2)
 
         test "self-hosted actor pattern over scope + Chan + TCO"
-            let inbox ((Chan CounterMsg) 8)
-            let res
+            def inbox ((Chan CounterMsg) 8)
+            def res
                 scope
-                    let _ (spawn (counter_actor inbox 0))
-                    let _ (inbox.send (Inc 10))
-                    let _ (inbox.send (Inc 32))
-                    let reply ((Chan Int) 1)
-                    let _ (inbox.send (Get reply))
-                    let current ((reply.recv).unwrap_or (0.- 1))
+                    spawn (counter_actor inbox 0)
+                    inbox.send (Inc 10)
+                    inbox.send (Inc 32)
+                    def reply ((Chan Int) 1)
+                    inbox.send (Get reply)
+                    def current ((reply.recv).unwrap_or (0.- 1))
                     inbox.close
                     Ok current
             eq res (Ok 42)
 
     describe "combinators"
         test "settle collects all Ok and Error in input order"
-            let tasks [
+            def tasks [
                 (fn [] (do (sleep 20) (Ok 1)))
                 (fn [] (do (sleep 5) (Error "bad")))
                 (fn [] (do (sleep 10) (Ok 3)))
@@ -319,11 +311,11 @@ describe "core/conc"
                 eq (settle (empty_tasks)) []
 
         test "all_or_errors succeeds only if all succeed, else collects all errors"
-            let all_ok [
+            def all_ok [
                 (fn [] (do (sleep 15) (Ok 10)))
                 (fn [] (do (sleep 5) (Ok 20)))
             ]
-            let mixed [
+            def mixed [
                 (fn [] (Error "e1"))
                 (fn [] (Ok 1))
                 (fn [] (Error "e2"))
@@ -334,28 +326,28 @@ describe "core/conc"
                 eq (all_or_errors (empty_tasks)) (Ok [])
 
         test "first_ok returns first Ok and cancels losers, or collects all errors"
-            let cleaned ((Chan Str) 2)
-            let slow_task
+            def cleaned ((Chan Str) 2)
+            def slow_task
                 fn []
-                    ensure (do (let _ (cleaned.send "loser-cancelled")) Nil)
+                    ensure (do (cleaned.send "loser-cancelled") Nil)
                         sleep 5000
                         Ok "slow"
-            let fail_task
+            def fail_task
                 fn []
                     sleep 5
                     Error "fail-fast"
-            let fast_task
+            def fast_task
                 fn []
                     sleep 15
                     Ok "fast-win"
-            let winner (first_ok [slow_task fail_task fast_task])
+            def winner (first_ok [slow_task fail_task fast_task])
             cleaned.close
-            let all_fail
+            def all_fail
                 first_ok [
                     (fn [] (Error "e1"))
                     (fn [] (Error "e2"))
                 ]
-            let all_fail_len
+            def all_fail_len
                 match all_fail
                     (Ok _)
                         0.- 1
@@ -368,17 +360,17 @@ describe "core/conc"
                 eq (first_ok (empty_tasks)) (Error [])
 
         test "race returns first completed result (Ok or Error) and cancels losers"
-            let cleaned ((Chan Str) 2)
-            let slow_race
+            def cleaned ((Chan Str) 2)
+            def slow_race
                 fn []
-                    ensure (do (let _ (cleaned.send "race-loser-cleaned")) Nil)
+                    ensure (do (cleaned.send "race-loser-cleaned") Nil)
                         sleep 5000
                         Ok 1
-            let fast_err
+            def fast_err
                 fn []
                     sleep 10
                     Error "quick-err"
-            let err_win (race [slow_race fast_err])
+            def err_win (race [slow_race fast_err])
             cleaned.close
             all
                 eq err_win (Some (Error "quick-err"))
@@ -386,21 +378,21 @@ describe "core/conc"
                 is_none (race (empty_tasks))
 
         test "timeout wraps slow thunks with TimeoutError"
-            let ok_res (timeout 500 (fn [] (do (sleep 5) (Ok 7))))
-            let timed (timeout 25 (fn [] (do (sleep 5000) (Ok 7))))
-            let failed (timeout 500 (fn [] (Error "nope")))
+            def ok_res (timeout 500 (fn [] (do (sleep 5) (Ok 7))))
+            def timed (timeout 25 (fn [] (do (sleep 5000) (Ok 7))))
+            def failed (timeout 500 (fn [] (Error "nope")))
             all
                 eq ok_res (Ok 7)
                 eq timed (Error TimedOut)
                 eq failed (Error (Failed "nope"))
 
         test "retry succeeds after transient failures or returns final error"
-            let attempts ((Chan Int) 4)
-            let _ (attempts.send 1)
-            let _ (attempts.send 2)
-            let _ (attempts.send 3)
+            def attempts ((Chan Int) 4)
+            attempts.send 1
+            attempts.send 2
+            attempts.send 3
             attempts.close
-            let recovered
+            def recovered
                 retry 4 5
                     fn []
                         match (attempts.recv)
@@ -410,20 +402,20 @@ describe "core/conc"
                                 Error ("attempt-".concat (n.to_str))
                             None
                                 Error "exhausted"
-            let gave_up
+            def gave_up
                 retry 2 5 (fn [] (Error "still-down"))
             all
                 eq recovered (Ok "recovered")
                 eq gave_up (Error "still-down")
 
         test "pmap runs bounded parallel map preserving exact order and fails fast"
-            let nums [1 2 3 4 5 6 7 8]
-            let doubled
+            def nums [1 2 3 4 5 6 7 8]
+            def doubled
                 pmap 3 nums
                     fn [x]
                         sleep (if (= x 1) 20 5)
                         Ok (+ x x)
-            let failed
+            def failed
                 pmap 3 nums
                     fn [x]
                         if (= x 4)
@@ -431,7 +423,7 @@ describe "core/conc"
                             do
                                 sleep 50
                                 Ok x
-            let empty_res
+            def empty_res
                 pmap 4 (empty_ints)
                     fn [x]
                         if false
@@ -444,25 +436,25 @@ describe "core/conc"
 
     describe "Atom shared concurrent state"
         test "deref, reset, swap, and concurrent CAS updates"
-            let counter (atom 0)
-            let initial (counter.deref)
+            def counter (atom 0)
+            def initial (counter.deref)
             counter.reset 10
-            let after_reset (counter.deref)
-            let after_swap (counter.swap (fn [x] (+ x 5)))
-            let workers
+            def after_reset (counter.deref)
+            def after_swap (counter.swap (fn [x] (+ x 5)))
+            def workers
                 scope
-                    let t1
+                    def t1
                         spawn_ok
-                            let _ (counter.swap (fn [x] (+ x 1)))
-                            let _ (counter.swap (fn [x] (+ x 1)))
+                            counter.swap (fn [x] (+ x 1))
+                            counter.swap (fn [x] (+ x 1))
                             Nil
-                    let t2
+                    def t2
                         spawn_ok
-                            let _ (counter.swap (fn [x] (+ x 1)))
-                            let _ (counter.swap (fn [x] (+ x 1)))
+                            counter.swap (fn [x] (+ x 1))
+                            counter.swap (fn [x] (+ x 1))
                             Nil
-                    let _ (t1.await)
-                    let _ (t2.await)
+                    t1.await
+                    t2.await
                     Ok (counter.deref)
             all
                 eq initial 0

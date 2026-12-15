@@ -15,7 +15,7 @@ A complete, single-page reference for writing idiomatic Sero (`.sr`) — built f
 ;; Greets a person by name.
 anno greet [Str] Str
 defn greet [name]
-    let prefix
+    def prefix
         if (= name "alice") "Yo" "Hello"
     format "{}, {}!" prefix name
 
@@ -61,11 +61,11 @@ type UserId Int
 ;; Transparent type alias (compile-time only; supports recursive unions)
 alias Tree [a] (Union a (List (Tree a)))
 
-let u (User {:name "alice" :age 30})
-let u2 (u :age 31)                   ; immutable copy; u :age is still 30
-let raw (unwrap u)                   ; {:age 30 :name "alice"} (unnamed struct)
-let id (UserId 7)
-let n (unwrap id)                    ; 7 : Int
+def u (User {:name "alice" :age 30})
+def u2 (u :age 31)                   ; immutable copy; u :age is still 30
+def raw (unwrap u)                   ; {:age 30 :name "alice"} (unnamed struct)
+def id (UserId 7)
+def n (unwrap id)                    ; 7 : Int
 format "{} {}" (u2 :age) n
 ```
 
@@ -78,27 +78,27 @@ format "{} {}" (u2 :age) n
 ## 4. Bindings, Control Flow & Pipelines
 
 ```clojure
-;; let: irrefutable binding in current scope (exports at module top level)
-let [x y] [10 20]
-let {:name n} {:name "sero"}
+;; def: irrefutable lexical binding in current scope (exports at module top level)
+def [x y] [10 20]
+def {:name n} {:name "sero"}
 
-;; local: scoped sequential bindings (shadows outer names, no leak)
-let sum
-    local [a (+ x 1)
-           b (a.+ y)]
+;; let: scoped sequential bindings (shadows outer names, no leak)
+def sum
+    let [a (+ x 1)
+         b (a.+ y)]
         b
 
 ;; if: strict Bool condition; 1-armed if allowed only when body is Nil
-let sign
+def sign
     if (sum.> 0) "pos" "non-pos"
 
 ;; cond, and, or (strict Bool), -> (thread-first), ->> (thread-last)
-let label
+def label
     cond
         (and (sum.> 0) (sum.< 100)) "small"
         else "other"
 
-let v
+def v
     -> [1 2]
         .conj 3
         .map (fn [k] (k.* 10))
@@ -107,7 +107,7 @@ let v
 format "{} {} {} {}" n sign label v
 ```
 
-**`try` — short-circuiting `Result` bindings (same `[pat expr ...]` shape as `local`):**
+**`try` — short-circuiting `Result` bindings (same `[pat expr ...]` shape as `let`):**
 
 ```clojure
 anno parse_sum [Str Str] (Result Int Str)
@@ -126,7 +126,7 @@ parse_sum "10" "32" ; => (Ok 42)
 - Every `defn` needs an `anno` directly above it (except `defn` inside `impl Protocol Type`).
 - `defn` is single-definition and fixed-arity (trailing `[..xs]` variadic allowed).
 - `fn` infers parameter types bidirectionally from context (callbacks, return types, `->`).
-- Parameter destructuring works uniformly in `let`, `local`, `defn`, `fn`: `_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`.
+- Parameter destructuring works uniformly in `def`, `let`, `defn`, `fn`: `_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`.
 
 ```clojure
 struct Counter {:n Int}
@@ -150,7 +150,7 @@ anno show_twice [a] Str
 defn show_twice [x]
     format "{}/{}" (x.label) (x.label)
 
-let c ((Counter {:n 1}).inc 4)
+def c ((Counter {:n 1}).inc 4)
 show_twice c ; => "count=5/count=5"
 ```
 
@@ -270,9 +270,9 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 | `if x ...` where `x : Option` | `match x` or `if (x.some?) ...` | `if`, `and`, `or` require strict `Bool` |
 | `map f xs` or `(- a b)` | `xs.map f` and `a.- b` | Collection ops and `-`/`*`/`<` are type functions |
 | `format "{}" xs.count` | `format "{}" (xs.count)` | 0-arg dot calls in value position need parens |
-| `let x (if flag 1)` | `if flag (println "hi")` | 1-armed `if` is only valid when body has type `Nil` |
+| `def x (if flag 1)` | `if flag (println "hi")` | 1-armed `if` is only valid when body has type `Nil` |
 | `User {:name "a"}` with `enum` field | Pass every `enum` / `Option` field explicitly | `enum` types have no implicit zero value |
 | `'(1 2)` in `match` | `(list 1 2)` | Non-empty list patterns use `(list ...)`, not `'()` |
-| `let (Some x) opt` | `match opt` | `let`/`local`/`defn` only accept irrefutable patterns |
+| `def (Some x) opt` | `match opt` | `def`/`let`/`defn` only accept irrefutable patterns |
 | `;;` above `impl` / `if` / calls | `;` for ordinary comments | Exact `;;` is a doc comment checked against declarations |
 | Tabs for indentation | 4 spaces per level | Tabs outside strings are a lexer error |

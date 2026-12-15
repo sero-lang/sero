@@ -51,13 +51,13 @@ anno render_existential [Printable] Str
 defn render_existential [x]
     x.show
 
-let s1 ((list 1 2 3).show)
-let s2 ((list (list 1 2) (list 3)).show)
-let s3 ((Box {:value (list 1 2)}).show)
-let s4 ((list (Box {:value "hi"})).show)
-let s5 (show_nested (Box {:value (list 7 8)}))
-let s6 (render_box Box.show (Box {:value 9}))
-let s7 (render_existential (Box {:value (list 1 2)}))
+def s1 ((list 1 2 3).show)
+def s2 ((list (list 1 2) (list 3)).show)
+def s3 ((Box {:value (list 1 2)}).show)
+def s4 ((list (Box {:value "hi"})).show)
+def s5 (show_nested (Box {:value (list 7 8)}))
+def s6 (render_box Box.show (Box {:value 9}))
+def s7 (render_existential (Box {:value (list 1 2)}))
 "".join [s1 s2 s3 s4 s5 s6 s7]
 `
 		typ, err := checkGenericsCode(t, code)
@@ -301,9 +301,9 @@ impl Size (List a)
             (Some _)
                 + 1 ((cdr xs).size)
 
-let ok ((Box {:value 1}).lt (Box {:value 2}))
-let n ('().size)
-let m ((list 1 2 3).size)
+def ok ((Box {:value 1}).lt (Box {:value 2}))
+def n ('().size)
+def m ((list 1 2 3).size)
 if ok (+ n m) 0
 `
 		typ, err := checkGenericsCode(t, code)

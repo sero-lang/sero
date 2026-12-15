@@ -54,8 +54,8 @@ impl Printable UserId
     defn describe [id prefix]
         ": ".join [prefix (id.show)]
 
-let u (User {:name "Alice" :age 30})
-let id (UserId 42)
+def u (User {:name "Alice" :age 30})
+def id (UserId 42)
 " | ".join [(7.describe "n") ("hi".describe "s") (u.describe "u") (id.describe "id")]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -312,8 +312,8 @@ anno make_res [Bool] (Union Bad Good)
 defn make_res [ok]
     if ok (Good "hello") (Bad [7 "boom"])
 
-let r1 (make_res true)
-let r2 (make_res false)
+def r1 (make_res true)
+def r2 (make_res false)
 " | ".join [(r1.fmt_val) (r2.fmt_val)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -390,7 +390,7 @@ anno apply_any_fmt [(Fn [Printable] Str) Printable] Str
 defn apply_any_fmt [f x]
     f x
 
-let f Printable.show
+def f Printable.show
 ",".join [(f 10) (f "ten") (apply_int_fmt Int.show 20) (apply_int_fmt Printable.show 21) (apply_any_fmt Printable.show "hi")]
 `
 		val, err := evalTestCode(t, env, mod, code)
@@ -439,9 +439,9 @@ anno run_greet [a] Str (where (Greet a))
 defn run_greet [x]
     x.greet
 
-let p1 (Person {:name "alice"})
-let p2 (Person {:name "alice"})
-let b1 (Bot {:id 7})
+def p1 (Person {:name "alice"})
+def p2 (Person {:name "alice"})
+def b1 (Bot {:id 7})
 "|".join [(p1.greet) (run_greet p1) (b1.greet) (run_greet b1) ((p1.same_greeting? p2).to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)

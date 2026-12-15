@@ -137,21 +137,21 @@ func TestCoreCmdExecution(t *testing.T) {
 import core [->]
 import core/cmd [command run Exit]
 
-let ok_res (run %q ["-test.run=^TestHelperProcess$" "--" "streams" "hello-out" "hello-err" "0"])
-let ok_summary
+def ok_res (run %q ["-test.run=^TestHelperProcess$" "--" "streams" "hello-out" "hello-err" "0"])
+def ok_summary
     match ok_res
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
             "|".join [((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
 
-let fail_res
+def fail_res
     -> (command %q ["-test.run=^TestHelperProcess$" "--"])
         .push_arg "streams"
         .push_args ["bad-out" "bad-err" "42"]
         .run
 
-let fail_summary
+def fail_summary
     match fail_res
         (Error (Exit _ out))
             "|".join ["EXIT" ((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
@@ -160,12 +160,12 @@ let fail_summary
         (Ok _)
             "UNEXPECTED_OK"
 
-let allowed_res
+def allowed_res
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "streams" "ok-out" "ok-err" "7"])
         :allow_nonzero true
         .run
 
-let allowed_summary
+def allowed_summary
     match allowed_res
         (Error e)
             "ERR:".concat (e.message)
@@ -187,14 +187,14 @@ let allowed_summary
 import core [->]
 import core/cmd [command]
 
-let r1
+def r1
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "stdin"])
         .stdin_str "hello from sero"
         .run
         .map (fn [out] ((out :stdout).to_utf8_lossy))
 
-let raw ((bytes [0 255 254 128]).unwrap_or ("".to_bytes))
-let r2
+def raw ((bytes [0 255 254 128]).unwrap_or ("".to_bytes))
+def r2
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "cat"])
         .stdin_bytes raw
         .run
@@ -223,23 +223,23 @@ let r2
 import core [->]
 import core/cmd [command NotFound Invalid]
 
-let dir %q
-let push_arg "pwd"
-let ok_wd
+def dir %q
+def push_arg "pwd"
+def ok_wd
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) .run)
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
             (out :stdout).to_utf8_lossy
 
-let missing_kind
+def missing_kind
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
         (Error (NotFound _))
             "not_found"
         _
             "UNEXPECTED"
 
-let file_kind
+def file_kind
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
         (Error (Invalid _))
             "invalid"
@@ -262,28 +262,28 @@ let file_kind
 import core [->]
 import core/cmd [command]
 
-let layered
+def layered
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "SERO_CMD_INHERITED" "SERO_CMD_OVERRIDE" "SERO_CMD_ADDED"])
         .push_env "GO_WANT_HELPER_PROCESS" "1"
         .push_env "SERO_CMD_OVERRIDE" "new-val"
         .push_env "SERO_CMD_ADDED" "extra"
         .run
 
-let cleared
+def cleared
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "env" "SERO_CMD_INHERITED" "SERO_CMD_ADDED"])
         :clear_env true
         .push_env "GO_WANT_HELPER_PROCESS" "1"
         .push_env "SERO_CMD_ADDED" "only-this"
         .run
 
-let s1
+def s1
     match layered
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
             (out :stdout).to_utf8_lossy
 
-let s2
+def s2
     match cleared
         (Error e)
             "ERR:".concat (e.message)
@@ -305,7 +305,7 @@ let s2
 import core [->]
 import core/cmd [command Timeout]
 
-let res
+def res
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "part-out" "part-err"])
         :timeout_ms (Some 150)
         .run
@@ -338,12 +338,12 @@ defn tag_err [r]
         _
             "other"
 
-let k_empty (tag_err (run "" []))
-let k_zero_timeout (tag_err (-> (command %q []) (:timeout_ms (Some 0)) .run))
-let k_empty_env_key (tag_err (-> (command %q []) (.push_env "" "v") .run))
-let k_eq_env_key (tag_err (-> (command %q []) (.push_env "A=B" "v") .run))
-let k_empty_dir (tag_err (-> (command %q []) (:dir (Some "")) .run))
-let k_not_found (tag_err (run "lm_definitely_nonexistent_binary_9f8e7d6c" []))
+def k_empty (tag_err (run "" []))
+def k_zero_timeout (tag_err (-> (command %q []) (:timeout_ms (Some 0)) .run))
+def k_empty_env_key (tag_err (-> (command %q []) (.push_env "" "v") .run))
+def k_eq_env_key (tag_err (-> (command %q []) (.push_env "A=B" "v") .run))
+def k_empty_dir (tag_err (-> (command %q []) (:dir (Some "")) .run))
+def k_not_found (tag_err (run "lm_definitely_nonexistent_binary_9f8e7d6c" []))
 
 "|".join [k_empty k_zero_timeout k_empty_env_key k_eq_env_key k_empty_dir k_not_found]
 `, helperBin, helperBin, helperBin, helperBin)
@@ -480,7 +480,7 @@ func TestCoreCmdDollarMacro(t *testing.T) {
 		code := fmt.Sprintf(`
 import core/cmd [$!]
 
-let res ($! %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" "a|b" "|" main.go app.tar.gz .gitignore ./script.sh "~")
+def res ($! %q -test.run=^TestHelperProcess$ -- echo hello -n 5 "with spaces" "a|b" "|" main.go app.tar.gz .gitignore ./script.sh "~")
 match res
     (Error e)
         "ERR:".concat (e.message)
@@ -501,13 +501,13 @@ import core/cmd [$!]
 
 struct User {:name Str}
 
-let bin %q
-let msg "initial commit"
-let u (User {:name "alice"})
-let flags ["-n" "5" "--oneline"]
-let empty_flags []
+def bin %q
+def msg "initial commit"
+def u (User {:name "alice"})
+def flags ["-n" "5" "--oneline"]
+def empty_flags []
 
-let res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
+def res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
 match res
     (Error e)
         "ERR:".concat (e.message)
@@ -528,15 +528,15 @@ match res
 			code := fmt.Sprintf(`
 import core/cmd [$ Exit]
 
-let r1 ($ %q -test.run=^TestHelperProcess$ -- echo live stream)
-let r2 ($ %q -test.run=^TestHelperProcess$ -- streams "" boom-stderr 7)
-let s1
+def r1 ($ %q -test.run=^TestHelperProcess$ -- echo live stream)
+def r2 ($ %q -test.run=^TestHelperProcess$ -- streams "" boom-stderr 7)
+def s1
     match r1
         (Ok Nil)
             "ok"
         (Error _)
             "err"
-let c2
+def c2
     match r2
         (Ok Nil)
             0
@@ -619,7 +619,7 @@ $ echo ~missing
 				name: "non-(Vec Str) spliced in ~..xs",
 				code: `
 import core/cmd [$]
-let xs [1 2 3]
+def xs [1 2 3]
 $ echo ~..xs
 `,
 				wantSub: "expected (Vec Str)",
@@ -658,7 +658,7 @@ import core/cmd [command]
 				name: "reading :stdout without narrowing Result via match",
 				code: `
 import core/cmd [$!]
-let res ($! echo hi)
+def res ($! echo hi)
 res :stdout
 `,
 				wantSub: "TypeError:",

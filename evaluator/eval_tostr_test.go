@@ -58,13 +58,13 @@ impl ToStr User
     defn to_str [u]
         "".join [(u :name) "(" ((u :age).to_str) ")"]
 
-let u (User {:name "alice" :age 30})
-let l (list u)
-let v [u]
-let s {:u u :n 1}
-let o (Some u)
-let r (Ok u)
-let mapped ([1 2 3].map ToStr.to_str)
+def u (User {:name "alice" :age 30})
+def l (list u)
+def v [u]
+def s {:u u :n 1}
+def o (Some u)
+def r (Ok u)
+def mapped ([1 2 3].map ToStr.to_str)
 [ (u.to_str) (l.to_str) (v.to_str) (s.to_str) (o.to_str) (r.to_str) (mapped.to_str) ]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -88,7 +88,7 @@ anno render [ToStr] Str
 defn render [x]
     x.to_str
 
-let items (list (render 10) (render "hi") (render (Tag "v1")))
+def items (list (render 10) (render "hi") (render (Tag "v1")))
 items.to_str
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -129,14 +129,14 @@ derive [Eq ToStr]
         EmptyPair
         MkPair a b
 
-let u (User {:name "alice" :age 30})
-let b (Box {:val u})
-let id (UserId 7)
-let w (Wrap "ok")
-let p1 Point
-let p2 (Circle 5)
-let p3 (Rect 3 4)
-let pr (MkPair id "hi")
+def u (User {:name "alice" :age 30})
+def b (Box {:val u})
+def id (UserId 7)
+def w (Wrap "ok")
+def p1 Point
+def p2 (Circle 5)
+def p3 (Rect 3 4)
+def pr (MkPair id "hi")
 [ ((Blank {}).to_str) (u.to_str) (b.to_str) (id.to_str) (w.to_str) (p1.to_str) (p2.to_str) (p3.to_str) (pr.to_str) ]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -154,14 +154,14 @@ import core [derive format]
 derive [ToStr]
     struct Point {:x Int :y Int}
 
-let pt (Point {:x 3 :y 4})
-let s0 (format "")
-let s1 (format "plain text")
-let s2 (format "{}" 42)
-let s3 (format "user {} has {} items (active={})" "alice" 3 true)
-let s4 (format "{{}} = {} and {{{}}}" 10 20)
-let s5 (format "pt={} list={} vec={}" pt (list 1 2) [3 4])
-let s6 (format "日本語: {}" 99)
+def pt (Point {:x 3 :y 4})
+def s0 (format "")
+def s1 (format "plain text")
+def s2 (format "{}" 42)
+def s3 (format "user {} has {} items (active={})" "alice" 3 true)
+def s4 (format "{{}} = {} and {{{}}}" 10 20)
+def s5 (format "pt={} list={} vec={}" pt (list 1 2) [3 4])
+def s6 (format "日本語: {}" 99)
 [ s0 s1 s2 s3 s4 s5 s6 ]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -179,7 +179,7 @@ let s6 (format "日本語: {}" 99)
 		}{
 			{
 				name:    "non-string literal template",
-				code:    "import core [format]\nlet s \"hi {}\"\nformat s 1",
+				code:    "import core [format]\ndef s \"hi {}\"\nformat s 1",
 				wantSub: "format: first argument must be a string literal",
 			},
 			{
@@ -256,8 +256,8 @@ import core [derive format]
 derive [ToStr]
     struct LocalBox {:n Int}
 
-let item (m/Item {:id 1 :label "pen"})
-let lb (LocalBox {:n 9})
+def item (m/Item {:id 1 :label "pen"})
+def lb (LocalBox {:n 9})
 format "{} | {} | {}" (item.to_str) (m/render_bracket item) (m/render_bracket lb)
 `
 			env := ast.NewEnvironment()

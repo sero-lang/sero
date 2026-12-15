@@ -7,7 +7,7 @@ import (
 	"github.com/sero-lang/sero/ast"
 )
 
-func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, res *ast.DotResolutionTable) (ast.Node, error) {
+func evalDef(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, res *ast.DotResolutionTable) (ast.Node, error) {
 	pd, hasDoc := env.PopPendingDoc()
 	var doc string
 	if hasDoc {
@@ -24,26 +24,26 @@ func evalLet(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskC
 	return value, nil
 }
 
-func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, res *ast.DotResolutionTable, tail bool) (ast.Node, error) {
+func evalLet(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, res *ast.DotResolutionTable, tail bool) (ast.Node, error) {
 	if len(rest.Value) < 2 {
-		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "local requires a binding vector and at least one body expression"}
+		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "let requires a binding vector and at least one body expression"}
 	}
 	bindVec, ok := rest.Value[0].(*ast.Vector)
 	if !ok {
-		return nil, &EvalError{Token: rest.Value[0].GetToken(), ErrorMsg: fmt.Sprintf("local requires a binding vector [...], got %T", rest.Value[0])}
+		return nil, &EvalError{Token: rest.Value[0].GetToken(), ErrorMsg: fmt.Sprintf("let requires a binding vector [...], got %T", rest.Value[0])}
 	}
 	if len(bindVec.Value)%2 != 0 {
-		return nil, &EvalError{Token: bindVec.GetToken(), ErrorMsg: "local binding vector requires an even number of forms (pattern/value pairs)"}
+		return nil, &EvalError{Token: bindVec.GetToken(), ErrorMsg: "let binding vector requires an even number of forms (pattern/value pairs)"}
 	}
 
-	localEnv := ast.ExtendEnvironment(env)
+	letEnv := ast.ExtendEnvironment(env)
 	for i := 0; i < len(bindVec.Value); i += 2 {
 		pat := bindVec.Value[i]
-		val, err := evalRuntime(bindVec.Value[i+1], localEnv, nil, tc, res, false)
+		val, err := evalRuntime(bindVec.Value[i+1], letEnv, nil, tc, res, false)
 		if err != nil {
 			return nil, err
 		}
-		if err := bindIrrefutablePattern(pat, val, localEnv, nil); err != nil {
+		if err := bindIrrefutablePattern(pat, val, letEnv, nil); err != nil {
 			return nil, err
 		}
 	}
@@ -52,7 +52,7 @@ func evalLocal(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx
 	last := len(body) - 1
 	var result ast.Node
 	for i, exp := range body {
-		val, err := evalRuntime(exp, localEnv, nil, tc, res, tail && i == last)
+		val, err := evalRuntime(exp, letEnv, nil, tc, res, tail && i == last)
 		if err != nil {
 			return nil, err
 		}
@@ -154,7 +154,7 @@ func unwrapRuntimeStruct(value ast.Node) *ast.Struct {
 
 // preserveConcreteBindingType preserves concrete static FnType / NominalType / VecType /
 // StructType inferred in Phase 2 on closure, erased generic nominal values, vectors, or
-// structs stored in let/local bindings (e.g. across REPL lines).
+// structs stored in def/let bindings (e.g. across REPL lines).
 func preserveConcreteBindingType(sym *ast.Symbol, value ast.Node, env *ast.Environment) ast.Node {
 	if sym.Type == nil || ast.ContainsTypeVar(sym.Type) {
 		return value

@@ -29,8 +29,8 @@ func TestOrdHashFloatMapTypechecking(t *testing.T) {
 			{name: "Vec.sort_by", code: `[3 1 2].sort_by (fn [a b] (b.cmp a))`, want: "(Vec Int)"},
 			{name: "Hash built-in", code: `"abc".hash`, want: "Int"},
 			{name: "Hash struct", code: `{:a 1 :b "x"}.hash`, want: "Int"},
-			{name: "Ord union", code: `let x (if true 1 "a")` + "\n" + `x.cmp x`, want: "Ordering"},
-			{name: "Hash union", code: `let x (if true 1 "a")` + "\n" + `x.hash`, want: "Int"},
+			{name: "Ord union", code: `def x (if true 1 "a")` + "\n" + `x.cmp x`, want: "Ordering"},
+			{name: "Hash union", code: `def x (if true 1 "a")` + "\n" + `x.hash`, want: "Int"},
 			{name: "Map.empty inferred via assoc", code: `(Map.empty).assoc "a" 1`, want: "(Map Str Int)"},
 			{name: "Map parameterized empty", code: `((Map Str Int).empty)`, want: "(Map Str Int)"},
 			{name: "Map.from", code: `Map.from [["a" 1] ["b" 2]]`, want: "(Map Str Int)"},
@@ -115,7 +115,7 @@ type NoOrd Int
 			},
 			{
 				name:    "Hash union with Float variant rejected",
-				code:    "let x (if true 1 1.5)\nx.hash",
+				code:    "def x (if true 1 1.5)\nx.hash",
 				wantErr: "(Union Int Float) does not implement function 'hash' (protocol Hash)",
 			},
 		}

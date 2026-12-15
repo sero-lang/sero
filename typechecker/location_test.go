@@ -47,7 +47,7 @@ func TestTypeErrorLocations(t *testing.T) {
 		},
 		{
 			name:      "call argument mismatch with startLine offset",
-			code:      "let x 1\n+ x \"bad\"",
+			code:      "def x 1\n+ x \"bad\"",
 			startLine: 10,
 			wantLine:  11,
 			wantCol:   5,
@@ -63,7 +63,7 @@ func TestTypeErrorLocations(t *testing.T) {
 		},
 		{
 			name:      "defn return type mismatch points to final body expression",
-			code:      "anno add [Int Int] Int\ndefn add [x y]\n    let z (+ x y)\n    \"oops\"",
+			code:      "anno add [Int Int] Int\ndefn add [x y]\n    def z (+ x y)\n    \"oops\"",
 			startLine: 4,
 			wantLine:  7,
 			wantCol:   5,
@@ -133,7 +133,7 @@ impl Printable Int
 		},
 		{
 			name:      "struct missing field points to field name",
-			code:      "let u {:name \"alice\"}\nu :age",
+			code:      "def u {:name \"alice\"}\nu :age",
 			startLine: 1,
 			wantLine:  2,
 			wantCol:   3,

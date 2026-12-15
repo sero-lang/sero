@@ -11,13 +11,13 @@ type boundPatternVar struct {
 	typ ast.TypeAsserter
 }
 
-func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	_, docTok, hasDoc, err := consumePendingDoc(env, "let", "")
+func (c *Checker) checkDef(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	_, docTok, hasDoc, err := consumePendingDoc(env, "def", "")
 	if err != nil {
 		return nil, err
 	}
 	if len(rest.Value) != 2 {
-		return nil, typeErr(first.GetToken(), "let requires a binding pattern and a value expression")
+		return nil, typeErr(first.GetToken(), "def requires a binding pattern and a value expression")
 	}
 	valType, err := c.Check(rest.Value[1], env)
 	if err != nil {
@@ -28,7 +28,7 @@ func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 		return nil, err
 	}
 	if hasDoc && len(vars) == 0 {
-		return nil, typeErr(docTok, "doc comment cannot attach to wildcard let binding")
+		return nil, typeErr(docTok, "doc comment cannot attach to wildcard def binding")
 	}
 	var defNode ast.Node
 	if len(vars) == 1 {
@@ -44,36 +44,36 @@ func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 	return valType, nil
 }
 
-func (c *Checker) checkLocal(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	return c.checkLocalWithExpected(first, rest, nil, env)
+func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+	return c.checkLetWithExpected(first, rest, nil, env)
 }
 
-func (c *Checker) checkLocalWithExpected(first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkLetWithExpected(first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "local requires a binding vector and at least one body expression")
+		return nil, typeErr(first.GetToken(), "let requires a binding vector and at least one body expression")
 	}
 	bindVec, ok := rest.Value[0].(*ast.Vector)
 	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "local requires a binding vector [...], got %T", rest.Value[0])
+		return nil, typeErr(rest.Value[0].GetToken(), "let requires a binding vector [...], got %T", rest.Value[0])
 	}
 	if len(bindVec.Value)%2 != 0 {
-		return nil, typeErr(bindVec.GetToken(), "local binding vector requires an even number of forms (pattern/value pairs)")
+		return nil, typeErr(bindVec.GetToken(), "let binding vector requires an even number of forms (pattern/value pairs)")
 	}
 
-	localEnv := env.Extend()
+	letEnv := env.Extend()
 	for i := 0; i < len(bindVec.Value); i += 2 {
 		pat := bindVec.Value[i]
 		expr := bindVec.Value[i+1]
-		valType, err := c.Check(expr, localEnv)
+		valType, err := c.Check(expr, letEnv)
 		if err != nil {
 			return nil, err
 		}
-		vars, err := checkIrrefutablePattern(pat, valType, localEnv, make(map[string]bool))
+		vars, err := checkIrrefutablePattern(pat, valType, letEnv, make(map[string]bool))
 		if err != nil {
 			return nil, err
 		}
 		for _, bv := range vars {
-			if err := localEnv.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ}); err != nil {
+			if err := letEnv.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ}); err != nil {
 				return nil, typeErr(bv.sym.GetToken(), "%v", err)
 			}
 		}
@@ -85,22 +85,22 @@ func (c *Checker) checkLocalWithExpected(first ast.Node, rest *ast.List, expecte
 		var t ast.TypeAsserter
 		var err error
 		if i == len(body)-1 {
-			t, err = c.checkExprWithExpected(exp, expected, localEnv)
+			t, err = c.checkExprWithExpected(exp, expected, letEnv)
 		} else {
-			t, err = c.Check(exp, localEnv)
+			t, err = c.Check(exp, letEnv)
 		}
 		if err != nil {
 			return nil, err
 		}
 		last = t
 	}
-	if err := checkNoDanglingDoc(localEnv, "block"); err != nil {
+	if err := checkNoDanglingDoc(letEnv, "block"); err != nil {
 		return nil, err
 	}
 	return last, nil
 }
 
-// checkIrrefutablePattern validates a binding pattern for `let` / `local` against valType.
+// checkIrrefutablePattern validates a binding pattern for `def` / `let` against valType.
 // Only statically guaranteed (irrefutable) patterns are accepted: symbols, wildcards `_`,
 // struct patterns `{:field pat ...}`, fixed-length tuple vectors `[p1 p2]`, and exact
 // nominal wrappers `(Flags items)` / `(User {:name n})`.
@@ -185,7 +185,7 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 			}
 			return out, nil
 		case *ast.VecType:
-			return nil, typeErr(p.GetToken(), "cannot destructure dynamic %s in let/local; use match to handle length safely", ast.TypeName(valType))
+			return nil, typeErr(p.GetToken(), "cannot destructure dynamic %s in def/let; use match to handle length safely", ast.TypeName(valType))
 		default:
 			return nil, typeErr(p.GetToken(), "cannot destructure vector pattern against %s", ast.TypeName(valType))
 		}
@@ -193,10 +193,10 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 	case *ast.List:
 		if len(p.Value) >= 1 {
 			if isQuotePatternHead(p.Value[0]) {
-				return nil, typeErr(nodeToken(p, nil), "cannot use refutable pattern %s in let/local; use match instead", p.String())
+				return nil, typeErr(nodeToken(p, nil), "cannot use refutable pattern %s in def/let; use match instead", p.String())
 			}
 			if sym, ok := p.Value[0].(*ast.Symbol); ok && sym.Value == "list" {
-				return nil, typeErr(nodeToken(p, nil), "cannot destructure dynamic List in let/local; use match to handle length safely")
+				return nil, typeErr(nodeToken(p, nil), "cannot destructure dynamic List in def/let; use match to handle length safely")
 			}
 		}
 		if len(p.Value) != 2 {
@@ -216,7 +216,7 @@ func checkIrrefutablePattern(pattern ast.Node, valType ast.TypeAsserter, env *Ty
 		return checkIrrefutablePattern(p.Value[1], innerType, env, seen)
 
 	default:
-		return nil, typeErr(pattern.GetToken(), "cannot use refutable pattern %s in let/local; use match instead", pattern.String())
+		return nil, typeErr(pattern.GetToken(), "cannot use refutable pattern %s in def/let; use match instead", pattern.String())
 	}
 }
 

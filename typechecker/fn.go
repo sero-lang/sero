@@ -60,7 +60,7 @@ func extractExpectedFnType(expected ast.TypeAsserter) *ast.FnType {
 }
 
 // checkExprWithExpected checks node with an optional expected type propagated
-// bidirectionally into anonymous `fn` forms (including through `do`, `local`,
+// bidirectionally into anonymous `fn` forms (including through `do`, `let`,
 // `if`, `match`, `list`, struct literals, and vector literals).
 func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
 	if node == nil {
@@ -164,11 +164,11 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 			return c.checkFn(form, first, rest, extractExpectedFnType(expected), nil, env)
 		case "do":
 			return c.checkDoWithExpected(rest, expected, env)
-		case "local":
+		case "let":
 			if err := rejectPendingDoc(env); err != nil {
 				return nil, err
 			}
-			return c.checkLocalWithExpected(first, rest, expected, env)
+			return c.checkLetWithExpected(first, rest, expected, env)
 		case "if":
 			if err := rejectPendingDoc(env); err != nil {
 				return nil, err

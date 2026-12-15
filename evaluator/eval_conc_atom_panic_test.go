@@ -14,12 +14,12 @@ func TestConcAtomRuntime(t *testing.T) {
 	t.Run("deref, reset, swap, and re-entrant deref inside swap", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let a (atom 1)
-let v0 (a.deref)
+def a (atom 1)
+def v0 (a.deref)
 a.reset 10
-let v1 (a.deref)
-let v2 (a.swap (fn [n] (+ n (a.deref))))
-let v3 (a.deref)
+def v1 (a.deref)
+def v2 (a.swap (fn [n] (+ n (a.deref))))
+def v3 (a.deref)
 [v0 v1 v2 v3]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -30,27 +30,27 @@ let v3 (a.deref)
 	t.Run("high-contention concurrent CAS swaps lose zero updates", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let counter (atom 0)
+def counter (atom 0)
 
 anno inc_n [(Atom Int) Int] (Result Nil Str)
 defn inc_n [a n]
     if (n.<= 0)
         Ok Nil
         do
-            let _ (a.swap (fn [x] (+ x 1)))
+            def _ (a.swap (fn [x] (+ x 1)))
             inc_n a (n.- 1)
 
-let res
+def res
     with_scope
         fn [s]
-            let t1 (s.spawn (fn [] (inc_n counter 200)))
-            let t2 (s.spawn (fn [] (inc_n counter 200)))
-            let t3 (s.spawn (fn [] (inc_n counter 200)))
-            let t4 (s.spawn (fn [] (inc_n counter 200)))
-            let _ (t1.await)
-            let _ (t2.await)
-            let _ (t3.await)
-            let _ (t4.await)
+            def t1 (s.spawn (fn [] (inc_n counter 200)))
+            def t2 (s.spawn (fn [] (inc_n counter 200)))
+            def t3 (s.spawn (fn [] (inc_n counter 200)))
+            def t4 (s.spawn (fn [] (inc_n counter 200)))
+            def _ (t1.await)
+            def _ (t2.await)
+            def _ (t3.await)
+            def _ (t4.await)
             Ok (counter.deref)
 res
 `
@@ -74,7 +74,7 @@ res
 		require.NoError(t, err)
 
 		code := `
-let a (atom 42)
+def a (atom 42)
 a.swap boom
 `
 		_, err = evalTestCode(t, env, nil, code)
@@ -109,25 +109,25 @@ func TestConcPanicIsolationAndCleanup(t *testing.T) {
 		registerPanicBuiltin(t, env)
 
 		code := `
-let cleaned (atom [])
+def cleaned (atom [])
 with_scope
     fn [s]
-        let _
+        def _
             s.spawn
                 fn []
                     with_finally
                         fn []
-                            let _ (cleaned.swap (fn [xs] (xs.conj "sibling")))
+                            def _ (cleaned.swap (fn [xs] (xs.conj "sibling")))
                             Nil
                         fn []
                             sleep 5000
                             Ok Nil
-        let _
+        def _
             s.spawn
                 fn []
                     with_finally
                         fn []
-                            let _ (cleaned.swap (fn [xs] (xs.conj "panicker")))
+                            def _ (cleaned.swap (fn [xs] (xs.conj "panicker")))
                             Nil
                         fn []
                             sleep 10
@@ -153,10 +153,10 @@ with_scope
 		registerPanicBuiltin(t, env)
 
 		code := `
-let drained (atom false)
+def drained (atom false)
 with_scope
     fn [s]
-        let _
+        def _
             s.spawn
                 fn []
                     with_finally
@@ -191,10 +191,10 @@ with_scope
 			env := setupConcTestEnv(t)
 			code := `
 import core/os [exit]
-let drained (atom false)
+def drained (atom false)
 with_scope
     fn [s]
-        let _
+        def _
             s.spawn
                 fn []
                     with_finally
@@ -203,7 +203,7 @@ with_scope
                         fn []
                             sleep 5000
                             Ok Nil
-        let _
+        def _
             s.spawn
                 fn []
                     sleep 10

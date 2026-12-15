@@ -21,17 +21,17 @@ func TestCoreParserExportsAndPrivacy(t *testing.T) {
 
 func TestCoreParserParseAndInspect(t *testing.T) {
 	code := `import core/parser [parse]
-let good
-    match (parse "let a 10\n+ a 5\n")
+def good
+    match (parse "def a 10\n+ a 5\n")
         (Error e)
             0
         (Ok prog)
             match prog
-                (list 'do (list 'let 'a 10) (list '+ 'a 5))
+                (list 'do (list 'def 'a 10) (list '+ 'a 5))
                     prog.count
                 _
                     0
-let bad
+def bad
     match (parse "(+ 1 2")
         (Error e)
             e.includes? "Parser error"
@@ -60,12 +60,12 @@ let bad
 func TestCoreParserPreservesSyntaxNodesInExprStruct(t *testing.T) {
 	code := `import core/parser [parse]
 struct Holder {:ast (List Expr)}
-let src "defn f [..xs]\n    let q 'foo\n    let m {:a ~xs}\n    xs\n"
+def src "defn f [..xs]\n    let q 'foo\n    let m {:a ~xs}\n    xs\n"
 match (parse src)
     (Error e)
         e
     (Ok prog)
-        let h (Holder {:ast prog})
+        def h (Holder {:ast prog})
         match ((h :ast).first)
             None
                 ""

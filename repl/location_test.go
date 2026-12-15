@@ -75,7 +75,7 @@ func TestSessionCumulativeErrorLineAndColumn(t *testing.T) {
 	assert.Equal(t, 9, session.NextLine())
 
 	// Line 9: lexer error preserves cumulative line & exact col (`let s "unclosed`)
-	assert.Contains(t, eval(`let s "unclosed`), "Parser error at 9:7: Unterminated string literal")
+	assert.Contains(t, eval(`def s "unclosed`), "Parser error at 9:7: Unterminated string literal")
 	assert.Equal(t, 10, session.NextLine())
 
 	// Lines 10-12: recovered runtime panic still advances line counter

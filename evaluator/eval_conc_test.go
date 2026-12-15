@@ -41,8 +41,8 @@ anno load_dashboard [Int] (Result [Str Int Int] DashErr)
 defn load_dashboard [id]
     with_scope
         fn [s]
-            let u (s.spawn (fn [] ((fetch_user id).map_err UserFailed)))
-            let o (s.spawn (fn [] ((fetch_orders id).map_err OrdersFailed)))
+            def u (s.spawn (fn [] ((fetch_user id).map_err UserFailed)))
+            def o (s.spawn (fn [] ((fetch_orders id).map_err OrdersFailed)))
             ; awaiting same task twice returns cached result safely
             Ok [(u.await) (o.await) (o.await)]
 
@@ -56,27 +56,27 @@ load_dashboard 7
 	t.Run("normal scope exit waits for unawaited background children", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let log ((Chan Str) 4)
-let res
+def log ((Chan Str) 4)
+def res
     with_scope
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
                         sleep 20
-                        let _ (log.send "child-1")
+                        def _ (log.send "child-1")
                         Ok Nil
-            let _
+            def _
                 s.spawn
                     fn []
                         sleep 10
-                        let _ (log.send "child-2")
+                        def _ (log.send "child-2")
                         Ok Nil
             Ok "done"
 log.close
-let a (log.recv)
-let b (log.recv)
-let c (log.recv)
+def a (log.recv)
+def b (log.recv)
+def c (log.recv)
 [res (a.some?) (b.some?) (c.none?)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -91,25 +91,25 @@ anno spin [Int] (Result Int Str)
 defn spin [n]
     spin (+ n 1)
 
-let cleanups ((Chan Str) 4)
+def cleanups ((Chan Str) 4)
 
-let res
+def res
     with_scope
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
-                        with_finally (fn [] (do (let _ (cleanups.send "sleep-cleaned")) Nil))
+                        with_finally (fn [] (do (def _ (cleanups.send "sleep-cleaned")) Nil))
                             fn []
                                 sleep 5000
                                 Ok 1
-            let _
+            def _
                 s.spawn
                     fn []
-                        with_finally (fn [] (do (let _ (cleanups.send "cpu-cleaned")) Nil))
+                        with_finally (fn [] (do (def _ (cleanups.send "cpu-cleaned")) Nil))
                             fn []
                                 spin 0
-            let _
+            def _
                 s.spawn
                     fn []
                         sleep 15
@@ -118,9 +118,9 @@ let res
             Ok 99
 
 cleanups.close
-let c1 (cleanups.recv)
-let c2 (cleanups.recv)
-let c3 (cleanups.recv)
+def c1 (cleanups.recv)
+def c2 (cleanups.recv)
+def c3 (cleanups.recv)
 [res (c1.some?) (c2.some?) (c3.none?)]
 `
 		start := time.Now()
@@ -134,14 +134,14 @@ let c3 (cleanups.recv)
 	t.Run("body returning Error directly cancels running children and runs their cleanup", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let cleanups ((Chan Str) 2)
-let res
+def cleanups ((Chan Str) 2)
+def res
     with_scope
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
-                        with_finally (fn [] (do (let _ (cleanups.send "cleaned")) Nil))
+                        with_finally (fn [] (do (def _ (cleanups.send "cleaned")) Nil))
                             fn []
                                 sleep 5000
                                 Ok 1
@@ -166,14 +166,14 @@ defn spinner [n]
     sleep 5
     spinner (+ n 1)
 
-let cleanups ((Chan Str) 2)
-let res
+def cleanups ((Chan Str) 2)
+def res
     with_scope
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
-                        with_finally (fn [] (do (let _ (cleanups.send "spinner-stopped")) Nil))
+                        with_finally (fn [] (do (def _ (cleanups.send "spinner-stopped")) Nil))
                             fn []
                                 spinner 0
             sleep 20
@@ -198,13 +198,13 @@ defn risky []
 
 with_scope
     fn [s]
-        let opt_task (s.spawn (fn [] (Ok (risky))))
-        let main_task
+        def opt_task (s.spawn (fn [] (Ok (risky))))
+        def main_task
             s.spawn
                 fn []
                     sleep 20
                     Ok 42
-        let fallback ((opt_task.await).unwrap_or 10)
+        def fallback ((opt_task.await).unwrap_or 10)
         Ok (+ fallback (main_task.await))
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -215,17 +215,17 @@ with_scope
 	t.Run("spawning onto an escaped closed scope fails cleanly at runtime", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let leaked ((Chan (Scope Str)) 1)
-let _
+def leaked ((Chan (Scope Str)) 1)
+def _
     with_scope
         fn [s]
-            let _ (leaked.send s)
+            def _ (leaked.send s)
             Ok Nil
 match (leaked.recv)
     None
         "unexpected"
     (Some dead_scope)
-        let _ (dead_scope.spawn (fn [] (Ok 1)))
+        def _ (dead_scope.spawn (fn [] (Ok 1)))
         "should-not-reach"
 `
 		_, err := evalTestCode(t, env, nil, code)
@@ -236,27 +236,27 @@ match (leaked.recv)
 	t.Run("outer scope cancellation drains nested inner scope and runs inner cleanup", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let log ((Chan Str) 4)
-let res
+def log ((Chan Str) 4)
+def res
     with_scope
         fn [outer]
-            let _
+            def _
                 outer.spawn
                     fn []
-                        let _
+                        def _
                             with_scope
                                 fn [inner]
-                                    let _
+                                    def _
                                         inner.spawn
                                             fn []
-                                                with_finally (fn [] (do (let _ (log.send "inner-child-cleaned")) Nil))
+                                                with_finally (fn [] (do (def _ (log.send "inner-child-cleaned")) Nil))
                                                     fn []
                                                         sleep 5000
                                                         Ok Nil
                                     sleep 5000
                                     Ok Nil
                         Ok Nil
-            let _
+            def _
                 outer.spawn
                     fn []
                         sleep 20
@@ -279,24 +279,24 @@ func TestConcScopeTimeout(t *testing.T) {
 	t.Run("succeeds with Ok before deadline, TimedOut on expiry, Failed e on child error", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let ok_res
+def ok_res
     with_scope_timeout 500
         fn [s]
-            let t
+            def t
                 s.spawn
                     fn []
                         sleep 10
                         Ok 42
             Ok (t.await)
 
-let cleanups ((Chan Str) 2)
-let timed_res
+def cleanups ((Chan Str) 2)
+def timed_res
     with_scope_timeout 30
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
-                        with_finally (fn [] (do (let _ (cleanups.send "timeout-cleaned")) Nil))
+                        with_finally (fn [] (do (def _ (cleanups.send "timeout-cleaned")) Nil))
                             fn []
                                 sleep 5000
                                 Ok 1
@@ -304,10 +304,10 @@ let timed_res
             Ok 1
 cleanups.close
 
-let err_res
+def err_res
     with_scope_timeout 500
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
                         sleep 10
@@ -327,7 +327,7 @@ let err_res
 		code := `
 with_scope_timeout 30
     fn [s]
-        let _
+        def _
             s.spawn
                 fn []
                     sleep 5000
@@ -347,15 +347,15 @@ func TestConcChannelsAndPipelines(t *testing.T) {
 	t.Run("buffered drain after close, idempotent close, and safe send on closed chan", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let ch ((Chan Str) 2)
-let s1 (ch.send "a")
-let s2 (ch.send "b")
+def ch ((Chan Str) 2)
+def s1 (ch.send "a")
+def s2 (ch.send "b")
 ch.close
 ch.close
-let s3 (ch.send "c")
-let r1 (ch.recv)
-let r2 (ch.recv)
-let r3 (ch.recv)
+def s3 (ch.send "c")
+def r1 (ch.recv)
+def r2 (ch.recv)
+def r3 (ch.recv)
 [s1 s2 s3 r1 r2 r3]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -366,36 +366,36 @@ let r3 (ch.recv)
 	t.Run("unbuffered rendezvous and blocked sender waking with ChannelClosed on close", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let ch ((Chan Int) 0)
-let blocked ((Chan Int) 0)
+def ch ((Chan Int) 0)
+def blocked ((Chan Int) 0)
 with_scope
     fn [s]
-        let prod
+        def prod
             s.spawn
                 fn []
-                    let _ (ch.send 10)
-                    let _ (ch.send 20)
+                    def _ (ch.send 10)
+                    def _ (ch.send 20)
                     ch.close
                     Ok Nil
-        let cons
+        def cons
             s.spawn
                 fn []
-                    let a ((ch.recv).unwrap_or 0)
-                    let b ((ch.recv).unwrap_or 0)
-                    let c (ch.recv)
+                    def a ((ch.recv).unwrap_or 0)
+                    def b ((ch.recv).unwrap_or 0)
+                    def c (ch.recv)
                     Ok [a b (c.none?)]
-        let sender_on_closed
+        def sender_on_closed
             s.spawn
                 fn []
-                    let res (blocked.send 99)
+                    def res (blocked.send 99)
                     Ok res
-        let _
+        def _
             s.spawn
                 fn []
                     sleep 15
                     blocked.close
                     Ok Nil
-        let _ (prod.await)
+        def _ (prod.await)
         Ok [(cons.await) (sender_on_closed.await)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -415,7 +415,7 @@ defn produce [out cur limit]
     if (cur.> limit)
         Ok Nil
         do
-            let _ (out.send cur)
+            def _ (out.send cur)
             produce out (+ cur 1) limit
 
 anno double_stage [(Chan Int) (Chan Int)] (Result Nil Str)
@@ -424,7 +424,7 @@ defn double_stage [in out]
         None
             Ok Nil
         (Some x)
-            let _ (out.send (+ x x))
+            def _ (out.send (+ x x))
             double_stage in out
 
 anno sum_stage [(Chan Int) Int] (Result Int Str)
@@ -435,20 +435,20 @@ defn sum_stage [in acc]
         (Some x)
             sum_stage in (+ acc x)
 
-let c1 (make_pipe)
-let c2 (make_pipe)
+def c1 (make_pipe)
+def c2 (make_pipe)
 
 with_scope
     fn [s]
-        let _
+        def _
             s.spawn
                 fn []
                     with_finally (fn [] (c1.close)) (fn [] (produce c1 1 100))
-        let _
+        def _
             s.spawn
                 fn []
                     with_finally (fn [] (c2.close)) (fn [] (double_stage c1 c2))
-        let total (s.spawn (fn [] (sum_stage c2 0)))
+        def total (s.spawn (fn [] (sum_stage c2 0)))
         Ok (total.await)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -477,15 +477,15 @@ defn drain [ch count]
         (Some _)
             drain ch (+ count 1)
 
-let ch ((Chan Int) 8)
+def ch ((Chan Int) 8)
 with_scope
     fn [s]
-        let _ (s.spawn (fn [] (spam ch 200)))
-        let _ (s.spawn (fn [] (spam ch 200)))
-        let _ (s.spawn (fn [] (spam ch 200)))
-        let r1 (s.spawn (fn [] (drain ch 0)))
-        let r2 (s.spawn (fn [] (drain ch 0)))
-        let _
+        def _ (s.spawn (fn [] (spam ch 200)))
+        def _ (s.spawn (fn [] (spam ch 200)))
+        def _ (s.spawn (fn [] (spam ch 200)))
+        def r1 (s.spawn (fn [] (drain ch 0)))
+        def r2 (s.spawn (fn [] (drain ch 0)))
+        def _
             s.spawn
                 fn []
                     sleep 5
@@ -504,29 +504,29 @@ func TestConcSelectAndSubprocessCancellation(t *testing.T) {
 	t.Run("select_run handles on_recv, on_send, closed drain, and on_after", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let rx ((Chan Str) 2)
-let _ (rx.send "queued")
+def rx ((Chan Str) 2)
+def _ (rx.send "queued")
 rx.close
 
-let r_drained
+def r_drained
     select_run
         on_recv rx (fn [opt] (opt.unwrap_or "empty"))
         on_after 500 (fn [] "timeout")
 
-let r_closed
+def r_closed
     select_run
         on_recv rx (fn [opt] (opt.unwrap_or "closed"))
         on_after 500 (fn [] "timeout")
 
-let idle ((Chan Str) 0)
-let r_after
+def idle ((Chan Str) 0)
+def r_after
     select_run
         on_recv idle (fn [_] "recv")
         on_after 15 (fn [] "timer-fired")
 
-let closed_tx ((Chan Int) 0)
+def closed_tx ((Chan Int) 0)
 closed_tx.close
-let r_send_closed
+def r_send_closed
     select_run
         on_send closed_tx 1
             fn [res]
@@ -537,8 +537,8 @@ let r_send_closed
                         "send-closed"
         on_after 500 (fn [] "timeout")
 
-let open_tx ((Chan Int) 1)
-let r_send_ok
+def open_tx ((Chan Int) 1)
+def r_send_ok
     select_run
         on_send open_tx 77
             fn [res]
@@ -559,17 +559,17 @@ let r_send_ok
 	t.Run("select_run aborts promptly when scope cancels", func(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
-let never ((Chan Int) 0)
-let cleanups ((Chan Str) 1)
-let res
+def never ((Chan Int) 0)
+def cleanups ((Chan Str) 1)
+def res
     with_scope_timeout 25
         fn [s]
-            let _
+            def _
                 s.spawn
                     fn []
-                        with_finally (fn [] (do (let _ (cleanups.send "select-cancelled")) Nil))
+                        with_finally (fn [] (do (def _ (cleanups.send "select-cancelled")) Nil))
                             fn []
-                                let _
+                                def _
                                     select_run
                                         on_recv never (fn [_] 1)
                                         on_after 5000 (fn [] 2)
@@ -591,12 +591,12 @@ cleanups.close
 		env := setupConcTestEnv(t)
 		code := fmt.Sprintf(`
 import core/cmd [command]
-let base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "5000" "out" "err"])
-let slow (base.push_env "GO_WANT_HELPER_PROCESS" "1")
+def base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "5000" "out" "err"])
+def slow (base.push_env "GO_WANT_HELPER_PROCESS" "1")
 
 with_scope_timeout 40
     fn [s]
-        let t (s.spawn (fn [] (slow.run)))
+        def t (s.spawn (fn [] (slow.run)))
         Ok (t.await)
 `, helperBin)
 		start := time.Now()

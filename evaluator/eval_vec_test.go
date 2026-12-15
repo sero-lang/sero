@@ -22,24 +22,24 @@ func TestVecCoreMessages(t *testing.T) {
 		env.Set("neg_one", &ast.Number{Value: -1, Type: ast.AIntType})
 
 		code := `
-let orig [10 20 30]
-let pushed (orig.conj 40)
-let pushed2 (orig.conj 99)
-let updated
+def orig [10 20 30]
+def pushed (orig.conj 40)
+def pushed2 (orig.conj 99)
+def updated
     match (orig.assoc 1 200)
         None
             []
         (Some v)
             v
-let oob_neg (orig.assoc neg_one 99)
-let oob_hi (orig.assoc 10 99)
+def oob_neg (orig.assoc neg_one 99)
+def oob_hi (orig.assoc 10 99)
 
 ; Verify orig was never mutated by conj or assoc, and branching conjs do not alias
-let immut ("|".join [(orig.to_str) (pushed.to_str) (pushed2.to_str) (updated.to_str) (oob_neg.to_str) (oob_hi.to_str)])
+def immut ("|".join [(orig.to_str) (pushed.to_str) (pushed2.to_str) (updated.to_str) (oob_neg.to_str) (oob_hi.to_str)])
 
 ; count, nth, empty? across empty and non-empty vectors
-let empty_vec []
-let checks (":".join [
+def empty_vec []
+def checks (":".join [
     ((orig.count).to_str)
     ((empty_vec.count).to_str)
     ((orig.empty?).to_str)
@@ -51,19 +51,19 @@ let checks (":".join [
     ((empty_vec.nth 0).to_str)])
 
 ; Unbound, bound, pipeline, and bare 0-arg invocations
-let conj_orig orig.conj
-let count_orig orig.count
-let empty_orig orig.empty?
-let bare_count
+def conj_orig orig.conj
+def count_orig orig.count
+def empty_orig orig.empty?
+def bare_count
     orig.count
-let bare_bound_count
+def bare_bound_count
     count_orig
-let bare_empty
+def bare_empty
     empty_vec.empty?
-let bare_bound_empty
+def bare_bound_empty
     empty_orig
-let piped (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
-let piped2 (-> [1 2] (Vec.conj 3) (Vec.empty?))
+def piped (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
+def piped2 (-> [1 2] (Vec.conj 3) (Vec.empty?))
 
 " || ".join [immut checks (":".join [((conj_orig 50).to_str) (bare_count.to_str) (bare_bound_count.to_str) (bare_empty.to_str) (bare_bound_empty.to_str) (piped.to_str) (piped2.to_str)])]
 `
@@ -78,8 +78,8 @@ let piped2 (-> [1 2] (Vec.conj 3) (Vec.empty?))
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let v [1 2 3 4]
-let empty_v []
+def v [1 2 3 4]
+def empty_v []
 list
     v.first
     empty_v.first
@@ -138,13 +138,13 @@ impl Empty Box
 
 alias Ints (Vec Int)
 
-let counts (map Vec.count (list [1] [2 3] []))
-let empties (map Empty.empty? (list [] [1]))
-let vec_empties (map Vec.empty? (list [] [1]))
-let b_empty (Box {:items []})
-let b_full (Box {:items [1 2]})
-let xs (Ints [5 6])
-let xs2 (Ints.conj xs 7)
+def counts (map Vec.count (list [1] [2 3] []))
+def empties (map Empty.empty? (list [] [1]))
+def vec_empties (map Vec.empty? (list [] [1]))
+def b_empty (Box {:items []})
+def b_full (Box {:items [1 2]})
+def xs (Ints [5 6])
+def xs2 (Ints.conj xs 7)
 
 "|".join [(counts.to_str) (empties.to_str) (vec_empties.to_str) ((is_empty_any []).to_str) ((is_empty_any [1]).to_str) ((is_empty_any b_empty).to_str) ((is_empty_any b_full).to_str) (":".join [((Ints.count xs2).to_str) (xs2.to_str)])]
 `
@@ -160,21 +160,21 @@ anno id_int [Int] Int
 defn id_int [x] x
 
 alias FnVec (Vec (Fn [Int] Int))
-let fs (FnVec [])
-let fs2 (fs.conj (fn [x] (+ x 1)))
-let fs3
+def fs (FnVec [])
+def fs2 (fs.conj (fn [x] (+ x 1)))
+def fs3
     match (fs2.assoc 0 (fn [x] (+ x 10)))
         None
             fs2
         (Some v)
             v
-let f1
+def f1
     match (fs2.nth 0)
         None
             id_int
         (Some f)
             f
-let f2
+def f2
     match (fs3.nth 0)
         None
             id_int
@@ -218,37 +218,37 @@ defn even? [x]
         None
             false
 
-let xs [1 2 3 4]
-let mapped (xs.map (fn [x] (x.* 2)))
-let mapped_str (xs.map Printable.show)
-let mapped_bound (xs.map 10.+)
-let mapped_some ([1 2].map Some)
-let mapped_empty (Vec.map [] inc)
-let filtered (xs.filter even?)
-let filtered_empty (Vec.filter [] even?)
-let sum (xs.reduce 0 +)
-let sum_empty ([].reduce 42 +)
-let built (xs.reduce [] (fn [acc x] (acc.conj (+ x 10))))
-let last_opt (xs.reduce None (fn [_ x] (Some x)))
-let piped
+def xs [1 2 3 4]
+def mapped (xs.map (fn [x] (x.* 2)))
+def mapped_str (xs.map Printable.show)
+def mapped_bound (xs.map 10.+)
+def mapped_some ([1 2].map Some)
+def mapped_empty (Vec.map [] inc)
+def filtered (xs.filter even?)
+def filtered_empty (Vec.filter [] even?)
+def sum (xs.reduce 0 +)
+def sum_empty ([].reduce 42 +)
+def built (xs.reduce [] (fn [acc x] (acc.conj (+ x 10))))
+def last_opt (xs.reduce None (fn [_ x] (Some x)))
+def piped
     -> [1 2 3 4 5]
         .filter (fn [x] (x.> 1))
         .map (fn [x] (x.* 10))
         .reduce 0 +
 
-let ch ((Chan Int) 4)
+def ch ((Chan Int) 4)
 anno send_one [Int] Nil
 defn send_one [x]
-    let _ (ch.send x)
+    def _ (ch.send x)
     Nil
-let each_res
+def each_res
     [10 20 30].each
         fn [x]
-            let _ (ch.send x)
+            def _ (ch.send x)
             Nil
-let empty_each (Vec.each [] send_one)
-let _ (ch.close)
-let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+def empty_each (Vec.each [] send_one)
+def _ (ch.close)
+def seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
 
 list mapped mapped_str mapped_bound mapped_some mapped_empty filtered filtered_empty sum sum_empty built last_opt piped each_res empty_each seen xs
 `
@@ -264,11 +264,11 @@ list mapped mapped_str mapped_bound mapped_some mapped_empty filtered filtered_e
 		code := `
 import core/conc [scope spawn sleep]
 
-let res
+def res
     scope {:timeout_ms 25}
-        let t
+        def t
             spawn
-                let _
+                def _
                     [1 2 3 4 5 6 7 8 9 10].map
                         fn [x]
                             sleep 20

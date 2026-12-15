@@ -54,7 +54,7 @@ func TestGenericsUnifiedTypeAndCapitalization(t *testing.T) {
 		code := `
 struct Box [t] {:value t}
 alias IntBox (Box Int)
-let b (IntBox {:value 42})
+def b (IntBox {:value 42})
 b :value
 `
 		typ, err := checkGenericsCode(t, code)
@@ -119,7 +119,7 @@ anno id2 (Fn [a] a)
 defn id2 [x]
     x
 
-let n (+ (id 41) 1)
+def n (+ (id 41) 1)
 (id2 "n=").concat (n.to_str)
 `
 		typ, err := checkGenericsCode(t, code)
@@ -160,9 +160,9 @@ anno impossible [Int] a
 
 	t.Run("generic list builtins preserve types and reject mismatches", func(t *testing.T) {
 		good := `
-let xs (cons 1 (list 2 3))
-let ys (append xs (cdr xs))
-let empty_cons (cons 9 '())
+def xs (cons 1 (list 2 3))
+def ys (append xs (cdr xs))
+def empty_cons (cons 9 '())
 append ys empty_cons
 `
 		typ, err := checkGenericsCode(t, good)
@@ -224,10 +224,10 @@ anno inc [Int] Int
 defn inc [n]
     + n 1
 
-let mapped (map inc (list 1 2 3))
-let first (unwrap_or (car mapped) 0)
-let from_none (unwrap_or None 10)
-let total (reduce + 0 mapped)
+def mapped (map inc (list 1 2 3))
+def first (unwrap_or (car mapped) 0)
+def from_none (unwrap_or None 10)
+def total (reduce + 0 mapped)
 + first from_none total
 `
 		typ, err := checkGenericsCode(t, code)
@@ -398,7 +398,7 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [xs acc f]
-        let items (unwrap xs)
+        def items (unwrap xs)
         match (car items)
             None
                 acc
@@ -419,7 +419,7 @@ protocol Foldable [c a]
 
 impl Foldable IntList Int
     defn fold [xs acc f]
-        let items (unwrap xs)
+        def items (unwrap xs)
         match (car items)
             None
                 acc

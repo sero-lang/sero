@@ -21,11 +21,11 @@ func TestCoreCmdPipelines(t *testing.T) {
 import core [->]
 import core/cmd [$! command]
 
-let r1
+def r1
     -> ($! %q -test.run=^TestHelperProcess$ -- echo hello world | %q -test.run=^TestHelperProcess$ -- upper)
         .map (fn [out] ((out :stdout).to_utf8_lossy))
 
-let r2
+def r2
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "echo" "pipe-me"])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "cat"])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "upper"])
@@ -46,7 +46,7 @@ let r2
 		code := fmt.Sprintf(`
 import core/cmd [$!]
 
-let expected ((bytes [0 255 254 128 111 107]).unwrap_or ("".to_bytes))
+def expected ((bytes [0 255 254 128 111 107]).unwrap_or ("".to_bytes))
 match ($! %q -test.run=^TestHelperProcess$ -- binary | %q -test.run=^TestHelperProcess$ -- cat)
     (Ok out)
         [(= (out :stdout) expected) (((out :stdout).to_utf8).error?)]
@@ -67,11 +67,11 @@ match ($! %q -test.run=^TestHelperProcess$ -- binary | %q -test.run=^TestHelperP
 import core [->]
 import core/cmd [$!]
 
-let r2
+def r2
     -> ($! %q -test.run=^TestHelperProcess$ -- spam | %q -test.run=^TestHelperProcess$ -- head1)
         .map (fn [out] (((out :stdout).to_utf8_lossy).trim))
 
-let r3
+def r3
     -> ($! %q -test.run=^TestHelperProcess$ -- spam | %q -test.run=^TestHelperProcess$ -- cat | %q -test.run=^TestHelperProcess$ -- head1)
         .map (fn [out] (((out :stdout).to_utf8_lossy).trim))
 
@@ -92,7 +92,7 @@ import core [->]
 import core/cmd [command Exit]
 
 ;; All stages succeed: stderr concatenated strictly in stage order (stage 0, stage 1, stage 2)
-let ordered_stderr
+def ordered_stderr
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "E1:" "0" "0" "ok"])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "E2:" "0" "1" ""])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "E3" "0" "1" "!"])
@@ -100,7 +100,7 @@ let ordered_stderr
         .map (fn [out] [((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)])
 
 ;; Stage 0 exits 2, stage 1 exits 3: leftmost root-cause (stage 0, code 2) wins, both stderrs preserved
-let leftmost_fail
+def leftmost_fail
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "S0ERR;" "2" "0" ""])
               (.pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "S1ERR" "3" "1" ""]))
               .run)
@@ -110,7 +110,7 @@ let leftmost_fail
             [0 "unexpected"]
 
 ;; Upstream SIGPIPE + downstream real failure (exit 5): real failure (5) wins over SIGPIPE
-let downstream_fail
+def downstream_fail
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "spam"])
               (.pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "down-err" "5" "0" ""]))
               .run)
@@ -120,7 +120,7 @@ let downstream_fail
             [0 "unexpected"]
 
 ;; allow_nonzero on failing upstream stage lets pipeline succeed
-let allowed_upstream
+def allowed_upstream
     -> ((command %q ["-test.run=^TestHelperProcess$" "--" "stage" "" "1" "0" "kept"]) :allow_nonzero true)
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "upper"])
         .run
@@ -142,7 +142,7 @@ let allowed_upstream
 import core [->]
 import core/cmd [command Timeout NotFound]
 
-let timed
+def timed
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "p1" "e1"])
               (.pipe (command %q ["-test.run=^TestHelperProcess$" "--" "cat"]))
               (:timeout_ms (Some 120))
@@ -152,7 +152,7 @@ let timed
         _
             "unexpected"
 
-let missing_stage
+def missing_stage
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "" ""])
               (.pipe (command "lm_nonexistent_stage_bin_xyz_987" []))
               .run)

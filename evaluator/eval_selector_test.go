@@ -13,7 +13,7 @@ func TestSelectorInherentMethodsAndStructAccess(t *testing.T) {
 	t.Run("concrete inherent impl, mutual calls, lexical capture, bound and unbound first-class messages", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let sep ": "
+def sep ": "
 
 struct User {:name Str :age Int}
 
@@ -45,10 +45,10 @@ defn join [xs]
                 (Some _)
                     ",".join [head (join (xs.rest))]
 
-let a (User {:name "alice" :age 30})
-let b (User {:name "bob" :age 25})
-let greet_a a.greet
-let labels (join (map User.label (list a b)))
+def a (User {:name "alice" :age 30})
+def b (User {:name "bob" :age 25})
+def greet_a a.greet
+def labels (join (map User.label (list a b)))
 " | ".join [(a.greet "hi") (greet_a "yo") labels]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -66,7 +66,7 @@ impl User
     defn username [u]
         "@".concat (u :username)
 
-let u (User {:id 1 :username "blah"})
+def u (User {:id 1 :username "blah"})
 "|".join [((u :id).to_str) (u :username) (u.username)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -87,9 +87,9 @@ impl (Box t)
     defn map_box [b f]
         Box {:val (f (b :val))}
 
-let b1 (Box {:val 20})
-let b2 (b1.map_box (fn [x] (+ x 22)))
-let b3 (b2.map_box (fn [x] ("n=".concat (x.to_str))))
+def b1 (Box {:val 20})
+def b2 (b1.map_box (fn [x] (+ x 22)))
+def b3 (b2.map_box (fn [x] ("n=".concat (x.to_str))))
 "|".join [((b1.get).to_str) ((b2.get).to_str) (b3.get)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -104,12 +104,12 @@ struct Profile {:city Str}
 struct User {:name Str :profile Profile}
 struct Button {:label Str :on_click (Fn [Str] Str)}
 
-let u1 (User {:name "alice" :profile (Profile {:city "Paris"})})
-let u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
+def u1 (User {:name "alice" :profile (Profile {:city "Paris"})})
+def u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
 
-let u1_updated ((u1 :name "bob") :profile ((u1 :profile) :city "Tokyo"))
+def u1_updated ((u1 :name "bob") :profile ((u1 :profile) :city "Tokyo"))
 
-let btn (Button {:label "Save" :on_click (fn [arg] ("saved:".concat arg))})
+def btn (Button {:label "Save" :on_click (fn [arg] ("saved:".concat arg))})
 "".join [(u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_updated :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -128,8 +128,8 @@ defn filter [pred xs]
         (Some head)
             if (pred head) ((filter pred (xs.rest)).conj head) (filter pred (xs.rest))
 
-let eq1 1.=
-let ones (filter 1.= (list 1 2 1 3 1))
+def eq1 1.=
+def ones (filter 1.= (list 1 2 1 3 1))
 ":".join [((1.= 1).to_str) ((1.= 2).to_str) (("a".= "a").to_str) ((eq1 1).to_str) (ones.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -164,7 +164,7 @@ impl Debug User
     defn fmt [u]
         "".join ["User(" (u :name) ")"]
 
-let u (User {:name "alice"})
+def u (User {:name "alice"})
 "|".join [(42.fmt) ("hi".fmt) (Display.fmt u) (Debug.fmt u)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -237,9 +237,9 @@ defn map [f xs]
         (Some head)
             (map f (xs.rest)).conj (f head)
 
-let u1 (User {:name "alice"})
-let u2 (User {:name "bob"})
-let shown (map User.show (list u1 u2))
+def u1 (User {:name "alice"})
+def u2 (User {:name "bob"})
+def shown (map User.show (list u1 u2))
 " | ".join [(u1.greet "hi") (u1.show) (shown.to_str)]
 `
 				val, err := evalTestCode(t, env, nil, code)
@@ -268,9 +268,9 @@ defn describe_shape [s]
         (m/Circle r)
             "r=".concat (r.to_str)
 
-let u (m/make_user "alice")
-let b (m/Box {:val u})
-let piped (c/-> 10 (.+ 5))
+def u (m/make_user "alice")
+def b (m/Box {:val u})
+def piped (c/-> 10 (.+ 5))
 "|".join [(read_user u) ((b :val).show) ((b.get).show) (m/User.greet u "yo") (42.show) (p/Printable.show 7) (describe_shape m/Point) (describe_shape (m/Circle 9)) (piped.to_str)]
 `
 				val, err := evalTestCode(t, env, nil, code)
@@ -308,16 +308,16 @@ anno make_guest [] User
 defn make_guest []
     User.guest
 
-let g (make_guest)
-let u (User.from_name "alice")
-let b1 (Box.wrap 42)
-let b2 ((Box Str).wrap "hi")
-let count_ints (Vec Int).count
-let cp_ok (Str.from_codepoint 65)
-let cp_emoji (Str.from_codepoint 128640)
-let cp_bad (Str.from_codepoint 55296)
-let cp_neg (Str.from_codepoint (1.neg))
-let mapped ([65 66].map Str.from_codepoint)
+def g (make_guest)
+def u (User.from_name "alice")
+def b1 (Box.wrap 42)
+def b2 ((Box Str).wrap "hi")
+def count_ints (Vec Int).count
+def cp_ok (Str.from_codepoint 65)
+def cp_emoji (Str.from_codepoint 128640)
+def cp_bad (Str.from_codepoint 55296)
+def cp_neg (Str.from_codepoint (1.neg))
+def mapped ([65 66].map Str.from_codepoint)
 "|".join [(g.label) (u.label) ((b1.get).to_str) (b2.get) ((count_ints [1 2 3]).to_str) (cp_ok.unwrap_or "?") (cp_emoji.unwrap_or "?") (cp_bad.unwrap_or "none") (cp_neg.unwrap_or "none") (mapped.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)

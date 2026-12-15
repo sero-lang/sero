@@ -4,13 +4,13 @@ import core/time [Duration Instant Mono now monotonic_now]
 
 describe "core/time"
     test "Duration constructors, accessors, arithmetic, and protocols"
-        let d1 (Duration.secs 2)
-        let d2 (Duration.millis 500)
-        let sum (d1.add d2)
-        let diff (d2.sub d1)
-        let d_us (Duration.micros 2500)
-        let d_ns (Duration.nanos 123)
-        let m (Map.from [[d2 "half-sec"] [d1 "two-secs"]])
+        def d1 (Duration.secs 2)
+        def d2 (Duration.millis 500)
+        def sum (d1.add d2)
+        def diff (d2.sub d1)
+        def d_us (Duration.micros 2500)
+        def d_ns (Duration.nanos 123)
+        def m (Map.from [[d2 "half-sec"] [d1 "two-secs"]])
         all
             eq (sum.as_nanos) 2500000000
             eq (sum.as_micros) 2500000
@@ -28,21 +28,21 @@ describe "core/time"
             eq (m.get d1) (Some "two-secs")
 
     test "Instant RFC3339, HTTP-date, unix epochs, arithmetic, and Ord/Hash/Eq"
-        let epoch (Instant.from_unix_secs 0)
-        let t1 (Instant.from_unix_millis 1704153600500)
-        let t2 (t1.add (Duration.secs 60))
-        let t3 (t2.sub (Duration.secs 60))
-        let rfc_rt (Instant.parse_rfc3339 (t1.format_rfc3339))
-        let rfc_offset (Instant.parse_rfc3339 "2024-01-02T02:00:00.5+02:00")
-        let bad_rfc (Instant.parse_rfc3339 "not-a-timestamp")
-        let http_str (epoch.format_http_date)
-        let http_rt (Instant.parse_http_date http_str)
-        let http_rfc850 (Instant.parse_http_date "Sunday, 06-Nov-94 08:49:37 GMT")
-        let bad_http (Instant.parse_http_date "bogus")
-        let a (Instant.from_unix_nanos 1000000999)
-        let b (Instant.from_unix_nanos 2000000001)
-        let pre_epoch (Instant.from_unix_millis -500)
-        let m (Map.from [[t1 "t1"] [t2 "t2"]])
+        def epoch (Instant.from_unix_secs 0)
+        def t1 (Instant.from_unix_millis 1704153600500)
+        def t2 (t1.add (Duration.secs 60))
+        def t3 (t2.sub (Duration.secs 60))
+        def rfc_rt (Instant.parse_rfc3339 (t1.format_rfc3339))
+        def rfc_offset (Instant.parse_rfc3339 "2024-01-02T02:00:00.5+02:00")
+        def bad_rfc (Instant.parse_rfc3339 "not-a-timestamp")
+        def http_str (epoch.format_http_date)
+        def http_rt (Instant.parse_http_date http_str)
+        def http_rfc850 (Instant.parse_http_date "Sunday, 06-Nov-94 08:49:37 GMT")
+        def bad_http (Instant.parse_http_date "bogus")
+        def a (Instant.from_unix_nanos 1000000999)
+        def b (Instant.from_unix_nanos 2000000001)
+        def pre_epoch (Instant.from_unix_millis -500)
+        def m (Map.from [[t1 "t1"] [t2 "t2"]])
         all
             eq (epoch.format_rfc3339) "1970-01-01T00:00:00Z"
             eq (epoch.unix_secs) 0
@@ -67,12 +67,12 @@ describe "core/time"
             eq (m.get t1) (Some "t1")
 
     test "now and monotonic_now advance monotonically"
-        let wall1 (now)
-        let mono1 (monotonic_now)
+        def wall1 (now)
+        def mono1 (monotonic_now)
         sleep 15
-        let mono2 (monotonic_now)
-        let elapsed (mono1.elapsed)
-        let wall2 (now)
+        def mono2 (monotonic_now)
+        def elapsed (mono1.elapsed)
+        def wall2 (now)
         all
             ok ((wall1.unix_secs).> 1700000000)
             ok ((wall2.unix_secs).>= (wall1.unix_secs))

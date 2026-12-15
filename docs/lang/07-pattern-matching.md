@@ -84,8 +84,8 @@ defn handle_result [res]
         (Error msg)
             format "err:{}" msg
 
-let pair [10 20]
-let total
+def pair [10 20]
+def total
     match pair
         [a b]
             + a b

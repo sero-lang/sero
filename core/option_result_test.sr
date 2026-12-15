@@ -19,11 +19,11 @@ defn check_int [flag]
 
 describe "prelude Option and Result"
     test "Option inherent messages: some?, none?, unwrap_or (direct, wildcard, bound, unbound, pipeline)"
-        let hit (Some 10)
-        let miss None
-        let bound_unwrap miss.unwrap_or
-        let some_flags (map_list Option.some? (list (Some 1) None (Some 2)))
-        let none_flags (map_list Option.none? (list (Some 1) None (Some 2)))
+        def hit (Some 10)
+        def miss None
+        def bound_unwrap miss.unwrap_or
+        def some_flags (map_list Option.some? (list (Some 1) None (Some 2)))
+        def none_flags (map_list Option.none? (list (Some 1) None (Some 2)))
         all
             ok (hit.some?)
             is_false (hit.none?)
@@ -39,11 +39,11 @@ describe "prelude Option and Result"
             eq none_flags (list false true false)
 
     test "Result inherent messages: ok?, error?, unwrap_or (direct, wildcard, bound, unbound, pipeline)"
-        let good (check_int true)
-        let bad (check_int false)
-        let wild_err (Error "oops")
-        let ok_flags (map_list Result.ok? (list good bad))
-        let err_flags (map_list Result.error? (list good bad))
+        def good (check_int true)
+        def bad (check_int false)
+        def wild_err (Error "oops")
+        def ok_flags (map_list Result.ok? (list good bad))
+        def err_flags (map_list Result.error? (list good bad))
         all
             ok (good.ok?)
             is_false (good.error?)
@@ -72,9 +72,9 @@ describe "prelude Option and Result"
         defn add5 [x]
             + x 5
 
-        let hit (Some 10)
-        let miss None
-        let typed_miss (if false (Some 1) None)
+        def hit (Some 10)
+        def miss None
+        def typed_miss (if false (Some 1) None)
         all
             eq (hit.map (fn [x] (+ x 5))) (Some 15)
             eq (miss.map add5) None
@@ -92,8 +92,8 @@ describe "prelude Option and Result"
         defn check_pos [n]
             if (n.> 0) (Ok n) (Error "non-positive")
 
-        let good (check_int true)
-        let bad (check_int false)
+        def good (check_int true)
+        def bad (check_int false)
         all
             eq (good.map (fn [x] (+ x 8))) (Ok 50)
             eq (bad.map (fn [x] (+ x 8))) (Error "bad")

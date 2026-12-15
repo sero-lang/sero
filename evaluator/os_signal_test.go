@@ -44,17 +44,17 @@ func TestCoreOSSignals(t *testing.T) {
 import core/conc [scope ensure select]
 import core/os [Signal SigInt SigTerm on_signal]
 
-let res
+def res
     scope
-        let sigs (on_signal [SigInt SigTerm SigInt])
+        def sigs (on_signal [SigInt SigTerm SigInt])
         ensure (sigs.close)
-            let first
+            def first
                 select
                     (recv sigs s)
                         s
                     (after 1000)
                         None
-            let second
+            def second
                 select
                     (recv sigs s)
                         s

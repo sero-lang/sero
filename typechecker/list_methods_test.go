@@ -60,7 +60,7 @@ func TestListMethodsStaticTypesAndSelectors(t *testing.T) {
 			{name: "concrete last", code: `(list 1 2).last`, want: "(Option Int)"},
 			{name: "concrete conj", code: `(list 1 2).conj 0`, want: "(List Int)"},
 			{name: "empty conj", code: `(list).conj "hi"`, want: "(List Str)"},
-			{name: "bound empty conj", code: `let f (list).conj`, want: "(Fn [a] (List a))"},
+			{name: "bound empty conj", code: `def f (list).conj`, want: "(Fn [a] (List a))"},
 			{name: "concrete peek", code: `(list 1 2).peek`, want: "(Option Int)"},
 			{name: "concrete pop", code: `(list 1 2).pop`, want: "(Option (List Int))"},
 			{name: "concrete concat", code: `(list 1 2).concat (list 3 4)`, want: "(List Int)"},

@@ -28,7 +28,7 @@ func TestRuntimeGoroutineSafety(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		_, err := evalTestCode(t, env, nil, `
-let base 100
+def base 100
 
 anno sum_to [Int Int] Int
 defn sum_to [n acc]
@@ -233,8 +233,8 @@ defn spin_err [s]
 
 		code := fmt.Sprintf(`
 import core/cmd [command]
-let base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "5000" "out" "err"])
-let c (base.push_env "GO_WANT_HELPER_PROCESS" "1")
+def base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "5000" "out" "err"])
+def c (base.push_env "GO_WANT_HELPER_PROCESS" "1")
 c.run
 `, helperBin)
 
@@ -265,8 +265,8 @@ c.run
 		defer tc.ExitShield()
 		cleanupCode := fmt.Sprintf(`
 import core/cmd [command]
-let base (command %q ["-test.run=TestHelperProcess" "--" "echo" "cleaned"])
-let c (base.push_env "GO_WANT_HELPER_PROCESS" "1")
+def base (command %q ["-test.run=TestHelperProcess" "--" "echo" "cleaned"])
+def c (base.push_env "GO_WANT_HELPER_PROCESS" "1")
 match (c.run)
     (Ok out)
         (out :stdout).to_utf8_lossy
@@ -290,8 +290,8 @@ match (c.run)
 
 		code := fmt.Sprintf(`
 import core/cmd [command Timeout]
-let base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "2000" "out" "err"])
-let c ((base.push_env "GO_WANT_HELPER_PROCESS" "1") :timeout_ms (Some 40))
+def base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "2000" "out" "err"])
+def c ((base.push_env "GO_WANT_HELPER_PROCESS" "1") :timeout_ms (Some 40))
 match (c.run)
     (Ok _)
         :ok

@@ -14,15 +14,15 @@ func TestBuiltinEqPrimitivesAndContainers(t *testing.T) {
 	t.Run("message .= and top-level = across all built-in types", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let r_int ("".join [(ToStr.to_str (1.= 1)) (ToStr.to_str (1.= 2)) (ToStr.to_str (= 42 42)) (ToStr.to_str (= 1 2))])
-let r_str ("".join [(ToStr.to_str ("hi".= "hi")) (ToStr.to_str ("hi".= "yo")) (ToStr.to_str (= "a" "a")) (ToStr.to_str (= "a" "b"))])
-let r_bool ("".join [(ToStr.to_str (true.= true)) (ToStr.to_str (true.= false)) (ToStr.to_str (= false false)) (ToStr.to_str (= false true))])
-let r_nil ("".join [(ToStr.to_str (Nil.= Nil)) (ToStr.to_str (= Nil Nil))])
-let r_sym ("".join [(ToStr.to_str ('foo.= 'foo)) (ToStr.to_str ('foo.= 'bar)) (ToStr.to_str (= 'x 'x)) (ToStr.to_str (= 'x 'y))])
-let r_kw ("".join [(ToStr.to_str (:ok.= :ok)) (ToStr.to_str (:ok.= :err)) (ToStr.to_str (= :id :id)) (ToStr.to_str (= :id :age))])
-let r_list ("".join [(ToStr.to_str ((list 1 2).= (list 1 2))) (ToStr.to_str ((list 1 2).= (list 1 3))) (ToStr.to_str (= (list 1 2) (list 1))) (ToStr.to_str ('().= '())) (ToStr.to_str (= '() '())) (ToStr.to_str ((list 1).= '()))])
-let r_vec ("".join [(ToStr.to_str ([1 2].= [1 2])) (ToStr.to_str ([1 2].= [1 3])) (ToStr.to_str (= [1 2] [1 2 3])) (ToStr.to_str ([1 2].= [])) (ToStr.to_str ([].= [])) (ToStr.to_str (= [] [])) (ToStr.to_str ([1 "a"].= [1 "a"])) (ToStr.to_str (= [1 "a"] [1 "b"]))])
-let r_struct ("".join [(ToStr.to_str ({:a 1 :b "x"}.= {:b "x" :a 1})) (ToStr.to_str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (ToStr.to_str (= {:a 1} {:a 1})) (ToStr.to_str ({}.= {})) (ToStr.to_str (= {} {}))])
+def r_int ("".join [(ToStr.to_str (1.= 1)) (ToStr.to_str (1.= 2)) (ToStr.to_str (= 42 42)) (ToStr.to_str (= 1 2))])
+def r_str ("".join [(ToStr.to_str ("hi".= "hi")) (ToStr.to_str ("hi".= "yo")) (ToStr.to_str (= "a" "a")) (ToStr.to_str (= "a" "b"))])
+def r_bool ("".join [(ToStr.to_str (true.= true)) (ToStr.to_str (true.= false)) (ToStr.to_str (= false false)) (ToStr.to_str (= false true))])
+def r_nil ("".join [(ToStr.to_str (Nil.= Nil)) (ToStr.to_str (= Nil Nil))])
+def r_sym ("".join [(ToStr.to_str ('foo.= 'foo)) (ToStr.to_str ('foo.= 'bar)) (ToStr.to_str (= 'x 'x)) (ToStr.to_str (= 'x 'y))])
+def r_kw ("".join [(ToStr.to_str (:ok.= :ok)) (ToStr.to_str (:ok.= :err)) (ToStr.to_str (= :id :id)) (ToStr.to_str (= :id :age))])
+def r_list ("".join [(ToStr.to_str ((list 1 2).= (list 1 2))) (ToStr.to_str ((list 1 2).= (list 1 3))) (ToStr.to_str (= (list 1 2) (list 1))) (ToStr.to_str ('().= '())) (ToStr.to_str (= '() '())) (ToStr.to_str ((list 1).= '()))])
+def r_vec ("".join [(ToStr.to_str ([1 2].= [1 2])) (ToStr.to_str ([1 2].= [1 3])) (ToStr.to_str (= [1 2] [1 2 3])) (ToStr.to_str ([1 2].= [])) (ToStr.to_str ([].= [])) (ToStr.to_str (= [] [])) (ToStr.to_str ([1 "a"].= [1 "a"])) (ToStr.to_str (= [1 "a"] [1 "b"]))])
+def r_struct ("".join [(ToStr.to_str ({:a 1 :b "x"}.= {:b "x" :a 1})) (ToStr.to_str ({:a 1 :b "x"}.= {:a 1 :b "y"})) (ToStr.to_str (= {:a 1} {:a 1})) (ToStr.to_str ({}.= {})) (ToStr.to_str (= {} {}))])
 "|".join [r_int r_str r_bool r_nil r_sym r_kw r_list r_vec r_struct]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -47,16 +47,16 @@ impl Eq (Box a)
     defn = [x y]
         (x :val).= (y :val)
 
-let u1 (User {:id 7 :name "alice"})
-let u2 (User {:id 7 :name "ALICE-RENAMED"})
-let u3 (User {:id 8 :name "alice"})
+def u1 (User {:id 7 :name "alice"})
+def u2 (User {:id 7 :name "ALICE-RENAMED"})
+def u3 (User {:id 8 :name "alice"})
 
-let direct ("".join [(ToStr.to_str (u1.= u2)) (ToStr.to_str (= u1 u2)) (ToStr.to_str (u1.= u3)) (ToStr.to_str (= u1 u3))])
-let in_list ("".join [(ToStr.to_str ((list u1).= (list u2))) (ToStr.to_str (= (list u1) (list u3)))])
-let in_vec ("".join [(ToStr.to_str ([u1].= [u2])) (ToStr.to_str (= [u1] [u3]))])
-let in_struct ("".join [(ToStr.to_str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (ToStr.to_str (= {:owner u1 :n 1} {:owner u3 :n 1}))])
-let in_box ("".join [(ToStr.to_str ((Box {:val u1}).= (Box {:val u2}))) (ToStr.to_str (= (Box {:val u1}) (Box {:val u3})))])
-let in_err ("".join [(ToStr.to_str ((Error u1).= (Error u2))) (ToStr.to_str (= (Error u1) (Error u3)))])
+def direct ("".join [(ToStr.to_str (u1.= u2)) (ToStr.to_str (= u1 u2)) (ToStr.to_str (u1.= u3)) (ToStr.to_str (= u1 u3))])
+def in_list ("".join [(ToStr.to_str ((list u1).= (list u2))) (ToStr.to_str (= (list u1) (list u3)))])
+def in_vec ("".join [(ToStr.to_str ([u1].= [u2])) (ToStr.to_str (= [u1] [u3]))])
+def in_struct ("".join [(ToStr.to_str ({:owner u1 :n 1}.= {:owner u2 :n 1})) (ToStr.to_str (= {:owner u1 :n 1} {:owner u3 :n 1}))])
+def in_box ("".join [(ToStr.to_str ((Box {:val u1}).= (Box {:val u2}))) (ToStr.to_str (= (Box {:val u1}) (Box {:val u3})))])
+def in_err ("".join [(ToStr.to_str ((Error u1).= (Error u2))) (ToStr.to_str (= (Error u1) (Error u3)))])
 "|".join [direct in_list in_vec in_struct in_box in_err]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -86,23 +86,23 @@ anno eq_tree [(Tree Int) (Tree Int)] Bool
 defn eq_tree [a b]
     = a b
 
-let m1 ((list 10 20).first)
-let m2 (List.first '())
-let maybe_res ("".join [(ToStr.to_str (= m1 None)) (ToStr.to_str (m1.= None)) (ToStr.to_str (None.= m1)) (ToStr.to_str (= m1 (Some 10))) (ToStr.to_str ((Some 10).= m1)) (ToStr.to_str (= m2 None)) (ToStr.to_str (m2.= None))])
+def m1 ((list 10 20).first)
+def m2 (List.first '())
+def maybe_res ("".join [(ToStr.to_str (= m1 None)) (ToStr.to_str (m1.= None)) (ToStr.to_str (None.= m1)) (ToStr.to_str (= m1 (Some 10))) (ToStr.to_str ((Some 10).= m1)) (ToStr.to_str (= m2 None)) (ToStr.to_str (m2.= None))])
 
-let r1 (as_res_ok 1)
-let r2 (as_res_ok 1)
-let r3 (as_res_ok 2)
-let r4 (as_res_err "boom")
-let r5 (as_res_err "boom")
-let res_res ("".join [(ToStr.to_str (= r1 r2)) (ToStr.to_str (r1.= r3)) (ToStr.to_str (= r1 r4)) (ToStr.to_str (r1.= r4)) (ToStr.to_str (= r4 r5)) (ToStr.to_str (= r1 (Ok 1))) (ToStr.to_str (= r4 (Ok 1)))])
+def r1 (as_res_ok 1)
+def r2 (as_res_ok 1)
+def r3 (as_res_ok 2)
+def r4 (as_res_err "boom")
+def r5 (as_res_err "boom")
+def res_res ("".join [(ToStr.to_str (= r1 r2)) (ToStr.to_str (r1.= r3)) (ToStr.to_str (= r1 r4)) (ToStr.to_str (r1.= r4)) (ToStr.to_str (= r4 r5)) (ToStr.to_str (= r1 (Ok 1))) (ToStr.to_str (= r4 (Ok 1)))])
 
-let expr_res ("".join [(ToStr.to_str (eq_expr '(1 (2 3)) '(1 (2 3)))) (ToStr.to_str (eq_expr '(1 2) 'foo)) (ToStr.to_str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (ToStr.to_str (Expr.= {:k [1 "a"]} Nil))])
+def expr_res ("".join [(ToStr.to_str (eq_expr '(1 (2 3)) '(1 (2 3)))) (ToStr.to_str (eq_expr '(1 2) 'foo)) (ToStr.to_str (Expr.= {:k [1 "a"]} {:k [1 "a"]})) (ToStr.to_str (Expr.= {:k [1 "a"]} Nil))])
 
-let t1 (list 1 (list 2 3))
-let t2 (list 1 (list 2 3))
-let t3 (list 1 (list 2 4))
-let tree_res ("".join [(ToStr.to_str (eq_tree t1 t2)) (ToStr.to_str (eq_tree t1 t3)) (ToStr.to_str (eq_tree 1 t1))])
+def t1 (list 1 (list 2 3))
+def t2 (list 1 (list 2 3))
+def t3 (list 1 (list 2 4))
+def tree_res ("".join [(ToStr.to_str (eq_tree t1 t2)) (ToStr.to_str (eq_tree t1 t3)) (ToStr.to_str (eq_tree 1 t1))])
 
 "|".join [maybe_res res_res expr_res tree_res]
 `
@@ -147,30 +147,30 @@ anno eq_expr3 [Expr Expr Expr] Bool
 defn eq_expr3 [a b c]
     = a b c
 
-let u1 (User {:id 7 :name "alice"})
-let u2 (User {:id 7 :name "ALICE"})
-let u3 (User {:id 8 :name "alice"})
+def u1 (User {:id 7 :name "alice"})
+def u2 (User {:id 7 :name "ALICE"})
+def u3 (User {:id 8 :name "alice"})
 
-let prims ("".join [(ToStr.to_str (= 1 1 1)) (ToStr.to_str (= 1 1 2)) (ToStr.to_str (= 1 2 1)) (ToStr.to_str (= 1 1 1 1)) (ToStr.to_str (= "a" "a" "a")) (ToStr.to_str (= "a" "b" "a")) (ToStr.to_str (= true true true)) (ToStr.to_str (= Nil Nil Nil)) (ToStr.to_str (= 'x 'x 'x)) (ToStr.to_str (= :k :k :k))])
-let colls ("".join [(ToStr.to_str (= (list 1 2) (list 1 2) (list 1 2))) (ToStr.to_str (= (list 1 2) (list 1 2) (list 1 3))) (ToStr.to_str (= '() '() '())) (ToStr.to_str (= [1 2] [1 2] [1 2])) (ToStr.to_str (= [1 2] [1 2] [1 2 3])) (ToStr.to_str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (ToStr.to_str (= {:a 1} {:a 1} {:a 2}))])
-let custom ("".join [(ToStr.to_str (= u1 u2 u2)) (ToStr.to_str (= u1 u2 u3)) (ToStr.to_str (= (list u1) (list u2) (list u2)))])
-let m ((list 1 2).first)
-let unions ("".join [(ToStr.to_str (= m (Some 1) (Some 1))) (ToStr.to_str (= m (Some 1) None)) (ToStr.to_str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (ToStr.to_str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (ToStr.to_str (eq_expr3 '(1 2) '(1 2) '(1 2))) (ToStr.to_str (eq_expr3 '(1 2) '(1 2) 'foo))])
+def prims ("".join [(ToStr.to_str (= 1 1 1)) (ToStr.to_str (= 1 1 2)) (ToStr.to_str (= 1 2 1)) (ToStr.to_str (= 1 1 1 1)) (ToStr.to_str (= "a" "a" "a")) (ToStr.to_str (= "a" "b" "a")) (ToStr.to_str (= true true true)) (ToStr.to_str (= Nil Nil Nil)) (ToStr.to_str (= 'x 'x 'x)) (ToStr.to_str (= :k :k :k))])
+def colls ("".join [(ToStr.to_str (= (list 1 2) (list 1 2) (list 1 2))) (ToStr.to_str (= (list 1 2) (list 1 2) (list 1 3))) (ToStr.to_str (= '() '() '())) (ToStr.to_str (= [1 2] [1 2] [1 2])) (ToStr.to_str (= [1 2] [1 2] [1 2 3])) (ToStr.to_str (= {:a 1 :b "x"} {:b "x" :a 1} {:a 1 :b "x"})) (ToStr.to_str (= {:a 1} {:a 1} {:a 2}))])
+def custom ("".join [(ToStr.to_str (= u1 u2 u2)) (ToStr.to_str (= u1 u2 u3)) (ToStr.to_str (= (list u1) (list u2) (list u2)))])
+def m ((list 1 2).first)
+def unions ("".join [(ToStr.to_str (= m (Some 1) (Some 1))) (ToStr.to_str (= m (Some 1) None)) (ToStr.to_str (= (as_res_ok 1) (as_res_ok 1) (as_res_ok 1))) (ToStr.to_str (= (as_res_ok 1) (as_res_ok 1) (as_res_err "x"))) (ToStr.to_str (eq_expr3 '(1 2) '(1 2) '(1 2))) (ToStr.to_str (eq_expr3 '(1 2) '(1 2) 'foo))])
 
 struct Tracked {:v Int}
 impl Eq Tracked
     defn = [a b]
-        let _ (eq_tick)
+        def _ (eq_tick)
         (a :v).= (b :v)
 
-let t1 (Tracked {:v 1})
-let t2 (Tracked {:v 1})
-let t3 (Tracked {:v 2})
-let sc1 (= t1 t3 t2)
-let c_after_sc1 (eq_count)
-let sc2 (= t1 t2 t3)
-let c_after_sc2 (eq_count)
-let sc (":".join [(ToStr.to_str sc1) (ToStr.to_str c_after_sc1) (ToStr.to_str sc2) (ToStr.to_str c_after_sc2)])
+def t1 (Tracked {:v 1})
+def t2 (Tracked {:v 1})
+def t3 (Tracked {:v 2})
+def sc1 (= t1 t3 t2)
+def c_after_sc1 (eq_count)
+def sc2 (= t1 t2 t3)
+def c_after_sc2 (eq_count)
+def sc (":".join [(ToStr.to_str sc1) (ToStr.to_str c_after_sc1) (ToStr.to_str sc2) (ToStr.to_str c_after_sc2)])
 
 "|".join [prims colls custom unions sc]
 `
@@ -235,22 +235,22 @@ anno apply_var [(Fn [Int Int ..Int] Bool) Int Int Int Int] Bool
 defn apply_var [f a b c d]
     f a b c d
 
-let my_eq =
-let z1 (zip_with = (list 1 2 3) (list 1 9 3))
-let z2 (zip_with Eq.= (list "a" "b") (list "a" "c"))
-let z3 (zip_with Int.= (list 4 5) (list 4 5))
-let z4 (zip_with List.= (list (list 1 2) (list 3)) (list (list 1 2) (list 4)))
-let z5 (zip_with = (list (User {:id 1 :name "a"})) (list (User {:id 1 :name "b"})))
-let z6 (zip_with Eq.= (list (as_ok 1) (as_err "e")) (list (as_ok 1) (as_ok 1)))
+def my_eq =
+def z1 (zip_with = (list 1 2 3) (list 1 9 3))
+def z2 (zip_with Eq.= (list "a" "b") (list "a" "c"))
+def z3 (zip_with Int.= (list 4 5) (list 4 5))
+def z4 (zip_with List.= (list (list 1 2) (list 3)) (list (list 1 2) (list 4)))
+def z5 (zip_with = (list (User {:id 1 :name "a"})) (list (User {:id 1 :name "b"})))
+def z6 (zip_with Eq.= (list (as_ok 1) (as_err "e")) (list (as_ok 1) (as_ok 1)))
 
-let f1 (->> (list 1 2 1 3 1) (filter 1.=))
-let f2 (->> (list (list 1 2) (list 3) (list 1 2)) (filter (list 1 2).=))
-let f3 (->> (list {:x 1} {:x 2} {:x 1}) (filter {:x 1}.=))
-let p1 (-> 10 (= 10))
-let p2 (-> (User {:id 5 :name "x"}) (User.= (User {:id 5 :name "y"})))
-let p3 (-> 10 (= 10 10))
-let p4 (-> 10 (= 10 11))
-let h3 ("".join [(ToStr.to_str (apply3 = 5 5 5)) (ToStr.to_str (apply3 = 5 5 6)) (ToStr.to_str (apply_var = 2 2 2 2)) (ToStr.to_str (apply_var = 2 2 3 2))])
+def f1 (->> (list 1 2 1 3 1) (filter 1.=))
+def f2 (->> (list (list 1 2) (list 3) (list 1 2)) (filter (list 1 2).=))
+def f3 (->> (list {:x 1} {:x 2} {:x 1}) (filter {:x 1}.=))
+def p1 (-> 10 (= 10))
+def p2 (-> (User {:id 5 :name "x"}) (User.= (User {:id 5 :name "y"})))
+def p3 (-> 10 (= 10 10))
+def p4 (-> 10 (= 10 11))
+def h3 ("".join [(ToStr.to_str (apply3 = 5 5 5)) (ToStr.to_str (apply3 = 5 5 6)) (ToStr.to_str (apply_var = 2 2 2 2)) (ToStr.to_str (apply_var = 2 2 3 2))])
 
 "|".join [(ToStr.to_str z1) (ToStr.to_str z2) (ToStr.to_str z3) (ToStr.to_str z4) (ToStr.to_str z5) (ToStr.to_str z6) (ToStr.to_str f1) (ToStr.to_str f2) (ToStr.to_str f3) (ToStr.to_str p1) (ToStr.to_str p2) (ToStr.to_str (my_eq "k" "k")) (ToStr.to_str (my_eq 1 1 1)) (ToStr.to_str p3) (ToStr.to_str p4) h3]
 `
@@ -327,13 +327,13 @@ impl Eq LocalItem
     defn = [a b]
         (a :code).= (b :code)
 
-let r1 (RemoteUser {:id 1 :name "a"})
-let r2 (RemoteUser {:id 1 :name "b"})
-let r3 (RemoteUser {:id 2 :name "a"})
+def r1 (RemoteUser {:id 1 :name "a"})
+def r2 (RemoteUser {:id 1 :name "b"})
+def r3 (RemoteUser {:id 2 :name "a"})
 
-let l1 (LocalItem {:code 9 :label "x"})
-let l2 (LocalItem {:code 9 :label "y"})
-let l3 (LocalItem {:code 10 :label "x"})
+def l1 (LocalItem {:code 9 :label "x"})
+def l2 (LocalItem {:code 9 :label "y"})
+def l3 (LocalItem {:code 10 :label "x"})
 
 "".join [(ToStr.to_str (r1.= r2)) (ToStr.to_str (= r1 r2)) (ToStr.to_str (= r1 r3)) (ToStr.to_str ((list r1).= (list r2))) (ToStr.to_str (RemoteUser.= r1 r2)) "|" (ToStr.to_str (all_eq (list l1) (list l2))) (ToStr.to_str (all_eq (list l1) (list l3))) (ToStr.to_str (same_dot l1 l2)) (ToStr.to_str (same_dot l1 l3))]
 `
@@ -347,8 +347,8 @@ let l3 (LocalItem {:code 10 :label "x"})
 				code := `
 import ` + modName + ` m
 
-let r1 (m/RemoteUser {:id 3 :name "a"})
-let r2 (m/RemoteUser {:id 3 :name "b"})
+def r1 (m/RemoteUser {:id 3 :name "a"})
+def r2 (m/RemoteUser {:id 3 :name "b"})
 "".join [(ToStr.to_str (r1.= r2)) (ToStr.to_str (= r1 r2)) (ToStr.to_str (1.= 1)) (ToStr.to_str (= (Error 1) (Error 1)))]
 `
 				val, err := evalTestCode(t, env, nil, code)

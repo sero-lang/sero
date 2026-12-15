@@ -628,12 +628,12 @@ match (list 1 2)
 			wantErr: "duplicate binding 'x' in pattern",
 		},
 		{
-			name: "list pattern rejected in let",
+			name: "list pattern rejected in def",
 			code: `
-let (list h ..t) (list 1 2)
+def (list h ..t) (list 1 2)
 h
 `,
-			wantErr: "cannot destructure dynamic List in let/local; use match to handle length safely",
+			wantErr: "cannot destructure dynamic List in def/let; use match to handle length safely",
 		},
 		{
 			name: "list pattern rejected in defn parameter",
@@ -642,12 +642,12 @@ anno f [(List Int)] Int
 defn f [(list h .._)]
     h
 `,
-			wantErr: "cannot destructure dynamic List in let/local; use match to handle length safely",
+			wantErr: "cannot destructure dynamic List in def/let; use match to handle length safely",
 		},
 		{
-			name: "quote pattern rejected in let",
+			name: "quote pattern rejected in def",
 			code: `
-let 'foo 'foo
+def 'foo 'foo
 1
 `,
 			wantErr: "cannot use refutable pattern",

@@ -49,7 +49,7 @@ list (is_even 100000) (is_even 100001)
 		assert.Equal(t, "( true false )", val.String())
 	})
 
-	t.Run("TCO through match, local, do, and parenthesized indented calls", func(t *testing.T) {
+	t.Run("TCO through match, let, do, and parenthesized indented calls", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
@@ -59,7 +59,7 @@ defn loop_match [n acc]
         0
             acc
         k
-            local [next (k.- 1)
+            let [next (k.- 1)
                    total (+ acc 1)]
                 (loop_match next total)
 
@@ -81,7 +81,7 @@ impl Counter
     defn drain [c]
         if (= (c :n) 0)
             c :acc
-            local [next (c :n ((c :n).- 1))]
+            let [next (c :n ((c :n).- 1))]
                 (next :acc (+ (next :acc) 1)).drain
 
 protocol Stepper [a]

@@ -11,7 +11,7 @@ import (
 func TestMatch(t *testing.T) {
 	t.Run("match literal int", func(t *testing.T) {
 		code := `
-let x 1
+def x 1
 match x
     1
         "one"
@@ -35,7 +35,7 @@ match x
 
 	t.Run("match literal string", func(t *testing.T) {
 		code := `
-let x "hello"
+def x "hello"
 match x
     "world"
         "wrong"
@@ -59,7 +59,7 @@ match x
 
 	t.Run("match type with binding", func(t *testing.T) {
 		code := `
-let x 42
+def x 42
 match x
     (Int n)
         + n 1
@@ -80,7 +80,7 @@ match x
 	t.Run("match custom type", func(t *testing.T) {
 		code := `
 type UserId Int
-let id (UserId 123)
+def id (UserId 123)
 match id
     (UserId n)
         + n 1
@@ -100,7 +100,7 @@ match id
 
 	t.Run("match vector destructure", func(t *testing.T) {
 		code := `
-let v [1 2]
+def v [1 2]
 match v
     [a b]
         + a b
@@ -120,7 +120,7 @@ match v
 
 	t.Run("match Nil", func(t *testing.T) {
 		code := `
-let x Nil
+def x Nil
 match x
     Nil
         "is Nil"

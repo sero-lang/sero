@@ -13,9 +13,9 @@
 ```clojure
 import core/cmd [$! ExecError]
 
-let word "sero"
-let extra ["-n"]
-let res ($! echo ~..extra ~word)
+def word "sero"
+def extra ["-n"]
+def res ($! echo ~..extra ~word)
 
 match res
     (Ok {:stdout out})
@@ -30,8 +30,8 @@ Concurrent OS pipelines with bare `|`:
 ```clojure
 import core/cmd [$ $!]
 
-let _ ($ ls -la)
-let filtered ($! ls -1 | grep ".go")
+$ ls -la
+def filtered ($! ls -1 | grep ".go")
 filtered
 ```
 
@@ -42,7 +42,7 @@ Use `command` + `->` when you need working directory, environment variables, cus
 ```clojure
 import core/cmd [command]
 
-let res
+def res
     -> (command "cat" [])
         .stdin_str "hello pipe\n"
         :timeout_ms (Some 2000)
@@ -61,7 +61,7 @@ Chain stages programmatically with `.pipe`:
 ```clojure
 import core/cmd [command]
 
-let pipeline
+def pipeline
     -> (command "printf" ["b\na\nc\n"])
         .pipe (command "sort" [])
         .run

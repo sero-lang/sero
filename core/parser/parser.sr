@@ -5,7 +5,7 @@
 ;; returning Ok ast on success or Error message on syntax error.
 anno parse [Str] (Result (List Expr) Str)
 defn parse [src]
-    let res (__parser_parse src)
+    def res (__parser_parse src)
     if (res :ok)
         Ok (res :ast)
         Error (res :err)

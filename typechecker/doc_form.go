@@ -78,7 +78,7 @@ func rejectPendingDoc(env *TypeEnv) error {
 	if pd.TargetAnno != "" {
 		return typeErr(pd.Token, "doc comment before 'anno %s' must be followed by 'defn %s'", pd.TargetAnno, pd.TargetAnno)
 	}
-	return typeErr(pd.Token, "doc comment must precede a declaration (defn, defmacro, struct, enum, type, alias, protocol, or let)")
+	return typeErr(pd.Token, "doc comment must precede a declaration (defn, defmacro, struct, enum, type, alias, protocol, or def)")
 }
 
 // checkNoDanglingDoc returns a TypeError if env still has an unconsumed doc comment at

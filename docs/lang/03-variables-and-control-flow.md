@@ -1,35 +1,35 @@
 # 3. Bindings & Control Flow
 
-## `let`
+## `def`
 
-Binds a symbol or **irrefutable pattern** in the current scope. Top-level `let` bindings export automatically from a module. Supported patterns: symbols, `_`, struct patterns (`{:k pat}`), fixed-length tuples (`[a b]`), and exact nominal wrappers (`(Tag x)`).
+Binds a symbol or **irrefutable pattern** in the current lexical scope. Top-level `def` bindings export automatically from a module; inside functions or blocks, `def` stays strictly lexical (like Janet's `def` or Scheme's `define` — never global mutation). Supported patterns: symbols, `_`, struct patterns (`{:k pat}`), fixed-length tuples (`[a b]`), and exact nominal wrappers (`(Tag x)`).
 
 ```clojure
 struct Profile {:city Str}
 struct User {:name Str :profile Profile}
 type Tag Str
 
-let name "alice"
-let [k v] ["env" "prod"]
-let {:name n :profile {:city c}} (User {:name name :profile (Profile {:city "NYC"})})
-let (Tag label) (Tag "v1")
-let _ (+ 1 2)
+def name "alice"
+def [k v] ["env" "prod"]
+def {:name n :profile {:city c}} (User {:name name :profile (Profile {:city "NYC"})})
+def (Tag label) (Tag "v1")
+def _ (+ 1 2)
 
 format "{} {} {} {} {}" k v n c label ; => "env prod alice NYC v1"
 ```
 
-Refutable patterns (literals, `enum` variants, dynamic `Vec`, `(list ...)`) are rejected in `let` — use `match` instead.
+Refutable patterns (literals, `enum` variants, dynamic `Vec`, `(list ...)`) are rejected in `def` — use `match` instead.
 
-## `local`
+## `let`
 
-Opens a fresh child scope with sequential `[pat expr ...]` bindings and evaluates one or more body expressions, returning the last value. Outer bindings may be shadowed; bindings do not leak outside `local`.
+Opens a fresh child scope with sequential `[pat expr ...]` bindings and evaluates one or more body expressions, returning the last value. Outer bindings may be shadowed; bindings do not leak outside `let`.
 
 ```clojure
-let x 100
-let result
-    local [x 10
-           y (+ x 5)
-           [a b] [1 2]]
+def x 100
+def result
+    let [x 10
+         y (+ x 5)
+         [a b] [1 2]]
         + x y a b
 
 [x result] ; => [ 100 18 ]
@@ -41,7 +41,7 @@ Evaluates expressions in order and returns the last value. `do` does **not** ope
 
 ```clojure
 do
-    let a 10
+    def a 10
     + a 5 ; => 15
 ```
 
@@ -54,7 +54,7 @@ do
 ```clojure
 import core/io [println]
 
-let debug false
+def debug false
 if debug (println "debug on")
 
 anno classify [Int] Str
@@ -81,15 +81,15 @@ impl User
     defn greet [u prefix]
         format "{}, {}!" prefix (u :name)
 
-let u (User {:name "alice" :age 30})
+def u (User {:name "alice" :age 30})
 
-let msg
+def msg
     -> u
         :age 31
         :name "alicia"
         .greet "Hello"
 
-let doubled_count
+def doubled_count
     -> [1 2 3]
         .conj 4
         .map (fn [n] (n.* 2))
@@ -99,7 +99,7 @@ anno add_tag [Str Str] Str
 defn add_tag [tag s]
     format "[{}] {}" tag s
 
-let tagged
+def tagged
     ->> msg
         add_tag "info"
 
@@ -110,7 +110,7 @@ let tagged
 
 ## `try` (Short-Circuiting `Result` Bindings)
 
-`try [pat expr ...] body...` mirrors `local`, unwrapping each `(Ok pat)` and returning `(Error e)` immediately on the first failure. All error types in the chain must match the return type (use `.map_err` to unify different errors).
+`try [pat expr ...] body...` mirrors `let`, unwrapping each `(Ok pat)` and returning `(Error e)` immediately on the first failure. All error types in the chain must match the return type (use `.map_err` to unify different errors).
 
 ```clojure
 anno parse_port [Str] (Result Int Str)

@@ -10,9 +10,9 @@ struct User {
 
 struct Box [t] {:value t}
 
-let u (User {:name "alice" :age 30})
-let u2 (u :name "alicia")    ; immutable shallow copy; u :name is still "alice"
-let b (Box {:value 42})
+def u (User {:name "alice" :age 30})
+def u2 (u :name "alicia")    ; immutable shallow copy; u :name is still "alice"
+def b (Box {:value 42})
 
 [ (u :name) (u2 :name) (b :value) ] ; => [ "alice" "alicia" 42 ]
 ```
@@ -34,7 +34,7 @@ struct Config {
     :env (Option Str)
 }
 
-let cfg (Config {:name "app" :env None})
+def cfg (Config {:name "app" :env None})
 [ (cfg :port) (cfg :tags) (cfg :debug) ] ; => [ 0 [] false ]
 ```
 
@@ -46,9 +46,9 @@ let cfg (Config {:name "app" :env None})
 ```clojure
 struct User {:name Str :age Int}
 
-let u (User {:name "alice" :age 30})
-let raw (unwrap u)           ; {:age 30 :name "alice"}
-let rebuilt (User raw)       ; User
+def u (User {:name "alice" :age 30})
+def raw (unwrap u)           ; {:age 30 :name "alice"}
+def rebuilt (User raw)       ; User
 [ (raw.count) (rebuilt :name) ] ; => [ 2 "alice" ]
 ```
 
@@ -66,7 +66,7 @@ derive [Eq Hash Ord ToStr]
 derive [Eq ToStr]
     struct Box [a] {:val a}
 
-let a (Box {:val (Output {:code 0 :stdout "ok"})})
-let b (Box {:val (Output {:code 0 :stdout "ok"})})
+def a (Box {:val (Output {:code 0 :stdout "ok"})})
+def b (Box {:val (Output {:code 0 :stdout "ok"})})
 [ (= a b) (a.to_str) ] ; => [ true "(Box {:val (Output {:code 0 :stdout ok})})" ]
 ```

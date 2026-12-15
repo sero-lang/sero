@@ -51,7 +51,7 @@ defn label [s]
         (Symbol k)
             if (= k 'ok) "good" "other"
 
-let s (Status 'ok)
+def s (Status 'ok)
 if (= 'a 'a) (label s) "fail"
 `
 		p := parser.NewParser(code)
@@ -87,8 +87,8 @@ defn describe [k]
         _
             "other"
 
-let t1 (Tag :ok)
-let kw (unwrap t1)
+def t1 (Tag :ok)
+def kw (unwrap t1)
 if (= :a :a) (":".join [(describe kw) (:id.show)]) "fail"
 `
 		p := parser.NewParser(code)
@@ -167,8 +167,8 @@ match {:a 1}
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let n (Int 42)
-let s (Str "ok")
+def n (Int 42)
+def s (Str "ok")
 if (= s "ok") n 0
 `
 		p := parser.NewParser(code)

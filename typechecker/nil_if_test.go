@@ -30,8 +30,8 @@ noop
 
 		// Lowercase `unit` and `nil` are ordinary variable names now.
 		typ, err = checkCode(t, `
-let unit "km"
-let nil 42
+def unit "km"
+def nil 42
 unit
 `)
 		require.NoError(t, err)
@@ -56,7 +56,7 @@ defn f [x]
 		assert.Contains(t, err.Error(), "Nil")
 
 		// `Nil` cannot be shadowed in let.
-		_, err = checkCode(t, `let Nil 5`)
+		_, err = checkCode(t, `def Nil 5`)
 		require.Error(t, err)
 	})
 
@@ -146,7 +146,7 @@ anno log_if [Bool] Nil
 defn log_if [flag]
     if flag
         do
-            let x 1
+            def x 1
             Nil
 
 log_if false

@@ -17,11 +17,11 @@ anno bump [(Atom Int)] Int
 defn bump [a]
     a.swap (fn [n] (+ n 1))
 
-let a (atom 10)
-let s (State {:counter a})
-let v1 (a.deref)
-let _ (a.reset 20)
-let v2 (bump (s :counter))
+def a (atom 10)
+def s (State {:counter a})
+def v1 (a.deref)
+def _ (a.reset 20)
+def v2 (bump (s :counter))
 [v1 v2]
 `)
 		require.NoError(t, err)
@@ -50,17 +50,17 @@ let v2 (bump (s :counter))
 			},
 			{
 				"reset wrong type",
-				"let a (atom 1)\na.reset \"oops\"",
+				"def a (atom 1)\na.reset \"oops\"",
 				"Atom.reset: argument 2: expected Int, got Str",
 			},
 			{
 				"swap callback returns wrong type",
-				"let a (atom 1)\na.swap (fn [n] (n.to_str))",
+				"def a (atom 1)\na.swap (fn [n] (n.to_str))",
 				"Atom.swap: argument 2: expected Int, got Str",
 			},
 			{
 				"Atom does not implement Eq",
-				"let a (atom 1)\nlet b (atom 1)\n= a b",
+				"def a (atom 1)\ndef b (atom 1)\n= a b",
 				"does not satisfy constraint (Eq (Atom Int))",
 			},
 		} {

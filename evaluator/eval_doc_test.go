@@ -87,10 +87,10 @@ impl Show Light
                 "green"
 
 ;; The universal constant.
-let answer 42
+def answer 42
 
 ;; Destructured pair coordinates.
-let [cx cy] [10 20]
+def [cx cy] [10 20]
 `
 	env := ast.NewEnvironment()
 	mustLoadBuiltins(t, env)
@@ -237,11 +237,11 @@ defmacro def_tagged [name]
 
 def_tagged Tag
 
-let ok_eq (= OkStatus OkStatus)
-let fail_eq (= (FailStatus 1) (FailStatus 1))
-let fail_str ((FailStatus 7).to_str)
-let cfg_str ((Config {:host "localhost" :port 80}).to_str)
-let port_val (get_port)
+def ok_eq (= OkStatus OkStatus)
+def fail_eq (= (FailStatus 1) (FailStatus 1))
+def fail_str ((FailStatus 7).to_str)
+def cfg_str ((Config {:host "localhost" :port 80}).to_str)
+def port_val (get_port)
 [ok_eq fail_eq fail_str cfg_str port_val]
 `
 	env := setupTestEnv(t)

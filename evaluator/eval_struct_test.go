@@ -20,8 +20,8 @@ anno get-username [User] Str
 defn get-username [user]
     user :username
 
-let auser (User {:id 1 :username "blah"})
-let updated ((auser :id 2) :username "alicia")
+def auser (User {:id 1 :username "blah"})
+def updated ((auser :id 2) :username "alicia")
 "".join [((auser :id).to_str) ":" (get-username auser) "|" ((updated :id).to_str) ":" (get-username updated)]
     `
 		env := ast.NewEnvironment()
@@ -42,9 +42,9 @@ let updated ((auser :id 2) :username "alicia")
 
 	t.Run("unnamed struct copy-on-update does not mutate original or siblings", func(t *testing.T) {
 		code := `
-let base {:x 1 :y "orig"}
-let b1 (base :x 10)
-let b2 (base :y "changed")
+def base {:x 1 :y "orig"}
+def b1 (base :x 10)
+def b2 (base :y "changed")
 "".join [((base :x).to_str) ":" (base :y) "|" ((b1 :x).to_str) ":" (b1 :y) "|" ((b2 :x).to_str) ":" (b2 :y)]
     `
 		env := ast.NewEnvironment()
@@ -76,8 +76,8 @@ impl (Box t)
     defn show [b]
         "=".join [(b :label) ((b :value).to_str)]
 
-let b1 (Box {:value 1 :label "a"})
-let b2 ((b1 :value 42) :label "b")
+def b1 (Box {:value 1 :label "a"})
+def b2 ((b1 :value 42) :label "b")
 "|".join [(b1.show) (b2.show)]
     `
 		env := ast.NewEnvironment()
@@ -106,7 +106,7 @@ struct Config {
     :active Bool
 }
 
-let config (Config {:name "test"})
+def config (Config {:name "test"})
 config :count
     `
 		env := ast.NewEnvironment()
@@ -134,7 +134,7 @@ struct Config {
     :items (Vec Str)
 }
 
-let config (Config {:name "test"})
+def config (Config {:name "test"})
 config :items
     `
 		env := ast.NewEnvironment()
@@ -162,7 +162,7 @@ struct Config {
     :active Bool
 }
 
-let config (Config {:name "test"})
+def config (Config {:name "test"})
 config :active
     `
 		env := ast.NewEnvironment()
@@ -191,7 +191,7 @@ struct Point {
     :y Int
 }
 
-let p (Point {:x 10 :y 20})
+def p (Point {:x 10 :y 20})
 + (p :x) (p :y)
     `
 		env := ast.NewEnvironment()

@@ -31,8 +31,8 @@ defn fetch_orders [id]
 anno load_dashboard [Int] (Result [Str Int] LoadError)
 defn load_dashboard [id]
     scope
-        let u (spawn ((fetch_user id).map_err UserFailed))
-        let o (spawn ((fetch_orders id).map_err OrdersFailed))
+        def u (spawn ((fetch_user id).map_err UserFailed))
+        def o (spawn ((fetch_orders id).map_err OrdersFailed))
         Ok [(u.await) (o.await)]
 
 load_dashboard 7 ; => (Ok [ "user-7" 21 ])
@@ -43,10 +43,10 @@ Explicit `Scope` cancellation:
 ```clojure
 import core/conc [scope spawn_ok]
 
-let res
+def res
     scope [s]
-        let ans (spawn_ok (+ 20 22))
-        let v (ans.await)
+        def ans (spawn_ok (+ 20 22))
+        def v (ans.await)
         s.cancel
         Ok v
 
@@ -66,9 +66,9 @@ anno fetch [] (Result Str Str)
 defn fetch []
     Ok "done"
 
-let res
+def res
     scope {:timeout_ms 500}
-        let t (spawn (fetch))
+        def t (spawn (fetch))
         Ok (t.await)
 
 match res
@@ -91,15 +91,14 @@ If a spawned child task panics unexpectedly (e.g., an unhandled runtime failure)
 ```clojure
 import core/conc [scope spawn_ok ensure Chan]
 
-let ch ((Chan Str) 1)
-let _
-    scope
-        let t
-            spawn_ok
-                ensure (ch.close)
-                    ch.send "item"
-        let _ (t.await)
-        Ok Nil
+def ch ((Chan Str) 1)
+scope
+    def t
+        spawn_ok
+            ensure (ch.close)
+                ch.send "item"
+    t.await
+    Ok Nil
 
 [ (ch.recv) (ch.recv) ] ; => [ (Some "item") None ]
 ```
@@ -116,8 +115,8 @@ Create channels with `((Chan T) cap)` or `(chan cap)` when an expected `(Chan T)
 ```clojure
 import core/conc [Chan ChannelClosed select]
 
-let inbox ((Chan Str) 1)
-let _ (inbox.send "ping")
+def inbox ((Chan Str) 1)
+inbox.send "ping"
 
 select
     (recv inbox msg)
@@ -142,13 +141,13 @@ Use `(Atom a)` for read-heavy shared concurrent state (counters, caches, config 
 ```clojure
 import core/conc [atom scope spawn_ok]
 
-let counter (atom 0)
-let res
+def counter (atom 0)
+def res
     scope
-        let t1 (spawn_ok (counter.swap (fn [n] (+ n 10))))
-        let t2 (spawn_ok (counter.swap (fn [n] (+ n 32))))
-        let _ (t1.await)
-        let _ (t2.await)
+        def t1 (spawn_ok (counter.swap (fn [n] (+ n 10))))
+        def t2 (spawn_ok (counter.swap (fn [n] (+ n 32))))
+        t1.await
+        t2.await
         Ok (counter.deref)
 
 res ; => (Ok 42)
@@ -173,18 +172,18 @@ defn counter_actor [inbox state]
         (Some (Inc delta))
             counter_actor inbox (+ state delta)
         (Some (Get reply))
-            let _ (reply.send state)
+            reply.send state
             counter_actor inbox state
 
-let res
+def res
     scope
-        let inbox ((Chan CounterMsg) 4)
-        let _ (spawn_ok (counter_actor inbox 0))
-        let _ (inbox.send (Inc 10))
-        let _ (inbox.send (Inc 5))
-        let reply ((Chan Int) 1)
-        let _ (inbox.send (Get reply))
-        let total ((reply.recv).unwrap_or 0)
+        def inbox ((Chan CounterMsg) 4)
+        spawn_ok (counter_actor inbox 0)
+        inbox.send (Inc 10)
+        inbox.send (Inc 5)
+        def reply ((Chan Int) 1)
+        inbox.send (Get reply)
+        def total ((reply.recv).unwrap_or 0)
         inbox.close
         Ok total
 

@@ -128,9 +128,9 @@ defn sum_tree [t]
         (list head ..rest)
             + (sum_tree head) (sum_tree rest)
 
-let doubled (map (fn [n] (+ n n)) (list 1 2 3))
-let zipped (zip_sum (list 10 20 30) (list 1 2))
-let tree_total (sum_tree (list 1 (list 2 3) (list 4 (list 5))))
+def doubled (map (fn [n] (+ n n)) (list 1 2 3))
+def zipped (zip_sum (list 10 20 30) (list 1 2))
+def tree_total (sum_tree (list 1 (list 2 3) (list 4 (list 5))))
 [ (sum doubled) zipped tree_total ]
 `
 		val := evalMatchListCode(t, code)

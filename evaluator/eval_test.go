@@ -14,7 +14,7 @@ func TestEval(t *testing.T) {
 		code := `
 anno greet [Str] Str
 defn greet [name]
-    let greeting
+    def greeting
         if (= name "alice") "Yo" "Hello"
     " ".join [greeting name]
 

@@ -76,7 +76,7 @@ impl Show Color
                 "rgb"
 
 ;; Constant answer.
-let answer 42
+def answer 42
 
 ;; Unscoped do pass-through (as emitted by derive).
 do
@@ -89,7 +89,7 @@ do
             "point"
 
 (doc "Explicit doc form.")
-let explicit_val 1
+def explicit_val 1
 `
 	p := parser.NewParser(code)
 	p.Parse()
@@ -139,17 +139,17 @@ func TestDocErrors(t *testing.T) {
 	}{
 		{
 			name:      "doc with wrong arity",
-			code:      "(doc \"a\" \"b\")\nlet x 1",
+			code:      "(doc \"a\" \"b\")\ndef x 1",
 			wantError: "doc requires exactly 1 string literal argument",
 		},
 		{
 			name:      "doc with non-string literal",
-			code:      "(doc 123)\nlet x 1",
+			code:      "(doc 123)\ndef x 1",
 			wantError: "doc argument must be a string literal",
 		},
 		{
 			name:      "duplicate doc comments before declaration",
-			code:      ";; First.\n\n;; Second.\nlet x 1",
+			code:      ";; First.\n\n;; Second.\ndef x 1",
 			wantError: "duplicate doc comment; previous doc comment was not attached to a declaration",
 		},
 		{
@@ -168,8 +168,8 @@ func TestDocErrors(t *testing.T) {
 			wantError: "doc comment before 'anno f' does not match 'defn g'",
 		},
 		{
-			name:      "doc on anno followed by let",
-			code:      ";; On f.\nanno f [Int] Int\nlet x 1",
+			name:      "doc on anno followed by def",
+			code:      ";; On f.\nanno f [Int] Int\ndef x 1",
 			wantError: "doc comment before 'anno f' must be followed by 'defn f'",
 		},
 		{
@@ -188,28 +188,28 @@ func TestDocErrors(t *testing.T) {
 			wantError: "doc comment must precede a declaration",
 		},
 		{
-			name:      "doc before local expression",
-			code:      ";; Stray.\nlocal [x 1]\n    x",
+			name:      "doc before let expression",
+			code:      ";; Stray.\nlet [x 1]\n    x",
 			wantError: "doc comment must precede a declaration",
 		},
 		{
-			name:      "doc on wildcard let",
-			code:      ";; Cannot doc wildcard.\nlet _ 1",
-			wantError: "doc comment cannot attach to wildcard let binding",
+			name:      "doc on wildcard def",
+			code:      ";; Cannot doc wildcard.\ndef _ 1",
+			wantError: "doc comment cannot attach to wildcard def binding",
 		},
 		{
 			name:      "dangling doc at end of file",
-			code:      "let x 1\n;; Dangling.",
+			code:      "def x 1\n;; Dangling.",
 			wantError: "dangling doc comment not followed by a declaration",
 		},
 		{
 			name:      "dangling doc at end of defn body",
-			code:      "anno f [Int] Int\ndefn f [x]\n    let y x\n    ;; Dangling.",
+			code:      "anno f [Int] Int\ndefn f [x]\n    def y x\n    ;; Dangling.",
 			wantError: "dangling doc comment at end of block",
 		},
 		{
 			name:      "dangling doc inside if branch",
-			code:      "if true\n    ;; Dangling.\nlet x 1",
+			code:      "if true\n    ;; Dangling.\ndef x 1",
 			wantError: "dangling doc comment at end of if branch",
 		},
 		{
@@ -249,17 +249,17 @@ func TestDocErrors(t *testing.T) {
 		},
 		{
 			name:      "doc comment inside struct value literal",
-			code:      "let s {\n    ;; Not allowed in values.\n    :a 1\n}",
+			code:      "def s {\n    ;; Not allowed in values.\n    :a 1\n}",
 			wantError: "doc comments are not allowed inside struct value literals",
 		},
 		{
 			name:      "doc comment inside struct value literal with expected type",
-			code:      "struct S {:a Int}\nlet s (S {\n    ;; Not allowed.\n    :a 1\n})",
+			code:      "struct S {:a Int}\ndef s (S {\n    ;; Not allowed.\n    :a 1\n})",
 			wantError: "doc comments are not allowed inside struct value literals",
 		},
 		{
 			name:      "doc comment inside struct destructuring pattern",
-			code:      "let s {:a 1}\nlet {\n    ;; Not allowed.\n    :a x\n} s",
+			code:      "def s {:a 1}\ndef {\n    ;; Not allowed.\n    :a x\n} s",
 			wantError: "doc comments are not allowed inside struct patterns",
 		},
 	}

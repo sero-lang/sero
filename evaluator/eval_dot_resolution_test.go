@@ -53,20 +53,20 @@ anno show_exist [Printable] Str
 defn show_exist [p]
     p.show
 
-let u (User {:name "ada"})
-let b (Box {:val 7})
-let xs [1 2 3]
-let eq_ok (3.= 4)
-let sum (3.+ 4)
-let sum2 (Int.+ 3 4)
-let g1 (u.greet "hi")
-let g2 (User.greet u "yo")
-let s1 (u.show)
-let s2 (Printable.show u)
-let s3 (b.show)
-let e1 (xs.empty?)
-let sg (show_generic 42)
-let se (show_exist u)
+def u (User {:name "ada"})
+def b (Box {:val 7})
+def xs [1 2 3]
+def eq_ok (3.= 4)
+def sum (3.+ 4)
+def sum2 (Int.+ 3 4)
+def g1 (u.greet "hi")
+def g2 (User.greet u "yo")
+def s1 (u.show)
+def s2 (Printable.show u)
+def s3 (b.show)
+def e1 (xs.empty?)
+def sg (show_generic 42)
+def se (show_exist u)
 "|".join [(eq_ok.to_str) (sum.to_str) (sum2.to_str) g1 g2 s1 s2 s3 (e1.to_str) sg se]
 `
 		p := parser.NewParser(code)
@@ -129,7 +129,7 @@ let se (show_exist u)
 
 	t.Run("shared macro AST pointer with divergent types invalidates safely and dispatches dynamically", func(t *testing.T) {
 		env := setupTestEnv(t)
-		code := "defmacro run_both [expr]\n    `(\"|\".join [(local [v 1] ~expr) (local [v \"hi\"] ~expr)])\n\nrun_both (v.to_str)\n"
+		code := "defmacro run_both [expr]\n    `(\"|\".join [(let [v 1] ~expr) (let [v \"hi\"] ~expr)])\n\nrun_both (v.to_str)\n"
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
 		assert.Equal(t, "1|hi", val.String())
@@ -138,11 +138,11 @@ let se (show_exist u)
 	t.Run("partial application values and bare-indent calls", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let xs [10 20 30]
-let get_count xs.count
-let add10 10.+
-let n (xs.count)
-let m (add10 5)
+def xs [10 20 30]
+def get_count xs.count
+def add10 10.+
+def n (xs.count)
+def m (add10 5)
 anno bare_count [(Vec Int)] Int
 defn bare_count [ys]
     ys.count
@@ -153,7 +153,7 @@ defn bare_count [ys]
 		assert.Equal(t, "3|3|15|3", val.String())
 
 		// Value position `let f [1 2].count` binds PartialFn whose String() prints "fn <name>" (not "msg <name>").
-		pfVal, err := evalTestCode(t, env, nil, `let f [1 2].count`)
+		pfVal, err := evalTestCode(t, env, nil, `def f [1 2].count`)
 		require.NoError(t, err)
 		assert.Equal(t, "fn count", pfVal.String())
 

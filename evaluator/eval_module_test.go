@@ -28,7 +28,7 @@ func TestLoadModuleSkipsTestFiles(t *testing.T) {
 	modDir := filepath.Join(tmpRoot, modName)
 	require.NoError(t, os.MkdirAll(modDir, 0o755))
 
-	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.sr"), []byte("let answer 42\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib.sr"), []byte("def answer 42\n"), 0o644))
 	// Intentional syntax/unbound error in *_test.sr must be ignored by LoadModule.
 	require.NoError(t, os.WriteFile(filepath.Join(modDir, "lib_test.sr"), []byte("undeclared_boom\n"), 0o644))
 

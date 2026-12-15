@@ -27,7 +27,7 @@ defn hi [who]
 `)
 
 	writePkgFile(t, filepath.Join(ws, "mocklib", "pkg.xdn"), "package \"github.com/org/mocklib\"\n")
-	writePkgFile(t, filepath.Join(ws, "mocklib", "m.sr"), "let fake \"mocked\"\n")
+	writePkgFile(t, filepath.Join(ws, "mocklib", "m.sr"), "def fake \"mocked\"\n")
 
 	appDir := filepath.Join(ws, "app")
 	writePkgFile(t, filepath.Join(appDir, "pkg.xdn"), `package "github.com/alice/app"

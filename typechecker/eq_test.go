@@ -39,7 +39,7 @@ func TestBuiltinEqStaticTypesAndSelectors(t *testing.T) {
 			{name: "bound list.=", code: `(list 1 2).=`, want: "(Fn [(List Int)] Bool)"},
 			{name: "bound vec.=", code: `[1 2].=`, want: "(Fn [(Vec Int)] Bool)"},
 			{name: "bound struct.=", code: `{:x 1 :y "a"}.=`, want: "(Fn [{:x Int :y Str}] Bool)"},
-			{name: "bound Option.=", code: `let m (car (list 1 2))` + "\nm.=", want: "(Fn [(Option Int)] Bool)"},
+			{name: "bound Option.=", code: `def m (car (list 1 2))` + "\nm.=", want: "(Fn [(Option Int)] Bool)"},
 		}
 
 		for _, tc := range cases {
@@ -76,24 +76,24 @@ anno check_result [(Result Int Str) (Result Int Str)] Bool
 defn check_result [r1 r2]
     if (r1.= r2) (if (= r1 (Ok 1)) (if ((Ok 1).= r2) (= (Error "e") r1) false) false) false
 
-let m (car (list 1 2))
-let u (if true 1 "a")
+def m (car (list 1 2))
+def u (if true 1 "a")
 
-let b1 (if (1.= 2) (= 1 2) false)
-let b2 (if ("a".= "b") (= "a" "b") false)
-let b3 (if (true.= false) (= true false) false)
-let b4 (if (Nil.= Nil) (= Nil Nil) false)
-let b5 (if ('a.= 'b) (= 'a 'b) false)
-let b6 (if (:a.= :b) (= :a :b) false)
-let b7 (if ((list 1 2).= (list 1 2)) (= (list 1 2) (list 1 2)) false)
-let b8 (if ('().= '()) (if (= '() '()) (if ((list 1).= '()) (= '() (list 1)) false) false) false)
-let b9 (if ([1 2].= [1 2]) (if (= [1 2] [1 2 3]) (if ([1 2].= [1 2 3]) (if (= [1 2] []) (if ([].= []) (= [] []) false) false) false) false) false)
-let b10 (if ([1 "a"].= [1 "a"]) (= [1 "a"] [1 "a"]) false)
-let b11 (if ({:a 1 :b "x"}.= {:a 2 :b "y"}) (if (= {:a 1 :b "x"} {:a 2 :b "y"}) (if ({}.= {}) (= {} {}) false) false) false)
-let b12 (if (m.= None) (if (None.= m) (if (m.= (Some 1)) (if ((Some 1).= m) (if (= m None) (= None m) false) false) false) false) false)
-let b13 (if (u.= 1) (if (u.= "a") (= u u) false) false)
-let b14 (Option.= (Some 1) (Some 2))
-let b15 (if (List.= (list 1) (list 2)) (Vec.= [1] [2]) false)
+def b1 (if (1.= 2) (= 1 2) false)
+def b2 (if ("a".= "b") (= "a" "b") false)
+def b3 (if (true.= false) (= true false) false)
+def b4 (if (Nil.= Nil) (= Nil Nil) false)
+def b5 (if ('a.= 'b) (= 'a 'b) false)
+def b6 (if (:a.= :b) (= :a :b) false)
+def b7 (if ((list 1 2).= (list 1 2)) (= (list 1 2) (list 1 2)) false)
+def b8 (if ('().= '()) (if (= '() '()) (if ((list 1).= '()) (= '() (list 1)) false) false) false)
+def b9 (if ([1 2].= [1 2]) (if (= [1 2] [1 2 3]) (if ([1 2].= [1 2 3]) (if (= [1 2] []) (if ([].= []) (= [] []) false) false) false) false) false)
+def b10 (if ([1 "a"].= [1 "a"]) (= [1 "a"] [1 "a"]) false)
+def b11 (if ({:a 1 :b "x"}.= {:a 2 :b "y"}) (if (= {:a 1 :b "x"} {:a 2 :b "y"}) (if ({}.= {}) (= {} {}) false) false) false)
+def b12 (if (m.= None) (if (None.= m) (if (m.= (Some 1)) (if ((Some 1).= m) (if (= m None) (= None m) false) false) false) false) false)
+def b13 (if (u.= 1) (if (u.= "a") (= u u) false) false)
+def b14 (Option.= (Some 1) (Some 2))
+def b15 (if (List.= (list 1) (list 2)) (Vec.= [1] [2]) false)
 check_expr 'a '(1 2)
 `
 		got, err := checkEqCode(t, code)
@@ -141,18 +141,18 @@ anno same_ord [a a] Bool
 defn same_ord [x y]
     if (x.= y) (= x y) false
 
-let f1 (filter 1.= (list 1 2 1))
-let f2 (filter (list 1).= (list (list 1) (list 2)))
-let f3 (filter {:x 1}.= (list {:x 1} {:x 2}))
-let f4 (filter (car (list 1)).= (list None (Some 1) (Some 2)))
-let z1 (zip_with = (list 1 2) (list 1 3))
-let z2 (zip_with Eq.= (list "a" "b") (list "a" "c"))
-let z3 (zip_with Int.= (list 1 2) (list 1 2))
-let z4 (zip_with List.= (list (list 1)) (list (list 1)))
-let z5 (zip_with Eq.= (list (car (list 1))) (list None))
-let z6 (zip_with Eq.= (list {:x 1}) (list {:x 2}))
-let c1 (apply_int_eq = 1 1)
-let c2 (check_constrained (list 1 2) (list 1 2))
+def f1 (filter 1.= (list 1 2 1))
+def f2 (filter (list 1).= (list (list 1) (list 2)))
+def f3 (filter {:x 1}.= (list {:x 1} {:x 2}))
+def f4 (filter (car (list 1)).= (list None (Some 1) (Some 2)))
+def z1 (zip_with = (list 1 2) (list 1 3))
+def z2 (zip_with Eq.= (list "a" "b") (list "a" "c"))
+def z3 (zip_with Int.= (list 1 2) (list 1 2))
+def z4 (zip_with List.= (list (list 1)) (list (list 1)))
+def z5 (zip_with Eq.= (list (car (list 1))) (list None))
+def z6 (zip_with Eq.= (list {:x 1}) (list {:x 2}))
+def c1 (apply_int_eq = 1 1)
+def c2 (check_constrained (list 1 2) (list 1 2))
 same_ord 3 3
 `
 		got, err := checkEqCode(t, code)
@@ -178,22 +178,22 @@ anno check_res3 [(Result Int Str) (Result Int Str) (Result Int Str)] Bool
 defn check_res3 [r1 r2 r3]
     if (= r1 r2 r3) (= r1 (Ok 1) (Error "e")) false
 
-let m (car (list 1 2))
-let v1 (= 1 1 1)
-let v2 (= 1 1 1 1)
-let v3 (= "a" "a" "a")
-let v4 (= true true false)
-let v5 (= '() (list 1) '())
-let v5b (= '() '() (list 1))
-let v6 (= [1 2] [1 2 3] [])
-let v6b (= [] [1] [1 2 3])
-let v7 (= {:a 1} {:a 1} {:a 2})
-let v8 (= (Some 1) (Some 1) None)
-let v9 (= m None (Some 1))
-let v10 (= None m (Some 1))
-let v11 (apply3 = 1 1 1)
-let v12 (apply3 = "a" "a" "b")
-let v13 (apply_var = 1 1 1 1)
+def m (car (list 1 2))
+def v1 (= 1 1 1)
+def v2 (= 1 1 1 1)
+def v3 (= "a" "a" "a")
+def v4 (= true true false)
+def v5 (= '() (list 1) '())
+def v5b (= '() '() (list 1))
+def v6 (= [1 2] [1 2 3] [])
+def v6b (= [] [1] [1 2 3])
+def v7 (= {:a 1} {:a 1} {:a 2})
+def v8 (= (Some 1) (Some 1) None)
+def v9 (= m None (Some 1))
+def v10 (= None m (Some 1))
+def v11 (apply3 = 1 1 1)
+def v12 (apply3 = "a" "a" "b")
+def v13 (apply_var = 1 1 1 1)
 check_expr3 'a '(1 2) Nil
 `
 		got, err := checkEqCode(t, code)
@@ -224,8 +224,8 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 			wantErr: "expected Int, got Str",
 		},
 		{
-			name:    "let f Int.= rejects Str arguments",
-			code:    "let f Int.=\nf \"a\" \"b\"",
+			name:    "def f Int.= rejects Str arguments",
+			code:    "def f Int.=\nf \"a\" \"b\"",
 			wantErr: "expected Int, got Str",
 		},
 		{
@@ -295,12 +295,12 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 		},
 		{
 			name:    "bound message rejects unnamed struct with non-Eq Fn field",
-			code:    "anno id_int [Int] Int\ndefn id_int [x] x\nlet p {:f id_int}.=",
+			code:    "anno id_int [Int] Int\ndefn id_int [x] x\ndef p {:f id_int}.=",
 			wantErr: "field :f of {:f (Fn [Int] Int)}",
 		},
 		{
 			name:    "bound struct message rejects wrong struct shape",
-			code:    "let p {:x 1}.=\np {:y 1}",
+			code:    "def p {:x 1}.=\np {:y 1}",
 			wantErr: "expected {:x Int}, got {:y Int}",
 		},
 		{
@@ -375,7 +375,7 @@ impl Eq YourInt
 		},
 		{
 			name:    "Option of non-Eq nominal rejected",
-			code:    "type Secret Int\nlet m (car (list (Secret 1)))\n= m None",
+			code:    "type Secret Int\ndef m (car (list (Secret 1)))\n= m None",
 			wantErr: "does not satisfy constraint (Eq Secret)",
 		},
 		{

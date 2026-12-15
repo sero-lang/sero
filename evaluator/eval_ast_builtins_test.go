@@ -13,12 +13,12 @@ func TestQuasiquoteVectorsAndStructsEval(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let x 2
-let xs (list 3 4)
-let ys [5 6]
-let v1 ` + "`[1 ~x ~..xs]" + `
-let v2 ` + "`[0 ~..ys 7]" + `
-let empty ` + "`[]" + `
+def x 2
+def xs (list 3 4)
+def ys [5 6]
+def v1 ` + "`[1 ~x ~..xs]" + `
+def v2 ` + "`[0 ~..ys 7]" + `
+def empty ` + "`[]" + `
 list v1 v2 empty
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -30,9 +30,9 @@ list v1 v2 empty
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let name "alice"
-let port 8080
-let s ` + "`{:name ~name :port (+ ~port 1) :tags [~name \"prod\"]}" + `
+def name "alice"
+def port 8080
+def s ` + "`{:name ~name :port (+ ~port 1) :tags [~name \"prod\"]}" + `
 s
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -43,7 +43,7 @@ s
 	t.Run("vector splice rejects non-sequence", func(t *testing.T) {
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
-		code := "let x 42\n`[1 ~..x]"
+		code := "def x 42\n`[1 ~..x]"
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unquote-splicing in vector requires a List or Vec")
@@ -55,11 +55,11 @@ func TestSymbolKeywordStructConstructorsAndGensym(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
 import core [->]
-let s1 (Symbol "DeployArgs")
-let s2 (Symbol 'already)
-let k1 (Keyword "port")
-let k2 (Keyword ":dry_run")
-let k3
+def s1 (Symbol "DeployArgs")
+def s2 (Symbol 'already)
+def k1 (Keyword "port")
+def k2 (Keyword ":dry_run")
+def k3
     -> "--max-retries"
         .trim_prefix "--"
         .replace "-" "_"
@@ -97,9 +97,9 @@ list (= s1 'DeployArgs) (= s2 'already) (= k1 :port) (= k2 :dry_run) (= k3 :max_
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let s (Struct (list [:z 3] [:a 1] [:m "two"]))
-let entries (s.entries)
-let s2 (Struct entries)
+def s (Struct (list [:z 3] [:a 1] [:m "two"]))
+def entries (s.entries)
+def s2 (Struct entries)
 list (= s s2) entries
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -119,10 +119,10 @@ list (= s s2) entries
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let g1 (gensym "opts")
-let g2 (gensym "opts")
-let g3 (gensym "Upper")
-let g4 (gensym "")
+def g1 (gensym "opts")
+def g2 (gensym "opts")
+def g3 (gensym "Upper")
+def g4 (gensym "")
 list (= g1 g2) ((g1.to_str).starts_with? "opts__") ((g3.to_str).starts_with? "g_Upper__") ((g4.to_str).starts_with? "g__")
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -134,18 +134,18 @@ list (= g1 g2) ((g1.to_str).starts_with? "opts__") ((g3.to_str).starts_with? "g_
 		env := setupTestEnv(t)
 		code := `
 defmacro defrecord_with_adder [type_name ..field_specs]
-    let tmp (gensym "val")
-    let struct_body (Struct field_specs)
+    def tmp (gensym "val")
+    def struct_body (Struct field_specs)
     ` + "`" + `(do
         (struct ~type_name ~struct_body)
-        (let ~tmp 10)
+        (def ~tmp 10)
         ~tmp)
 
 defrecord_with_adder Point [:x Int] [:y Int]
 defrecord_with_adder Size [:w Int] [:h Int]
 
-let p (Point {:x 3 :y 4})
-let s (Size {:w 10 :h 20})
+def p (Point {:x 3 :y 4})
+def s (Size {:w 10 :h 20})
 + (p :x) (p :y) (s :w) (s :h)
 `
 		val, err := evalTestCode(t, env, nil, code)

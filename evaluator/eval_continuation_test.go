@@ -16,10 +16,10 @@ func TestEvalContinuationAndDigitGrouping(t *testing.T) {
                , Str
                , Bool
                , Keyword
-let a (Atom 1)
-let b (Atom "hi")
-let c (Atom true)
-let d (Atom :ok)
+def a (Atom 1)
+def b (Atom "hi")
+def c (Atom true)
+def d (Atom :ok)
 [a b c d]`
 		p := parser.NewParser(code)
 		p.Parse()
@@ -77,7 +77,7 @@ Atom [1]`
 			{"vector digits glued by comma", "[1,2,3]", "[ 123 ]"},
 			{"vector separated by comma-space", "[1, 2, 3]", "[ 1 2 3 ]"},
 			{"vector of grouped ints", "[1,000, 2,000]", "[ 1000 2000 ]"},
-			{"struct with grouped int and comma separator", "let s {:a 1,000, :b 2,000}\n+ (s :a) (s :b)", "3000"},
+			{"struct with grouped int and comma separator", "def s {:a 1,000, :b 2,000}\n+ (s :a) (s :b)", "3000"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {

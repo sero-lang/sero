@@ -68,8 +68,8 @@ anno next_id [UserId] UserId
 defn next_id [id]
     UserId (+ (unwrap id) 1)
 
-let t (Tag "ok")             ; type argument inferred as (Tag Str)
-let explicit ((Tag Int) 7)   ; explicit instantiation
+def t (Tag "ok")             ; type argument inferred as (Tag Str)
+def explicit ((Tag Int) 7)   ; explicit instantiation
 [ (unwrap (next_id (UserId 1))) (unwrap t) (unwrap explicit) ]
 ; => [ 2 "ok" 7 ]
 ```
@@ -103,10 +103,10 @@ type Scores (Vec Int)
 type Counts (Map Str Int)
 type Point [Int Int]
 
-let ns (Names (list "alice" "bob"))
-let sc (Scores [10 20 30])
-let cs (Counts (Map.from [["a" 1]]))
-let pt (Point [3 4])
+def ns (Names (list "alice" "bob"))
+def sc (Scores [10 20 30])
+def cs (Counts (Map.from [["a" 1]]))
+def pt (Point [3 4])
 [ ((unwrap ns).count) ((unwrap sc).count) ((unwrap cs).count) (unwrap pt) ]
 ; => [ 2 3 1 [ 3 4 ] ]
 ```

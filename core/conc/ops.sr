@@ -14,7 +14,7 @@ defn __spawn_try_all [s thunks i acc]
         None
             acc
         (Some f)
-            let t (s.spawn (fn [] (Ok (f))))
+            def t (s.spawn (fn [] (Ok (f))))
             __spawn_try_all s thunks (+ i 1) (acc.conj t)
 
 anno __await_vec [(Vec (Task a)) Int (Vec a)] (Vec a)
@@ -28,9 +28,9 @@ defn __await_vec [tasks i acc]
 ;; Runs all thunks concurrently and returns every Result in input order without cancelling on individual errors.
 anno settle [(Vec (Fn [] (Result a e)))] (Vec (Result a e))
 defn settle [thunks]
-    let res
+    def res
         scope [s]
-            let tasks (__spawn_try_all s thunks 0 [])
+            def tasks (__spawn_try_all s thunks 0 [])
             Ok (__await_vec tasks 0 [])
     match res
         (Ok vals)
@@ -55,7 +55,7 @@ defn __partition_results [results i oks errs]
 ;; Runs all thunks concurrently, returning Ok values if all succeed or Error with all failures otherwise.
 anno all_or_errors [(Vec (Fn [] (Result a e)))] (Result (Vec a) (Vec e))
 defn all_or_errors [thunks]
-    let settled (settle thunks)
+    def settled (settle thunks)
     __partition_results settled 0 [] []
 
 anno __spawn_to_chan [(Scope s_err) (Vec (Fn [] (Result a e))) (Chan (Result a e)) Int] Nil
@@ -64,11 +64,10 @@ defn __spawn_to_chan [s thunks out i]
         None
             Nil
         (Some f)
-            let _
-                s.spawn
-                    fn []
-                        let _ (out.send (f))
-                        Ok Nil
+            s.spawn
+                fn []
+                    out.send (f)
+                    Ok Nil
             __spawn_to_chan s thunks out (+ i 1)
 
 anno __collect_first_ok [(Scope s_err) (Chan (Result a e)) Int (Vec e)] (Result a (Vec e))
@@ -90,12 +89,12 @@ defn __collect_first_ok [s ch remaining errs]
 ;; or Error with all errors if every thunk fails.
 anno first_ok [(Vec (Fn [] (Result a e)))] (Result a (Vec e))
 defn first_ok [thunks]
-    let n (thunks.count)
+    def n (thunks.count)
     if (= n 0)
         Error []
         do
-            let out ((Chan (Result a e)) n)
-            let res
+            def out ((Chan (Result a e)) n)
+            def res
                 scope [s]
                     __spawn_to_chan s thunks out 0
                     Ok (__collect_first_ok s out n [])
@@ -109,15 +108,15 @@ defn first_ok [thunks]
 ;; or None when thunks is empty.
 anno race [(Vec (Fn [] (Result a e)))] (Option (Result a e))
 defn race [thunks]
-    let n (thunks.count)
+    def n (thunks.count)
     if (= n 0)
         None
         do
-            let out ((Chan (Result a e)) n)
-            let res
+            def out ((Chan (Result a e)) n)
+            def res
                 scope [s]
                     __spawn_to_chan s thunks out 0
-                    let winner (out.recv)
+                    def winner (out.recv)
                     s.cancel
                     Ok winner
             match res
@@ -130,7 +129,7 @@ defn race [thunks]
 anno timeout [Int (Fn [] (Result a e))] (Result a (TimeoutError e))
 defn timeout [ms thunk]
     scope {:timeout_ms ms}
-        let t (spawn (thunk))
+        def t (spawn (thunk))
         Ok (t.await)
 
 anno __retry_loop [Int Int (Fn [] (Result a e))] (Result a e)
@@ -156,7 +155,7 @@ defn __feed_indexed [items jobs i]
         None
             Nil
         (Some item)
-            let _ (jobs.send [i item])
+            jobs.send [i item]
             __feed_indexed items jobs (+ i 1)
 
 anno __pmap_worker [(Chan [Int a]) (Chan [Int b]) (Fn [a] (Result b e))] (Result Nil e)
@@ -167,7 +166,7 @@ defn __pmap_worker [jobs results f]
         (Some [idx item])
             match (f item)
                 (Ok val)
-                    let _ (results.send [idx val])
+                    results.send [idx val]
                     __pmap_worker jobs results f
                 (Error e)
                     Error e
@@ -177,7 +176,7 @@ defn __spawn_pmap_workers [s remaining jobs results f]
     if (remaining.<= 0)
         Nil
         do
-            let _ (s.spawn (fn [] (__pmap_worker jobs results f)))
+            s.spawn (fn [] (__pmap_worker jobs results f))
             __spawn_pmap_workers s (remaining.- 1) jobs results f
 
 anno __make_none_slots [(Chan [Int b]) Int (Vec (Option b))] (Vec (Option b))
@@ -194,7 +193,7 @@ defn __collect_slots [results remaining slots]
             None
                 slots
             (Some [idx val])
-                let next ((slots.assoc idx (Some val)).unwrap_or slots)
+                def next ((slots.assoc idx (Some val)).unwrap_or slots)
                 __collect_slots results (remaining.- 1) next
 
 anno __unwrap_slots [(Vec (Option b)) Int (Vec b)] (Vec b)
@@ -213,24 +212,23 @@ defn __unwrap_slots [slots i acc]
 ;; preserving input order and failing fast on the first Error.
 anno pmap [Int (Vec a) (Fn [a] (Result b e))] (Result (Vec b) e)
 defn pmap [workers items f]
-    let n (items.count)
+    def n (items.count)
     if (= n 0)
         Ok []
         do
-            let clamped_low
+            def clamped_low
                 if (workers.< 1) 1 workers
-            let worker_count
+            def worker_count
                 if (clamped_low.> n) n clamped_low
-            let jobs ((Chan [Int a]) worker_count)
-            let results ((Chan [Int b]) n)
+            def jobs ((Chan [Int a]) worker_count)
+            def results ((Chan [Int b]) n)
             scope [s]
-                let _
-                    s.spawn
-                        fn []
-                            ensure (jobs.close)
-                                __feed_indexed items jobs 0
-                                Ok Nil
+                s.spawn
+                    fn []
+                        ensure (jobs.close)
+                            __feed_indexed items jobs 0
+                            Ok Nil
                 __spawn_pmap_workers s worker_count jobs results f
-                let empty_slots (__make_none_slots results n [])
-                let filled (__collect_slots results n empty_slots)
+                def empty_slots (__make_none_slots results n [])
+                def filled (__collect_slots results n empty_slots)
                 Ok (__unwrap_slots filled 0 [])

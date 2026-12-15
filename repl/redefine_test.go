@@ -15,14 +15,14 @@ func evalSession(session *Session, code string) string {
 	return strings.TrimSpace(out.String())
 }
 
-func TestREPLRedefineLetTypeAndFlatEnv(t *testing.T) {
+func TestREPLRedefineDefTypeAndFlatEnv(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
 	// Redefine let including self-reference and changing types.
-	assert.Equal(t, "10 : Int", evalSession(session, `let x 10`))
-	assert.Equal(t, "15 : Int", evalSession(session, `let x (+ x 5)`))
-	assert.Equal(t, `"now-str" : Str`, evalSession(session, `let x "now-str"`))
+	assert.Equal(t, "10 : Int", evalSession(session, `def x 10`))
+	assert.Equal(t, "15 : Int", evalSession(session, `def x (+ x 5)`))
+	assert.Equal(t, `"now-str" : Str`, evalSession(session, `def x "now-str"`))
 
 	// Redefine concrete, struct, and parameterized types.
 	assert.Equal(t, "UserId", evalSession(session, `type UserId Int`))
@@ -34,7 +34,7 @@ func TestREPLRedefineLetTypeAndFlatEnv(t *testing.T) {
 	assert.Equal(t, "(Fn [] Str)", evalSession(session, `anno read_x [] Str`))
 	assert.Equal(t, "<fn read_x> : (Fn [] Str)", evalSession(session, "defn read_x []\n    x"))
 	assert.Equal(t, `"now-str" : Str`, evalSession(session, `read_x`))
-	assert.Equal(t, `"updated" : Str`, evalSession(session, `let x "updated"`))
+	assert.Equal(t, `"updated" : Str`, evalSession(session, `def x "updated"`))
 	assert.Equal(t, `"updated" : Str`, evalSession(session, `read_x`))
 
 	// Session env remains a single flat frame (no growing frame chain).
@@ -45,20 +45,20 @@ func TestREPLClosuresAndTopLevelRedefinition(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
-	assert.Equal(t, "10 : Int", evalSession(session, `let offset 10`))
+	assert.Equal(t, "10 : Int", evalSession(session, `def offset 10`))
 	assert.Equal(t, "(Fn [Int] (Fn [Int] Int))", evalSession(session, `anno make_adder [Int] (Fn [Int] Int)`))
 	assert.Equal(t, "<fn make_adder> : (Fn [Int] (Fn [Int] Int))", evalSession(session, "defn make_adder [n]\n    fn [x] (+ x n offset)"))
-	assert.Equal(t, "<fn> : (Fn [Int] Int)", evalSession(session, `let add5 (make_adder 5)`))
+	assert.Equal(t, "<fn> : (Fn [Int] Int)", evalSession(session, `def add5 (make_adder 5)`))
 	assert.Equal(t, "16 : Int", evalSession(session, `add5 1`))
 
 	// Redefining top-level `offset` updates what `add5` reads, while `add5` keeps its captured `n = 5`.
-	assert.Equal(t, "100 : Int", evalSession(session, `let offset 100`))
+	assert.Equal(t, "100 : Int", evalSession(session, `def offset 100`))
 	assert.Equal(t, "106 : Int", evalSession(session, `add5 1`))
 
 	// Contextual anonymous fn returned from defn persists its concrete type across REPL lines.
 	assert.Equal(t, "(Fn [] (Fn [Int Int] Int))", evalSession(session, `anno make_add [] (Fn [Int Int] Int)`))
 	assert.Equal(t, "<fn make_add> : (Fn [] (Fn [Int Int] Int))", evalSession(session, "defn make_add []\n    fn [a b] (+ a b)"))
-	assert.Equal(t, "<fn> : (Fn [Int Int] Int)", evalSession(session, `let add (make_add)`))
+	assert.Equal(t, "<fn> : (Fn [Int Int] Int)", evalSession(session, `def add (make_add)`))
 	assert.Equal(t, "42 : Int", evalSession(session, `add 40 2`))
 }
 
@@ -89,7 +89,7 @@ func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
 	assert.Empty(t, session.Env.LocalAnnos())
 
 	// Strictness is still enforced inside function bodies.
-	badBody := "anno bad [Int] Int\ndefn bad [x]\n    let a 1\n    let a 2\n    + x a"
+	badBody := "anno bad [Int] Int\ndefn bad [x]\n    def a 1\n    def a 2\n    + x a"
 	assert.Contains(t, evalSession(session, badBody), "redefinition of 'a'")
 }
 
@@ -109,7 +109,7 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	assert.Equal(t, "<fn render> : (Fn [Printable] Str)", evalSession(session, "defn render [x]\n    x.show"))
 	assert.Equal(t, "(Fn [Int] Str)", evalSession(session, `anno render_int [Int] Str`))
 	assert.Equal(t, "<fn render_int> : (Fn [Int] Str)", evalSession(session, "defn render_int [n]\n    n.show"))
-	assert.Equal(t, "<protocol-fn Printable.show> : (ProtocolFn Printable.show)", evalSession(session, `let my_show Printable.show`))
+	assert.Equal(t, "<protocol-fn Printable.show> : (ProtocolFn Printable.show)", evalSession(session, `def my_show Printable.show`))
 	assert.Equal(t, `"v1:42" : Str`, evalSession(session, `render 42`))
 	assert.Equal(t, `"v1:42" : Str`, evalSession(session, `render_int 42`))
 	assert.Equal(t, `"v1:42" : Str`, evalSession(session, `my_show 42`))
@@ -198,7 +198,7 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "User", evalSession(session, `struct User {:name Str :age Int}`))
-	assert.Equal(t, `(User {:age 30 :name "alice"}) : User`, evalSession(session, `let u (User {:name "alice" :age 30})`))
+	assert.Equal(t, `(User {:age 30 :name "alice"}) : User`, evalSession(session, `def u (User {:name "alice" :age 30})`))
 
 	// Define inherent messages on User.
 	impl1 := "impl User\n    anno greet [User Str] Str\n    defn greet [u prefix]\n        \", \".join [prefix (u :name)]\n    anno label [User] Str\n    defn label [u]\n        u :name"
@@ -219,13 +219,13 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
 	// Updating a struct field via keyword set returns a shallow copy without mutating the original.
-	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `let u2 (u :name "bob")`))
+	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `def u2 (u :name "bob")`))
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"yo! bob" : Str`, evalSession(session, `u2.greet "yo"`))
 
 	// Unwrapping a generic nominal struct preserves its concrete unnamed StructType across REPL lines.
 	assert.Equal(t, `<struct Box>`, evalSession(session, `struct Box [a] {:val a}`))
-	assert.Equal(t, `{:val 42} : {:val Int}`, evalSession(session, `let raw (unwrap (Box {:val 42}))`))
+	assert.Equal(t, `{:val 42} : {:val Int}`, evalSession(session, `def raw (unwrap (Box {:val 42}))`))
 	assert.Equal(t, `42 : Int`, evalSession(session, `raw :val`))
 }
 
@@ -234,8 +234,8 @@ func TestREPLEnumDefinitionAndImplRedefinition(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "Color", evalSession(session, "enum Color\n    Red\n    Rgb Int Int Int"))
-	assert.Equal(t, "Red : Color", evalSession(session, `let c Red`))
-	assert.Equal(t, "(Rgb 1 2 3) : Color", evalSession(session, `let rgb (Rgb 1 2 3)`))
+	assert.Equal(t, "Red : Color", evalSession(session, `def c Red`))
+	assert.Equal(t, "(Rgb 1 2 3) : Color", evalSession(session, `def rgb (Rgb 1 2 3)`))
 
 	impl1 := "impl Color\n    anno label [Color] Str\n    defn label [c]\n        match c\n            Red\n                \"red\"\n            (Rgb _ _ _)\n                \"rgb\""
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl1))

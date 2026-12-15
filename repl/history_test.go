@@ -48,7 +48,7 @@ func TestHistoryFilePersistenceRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lm_history")
 
 	h1 := NewHistory(path)
-	h1.Add("let x 10")
+	h1.Add("def x 10")
 	h1.Add("impl Printable Int\n    defn show [n]\n        str n")
 
 	h2 := NewHistory(path)
@@ -60,5 +60,5 @@ func TestHistoryFilePersistenceRoundTrip(t *testing.T) {
 
 	e2, ok := h2.Prev("")
 	require.True(t, ok)
-	assert.Equal(t, "let x 10", e2)
+	assert.Equal(t, "def x 10", e2)
 }

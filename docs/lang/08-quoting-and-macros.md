@@ -8,12 +8,12 @@
   - `~..expr` splices a sequence into a surrounding list or vector (`~..` in vectors accepts both `List` and `Vec`).
 
 ```clojure
-let x 5
-let q '(1 2 3)
-let tmpl `(+ ~x 1)
-let spliced `(a ~..(list 1 2) c)
-let vec_ast `[0 ~x ~..[6 7]]
-let map_ast `{:port ~x :label "web"}
+def x 5
+def q '(1 2 3)
+def tmpl `(+ ~x 1)
+def spliced `(a ~..(list 1 2) c)
+def vec_ast `[0 ~x ~..[6 7]]
+def map_ast `{:port ~x :label "web"}
 
 [ (q.first) tmpl spliced vec_ast map_ast ]
 ```
@@ -26,7 +26,7 @@ Macros expand **before** static type checking and runtime evaluation. They recei
 defmacro unless [condition ..body]
     `(if ~condition Nil (do ~..body))
 
-let res (unless true Nil)
+def res (unless true Nil)
 res ; => Nil
 ```
 
@@ -54,11 +54,11 @@ derive_tagged OrderId "ORD-"
 
 ```clojure
 defmacro with_loc [expr]
-    let loc (source_loc &form)
-    let tmp (gensym "val")
-    `(local [~tmp ~expr]
+    def loc (source_loc &form)
+    def tmp (gensym "val")
+    `(let [~tmp ~expr]
         {:val ~tmp :line ~(loc :line) :col ~(loc :col)})
 
-let r (with_loc (+ 20 22))
+def r (with_loc (+ 20 22))
 r :val ; => 42
 ```

@@ -26,31 +26,31 @@ alias FnVec (Vec (Fn [Int] Int))
 describe "core/vec"
     describe "Empty.empty?"
         test "reports true for empty vec and false for non-empty vec"
-            let empty_vec []
-            let non_empty [10 20 30]
+            def empty_vec []
+            def non_empty [10 20 30]
             all
                 ok (empty_vec.empty?)
                 ok ([].empty?)
                 is_false (non_empty.empty?)
                 is_false ([1].empty?)
         test "supports bound messages, bare 0-arg calls, and unbound selectors"
-            let empty_vec []
-            let orig [10 20 30]
-            let empty_orig orig.empty?
-            let bare_empty
+            def empty_vec []
+            def orig [10 20 30]
+            def empty_orig orig.empty?
+            def bare_empty
                 empty_vec.empty?
-            let bare_bound
+            def bare_bound
                 empty_orig
-            let via_proto (Empty.empty? empty_vec)
-            let via_vec (Vec.empty? orig)
+            def via_proto (Empty.empty? empty_vec)
+            def via_vec (Vec.empty? orig)
             all
                 ok bare_empty
                 is_false bare_bound
                 ok via_proto
                 is_false via_vec
         test "works in higher-order map and generic where (Empty a) functions"
-            let b_empty (Box {:items []})
-            let b_full (Box {:items [1 2]})
+            def b_empty (Box {:items []})
+            def b_full (Box {:items [1 2]})
             all
                 eq (map Empty.empty? (list [] [1] [2 3])) (list true false false)
                 eq (map Vec.empty? (list [] [1])) (list true false)
@@ -61,12 +61,12 @@ describe "core/vec"
 
     describe "Vec messages and immutability"
         test "count reports element count across empty, non-empty, and higher-order calls"
-            let orig [10 20 30]
-            let empty_vec []
-            let count_orig orig.count
-            let bare_count
+            def orig [10 20 30]
+            def empty_vec []
+            def count_orig orig.count
+            def bare_count
                 orig.count
-            let bare_bound_count
+            def bare_bound_count
                 count_orig
             all
                 eq (orig.count) 3
@@ -75,8 +75,8 @@ describe "core/vec"
                 eq bare_bound_count 3
                 eq (map Vec.count (list [1] [2 3] [])) (list 1 2 0)
         test "nth returns Some element in bounds and None when out of bounds or empty"
-            let orig [10 20 30]
-            let empty_vec []
+            def orig [10 20 30]
+            def empty_vec []
             all
                 eq (orig.nth 0) (Some 10)
                 eq (orig.nth 1) (Some 20)
@@ -86,19 +86,19 @@ describe "core/vec"
                 is_none (orig.nth (1.neg))
                 is_none (empty_vec.nth 0)
         test "conj appends to a new vector without mutating or aliasing the original"
-            let orig [10 20 30]
-            let pushed1 (orig.conj 40)
-            let pushed2 (orig.conj 99)
-            let conj_orig orig.conj
-            let pushed3 (conj_orig 50)
+            def orig [10 20 30]
+            def pushed1 (orig.conj 40)
+            def pushed2 (orig.conj 99)
+            def conj_orig orig.conj
+            def pushed3 (conj_orig 50)
             all
                 eq orig [10 20 30]
                 eq pushed1 [10 20 30 40]
                 eq pushed2 [10 20 30 99]
                 eq pushed3 [10 20 30 50]
         test "assoc returns Some updated copy without mutating original, and None out of bounds"
-            let orig [10 20 30]
-            let updated
+            def orig [10 20 30]
+            def updated
                 match (orig.assoc 1 200)
                     None
                         []
@@ -112,9 +112,9 @@ describe "core/vec"
                 is_none (orig.assoc (1.neg) 99)
                 is_none ([].assoc 0 1)
         test "first, rest, last, peek, and pop follow Clojure vector semantics"
-            let v [10 20 30]
-            let single [42]
-            let empty_vec []
+            def v [10 20 30]
+            def single [42]
+            def empty_vec []
             all
                 eq (v.first) (Some 10)
                 eq (single.first) (Some 42)
@@ -132,7 +132,7 @@ describe "core/vec"
                 is_none (empty_vec.pop)
                 eq v [10 20 30]
         test "concat, reverse, take, drop, subvec, and to_list"
-            let v [1 2 3 4]
+            def v [1 2 3 4]
             all
                 eq ([1 2].concat [3 4]) [1 2 3 4]
                 eq ([].concat [1 2]) [1 2]
@@ -157,10 +157,10 @@ describe "core/vec"
                 eq ([].to_list) '()
                 eq v [1 2 3 4]
         test "chains cleanly in -> pipelines and through type aliases"
-            let piped_count (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
-            let piped_empty (-> [1 2] (Vec.conj 3) Vec.empty?)
-            let xs (Ints [5 6])
-            let xs2 (Ints.conj xs 7)
+            def piped_count (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
+            def piped_empty (-> [1 2] (Vec.conj 3) Vec.empty?)
+            def xs (Ints [5 6])
+            def xs2 (Ints.conj xs 7)
             all
                 eq piped_count 4
                 is_false piped_empty
@@ -170,21 +170,21 @@ describe "core/vec"
         test "supports bidirectional anonymous fn inference in Vec.conj and Vec.assoc"
             anno id_int [Int] Int
             defn id_int [x] x
-            let fs (FnVec [])
-            let fs2 (fs.conj (fn [x] (+ x 1)))
-            let fs3
+            def fs (FnVec [])
+            def fs2 (fs.conj (fn [x] (+ x 1)))
+            def fs3
                 match (fs2.assoc 0 (fn [x] (+ x 10)))
                     None
                         fs2
                     (Some v)
                         v
-            let f1
+            def f1
                 match (fs2.nth 0)
                     None
                         id_int
                     (Some f)
                         f
-            let f2
+            def f2
                 match (fs3.nth 0)
                     None
                         id_int
@@ -202,20 +202,20 @@ describe "core/vec"
                         = r 0
                     None
                         false
-            let xs [1 2 3 4]
-            let piped
+            def xs [1 2 3 4]
+            def piped
                 -> [1 2 3 4 5]
                     .filter (fn [x] (x.> 1))
                     .map (fn [x] (x.* 10))
                     .reduce 0 +
-            let ch ((Chan Int) 4)
-            let each_res
+            def ch ((Chan Int) 4)
+            def each_res
                 [10 20 30].each
                     fn [x]
-                        let _ (ch.send x)
+                        ch.send x
                         Nil
-            let _ (ch.close)
-            let seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
+            ch.close
+            def seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
             all
                 eq (xs.map (fn [x] (x.* 2))) [2 4 6 8]
                 eq (xs.map ToStr.to_str) ["1" "2" "3" "4"]

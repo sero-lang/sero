@@ -13,7 +13,7 @@
 - **Methods live on types, not globals:** Use `xs.map f`, `xs.filter p`, `xs.reduce init f`, `a.- b`, `a.* b`, `a.< b`, `flag.not`, `",".join xs` (top-level `+` and `=` exist, while `-`, `*`, `<`, `map`, `filter`, `reduce` are type functions).
 - **Universal prelude:** `Option`, `Result`, `Ordering`, `Utf8Error`, `Eq` (`=`), `Ord` (`cmp`/`<`/`<=`/`>`/`>=`/`min`/`max`), `Hash` (`hash`), `ToStr` (`to_str`), `Empty` (`empty?`), `+`, `bytes`, `hash_combine`, `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try` are pre-imported in every `.sr` file and the REPL. Submodules (`core/io`, `core/os`, `core/fs`, `core/time`, `core/crypto`, `core/cli`, `core/cmd`, `core/conc`, `core/testing`, `core/parser`) must be imported explicitly.
 - **Exhaustive `match`:** `match` enforces compile-time exhaustiveness on `enum`, `Union`, `Bool`, `List`, and open types (open types require `_` or a lowercase binding).
-- **Immutable by default:** Bindings (`let`), `struct` updates, `Vec`, `List`, `Map`, `Str`, and `Bytes` never mutate in place.
+- **Immutable by default:** Bindings (`def`, `let`), `struct` updates, `Vec`, `List`, `Map`, `Str`, and `Bytes` never mutate in place.
 
 ## Start Here
 
@@ -24,7 +24,7 @@
 
 - [1. Syntax](docs/lang/01-syntax.md): Indentation, inline lists, `,` line continuation, `;` comments, `;;` doc comments.
 - [2. Values & Collections](docs/lang/02-literals-and-collections.md): Primitives, `Bytes`, `List`, `Vec`, `Struct`, and `format`.
-- [3. Bindings & Control Flow](docs/lang/03-variables-and-control-flow.md): `let`, `local`, `do`, `if`, `cond`, `and`/`or`, `->`/`->>`, `try`.
+- [3. Bindings & Control Flow](docs/lang/03-variables-and-control-flow.md): `def`, `let`, `do`, `if`, `cond`, `and`/`or`, `->`/`->>`, `try`.
 - [4. Functions & Protocols](docs/lang/04-functions-and-protocols.md): `anno`/`defn`, `fn`, `impl Type`, `protocol`/`impl`, generics & `where`, variadics.
 - [5. Type System](docs/lang/05-types.md): `enum`, `Option`/`Result`, nominal `type` & `unwrap`, `alias`, recursive unions, `Expr`.
 - [6. Structs](docs/lang/06-structs.md): Nominal `struct` vs `{...}`, `:key` get/set, zero-values, `unwrap`, `derive [Eq ToStr]`.

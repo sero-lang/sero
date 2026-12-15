@@ -22,7 +22,7 @@ All values in Sero are **immutable**. Operations on collections, strings, bytes,
 Strings are UTF-8; indexing and `.count` operate on **Unicode runes**. Use `format` for compile-time-checked `{}` interpolation (every argument must implement `ToStr`; escape literal braces with `{{` / `}}`).
 
 ```clojure
-let s "café"
+def s "café"
 s.count                      ; => 4 (runes)
 "--dry-run".starts_with? "--" ; => true
 "a=1=2".split_once "="       ; => (Some [ "a" "1=2" ])
@@ -37,7 +37,7 @@ format "user={} count={} {{raw}}" "alice" 3 ; => "user=alice count=3 {raw}"
 `Bytes` is an immutable, zero-copy-sliceable byte sequence (used for binary data and `core/cmd` stdio). Convert to/from `Str` explicitly with `.to_bytes`, `.to_utf8`, or `.to_utf8_lossy`.
 
 ```clojure
-let b ("hello".to_bytes)
+def b ("hello".to_bytes)
 b.count                      ; => 5
 b.nth 0                      ; => (Some 104)
 b.slice 1 4                  ; => (Some <"ell">)
@@ -51,7 +51,7 @@ bytes [72 105]               ; => (Ok <"Hi">) — errors on values outside 0..25
 Vectors (`[...]`) are immutable, O(1)-indexed sequences. `.conj` **appends** to the end; `.peek` / `.pop` operate on the end.
 
 ```clojure
-let v [10 20 30]
+def v [10 20 30]
 v.count                      ; => 3
 v.empty?                     ; => false
 v.nth 1                      ; => (Some 20)
@@ -69,7 +69,7 @@ v.to_list                    ; => ( 10 20 30 )
 Lists are immutable sequential collections used for head/tail recursion and Lisp ASTs. `.conj` **prepends** to the front; `.peek` / `.pop` operate on the front.
 
 ```clojure
-let xs (list 10 20 30)
+def xs (list 10 20 30)
 xs.count                     ; => 3
 xs.first                     ; => (Some 10)
 xs.rest                      ; => ( 20 30 )
@@ -85,9 +85,9 @@ xs.to_vec                    ; => [ 10 20 30 ]
 Maps (`(Map K V)`) are immutable hash-bucketed key/value collections requiring `Hash K` (which implies `Eq K`). Construct them with `Map.empty`, `((Map K V).empty)`, or `Map.from`:
 
 ```clojure
-let m (Map.from [["a" 1] ["b" 2]])
-let m2 (m.assoc "c" 3)
-let m3 (m2.dissoc "a")
+def m (Map.from [["a" 1] ["b" 2]])
+def m2 (m.assoc "c" 3)
+def m3 (m2.dissoc "a")
 [ (m.count) (m2.get "c") (m3.has? "a") ] ; => [ 2 (Some 3) false ]
 ```
 

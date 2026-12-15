@@ -14,13 +14,13 @@
 defmacro scope [..body]
     match body
         (list [s] {:timeout_ms ms} ..exprs)
-            `(~with_scope_timeout ~ms (fn [~s] (local [__scope ~s] ~..exprs)))
+            `(~with_scope_timeout ~ms (fn [~s] (let [__scope ~s] ~..exprs)))
         (list {:timeout_ms ms} [s] ..exprs)
-            `(~with_scope_timeout ~ms (fn [~s] (local [__scope ~s] ~..exprs)))
+            `(~with_scope_timeout ~ms (fn [~s] (let [__scope ~s] ~..exprs)))
         (list {:timeout_ms ms} ..exprs)
             `(~with_scope_timeout ~ms (fn [__scope] ~..exprs))
         (list [s] ..exprs)
-            `(~with_scope (fn [~s] (local [__scope ~s] ~..exprs)))
+            `(~with_scope (fn [~s] (let [__scope ~s] ~..exprs)))
         _
             `(~with_scope (fn [__scope] ~..body))
 
@@ -61,5 +61,5 @@ defmacro select [..clauses]
             (list other ..rest)
                 (lower_clauses rest).conj other
 
-    let lowered (lower_clauses clauses)
+    def lowered (lower_clauses clauses)
     `(~select_run ~..lowered)

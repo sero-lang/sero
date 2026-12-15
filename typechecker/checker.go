@@ -133,13 +133,13 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (retType ast.TypeAsserter, 
 			return c.checkImport(first, rest, env)
 		case "do":
 			return c.checkDo(rest, env)
+		case "def":
+			return c.checkDef(first, rest, env)
 		case "let":
-			return c.checkLet(first, rest, env)
-		case "local":
 			if err := rejectPendingDoc(env); err != nil {
 				return nil, err
 			}
-			return c.checkLocal(first, rest, env)
+			return c.checkLet(first, rest, env)
 		case ".":
 			if err := rejectPendingDoc(env); err != nil {
 				return nil, err

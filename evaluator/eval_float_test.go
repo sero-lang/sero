@@ -11,13 +11,13 @@ func TestFloatAndNegativeLiterals(t *testing.T) {
 	t.Run("negative int and float arithmetic, rounding, NaN, Inf, conversions, Eq, ToStr, match", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-let a -5
-let b 3.14
-let c -0.5
-let d 1e-2
-let pos_inf (1.0./ 0.0)
-let neg_inf (-1.0./ 0.0)
-let nan_val (0.0./ 0.0)
+def a -5
+def b 3.14
+def c -0.5
+def d 1e-2
+def pos_inf (1.0./ 0.0)
+def neg_inf (-1.0./ 0.0)
+def nan_val (0.0./ 0.0)
 
 anno classify_float [Float] Str
 defn classify_float [x]
@@ -37,7 +37,7 @@ defn to_expr [e]
         _
             "no"
 
-let expr_match (to_expr '3.5)
+def expr_match (to_expr '3.5)
 
 "|".join [
     ((a.+ 8).to_str)

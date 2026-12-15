@@ -23,7 +23,7 @@ defn describe_shape [s]
         (Rect w h)
             format "rect({}x{})" w h
 
-let shapes [Point (Circle 5) (Rect 3 4)]
+def shapes [Point (Circle 5) (Rect 3 4)]
 -> shapes
     .map describe_shape
     .each println
@@ -65,7 +65,7 @@ See [Getting Started](docs/getting-started.md) for standalone builds, cross-comp
 |---|---|
 | [1. Syntax](docs/lang/01-syntax.md) | 4-space indentation, inline lists, `,` continuation, `;` comments, `;;` doc comments |
 | [2. Values & Collections](docs/lang/02-literals-and-collections.md) | `Int`, `Float`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `List`, `Vec`, `Map`, `Struct`, `format` |
-| [3. Bindings & Control Flow](docs/lang/03-variables-and-control-flow.md) | `let`, `local`, `do`, strict `Bool` `if`, `cond`, `and`/`or`, `->`/`->>`, `try` |
+| [3. Bindings & Control Flow](docs/lang/03-variables-and-control-flow.md) | `def`, `let`, `do`, strict `Bool` `if`, `cond`, `and`/`or`, `->`/`->>`, `try` |
 | [4. Functions & Protocols](docs/lang/04-functions-and-protocols.md) | `anno`/`defn`, `fn` closures, `impl Type`, `protocol`/`impl`, generics & `where`, variadics |
 | [5. Type System](docs/lang/05-types.md) | `enum`, `Option`/`Result`, nominal `type` & `unwrap`, `alias`, recursive unions, `Expr` |
 | [6. Structs](docs/lang/06-structs.md) | Nominal `struct` vs `{...}`, `:key` get/set, zero-value defaults, `unwrap`, `derive` |

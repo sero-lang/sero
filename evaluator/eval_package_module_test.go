@@ -37,11 +37,11 @@ func TestPackageScopedModulesAliasesAndVisibility(t *testing.T) {
 		// Two distinct helper packages that pkgA and pkgB will both alias as `helper`.
 		dep1Dir := filepath.Join(ws, "dep1")
 		writeFileIn(t, filepath.Join(dep1Dir, pkgmgr.ManifestFile), "package \"github.com/org/dep1\"\n")
-		writeFileIn(t, filepath.Join(dep1Dir, "h.sr"), "let tag \"from-dep1\"\n")
+		writeFileIn(t, filepath.Join(dep1Dir, "h.sr"), "def tag \"from-dep1\"\n")
 
 		dep2Dir := filepath.Join(ws, "dep2")
 		writeFileIn(t, filepath.Join(dep2Dir, pkgmgr.ManifestFile), "package \"github.com/org/dep2\"\n")
-		writeFileIn(t, filepath.Join(dep2Dir, "h.sr"), "let tag \"from-dep2\"\n")
+		writeFileIn(t, filepath.Join(dep2Dir, "h.sr"), "def tag \"from-dep2\"\n")
 
 		// pkgA imports shared as `s1` and dep1 as `helper`, plus uses its own internal/ module.
 		pkgADir := filepath.Join(ws, "pkgA")
@@ -50,7 +50,7 @@ deps
     s1     {:path "../shared"}
     helper {:path "../dep1"}
 `)
-		writeFileIn(t, filepath.Join(pkgADir, "internal", "secret", "s.sr"), "let secret_prefix \"sec:\"\n")
+		writeFileIn(t, filepath.Join(pkgADir, "internal", "secret", "s.sr"), "def secret_prefix \"sec:\"\n")
 		writeFileIn(t, filepath.Join(pkgADir, "api.sr"), `import s1
 import helper
 import internal/secret
@@ -93,7 +93,7 @@ deps
 import a
 import b
 
-let tok (a/make_token)
+def tok (a/make_token)
 b/read_token tok
 `)
 				require.NoError(t, err)
@@ -144,11 +144,11 @@ read (maker/mk 99)
 	t.Run("relative import escaping remote package root is rejected", func(t *testing.T) {
 		ws := t.TempDir()
 		escapeDir := filepath.Join(ws, "host_secret")
-		writeFileIn(t, filepath.Join(escapeDir, "s.sr"), "let leaked \"nope\"\n")
+		writeFileIn(t, filepath.Join(escapeDir, "s.sr"), "def leaked \"nope\"\n")
 
 		remoteDir := filepath.Join(ws, "cached_remote")
 		writeFileIn(t, filepath.Join(remoteDir, pkgmgr.ManifestFile), "package \"github.com/evil/lib\"\n")
-		writeFileIn(t, filepath.Join(remoteDir, "bad.sr"), "import \"../host_secret\"\nlet x host_secret/leaked\n")
+		writeFileIn(t, filepath.Join(remoteDir, "bad.sr"), "import \"../host_secret\"\ndef x host_secret/leaked\n")
 
 		appDir := filepath.Join(ws, "app")
 		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "package \"my_app\"\n")
@@ -196,8 +196,8 @@ read (maker/mk 99)
 	t.Run("module import cycles are detected cleanly without deadlocking", func(t *testing.T) {
 		tmp := t.TempDir()
 		writeFileIn(t, filepath.Join(tmp, "mod_a", "a.sr"), "import mod_b\nlet a 1\n")
-		writeFileIn(t, filepath.Join(tmp, "mod_b", "b.sr"), "import mod_a\nlet b 2\n")
-		writeFileIn(t, filepath.Join(tmp, "mod_self", "s.sr"), "import mod_self\nlet s 3\n")
+		writeFileIn(t, filepath.Join(tmp, "mod_b", "b.sr"), "import mod_a\ndef b 2\n")
+		writeFileIn(t, filepath.Join(tmp, "mod_self", "s.sr"), "import mod_self\ndef s 3\n")
 
 		WithIsolatedModules(func() {
 			WithProcessContext(ProcessContext{ScriptDir: tmp}, func() {

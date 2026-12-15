@@ -11,7 +11,7 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./typechecker`).
 - **Builtins in standalone tests:** `evaluator.LoadBuiltins` flows into `FromEnv` automatically, but standalone typechecker tests build their env in `newTestTypeEnv()` (`checker_test.go`) — register new builtins there if typechecker tests call them.
 
 ## Test map
-- `checker_test.go` — core forms, calls, `anno`/`defn`, `if`, `let`, `match`, `newTestTypeEnv`, `checkCode`
+- `checker_test.go` — core forms, calls, `anno`/`defn`, `if`, `def`, `match`, `newTestTypeEnv`, `checkCode`
 - `alias_nominal_test.go` — `struct`, `type`, `alias`, `unwrap`, nominal isolation, recursive aliases
 - `closure_test.go` — `fn` bidirectional inference & lexical capture
 - `generics_test.go` — rank-1 generics, unification, `where` constraints

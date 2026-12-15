@@ -130,12 +130,12 @@ deps
 import a
 import b
 
-let ua1 (a/User {:id 7})
-let ua2 (a/User {:id 7})
-let ub1 (b/User {:name "ada"})
-let ub2 (b/User {:name "ada"})
-let sa a/Ready
-let sb b/Ready
+def ua1 (a/User {:id 7})
+def ua2 (a/User {:id 7})
+def ub1 (b/User {:name "ada"})
+def ub2 (b/User {:name "ada"})
+def sa a/Ready
+def sb b/Ready
 
 [(= ua1 ua2) (= ub1 ub2) (ua1.to_str) (ub1.to_str) (ua1.render) (ub1.render) (= sa a/Ready) (= sb b/Ready) (sa.to_str) (sb.to_str) (a/Tag.tag 9) (b/Tag.tag "ok")]
 `)
@@ -200,8 +200,8 @@ impl LocalLabel lib/Item
     defn label [it]
         "item:".concat ((it :n).to_str)
 
-let acc (models/Account {:id 42})
-let it (lib/Item {:n 9})
+def acc (models/Account {:id 42})
+def it (lib/Item {:n 9})
 [(acc.fmt) (it.label)]
 `)
 				require.NoError(t, err)

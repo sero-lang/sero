@@ -55,14 +55,14 @@ describe "Ord, Ordering, Hash, Vec.sort, & derive [Hash Ord]"
             eq (clamp "m" "a" "z") "m"
 
     test "derive [Eq Hash Ord ToStr] on type, struct, enum, and generic struct"
-        let u1 (UserId 1)
-        let u2 (UserId 2)
-        let p1 (Point {:x 1 :y 9})
-        let p2 (Point {:x 2 :y 1})
-        let p3 (Point {:x 2 :y 5})
-        let t1 (Tagged {:tag "a" :val 10})
-        let t2 (Tagged {:tag "a" :val 20})
-        let prios [(High 2 "b") Low (Medium 5) (High 2 "a") (Medium 1) (High 1 "z")]
+        def u1 (UserId 1)
+        def u2 (UserId 2)
+        def p1 (Point {:x 1 :y 9})
+        def p2 (Point {:x 2 :y 1})
+        def p3 (Point {:x 2 :y 5})
+        def t1 (Tagged {:tag "a" :val 10})
+        def t2 (Tagged {:tag "a" :val 20})
+        def prios [(High 2 "b") Low (Medium 5) (High 2 "a") (Medium 1) (High 1 "z")]
         all
             ok (u1.< u2)
             eq (u1.max u2) u2
@@ -79,11 +79,11 @@ describe "Ord, Ordering, Hash, Vec.sort, & derive [Hash Ord]"
             neq ((Medium 5).hash) ((Medium 6).hash)
 
     test "Vec.sort and Vec.sort_by are immutable and stable"
-        let orig [3 1 4 1 5 9 2]
-        let sorted (orig.sort)
-        let pairs [[2 "first"] [1 "a"] [2 "second"] [1 "b"]]
-        let by_key (pairs.sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2)))
-        let desc (orig.sort_by (fn [a b] (b.cmp a)))
+        def orig [3 1 4 1 5 9 2]
+        def sorted (orig.sort)
+        def pairs [[2 "first"] [1 "a"] [2 "second"] [1 "b"]]
+        def by_key (pairs.sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2)))
+        def desc (orig.sort_by (fn [a b] (b.cmp a)))
         all
             eq orig [3 1 4 1 5 9 2]
             eq sorted [1 1 2 3 4 5 9]
@@ -93,8 +93,8 @@ describe "Ord, Ordering, Hash, Vec.sort, & derive [Hash Ord]"
             eq ([].sort) []
 
     test "Hash consistency, order-sensitive hash_combine, and struct field-order independence"
-        let h1 (hash_combine (1.hash) (2.hash))
-        let h2 (hash_combine (2.hash) (1.hash))
+        def h1 (hash_combine (1.hash) (2.hash))
+        def h2 (hash_combine (2.hash) (1.hash))
         all
             eq ("hello".hash) ("hello".hash)
             eq ([1 2 3].hash) ([1 2 3].hash)

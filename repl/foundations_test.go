@@ -25,7 +25,7 @@ func TestREPLFoundations(t *testing.T) {
 	assert.Equal(t, "7 : Int\n", eval(`10.- 3`))
 	assert.Equal(t, "\"a\\nb\" : Str\n", eval(`"a\nb"`))
 	assert.Equal(t, ":dry_run : Keyword\n", eval(`-> "--dry-run" (.trim_prefix "--") (.replace "-" "_") Keyword`))
-	assert.Equal(t, "[1 2] : Vec\n", eval("let x 2\n`[1 ~x]"))
+	assert.Equal(t, "[1 2] : Vec\n", eval("def x 2\n`[1 ~x]"))
 	assert.Equal(t, "{:a 2} : Struct\n", eval("`{:a ~x}"))
 
 	assert.Equal(t, "<module core/os>\n", eval(`import core/os [exit]`))

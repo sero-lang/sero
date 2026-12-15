@@ -16,7 +16,7 @@ defn clamp [n lo hi]
         (n.> hi) hi
         else n
 
-let suite
+def suite
     describe "clamp"
         test "keeps in-range values"
             all

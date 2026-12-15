@@ -61,7 +61,7 @@ source → lexer → parser → (do ...) AST
 - **Core / stdlib minimalism & self-hosting:**
   - Define type/protocol functions in `sero` itself (`core/*.sr`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.sr` is `= (v.count) 0`).
   - Always ask *"do we need it right now?"* before adding a type function, function, or feature — removing it later is much harder than adding it later.
-- Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond ->]`. Top-level `let`, `defn`, `struct`, `type`, `alias`, `enum` (plus its variants), `protocol`, `defmacro` export automatically.
+- Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond ->]`. Top-level `def`, `defn`, `struct`, `type`, `alias`, `enum` (plus its variants), `protocol`, `defmacro` export automatically.
 
 ## Special forms
 Dispatched by head symbol in **three places that must stay in sync** (enforced by `evaluator/special_forms_test.go` against `ast.SpecialForms`):
@@ -69,7 +69,7 @@ Dispatched by head symbol in **three places that must stay in sync** (enforced b
 2. `typechecker/checker.go` `Check` (Phase 2)
 3. `evaluator/macro_expand.go` `macroExpandRec` (Phase 1: handled explicitly, or listed in `ast.MacroExpandPassThroughForms`)
 
-Current forms: `struct type enum alias unwrap anno protocol impl import do doc quote ` let local . fn defn if list defmacro match` (`where` appears only inside `impl` / `anno` / `protocol`).
+Current forms: `struct type enum alias unwrap anno protocol impl import do doc quote ` def let . fn defn if list defmacro match` (`where` appears only inside `impl` / `anno` / `protocol`).
 
 ## Change recipes
 **Add or change a special form**

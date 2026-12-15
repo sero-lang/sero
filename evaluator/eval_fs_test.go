@@ -30,15 +30,15 @@ func TestCoreFSReadAndExists(t *testing.T) {
 	missingPath := filepath.Join(tmpDir, "missing.txt")
 
 	code := `import core/fs [read_file exists?]
-let ok_exists (exists? "` + samplePath + `")
-let no_exists (exists? "` + missingPath + `")
-let content
+def ok_exists (exists? "` + samplePath + `")
+def no_exists (exists? "` + missingPath + `")
+def content
     match (read_file "` + samplePath + `")
         (Error e)
             e
         (Ok s)
             s
-let missing_err
+def missing_err
     match (read_file "` + missingPath + `")
         (Error _)
             true

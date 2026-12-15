@@ -3,12 +3,12 @@ import core/testing [describe test all eq neq ok is_false is_none]
 
 describe "Float primitive & negative numeric literals"
     test "negative Int and Float literals, scientific notation, and arithmetic"
-        let a -5
-        let b -1,000
-        let f1 3.14
-        let f2 -0.5
-        let f3 1e-2
-        let f4 -2.5E+2
+        def a -5
+        def b -1,000
+        def f1 3.14
+        def f2 -0.5
+        def f3 1e-2
+        def f4 -2.5E+2
         all
             eq a (0.- 5)
             eq b (0.- 1000)
@@ -28,9 +28,9 @@ describe "Float primitive & negative numeric literals"
             eq (-2.5.round) -3.0
 
     test "IEEE 754 division, NaN/Inf predicates, safe to_int, and Str.parse_float"
-        let pos_inf (1.0./ 0.0)
-        let neg_inf (-1.0./ 0.0)
-        let nan_val (0.0./ 0.0)
+        def pos_inf (1.0./ 0.0)
+        def neg_inf (-1.0./ 0.0)
+        def nan_val (0.0./ 0.0)
         all
             ok (pos_inf.inf?)
             ok (neg_inf.inf?)
@@ -58,11 +58,11 @@ describe "Float primitive & negative numeric literals"
             is_none ("abc".parse_float)
 
     test "Go-style total Ord on Float handles NaN, +/-Inf, and Vec.sort safely"
-        let pos_inf (1.0./ 0.0)
-        let neg_inf (-1.0./ 0.0)
-        let nan_val (0.0./ 0.0)
-        let sorted ([3.5 pos_inf -1.0 nan_val neg_inf 0.0].sort)
-        let first_is_nan
+        def pos_inf (1.0./ 0.0)
+        def neg_inf (-1.0./ 0.0)
+        def nan_val (0.0./ 0.0)
+        def sorted ([3.5 pos_inf -1.0 nan_val neg_inf 0.0].sort)
+        def first_is_nan
             match (sorted.first)
                 (Some f)
                     f.nan?

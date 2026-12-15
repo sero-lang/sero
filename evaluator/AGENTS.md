@@ -13,7 +13,7 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./evaluator`).
 
 ## Test helpers & test map
 - Helpers in `test_helpers_test.go`: `mustLoadBuiltins(t, env)` (no core; includes prelude `Option`/`Result` and `Nil`) or `setupTestEnv(t)` (loads `core`: `cond`, `Empty` + `Empty` impls).
-- `eval_test.go` — core forms, literals, `quote`, quasiquote, `if`, `let`, `do`, builtins
+- `eval_test.go` — core forms, literals, `quote`, quasiquote, `if`, `def`, `do`, builtins
 - `eval_anno_test.go` — `anno`, `defn`, signatures
 - `eval_closure_test.go` — `fn`, lexical closures
 - `eval_generics_test.go` — rank-1 generics & `where`

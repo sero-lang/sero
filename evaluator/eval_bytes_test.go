@@ -34,10 +34,10 @@ anno render [a] Str (where (ToStr a))
 defn render [x]
     x.to_str
 
-let b ("hi".to_bytes)
-let empty ("".to_bytes)
-let p1 (Packet {:id 1 :payload b})
-let p2 (Packet {:id 1 :payload ("hi".to_bytes)})
+def b ("hi".to_bytes)
+def empty ("".to_bytes)
+def p1 (Packet {:id 1 :payload b})
+def p2 (Packet {:id 1 :payload ("hi".to_bytes)})
 [
     (b.count)
     (b.nth 0)
@@ -58,18 +58,18 @@ let p2 (Packet {:id 1 :payload ("hi".to_bytes)})
 
 	t.Run("bytes constructor validation, slice, concat, index_of, to_utf8, to_utf8_lossy", func(t *testing.T) {
 		code := `
-let raw_ok (bytes [104 101 108 108 111])
-let raw_neg (bytes [1 (1.neg) 2])
-let raw_big (bytes [256])
-let invalid_utf8 ((bytes [97 98 255 99]).unwrap_or ("".to_bytes))
-let utf8_err_msg
+def raw_ok (bytes [104 101 108 108 111])
+def raw_neg (bytes [1 (1.neg) 2])
+def raw_big (bytes [256])
+def invalid_utf8 ((bytes [97 98 255 99]).unwrap_or ("".to_bytes))
+def utf8_err_msg
     match (invalid_utf8.to_utf8)
         (Ok s)
             s
         (Error e)
             "@".join [(e.message) ((e :offset).to_str)]
-let valid_b (raw_ok.unwrap_or ("".to_bytes))
-let sliced ((valid_b.slice 1 4).unwrap_or ("".to_bytes))
+def valid_b (raw_ok.unwrap_or ("".to_bytes))
+def sliced ((valid_b.slice 1 4).unwrap_or ("".to_bytes))
 [
     (raw_ok.ok?)
     (raw_neg.error?)

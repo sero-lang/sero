@@ -26,40 +26,40 @@ import core/conc [
     settle all_or_errors first_ok race timeout retry pmap
 ]
 
-let cleaned ((Chan Str) 4)
+def cleaned ((Chan Str) 4)
 
-let dash
+def dash
     scope
-        let a (spawn (do (sleep 5) (Ok 10)))
-        let b (spawn (do (sleep 5) (Ok 32)))
-        let opt (try_spawn (Error "non-fatal"))
-        let fallback ((opt.await).unwrap_or 0)
+        def a (spawn (do (sleep 5) (Ok 10)))
+        def b (spawn (do (sleep 5) (Ok 32)))
+        def opt (try_spawn (Error "non-fatal"))
+        def fallback ((opt.await).unwrap_or 0)
         Ok (+ (+ (a.await) (b.await)) fallback)
 
-let timed
+def timed
     scope {:timeout_ms 25}
-        let _
+        def _
             spawn
-                ensure (do (let _ (cleaned.send "cleaned")) Nil)
+                ensure (do (def _ (cleaned.send "cleaned")) Nil)
                     sleep 5000
                     Ok 1
         sleep 5000
         Ok 0
 
-let slow_fn
+def slow_fn
     fn []
-        ensure (do (let _ (cleaned.send "loser")) Nil)
+        ensure (do (def _ (cleaned.send "loser")) Nil)
             sleep 5000
             Ok "slow"
 
-let fast_fn
+def fast_fn
     fn []
         sleep 5
         Ok "fast"
 
-let won (first_ok [slow_fn (fn [] (Error "err")) fast_fn])
+def won (first_ok [slow_fn (fn [] (Error "err")) fast_fn])
 
-let mapped
+def mapped
     pmap 3 [1 2 3 4 5]
         fn [x]
             sleep 3
@@ -67,16 +67,16 @@ let mapped
                 Error "never"
                 Ok (+ x 10)
 
-let settled
+def settled
     settle [
         (fn [] (Ok 1))
         (fn [] (Error "bad"))
         (fn [] (Ok 3))
     ]
 
-let ch ((Chan Int) 1)
-let _ (ch.send 7)
-let sel
+def ch ((Chan Int) 1)
+def _ (ch.send 7)
+def sel
     select
         (recv ch v)
             v.unwrap_or 0
@@ -84,8 +84,8 @@ let sel
             0
 
 cleaned.close
-let c1 (cleaned.recv)
-let c2 (cleaned.recv)
+def c1 (cleaned.recv)
+def c2 (cleaned.recv)
 
 [dash timed won mapped settled sel (c1.some?) (c2.some?)]
 `
@@ -103,16 +103,16 @@ let c2 (cleaned.recv)
 			code := `
 import core/conc c
 
-let mapped
+def mapped
     c/pmap 2 [2 4 6]
         fn [x]
             if (= x 0)
                 Error "zero"
                 Ok (+ x 1)
 
-let timed (c/timeout 20 (fn [] (do (c/sleep 5000) (Ok 1))))
-let ch ((c/Chan Int) 1)
-let _ (ch.send 9)
+def timed (c/timeout 20 (fn [] (do (c/sleep 5000) (Ok 1))))
+def ch ((c/Chan Int) 1)
+def _ (ch.send 9)
 [mapped timed (ch.recv)]
 `
 			val, err := evalTestCode(t, env, nil, code)

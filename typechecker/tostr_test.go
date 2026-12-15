@@ -24,7 +24,7 @@ func TestBuiltinToStrStaticTypesAndSelectors(t *testing.T) {
 			{name: "Int.to_str", code: `Int.to_str`, want: "(Fn [Int] Str)"},
 			{name: "Str.to_str", code: `Str.to_str`, want: "(Fn [Str] Str)"},
 			{name: "Bool.to_str", code: `Bool.to_str`, want: "(Fn [Bool] Str)"},
-			{name: "Nil.to_str", code: `let f Nil.to_str`, want: "(Fn [] Str)"},
+			{name: "Nil.to_str", code: `def f Nil.to_str`, want: "(Fn [] Str)"},
 			{name: "Symbol.to_str", code: `Symbol.to_str`, want: "(Fn [Symbol] Str)"},
 			{name: "Keyword.to_str", code: `Keyword.to_str`, want: "(Fn [Keyword] Str)"},
 			{name: "List.to_str", code: `List.to_str`, want: "(Fn [(List a)] Str where (ToStr a))"},
@@ -33,11 +33,11 @@ func TestBuiltinToStrStaticTypesAndSelectors(t *testing.T) {
 			{name: "Expr.to_str", code: `Expr.to_str`, want: "(Fn [Expr] Str)"},
 			{name: "Option.to_str", code: `Option.to_str`, want: "(Fn [(Option a)] Str where (ToStr a))"},
 			{name: "Result.to_str", code: `Result.to_str`, want: "(Fn [(Result t e)] Str where (ToStr t) (ToStr e))"},
-			{name: "bound 1.to_str", code: `let f 1.to_str`, want: "(Fn [] Str)"},
-			{name: "bound str.to_str", code: `let f "hi".to_str`, want: "(Fn [] Str)"},
-			{name: "bound list.to_str", code: `let f (list 1 2).to_str`, want: "(Fn [] Str)"},
-			{name: "bound vec.to_str", code: `let f [1 2].to_str`, want: "(Fn [] Str)"},
-			{name: "bound struct.to_str", code: `let f {:x 1 :y "a"}.to_str`, want: "(Fn [] Str)"},
+			{name: "bound 1.to_str", code: `def f 1.to_str`, want: "(Fn [] Str)"},
+			{name: "bound str.to_str", code: `def f "hi".to_str`, want: "(Fn [] Str)"},
+			{name: "bound list.to_str", code: `def f (list 1 2).to_str`, want: "(Fn [] Str)"},
+			{name: "bound vec.to_str", code: `def f [1 2].to_str`, want: "(Fn [] Str)"},
+			{name: "bound struct.to_str", code: `def f {:x 1 :y "a"}.to_str`, want: "(Fn [] Str)"},
 			{name: "call 1.to_str", code: `1.to_str`, want: "Str"},
 			{name: "call empty list to_str", code: `('().to_str)`, want: "Str"},
 			{name: "call empty vec to_str", code: `([].to_str)`, want: "Str"},
@@ -87,14 +87,14 @@ anno map_show [(Vec Int)] (Vec Str)
 defn map_show [xs]
     xs.map ToStr.to_str
 
-let r1 (render 42)
-let r2 (render (list 1 2))
-let r3 (render [true false])
-let r4 (render {:a 1 :b "hi"})
-let r5 (render (Some "ok"))
-let r6 (render (Ok 1))
-let r7 (render_existential 99)
-let r8 (map_show [1 2 3])
+def r1 (render 42)
+def r2 (render (list 1 2))
+def r3 (render [true false])
+def r4 (render {:a 1 :b "hi"})
+def r5 (render (Some "ok"))
+def r6 (render (Ok 1))
+def r7 (render_existential 99)
+def r8 (map_show [1 2 3])
 r1
 `
 		got, err := checkToStrCode(t, code)
@@ -115,12 +115,12 @@ impl ToStr (Box a)
     defn to_str [b]
         (b :val).to_str
 
-let u (User {:name "alice" :age 30})
-let s1 (u.to_str)
-let s2 ((Box {:val u}).to_str)
-let s3 ({:user u :n 1}.to_str)
-let s4 ((list u).to_str)
-let s5 ((Some u).to_str)
+def u (User {:name "alice" :age 30})
+def s1 (u.to_str)
+def s2 ((Box {:val u}).to_str)
+def s3 ({:user u :n 1}.to_str)
+def s4 ((list u).to_str)
+def s5 ((Some u).to_str)
 s1
 `
 		got, err := checkToStrCode(t, code)

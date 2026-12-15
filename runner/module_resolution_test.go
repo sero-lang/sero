@@ -27,7 +27,7 @@ defn greet [name]
     "hello ".concat name
 `), 0o644))
 
-	require.NoError(t, os.WriteFile(filepath.Join(localModDir, "local.sr"), []byte(`let target "world"
+	require.NoError(t, os.WriteFile(filepath.Join(localModDir, "local.sr"), []byte(`def target "world"
 `), 0o644))
 
 	scriptPath := filepath.Join(pkgDir, "mytool")

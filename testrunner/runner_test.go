@@ -297,13 +297,13 @@ describe "cli"
 func TestRunFileLoadsPackageDevDepsAndRelativeImports(t *testing.T) {
 	ws := t.TempDir()
 	_ = writeTempTestFile(t, ws, "mocklib/pkg.xdn", "package \"github.com/org/mocklib\"\n")
-	_ = writeTempTestFile(t, ws, "mocklib/mock.sr", "let stub_val 77\n")
+	_ = writeTempTestFile(t, ws, "mocklib/mock.sr", "def stub_val 77\n")
 
 	_ = writeTempTestFile(t, ws, "app/pkg.xdn", `package "github.com/alice/app"
 dev_deps
     mock {:path "../mocklib"}
 `)
-	_ = writeTempTestFile(t, ws, "app/sub/helper/h.sr", "let bonus 3\n")
+	_ = writeTempTestFile(t, ws, "app/sub/helper/h.sr", "def bonus 3\n")
 	testPath := writeTempTestFile(t, ws, "app/sub/app_test.sr", `
 import core/testing [describe test eq]
 import mock

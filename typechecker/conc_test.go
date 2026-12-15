@@ -234,11 +234,11 @@ Worker {}
 
 	t.Run("ChannelClosed and TimeoutError support built-in Eq", func(t *testing.T) {
 		got, err := checkConcCode(t, `
-let c1 (= ChannelClosed ChannelClosed)
+def c1 (= ChannelClosed ChannelClosed)
 anno mk_te [Bool] (TimeoutError Str)
 defn mk_te [b]
     if b TimedOut (Failed "oops")
-let c2 (= (mk_te true) (mk_te false))
+def c2 (= (mk_te true) (mk_te false))
 [c1 c2]
 `)
 		require.NoError(t, err)
@@ -259,13 +259,13 @@ anno accept_chan [(Chan Int)] (Option Int)
 defn accept_chan [ch]
     ch.recv
 
-let q1 ((Chan Str) 10)
-let q2 (make_queue)
-let srv (Server {:jobs (chan 4)})
-let sent (q1.send "hello")
-let got_opt (q2.recv)
-let closed_nil (q1.close)
-let arg_inf (accept_chan (chan 0))
+def q1 ((Chan Str) 10)
+def q2 (make_queue)
+def srv (Server {:jobs (chan 4)})
+def sent (q1.send "hello")
+def got_opt (q2.recv)
+def closed_nil (q1.close)
+def arg_inf (accept_chan (chan 0))
 [q1 q2 (srv :jobs) sent got_opt closed_nil arg_inf]
 `)
 		require.NoError(t, err)
@@ -290,7 +290,7 @@ let arg_inf (accept_chan (chan 0))
 			},
 			{
 				name:    "wrong element type sent to channel",
-				code:    "let ch ((Chan Str) 1)\nch.send 42",
+				code:    "def ch ((Chan Str) 1)\nch.send 42",
 				wantErr: "Chan.send: argument 2: expected Str, got Int",
 			},
 			{
@@ -320,13 +320,13 @@ let arg_inf (accept_chan (chan 0))
 
 	t.Run("unbound inherent methods resolve on Scope, Task, and Chan", func(t *testing.T) {
 		got, err := checkConcCode(t, `
-let f_send Chan.send
-let f_recv Chan.recv
-let f_close Chan.close
-let f_spawn Scope.spawn
-let f_cancel Scope.cancel
-let f_await Task.await
-let ch ((Chan Int) 1)
+def f_send Chan.send
+def f_recv Chan.recv
+def f_close Chan.close
+def f_spawn Scope.spawn
+def f_cancel Scope.cancel
+def f_await Task.await
+def ch ((Chan Int) 1)
 [ (f_send ch 7) (f_recv ch) (f_close ch) ]
 `)
 		require.NoError(t, err)
@@ -353,8 +353,8 @@ anno load_dashboard [Int] (Result [Str Int] DashErr)
 defn load_dashboard [id]
     with_scope
         fn [s]
-            let u (s.spawn (fn [] ((fetch_user id).map_err UserFailed)))
-            let o (s.spawn (fn [] ((fetch_orders id).map_err OrdersFailed)))
+            def u (s.spawn (fn [] ((fetch_user id).map_err UserFailed)))
+            def o (s.spawn (fn [] ((fetch_orders id).map_err OrdersFailed)))
             Ok [(u.await) (o.await)]
 
 load_dashboard 7
@@ -373,7 +373,7 @@ anno timed [] (Result Int (TimeoutError Str))
 defn timed []
     with_scope_timeout 2000
         fn [s]
-            let t (s.spawn (fn [] (work)))
+            def t (s.spawn (fn [] (work)))
             Ok (t.await)
 
 timed
@@ -390,9 +390,9 @@ defn fetch [n]
 
 with_scope
     fn [s]
-        let __scope s
-        let t1 (__scope.spawn (fn [] (fetch 1)))
-        let t2 (__scope.spawn (fn [] (fetch 2)))
+        def __scope s
+        def t1 (__scope.spawn (fn [] (fetch 1)))
+        def t2 (__scope.spawn (fn [] (fetch 2)))
         Ok (+ (t1.await) (t2.await))
 `)
 		require.NoError(t, err)
@@ -405,7 +405,7 @@ anno fetch [Int] (Result Int Str)
 defn fetch [n]
     if (= n 0) (Error "zero") (Ok n)
 
-(with_scope (fn [__scope] (let t1 (__scope.spawn (fn [] (fetch 1)))) (Ok (t1.await))))
+(with_scope (fn [__scope] (def t1 (__scope.spawn (fn [] (fetch 1)))) (Ok (t1.await))))
 `)
 		require.NoError(t, err)
 		assert.Equal(t, "(Result Int Str)", ast.TypeName(got))
@@ -415,7 +415,7 @@ defn fetch [n]
 		gotPure, err := checkConcCode(t, `
 with_scope
     fn [s]
-        let t (s.spawn (fn [] (Ok (+ 1 2))))
+        def t (s.spawn (fn [] (Ok (+ 1 2))))
         Ok (t.await)
 `)
 		require.NoError(t, err)
@@ -428,7 +428,7 @@ defn risky []
 
 with_scope
     fn [s]
-        let t (s.spawn (fn [] (Ok (risky))))
+        def t (s.spawn (fn [] (Ok (risky))))
         Ok ((t.await).unwrap_or 0)
 `)
 		require.NoError(t, err)
@@ -437,7 +437,7 @@ with_scope
 		gotErrOnly, err := checkConcCode(t, `
 with_scope
     fn [s]
-        let _ (s.spawn (fn [] (Error "boom")))
+        def _ (s.spawn (fn [] (Error "boom")))
         Ok Nil
 `)
 		require.NoError(t, err)
@@ -452,8 +452,8 @@ defn start_worker [s]
 
 with_scope
     fn [s]
-        let t1 (start_worker s)
-        let t2 (s.spawn (fn [] (if true (Ok 20) (Error "bad"))))
+        def t1 (start_worker s)
+        def t2 (s.spawn (fn [] (if true (Ok 20) (Error "bad"))))
         Ok (+ (t1.await) (t2.await))
 `)
 		require.NoError(t, err)
@@ -464,11 +464,11 @@ with_scope
 		got, err := checkConcCode(t, `
 with_scope
     fn [outer]
-        let t_outer (outer.spawn (fn [] (if true (Ok 1) (Error "outer_err"))))
-        let inner_res
+        def t_outer (outer.spawn (fn [] (if true (Ok 1) (Error "outer_err"))))
+        def inner_res
             with_scope
                 fn [inner]
-                    let t_inner (inner.spawn (fn [] (if true (Ok 2) (Error 99))))
+                    def t_inner (inner.spawn (fn [] (if true (Ok 2) (Error 99))))
                     Ok (t_inner.await)
         Ok [(t_outer.await) inner_res]
 `)
@@ -487,8 +487,8 @@ with_scope
 				code: `
 with_scope
     fn [s]
-        let _ (s.spawn (fn [] (Error "str_err")))
-        let _ (s.spawn (fn [] (Error 42)))
+        def _ (s.spawn (fn [] (Error "str_err")))
+        def _ (s.spawn (fn [] (Error 42)))
         Ok Nil
 `,
 				wantErr: "expected Str, got Int",
@@ -502,8 +502,8 @@ defn start_worker [s]
 
 with_scope
     fn [s]
-        let _ (start_worker s)
-        let _ (s.spawn (fn [] (Error 42)))
+        def _ (start_worker s)
+        def _ (s.spawn (fn [] (Error 42)))
         Ok Nil
 `,
 				wantErr: "expected Str, got Int",
@@ -513,7 +513,7 @@ with_scope
 				code: `
 with_scope
     fn [s]
-        let _ (s.spawn (fn [] (Error "str_err")))
+        def _ (s.spawn (fn [] (Error "str_err")))
         Error 42
 `,
 				wantErr: "expected Str, got Int",
@@ -532,7 +532,7 @@ with_scope
 				code: `
 with_scope
     fn [s]
-        let _ (s.spawn (fn [] 42))
+        def _ (s.spawn (fn [] 42))
         Ok Nil
 `,
 				wantErr: "expected (Result",
@@ -551,10 +551,10 @@ with_scope
 func TestSelectAndWithFinallyTypechecking(t *testing.T) {
 	t.Run("on_recv, on_send, on_after, select_run, and with_finally infer cleanly", func(t *testing.T) {
 		got, err := checkConcCode(t, `
-let rx ((Chan Str) 1)
-let tx ((Chan Int) 1)
+def rx ((Chan Str) 1)
+def tx ((Chan Int) 1)
 
-let chosen
+def chosen
     select_run
         on_recv rx
             fn [opt]
@@ -572,7 +572,7 @@ let chosen
                         "tx-closed"
         on_after 100 (fn [] "timeout")
 
-let cleaned
+def cleaned
     with_finally (fn [] (tx.close)) (fn [] (+ 40 2))
 
 [chosen cleaned]
@@ -583,7 +583,7 @@ let cleaned
 
 	t.Run("with_finally rejects non-Nil cleanup thunk", func(t *testing.T) {
 		_, err := checkConcCode(t, `
-let tx ((Chan Int) 1)
+def tx ((Chan Int) 1)
 with_finally (fn [] (tx.send 0)) (fn [] 42)
 `)
 		require.Error(t, err)
@@ -592,7 +592,7 @@ with_finally (fn [] (tx.send 0)) (fn [] 42)
 
 	t.Run("select_run rejects mismatched branch return types", func(t *testing.T) {
 		_, err := checkConcCode(t, `
-let rx ((Chan Str) 1)
+def rx ((Chan Str) 1)
 select_run
     on_recv rx (fn [_] "str")
     on_after 10 (fn [] 42)

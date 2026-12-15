@@ -29,7 +29,7 @@
 //
 //	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/if/import/defn/anno/quote)
 //	doc_form.go          `doc` special form checking, pending-doc attachment/dangling rules, struct field doc guards
-//	destructure.go       let, local, irrefutable deep destructuring, struct match field resolution
+//	destructure.go       def, let, irrefutable deep destructuring, struct match field resolution
 //	call.go              function calls, argument checking, type & generic nominal construction
 //	env.go               TypeError, Binding, TypeEnv (scopes, annos, protocols, nominal tables, constraints)
 //	env_from_runtime.go  FromEnv / FromEnvDirect snapshot, BindingFromNode, runtime value type inference

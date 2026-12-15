@@ -169,7 +169,7 @@ test "remote git dependency works offline"
 			locked, found := lf.Find(canon)
 			require.True(t, found)
 			cachedDir := pkgmgr.CacheDirFor(filepath.Join(cacheDir, "pkg"), canon, locked.Version, locked.Rev)
-			require.NoError(t, os.WriteFile(filepath.Join(cachedDir, "greet.sr"), []byte("let corrupted true\n"), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(cachedDir, "greet.sr"), []byte("def corrupted true\n"), 0o644))
 
 			stdout.Reset()
 			stderr.Reset()

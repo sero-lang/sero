@@ -13,7 +13,7 @@ describe "core/str & built-in messages"
                 eq ("🚀!".count) 2
 
         test "prefix, suffix, includes?, blank?, trim, and replace"
-            let kw
+            def kw
                 -> "--dry-run"
                     .trim_prefix "--"
                     .replace "-" "_"
@@ -34,8 +34,8 @@ describe "core/str & built-in messages"
                 eq kw :dry_run
 
         test "split, split_once, split_lines, subs, case, and parse_int"
-            let pair ("--env=FOO=bar".split_once "=")
-            let missing ("--verbose".split_once "=")
+            def pair ("--env=FOO=bar".split_once "=")
+            def missing ("--verbose".split_once "=")
             all
                 eq ("a,b,c".split ",") ["a" "b" "c"]
                 eq pair (Some ["--env" "FOO=bar"])
@@ -59,7 +59,7 @@ describe "core/str & built-in messages"
                 is_none (" 42 ".parse_int)
 
         test "concat, index_of, join, and reverse"
-            let chained
+            def chained
                 -> "hello"
                     .concat " "
                     .concat "world"
@@ -93,7 +93,7 @@ describe "core/str & built-in messages"
 
     describe "Int & Bool messages"
         test "Int arithmetic and comparisons"
-            let n
+            def n
                 -> 10
                     .- 3
                     .+ 5
@@ -108,7 +108,7 @@ describe "core/str & built-in messages"
                 is_false (1.>= 2)
 
         test "Bool.not negates booleans and threads cleanly"
-            let res
+            def res
                 -> ("hello".empty?)
                     .not
             all

@@ -134,10 +134,10 @@ defmacro named_num [label first ..rest]
 				code := `
 import _tmp_macro_hygiene_mod [named_num]
 
-let wrap_pair "shadowed"
+def wrap_pair "shadowed"
 named_num "sum"
-    let a 20
-    let b 22
+    def a 20
+    def b 22
     + a b
 `
 				val, err := evalTestCode(t, env, nil, code)
@@ -168,13 +168,13 @@ func TestMacroFormAndSourceLoc(t *testing.T) {
 		mustLoadBuiltins(t, env)
 		code := `
 defmacro loc_str [x]
-    let fl (source_loc &form)
-    let xl (source_loc x)
+    def fl (source_loc &form)
+    def xl (source_loc x)
     ` + "`" + `("".join [((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str)) "|" ((. ~(xl :line) to_str)) ":" ((. ~(xl :col) to_str))])
 
-let a
+def a
     loc_str 42
-let b (loc_str (+ 1 2))
+def b (loc_str (+ 1 2))
 list a b
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -189,7 +189,7 @@ list a b
 import core [->]
 
 defmacro step_loc [x expected]
-    let fl (source_loc &form)
+    def fl (source_loc &form)
     ` + "`" + `("".join [((. ~x to_str)) "@" ((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str))])
 
 -> 10
@@ -219,7 +219,7 @@ custom 41
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 		code := `
-let loc (source_loc '(+ 1 2))
+def loc (source_loc '(+ 1 2))
 ":".join [((loc :line).to_str) ((loc :col).to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
