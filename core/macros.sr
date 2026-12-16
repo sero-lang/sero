@@ -15,6 +15,8 @@ defmacro cond [..body]
             `(if ~test (do ~..exprs) Nil)
         (list (list test ..exprs) ..rest)
             `(if ~test (do ~..exprs) (cond ~..rest))
+        _
+            __macro_error "cond: each clause must be a (test expr...) list"
 
 ;; Thread-first pipeline macro.
 ;; Inserts x as the first argument (or target for `.fn` / `:key` steps)
@@ -92,8 +94,9 @@ defmacro derive [protos def_form]
             (list p ..rest)
                 (map_constraints proto rest).conj `(~proto ~p)
 
-    def [kind name type_params variant_forms]
-        match def_form
+    anno parse_def_form [Expr] [Expr Expr (Vec Expr) (List Expr)]
+    defn parse_def_form [form]
+        match form
             (list k n (Vec params) ..rest)
                 [k n params rest]
             (list k n ..rest)
@@ -102,6 +105,8 @@ defmacro derive [protos def_form]
                 [k 'Invalid [] '()]
             _
                 ['invalid 'Invalid [] '()]
+
+    def [kind name type_params variant_forms] (parse_def_form def_form)
     def param_list (type_params.to_list)
     def target
         if (= (type_params.count) 0)
@@ -350,21 +355,25 @@ defmacro derive [protos def_form]
             else
                 __macro_error ("derive: unsupported protocol ".concat (proto.to_str))
 
-    anno collect_matching [Int Bool] (List Expr)
-    defn collect_matching [i want_eq]
-        match (protos.nth i)
-            None
-                '()
-            (Some proto)
-                let [rest (collect_matching (+ i 1) want_eq)
-                       is_eq (= proto 'Eq)]
-                    if (= is_eq want_eq)
-                        rest.conj (build_impl proto)
-                        rest
+    match protos
+        (Vec proto_vec)
+            anno collect_matching [Int Bool] (List Expr)
+            defn collect_matching [i want_eq]
+                match (proto_vec.nth i)
+                    None
+                        '()
+                    (Some proto)
+                        let [rest (collect_matching (+ i 1) want_eq)
+                               is_eq (= proto 'Eq)]
+                            if (= is_eq want_eq)
+                                rest.conj (build_impl proto)
+                                rest
 
-    ; Emit Eq first so `derive [Ord Eq]` / `derive [Hash Eq]` satisfy super-constraints cleanly.
-    def impls ((collect_matching 0 true).concat (collect_matching 0 false))
-    `(do ~def_form ~..impls)
+            ; Emit Eq first so `derive [Ord Eq]` / `derive [Hash Eq]` satisfy super-constraints cleanly.
+            def impls ((collect_matching 0 true).concat (collect_matching 0 false))
+            `(do ~def_form ~..impls)
+        _
+            __macro_error "derive: first argument must be a protocol vector [...]"
 
 ;; Compile-time string formatting macro.
 ;; Replaces `{}` placeholders with arguments converted via `ToStr.to_str`.

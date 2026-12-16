@@ -20,7 +20,7 @@ def map_ast `{:port ~x :label "web"}
 
 ## Defining Macros (`defmacro`)
 
-Macros expand **before** static type checking and runtime evaluation. They receive unevaluated AST arguments, build a new AST form (using classic `(...)` inside quasiquote templates), and the expanded output is then statically type-checked.
+Macros expand **before** static type checking and runtime evaluation. They receive unevaluated AST arguments (implicitly typed as `Expr`, with trailing `[..rest]` and `&form` typed as `(List Expr)`), must return an `Expr`, and their bodies are statically type-checked at definition time just like `defn`. Build output AST forms using classic `(...)` inside quasiquote templates; the expanded output is then statically type-checked as well.
 
 ```clojure
 defmacro unless [condition ..body]

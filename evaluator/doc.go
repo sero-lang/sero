@@ -39,7 +39,7 @@
 //	dispatch.go      applyFn (TCO trampoline) / applyBuiltIn / applyProtocolFn / applyCallable
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
-//	selector.go      dot selectors, type function impls, partial functions, ResolvedDots fast-path dispatch
+//	selector.go      type function impls, *ast.ResolvedRef / *ast.PartialExpr O(1) dispatch, partial functions
 //	builtin.go       LoadBuiltins: Eq Ord Hash ToStr = + hash_combine source_loc gensym bytes and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation

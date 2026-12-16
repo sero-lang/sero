@@ -365,10 +365,11 @@ func (c *Checker) fillDeferredFnArgs(sig *ast.FnType, argNodes []ast.Node, argTy
 		} else if isVariadic {
 			expected = varElem
 		}
-		checked, err := c.checkExprWithExpected(argNodes[i], expected, env)
+		loweredArg, checked, err := c.checkExprWithExpected(argNodes[i], expected, env)
 		if err != nil {
 			return nil, err
 		}
+		argNodes[i] = loweredArg
 		out[i] = checked
 	}
 	return out, nil

@@ -165,7 +165,8 @@ func checkConcCode(t *testing.T, code string) (ast.TypeAsserter, error) {
 	p := parser.NewParser(code)
 	p.Parse()
 	require.Empty(t, p.Errors, "parse errors for %s", code)
-	return New(nil).Check(p.Program, newConcTestTypeEnv())
+	_, typ, err := New(nil).Check(p.Program, newConcTestTypeEnv())
+	return typ, err
 }
 
 func TestConcurrencyBuiltinTypesAndVariance(t *testing.T) {

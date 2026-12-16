@@ -96,7 +96,7 @@ def explicit_val 1
 	require.Empty(t, p.Errors)
 
 	env := newTestTypeEnv()
-	_, err := New(nil).Check(p.Program, env)
+	_, _, err := New(nil).Check(p.Program, env)
 	require.NoError(t, err)
 
 	// Verify static metadata captured on type definitions
@@ -269,7 +269,7 @@ func TestDocErrors(t *testing.T) {
 			p := parser.NewParser(tc.code)
 			p.Parse()
 			require.Empty(t, p.Errors, "unexpected parse error for %s", tc.name)
-			_, err := New(nil).Check(p.Program, newTestTypeEnv())
+			_, _, err := New(nil).Check(p.Program, newTestTypeEnv())
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.wantError)
 		})
@@ -284,7 +284,7 @@ func TestDocAllowTrailingForREPL(t *testing.T) {
 	env := newTestTypeEnv()
 	checker := New(nil)
 	checker.AllowTrailingDoc = true
-	typ, err := checker.Check(p.Program, env)
+	_, typ, err := checker.Check(p.Program, env)
 	require.NoError(t, err)
 	assert.Equal(t, ast.ANilType, typ)
 	require.NotNil(t, env.PendingDoc())

@@ -5,8 +5,10 @@ import (
 	"github.com/sero-lang/sero/tokens"
 )
 
-// Checker is the static evaluator (Phase 2) for sero.
-// It maps expressions to static types without executing runtime side effects.
+// Checker is the static evaluator and AST lowerer (Phase 2) for sero.
+// It maps expressions to static types without executing runtime side effects
+// and lowers dot selectors and immutable module references into *ast.ResolvedRef
+// and *ast.PartialExpr nodes via single-pass copy-on-write.
 type Checker struct {
 	LoadModule       ModuleLoader
 	AllowTrailingDoc bool   // REPL sets true so standalone `;; ...` persists across prompts
@@ -15,23 +17,6 @@ type Checker struct {
 	nextVarID        int
 	checkDepth       int
 	ambientFrames    []ambientUnifyFrame
-	resolvedDots     *ast.DotResolutionTable
-}
-
-// ResolvedDots returns the Phase 2 static dot-selector resolution table recorded
-// during Check, or nil if no dot selectors were resolved.
-func (c *Checker) ResolvedDots() *ast.DotResolutionTable {
-	return c.resolvedDots
-}
-
-func (c *Checker) recordDot(dotForm *ast.List, res *ast.DotResolution) {
-	if dotForm == nil || res == nil {
-		return
-	}
-	if c.resolvedDots == nil {
-		c.resolvedDots = &ast.DotResolutionTable{}
-	}
-	c.resolvedDots.Set(dotForm, res)
 }
 
 func (c *Checker) freshVarID() int {
@@ -45,16 +30,17 @@ func New(loader ModuleLoader) *Checker {
 }
 
 // Check is the Phase 2 entry point: it statically validates node in env without
-// executing runtime side effects and returns its inferred TypeAsserter.
+// executing runtime side effects and returns the lowered AST node and its inferred TypeAsserter.
 // Special forms are dispatched by head symbol (keep in sync with
 // evaluator.evalRuntime and evaluator.macroExpandRec); all other lists delegate to checkCall.
-func (c *Checker) Check(node ast.Node, env *TypeEnv) (retType ast.TypeAsserter, retErr error) {
+func (c *Checker) Check(node ast.Node, env *TypeEnv) (lowered ast.Node, retType ast.TypeAsserter, retErr error) {
 	isTop := c.checkDepth == 0
 	c.checkDepth++
 	defer func() {
 		c.checkDepth--
 		if retErr == nil && isTop && !c.AllowTrailingDoc {
 			if err := checkNoDanglingDoc(env, ""); err != nil {
+				lowered = nil
 				retType = nil
 				retErr = err
 			}
@@ -62,22 +48,22 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (retType ast.TypeAsserter, 
 	}()
 
 	if node == nil {
-		return ast.ANilType, nil
+		return nil, ast.ANilType, nil
 	}
 
 	form, ok := node.(*ast.List)
 	if !ok {
 		if err := rejectPendingDoc(env); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		return c.checkAtom(node, env)
 	}
 
 	if len(form.Value) == 0 {
 		if err := rejectPendingDoc(env); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return ast.AEmptyListType, nil
+		return node, ast.AEmptyListType, nil
 	}
 
 	first := ast.Car(form)
@@ -85,191 +71,261 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (retType ast.TypeAsserter, 
 
 	if _, isQuote := first.(*ast.Quote); isQuote {
 		if err := rejectPendingDoc(env); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(rest.Value) == 0 {
-			return ast.ANilType, nil
+			return node, ast.ANilType, nil
 		}
-		return quotedNodeType(ast.Car(rest)), nil
+		return node, quotedNodeType(ast.Car(rest)), nil
 	}
 
 	if sym, isSym := first.(*ast.Symbol); isSym {
 		switch sym.TokenLiteral() {
 		case "doc":
-			return c.checkDoc(first, rest, env)
+			t, err := c.checkDoc(first, rest, env)
+			return node, t, err
 		case "struct":
-			return c.checkStruct(first, rest, env)
+			t, err := c.checkStruct(first, rest, env)
+			return node, t, err
 		case "type":
-			return c.checkType(first, rest, env)
+			t, err := c.checkType(first, rest, env)
+			return node, t, err
 		case "enum":
-			return c.checkEnum(first, rest, env)
+			t, err := c.checkEnum(first, rest, env)
+			return node, t, err
 		case "alias":
-			return c.checkAlias(first, rest, env)
+			t, err := c.checkAlias(first, rest, env)
+			return node, t, err
 		case "unwrap":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkUnwrap(first, rest, env)
+			return c.checkUnwrap(form, first, rest, env)
 		case "anno":
-			return c.checkAnno(first, rest, env)
+			t, err := c.checkAnno(first, rest, env)
+			return node, t, err
 		case "fn":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			return c.checkFn(form, first, rest, nil, nil, env)
 		case "defn":
-			return c.checkDefn(first, rest, env)
+			return c.checkDefn(form, first, rest, env)
 		case "protocol":
-			return c.checkProtocol(first, rest, env)
+			return c.checkProtocol(form, first, rest, env)
 		case "impl":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkImpl(first, rest, env)
+			return c.checkImpl(form, first, rest, env)
 		case "import":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkImport(first, rest, env)
+			t, err := c.checkImport(first, rest, env)
+			return node, t, err
 		case "do":
-			return c.checkDo(rest, env)
+			return c.checkDo(form, first, rest, env)
 		case "def":
-			return c.checkDef(first, rest, env)
+			return c.checkDef(form, first, rest, env)
 		case "let":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkLet(first, rest, env)
+			return c.checkLet(form, first, rest, env)
 		case ".":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			return c.checkDot(form, first, rest, env)
 		case "if":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkIf(first, rest, env)
+			return c.checkIf(form, first, rest, env)
 		case "match":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkMatch(first, rest, env)
+			return c.checkMatch(form, first, rest, env)
 		case "list":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return c.checkList(rest, env)
+			return c.checkList(form, first, rest, env)
 		case "quote":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if len(rest.Value) == 0 {
-				return ast.ANilType, nil
+				return node, ast.ANilType, nil
 			}
-			return quotedNodeType(ast.Car(rest)), nil
+			return node, quotedNodeType(ast.Car(rest)), nil
 		case "`":
 			if err := rejectPendingDoc(env); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if len(rest.Value) == 0 {
-				return ast.AListType, nil
+				return node, ast.AListType, nil
 			}
-			return c.checkSyntaxQuote(ast.Car(rest), env)
+			return c.checkSyntaxQuote(form, first, ast.Car(rest), env)
 		case "defmacro":
-			return c.checkDefMacro(first, rest, env)
+			return c.checkDefMacro(form, first, rest, env)
 		}
 	}
 	if err := rejectPendingDoc(env); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return c.checkCall(form, first, rest, env)
 }
 
-func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	switch n := node.(type) {
 	case *ast.Number:
-		return ast.AIntType, nil
+		return node, ast.AIntType, nil
 	case *ast.Float:
-		return ast.AFloatType, nil
+		return node, ast.AFloatType, nil
 	case *ast.String:
-		return ast.AStrType, nil
+		return node, ast.AStrType, nil
 	case *ast.Boolean:
-		return ast.ABoolType, nil
+		return node, ast.ABoolType, nil
 	case *ast.Nil:
-		return ast.ANilType, nil
+		return node, ast.ANilType, nil
 	case *ast.Keyword:
-		return ast.AKeywordType, nil
-	case *ast.Symbol:
-		b, ok, err := resolveNamedBinding(n, env)
-		if err != nil {
-			return nil, err
+		return node, ast.AKeywordType, nil
+	case *ast.ResolvedRef:
+		if n.Type != nil {
+			return node, n.Type, nil
 		}
+		return node, ast.ExpType, nil
+	case *ast.PartialExpr:
+		if n.Type != nil {
+			return node, n.Type, nil
+		}
+		return node, ast.ExpType, nil
+	case *ast.Symbol:
+		if b, mod, memberName, exported, isMod, err := resolveModuleMemberDetail(n, env); isMod {
+			if err != nil {
+				return nil, nil, err
+			}
+			switch b.Kind {
+			case BindValue:
+				if exported != nil {
+					ref := buildModuleMemberResolvedRef(n.GetToken(), mod, memberName, exported, b.Type)
+					return ref, b.Type, nil
+				}
+				return node, b.Type, nil
+			case BindProtocol:
+				return node, b.Type, nil
+			case BindType:
+				if tv, isTV := b.Type.(*ast.TypeVar); isTV {
+					return nil, nil, typeErr(n.GetToken(), "Undeclared symbol %s", tv.Name)
+				}
+				return node, b.Type, nil
+			case BindAlias:
+				if b.Type != nil {
+					return node, b.Type, nil
+				}
+				return nil, nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
+			default:
+				return nil, nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
+			}
+		}
+		b, ok := env.Get(n.Value)
 		if !ok {
-			return nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
+			return nil, nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
 		}
 		switch b.Kind {
 		case BindValue, BindProtocol:
-			return b.Type, nil
+			return node, b.Type, nil
 		case BindType:
 			if tv, isTV := b.Type.(*ast.TypeVar); isTV {
-				return nil, typeErr(n.GetToken(), "Undeclared symbol %s", tv.Name)
+				return nil, nil, typeErr(n.GetToken(), "Undeclared symbol %s", tv.Name)
 			}
-			return b.Type, nil
+			return node, b.Type, nil
 		case BindAlias:
 			if b.Type != nil {
-				return b.Type, nil
+				return node, b.Type, nil
 			}
-			return nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
+			return nil, nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
 		default:
-			return nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
+			return nil, nil, typeErr(n.GetToken(), "'%s' cannot be used as a value", n.Value)
 		}
 	case *ast.Unquote:
-		return nil, typeErr(n.GetToken(), "unquote '~' can only be used inside quasiquote")
+		return nil, nil, typeErr(n.GetToken(), "unquote '~' can only be used inside quasiquote")
 	case *ast.Vector:
 		elemTypes := make([]ast.TypeAsserter, len(n.Value))
+		loweredElems := make([]ast.Node, len(n.Value))
+		changed := false
 		for i, elem := range n.Value {
-			et, err := c.Check(elem, env)
+			le, et, err := c.Check(elem, env)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
+			}
+			loweredElems[i] = le
+			if le != elem {
+				changed = true
 			}
 			elemTypes[i] = et
 		}
-		return &ast.VecLiteralType{Token: n.GetToken(), ElementType: elemTypes}, nil
+		outNode := ast.Node(n)
+		if changed {
+			outNode = &ast.Vector{Token: n.Token, Value: loweredElems, Type: n.Type}
+		}
+		return outNode, &ast.VecLiteralType{Token: n.GetToken(), ElementType: elemTypes}, nil
 	case *ast.Struct:
 		if err := rejectStructFieldDocs(n, "struct value literals"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		entries := make(map[string]*ast.FieldType, len(n.Entries))
-		for k, kv := range n.Entries {
-			vt, err := c.Check(kv.Value, env)
+		var loweredEntries map[string]*ast.StructField
+		for _, k := range sortedStructKeys(n) {
+			kv := n.Entries[k]
+			lv, vt, err := c.Check(kv.Value, env)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
+			}
+			if lv != kv.Value {
+				if loweredEntries == nil {
+					loweredEntries = make(map[string]*ast.StructField, len(n.Entries))
+					for okKey, okVal := range n.Entries {
+						loweredEntries[okKey] = okVal
+					}
+				}
+				cp := *kv
+				cp.Value = lv
+				loweredEntries[k] = &cp
 			}
 			entries[k] = &ast.FieldType{Field: kv.Key, Type: vt}
 		}
-		return &ast.StructType{Token: n.GetToken(), Entries: entries}, nil
+		outNode := ast.Node(n)
+		if loweredEntries != nil {
+			outNode = &ast.Struct{Token: n.Token, Entries: loweredEntries, Type: n.Type}
+		}
+		return outNode, &ast.StructType{Token: n.GetToken(), Entries: entries}, nil
 	default:
 		if ta, ok := node.(ast.TypeAsserter); ok {
-			return ta, nil
+			return node, ta, nil
 		}
 		if t := node.GetType(); t != nil {
-			return t, nil
+			return node, t, nil
 		}
-		return ast.ExpType, nil
+		return node, ast.ExpType, nil
 	}
 }
 
-func (c *Checker) checkDo(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkDo(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	var last ast.TypeAsserter = ast.ANilType
-	for _, exp := range rest.Value {
-		t, err := c.Check(exp, env)
+	loweredExprs := make([]ast.Node, len(rest.Value))
+	for i, exp := range rest.Value {
+		le, t, err := c.Check(exp, env)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		loweredExprs[i] = le
 		last = t
 	}
-	return last, nil
+	return rebuildListWithHead(form, first, loweredExprs), last, nil
 }
 
 func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -335,22 +391,22 @@ func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 	return ast.ANilType, nil
 }
 
-func (c *Checker) checkUnwrap(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkUnwrap(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	if len(rest.Value) != 1 {
-		return nil, typeErr(first.GetToken(), "unwrap requires 1 argument")
+		return nil, nil, typeErr(first.GetToken(), "unwrap requires 1 argument")
 	}
-	argType, err := c.Check(rest.Value[0], env)
+	loweredArg, argType, err := c.Check(rest.Value[0], env)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if et, isEnum := argType.(*ast.EnumType); isEnum {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on enum %s; use match instead", ast.TypeName(et))
+		return nil, nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap cannot be used on enum %s; use match instead", ast.TypeName(et))
 	}
 	nt, ok := argType.(*ast.NominalType)
 	if !ok {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap expects a nominal struct or type, got %s", ast.TypeName(argType))
+		return nil, nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "unwrap expects a nominal struct or type, got %s", ast.TypeName(argType))
 	}
-	return nt.InstantiatedBody(), nil
+	return rebuildListWithHead(form, first, []ast.Node{loweredArg}), nt.InstantiatedBody(), nil
 }
 
 func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -370,63 +426,118 @@ func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	return fnType, nil
 }
 
-func (c *Checker) checkDefMacro(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	if _, _, _, err := consumePendingDoc(env, "defmacro", ""); err != nil {
+// CheckMacroBody statically type-checks and lowers a defmacro body with implicit
+// macro parameter types (`Expr` per normal parameter, `(List Expr)` for trailing
+// variadic `..rest` and implicit `&form`), requiring a return type assignable to `Expr`.
+func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.Node, body *ast.List, env *TypeEnv) (*ast.List, error) {
+	normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, nil)
+	if err != nil {
+		return nil, typeErr(nodeToken(argsNode, tok), "defmacro %s: %v", name, err)
+	}
+	listExprType := &ast.ListType{Token: tok, ElementType: ast.ExpType}
+	bodyEnv := env.Extend()
+	hasFormParam := false
+	for i, paramName := range normArgs {
+		if paramName == "&form" {
+			hasFormParam = true
+		}
+		if hasSpread && i == len(normArgs)-1 {
+			bodyEnv.SetReplace(paramName, Binding{Kind: BindValue, Type: listExprType})
+		} else {
+			bodyEnv.SetReplace(paramName, Binding{Kind: BindValue, Type: ast.ExpType})
+		}
+	}
+	if !hasFormParam {
+		bodyEnv.SetReplace("&form", Binding{Kind: BindValue, Type: listExprType})
+	}
+
+	loweredBody, bodyType, err := c.checkExprWithExpected(body, ast.ExpType, bodyEnv)
+	if err != nil {
 		return nil, err
+	}
+	if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
+		return nil, err
+	}
+	if !isAssignableInEnv(bodyType, ast.ExpType, bodyEnv) {
+		retTok := tok
+		if len(body.Value) > 1 {
+			retTok = nodeToken(body.Value[len(body.Value)-1], tok)
+		}
+		return nil, typeErr(retTok, "defmacro %s: return type mismatch: expected Expr, got %s",
+			name, ast.TypeName(bodyType))
+	}
+	if l, ok := loweredBody.(*ast.List); ok {
+		return l, nil
+	}
+	return body, nil
+}
+
+func (c *Checker) checkDefMacro(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
+	if _, _, _, err := consumePendingDoc(env, "defmacro", ""); err != nil {
+		return nil, nil, err
 	}
 	if len(rest.Value) >= 1 {
 		if _, ok := rest.Value[0].(*ast.Symbol); !ok {
-			return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "Expected a symbol for defmacro name, got %T", rest.Value[0])
+			return nil, nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "Expected a symbol for defmacro name, got %T", rest.Value[0])
 		}
 	}
 	if len(rest.Value) < 3 {
-		return nil, typeErr(first.GetToken(), "defmacro requires a name, parameter vector, and body")
+		return nil, nil, typeErr(first.GetToken(), "defmacro requires a name, parameter vector, and body")
 	}
 	nameSym := rest.Value[0].(*ast.Symbol)
 	argsNode := rest.Value[1]
-	if _, _, err := ast.ParseDefnParams(argsNode, nil); err != nil {
-		return nil, typeErr(nodeToken(argsNode, first.GetToken()), "defmacro %s: %v", nameSym.Value, err)
+	bodyExprs := ast.Cdr(ast.Cdr(rest))
+	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
+
+	loweredBody, err := c.CheckMacroBody(first.GetToken(), nameSym.Value, argsNode, body, env)
+	if err != nil {
+		return nil, nil, err
 	}
-	return ast.ANilType, nil
+	loweredBodyExprs := unwrapDoBody(loweredBody, bodyExprs)
+	tail := make([]ast.Node, 2+len(loweredBodyExprs))
+	tail[0] = nameSym
+	tail[1] = argsNode
+	copy(tail[2:], loweredBodyExprs)
+	return rebuildListWithHead(form, first, tail), ast.ANilType, nil
 }
 
-func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	if len(rest.Value) >= 1 {
 		if _, ok := rest.Value[0].(*ast.Symbol); !ok {
-			return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "Expected a symbol for defn name, got %T", rest.Value[0])
+			return nil, nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "Expected a symbol for defn name, got %T", rest.Value[0])
 		}
 	}
 	if len(rest.Value) < 3 {
-		return nil, typeErr(first.GetToken(), "defn requires a name, parameter vector, and body")
+		return nil, nil, typeErr(first.GetToken(), "defn requires a name, parameter vector, and body")
 	}
 	nameSym := rest.Value[0].(*ast.Symbol)
 	name := nameSym.Value
 
 	if _, _, _, err := consumePendingDoc(env, "defn", name); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	annoType, ok := env.PopAnno(name)
 	if !ok {
-		return nil, typeErr(nameSym.GetToken(), "Undeclared function %s, define its type first using 'anno'", name)
+		return nil, nil, typeErr(nameSym.GetToken(), "Undeclared function %s, define its type first using 'anno'", name)
 	}
 	fnType, ok := annoType.(*ast.FnType)
 	if !ok {
-		return nil, typeErr(nameSym.GetToken(), "Expected a function type asserter for %s, got %T", name, annoType)
+		return nil, nil, typeErr(nameSym.GetToken(), "Expected a function type asserter for %s, got %T", name, annoType)
 	}
 	if _, exists := env.GetLocal(name); exists {
-		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s' (plain defn is single-definition; use protocol/impl for polymorphism)", name)
+		return nil, nil, typeErr(nameSym.GetToken(), "redefinition of '%s' (plain defn is single-definition; use protocol/impl for polymorphism)", name)
 	}
 
 	argsNode := rest.Value[1]
 	paramPats, _, _, err := ast.ParseParamPatterns(argsNode, fnType)
 	if err != nil {
-		return nil, typeErr(argsNode.GetToken(), "defn %s: %v", name, err)
+		return nil, nil, typeErr(argsNode.GetToken(), "defn %s: %v", name, err)
 	}
 
 	// Bind function before checking body to allow recursive calls.
 	if err := env.Set(name, Binding{Kind: BindValue, Type: fnType}); err != nil {
-		return nil, typeErr(nameSym.GetToken(), "%v", err)
+		return nil, nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
 
 	parentEnv := env
@@ -441,7 +552,7 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	bodyEnv := parentEnv.Extend()
 	if err := bindParamPatternsToTypeEnv(bodyEnv, paramPats, fnType, parentEnv); err != nil {
 		env.Unset(name)
-		return nil, err
+		return nil, nil, err
 	}
 	if len(fnType.Constraints) > 0 {
 		bodyEnv.AddConstraints(fnType.Constraints...)
@@ -449,14 +560,14 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 	bodyExprs := ast.Cdr(ast.Cdr(rest))
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
-	bodyType, err := c.checkExprWithExpected(body, fnType.ReturnType, bodyEnv)
+	loweredBody, bodyType, err := c.checkExprWithExpected(body, fnType.ReturnType, bodyEnv)
 	if err != nil {
 		env.Unset(name)
-		return nil, err
+		return nil, nil, err
 	}
 	if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
 		env.Unset(name)
-		return nil, err
+		return nil, nil, err
 	}
 	if !isAssignableInEnv(bodyType, fnType.ReturnType, bodyEnv) {
 		env.Unset(name)
@@ -464,10 +575,15 @@ func (c *Checker) checkDefn(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 		if len(bodyExprs.Value) > 0 {
 			retTok = nodeToken(bodyExprs.Value[len(bodyExprs.Value)-1], retTok)
 		}
-		return nil, typeErr(retTok, "defn %s: return type mismatch: expected %s, got %s",
+		return nil, nil, typeErr(retTok, "defn %s: return type mismatch: expected %s, got %s",
 			name, ast.TypeName(fnType.ReturnType), ast.TypeName(bodyType))
 	}
-	return fnType, nil
+	loweredExprs := unwrapDoBody(loweredBody, bodyExprs)
+	tail := make([]ast.Node, 2+len(loweredExprs))
+	tail[0] = nameSym
+	tail[1] = argsNode
+	copy(tail[2:], loweredExprs)
+	return rebuildListWithHead(form, first, tail), fnType, nil
 }
 
 func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
@@ -524,83 +640,139 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	return ast.ANilType, nil
 }
 
-func (c *Checker) checkIf(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	return c.checkIfWithExpected(first, rest, nil, env)
+func (c *Checker) checkIf(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
+	return c.checkIfWithExpected(form, first, rest, nil, env)
 }
 
-func (c *Checker) checkList(rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkList(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	if len(rest.Value) == 0 {
-		return ast.AEmptyListType, nil
+		return form, ast.AEmptyListType, nil
 	}
 	elemTypes := make([]ast.TypeAsserter, len(rest.Value))
+	loweredElems := make([]ast.Node, len(rest.Value))
 	for i, elem := range rest.Value {
-		et, err := c.Check(elem, env)
+		le, et, err := c.Check(elem, env)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		loweredElems[i] = le
 		elemTypes[i] = et
 	}
-	return &ast.ListType{
+	return rebuildListWithHead(form, first, loweredElems), &ast.ListType{
 		Token:       &tokens.Token{Literal: "List"},
 		ElementType: ast.CombineTypes(elemTypes...),
 	}, nil
 }
 
-func (c *Checker) checkSyntaxQuote(template ast.Node, env *TypeEnv) (ast.TypeAsserter, error) {
-	if err := c.checkUnquotes(template, env); err != nil {
-		return nil, err
+func (c *Checker) checkSyntaxQuote(form *ast.List, first ast.Node, template ast.Node, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
+	loweredTemplate, err := c.checkUnquotes(template, env)
+	if err != nil {
+		return nil, nil, err
 	}
+	outForm := rebuildListWithHead(form, first, []ast.Node{loweredTemplate})
 	switch template.(type) {
 	case *ast.Vector:
-		return ast.AVecType, nil
+		return outForm, ast.AVecType, nil
 	case *ast.Struct:
-		return ast.AAnyStructType, nil
+		return outForm, ast.AAnyStructType, nil
 	default:
-		return ast.AListType, nil
+		return outForm, ast.AListType, nil
 	}
 }
 
-func (c *Checker) checkUnquotes(node ast.Node, env *TypeEnv) error {
+func (c *Checker) checkUnquotes(node ast.Node, env *TypeEnv) (ast.Node, error) {
 	switch n := node.(type) {
 	case *ast.Unquote:
-		_, err := c.Check(n.Value, env)
-		return err
+		lv, _, err := c.Check(n.Value, env)
+		if err != nil {
+			return nil, err
+		}
+		if lv == n.Value {
+			return n, nil
+		}
+		return &ast.Unquote{Token: n.Token, Value: lv, Type: n.Type}, nil
 	case *ast.List:
-		return c.checkSeqUnquotes(n.Value, env)
+		elems, changed, err := c.checkSeqUnquotes(n.Value, env)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			return n, nil
+		}
+		return &ast.List{Token: n.Token, Value: elems, Type: n.Type}, nil
 	case *ast.Vector:
-		return c.checkSeqUnquotes(n.Value, env)
+		elems, changed, err := c.checkSeqUnquotes(n.Value, env)
+		if err != nil {
+			return nil, err
+		}
+		if !changed {
+			return n, nil
+		}
+		return &ast.Vector{Token: n.Token, Value: elems, Type: n.Type}, nil
 	case *ast.Struct:
-		for _, kv := range n.Entries {
-			if err := c.checkUnquotes(kv.Value, env); err != nil {
-				return err
+		var loweredEntries map[string]*ast.StructField
+		for _, k := range sortedStructKeys(n) {
+			kv := n.Entries[k]
+			lv, err := c.checkUnquotes(kv.Value, env)
+			if err != nil {
+				return nil, err
+			}
+			if lv != kv.Value {
+				if loweredEntries == nil {
+					loweredEntries = make(map[string]*ast.StructField, len(n.Entries))
+					for okKey, okVal := range n.Entries {
+						loweredEntries[okKey] = okVal
+					}
+				}
+				cp := *kv
+				cp.Value = lv
+				loweredEntries[k] = &cp
 			}
 		}
+		if loweredEntries == nil {
+			return n, nil
+		}
+		return &ast.Struct{Token: n.Token, Entries: loweredEntries, Type: n.Type}, nil
 	}
-	return nil
+	return node, nil
 }
 
-func (c *Checker) checkSeqUnquotes(elems []ast.Node, env *TypeEnv) error {
+func (c *Checker) checkSeqUnquotes(elems []ast.Node, env *TypeEnv) ([]ast.Node, bool, error) {
+	out := make([]ast.Node, len(elems))
+	changed := false
 	unquote := false
-	for _, elem := range elems {
+	for i, elem := range elems {
 		if elem.TokenLiteral() == "~" {
+			out[i] = elem
 			unquote = true
 			continue
 		}
 		if unquote {
 			if elem.TokenLiteral() == ".." {
+				out[i] = elem
 				continue
 			}
-			if _, err := c.Check(elem, env); err != nil {
-				return err
+			le, _, err := c.Check(elem, env)
+			if err != nil {
+				return nil, false, err
+			}
+			out[i] = le
+			if le != elem {
+				changed = true
 			}
 			unquote = false
 			continue
 		}
-		if err := c.checkUnquotes(elem, env); err != nil {
-			return err
+		le, err := c.checkUnquotes(elem, env)
+		if err != nil {
+			return nil, false, err
+		}
+		out[i] = le
+		if le != elem {
+			changed = true
 		}
 	}
-	return nil
+	return out, changed, nil
 }
 
 func quotedNodeType(n ast.Node) ast.TypeAsserter {

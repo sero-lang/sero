@@ -11,12 +11,11 @@ type Fn struct {
 	Args  Node
 	Body  *List
 	// Env is the lexical environment captured when this function was created.
-	Env          *Environment
-	Type         TypeAsserter
-	ParamPats    []Node
-	NormArgs     []string
-	HasSpread    bool
-	ResolvedDots *DotResolutionTable // Phase 2 static dot-call resolutions for Body (nil in untyped macros)
+	Env       *Environment
+	Type      TypeAsserter
+	ParamPats []Node
+	NormArgs  []string
+	HasSpread bool
 }
 
 // ResolveParams returns the function's parsed parameter metadata without mutating f,

@@ -24,7 +24,7 @@ func checkWithStartLine(t *testing.T, code string, startLine int) error {
 	expanded, err := evaluator.MacroExpand(p.Program, env, nil)
 	require.NoError(t, err)
 
-	_, err = typechecker.New(evaluator.LoadModule).Check(expanded, typechecker.FromEnv(env))
+	_, _, err = typechecker.New(evaluator.LoadModule).Check(expanded, typechecker.FromEnv(env))
 	return err
 }
 

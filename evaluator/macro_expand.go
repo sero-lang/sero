@@ -5,6 +5,7 @@ import (
 
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/tokens"
+	"github.com/sero-lang/sero/typechecker"
 )
 
 const maxMacroExpandDepth = 1000
@@ -85,16 +86,43 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, cal
 				return n, nil
 
 			case "defmacro":
-				// Validate and register macro in the expansion-local macroEnv so later forms
-				// in the same program can expand it, while leaving the defmacro node in place
-				// for Phase 3 to register/export in the real env.
+				// Validate header, expand any macro invocations inside the macro body once
+				// at definition time, and register the macro in the expansion-local macroEnv
+				// so later forms in the same program can expand it (leaving the expanded
+				// defmacro form in place for Phase 2 checking/lowering and Phase 3 export).
 				macro, err := buildMacroNode(n, env)
 				if err != nil {
 					return nil, err
 				}
+				normArgs, _, err := ast.ParseDefnParams(macro.Args, nil)
+				if err != nil {
+					return nil, &EvalError{Token: macro.Args.GetToken(), ErrorMsg: err.Error()}
+				}
+				bodyExpandEnv := ast.ExtendEnvironment(env)
+				for _, pName := range normArgs {
+					// Shadow any outer macro with the same name as a parameter (e.g. `cond`).
+					_, _ = bodyExpandEnv.Set(pName, ast.NilValue())
+				}
+				vals := make([]ast.Node, len(n.Value))
+				vals[0] = first
+				vals[1] = rest.Value[0] // name
+				vals[2] = rest.Value[1] // param vector
+				expandedBodyElems := make([]ast.Node, len(n.Value)-3)
+				for i := 3; i < len(n.Value); i++ {
+					exp, err := macroExpandRec(n.Value[i], bodyExpandEnv, module, caller, depth)
+					if err != nil {
+						return nil, err
+					}
+					vals[i] = exp
+					expandedBodyElems[i-3] = exp
+				}
+				macro.Body = ast.Cons(
+					&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}},
+					&ast.List{Token: n.Token, Value: expandedBodyElems, Type: ast.AListType},
+				)
 				env.Unset(macro.Name.String())
 				env.Set(macro.Name.String(), macro)
-				return n, nil
+				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}, nil
 
 			case "import":
 				// Make imported macros available to subsequent forms in the same program.
@@ -276,7 +304,7 @@ func macroExpandRec(node ast.Node, env *ast.Environment, module *ast.Module, cal
 			// Check if first symbol resolves to a Macro in env (plain or `mod/macro`).
 			if bound, exists, err := resolveRuntimeNamed(sym, env); err == nil && exists {
 				if macro, isMacro := bound.(*ast.Macro); isMacro {
-					expanded, err := expandMacroOnce(macro, n, rest, sym.GetToken(), env)
+					expanded, err := expandMacroOnce(macro, n, rest, sym.GetToken(), env, caller)
 					if err != nil {
 						return nil, err
 					}
@@ -388,7 +416,8 @@ func importMacrosForExpansion(rest *ast.List, env *ast.Environment, caller Modul
 // expandMacroOnce runs macro.Body ONCE in an extended runtime environment with raw
 // unevaluated argument AST nodes bound (plus Clojure-style `&form` bound to the
 // invoking call list when not shadowed by a parameter), returning the expanded AST node.
-func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, callTok *tokens.Token, env *ast.Environment) (ast.Node, error) {
+// Same-file macros invoked before Phase 2 runs are checked and lowered lazily once.
+func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, callTok *tokens.Token, env *ast.Environment, caller ModuleContext) (ast.Node, error) {
 	errTok := callTok
 	if errTok == nil || (errTok.Line == 0 && errTok.Col == 0) {
 		errTok = macro.GetToken()
@@ -419,13 +448,24 @@ func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, cal
 	if parentEnv == nil {
 		parentEnv = env
 	}
+	if !macro.Lowered {
+		typeEnv := typechecker.FromEnv(parentEnv)
+		checker := typechecker.New(MakeModuleLoader(caller))
+		checker.CurrentPackageID = caller.CurrentPkg
+		loweredBody, checkErr := checker.CheckMacroBody(macro.GetToken(), macro.Name.String(), macro.Args, macro.Body, typeEnv)
+		if checkErr != nil {
+			return nil, checkErr
+		}
+		macro.Body = loweredBody
+		macro.Lowered = true
+	}
 	macroCallEnv := ast.ExtendEnvironment(parentEnv)
 	bindEvaluatedArgs(macroCallEnv, normArgs, hasSpread, params.Value)
 	if callForm != nil {
 		// Bind implicit &form unless explicitly shadowed by a macro parameter.
 		_, _ = macroCallEnv.Set("&form", callForm)
 	}
-	res, err := evalRuntime(macro.Body, macroCallEnv, nil, nil, nil, false)
+	res, err := evalRuntime(macro.Body, macroCallEnv, nil, nil, false)
 	if err != nil {
 		if evalErr, ok := err.(*EvalError); ok && (evalErr.Token == nil || (evalErr.Token.Line == 0 && evalErr.Token.Col == 0)) {
 			evalErr.Token = errTok

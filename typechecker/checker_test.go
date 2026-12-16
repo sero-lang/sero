@@ -130,7 +130,8 @@ func checkParsedWithEnv(t *testing.T, code string, env *TypeEnv) (ast.TypeAssert
 	p := parser.NewParser(code)
 	p.Parse()
 	require.Empty(t, p.Errors, "parse errors: %v", p.Errors)
-	return New(nil).Check(p.Program, env)
+	_, typ, err := New(nil).Check(p.Program, env)
+	return typ, err
 }
 
 func TestStaticCheckerCatchesUncalledDefnAndReturnErrors(t *testing.T) {

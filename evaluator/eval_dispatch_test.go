@@ -5,6 +5,7 @@ import (
 
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/typechecker"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -239,10 +240,14 @@ impl Printable Str
 	if err != nil {
 		b.Fatal(err)
 	}
+	lowered, _, err := typechecker.New(LoadModule).Check(expanded, typechecker.FromEnv(env))
+	if err != nil {
+		b.Fatal(err)
+	}
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := EvalExpanded(expanded, env, nil); err != nil {
+		if _, err := EvalExpanded(lowered, env, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -265,10 +270,14 @@ func BenchmarkCarCdrLargeList(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	lowered, _, err := typechecker.New(LoadModule).Check(expanded, typechecker.FromEnv(env))
+	if err != nil {
+		b.Fatal(err)
+	}
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := EvalExpanded(expanded, env, nil); err != nil {
+		if _, err := EvalExpanded(lowered, env, nil); err != nil {
 			b.Fatal(err)
 		}
 	}

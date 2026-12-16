@@ -11,24 +11,24 @@ type boundPatternVar struct {
 	typ ast.TypeAsserter
 }
 
-func (c *Checker) checkDef(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkDef(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	_, docTok, hasDoc, err := consumePendingDoc(env, "def", "")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(rest.Value) != 2 {
-		return nil, typeErr(first.GetToken(), "def requires a binding pattern and a value expression")
+		return nil, nil, typeErr(first.GetToken(), "def requires a binding pattern and a value expression")
 	}
-	valType, err := c.Check(rest.Value[1], env)
+	loweredVal, valType, err := c.Check(rest.Value[1], env)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	vars, err := checkIrrefutablePattern(rest.Value[0], valType, env, make(map[string]bool))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if hasDoc && len(vars) == 0 {
-		return nil, typeErr(docTok, "doc comment cannot attach to wildcard def binding")
+		return nil, nil, typeErr(docTok, "doc comment cannot attach to wildcard def binding")
 	}
 	var defNode ast.Node
 	if len(vars) == 1 {
@@ -38,66 +38,84 @@ func (c *Checker) checkDef(first ast.Node, rest *ast.List, env *TypeEnv) (ast.Ty
 	}
 	for _, bv := range vars {
 		if err := env.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ, Def: defNode}); err != nil {
-			return nil, typeErr(bv.sym.GetToken(), "%v", err)
+			return nil, nil, typeErr(bv.sym.GetToken(), "%v", err)
 		}
 	}
-	return valType, nil
+	return rebuildListWithHead(form, first, []ast.Node{rest.Value[0], loweredVal}), valType, nil
 }
 
-func (c *Checker) checkLet(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	return c.checkLetWithExpected(first, rest, nil, env)
+func (c *Checker) checkLet(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
+	return c.checkLetWithExpected(form, first, rest, nil, env)
 }
 
-func (c *Checker) checkLetWithExpected(first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkLetWithExpected(form *ast.List, first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "let requires a binding vector and at least one body expression")
+		return nil, nil, typeErr(first.GetToken(), "let requires a binding vector and at least one body expression")
 	}
 	bindVec, ok := rest.Value[0].(*ast.Vector)
 	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "let requires a binding vector [...], got %T", rest.Value[0])
+		return nil, nil, typeErr(rest.Value[0].GetToken(), "let requires a binding vector [...], got %T", rest.Value[0])
 	}
 	if len(bindVec.Value)%2 != 0 {
-		return nil, typeErr(bindVec.GetToken(), "let binding vector requires an even number of forms (pattern/value pairs)")
+		return nil, nil, typeErr(bindVec.GetToken(), "let binding vector requires an even number of forms (pattern/value pairs)")
 	}
 
 	letEnv := env.Extend()
+	loweredBindings := make([]ast.Node, len(bindVec.Value))
+	bindingsChanged := false
 	for i := 0; i < len(bindVec.Value); i += 2 {
 		pat := bindVec.Value[i]
 		expr := bindVec.Value[i+1]
-		valType, err := c.Check(expr, letEnv)
+		loweredExpr, valType, err := c.Check(expr, letEnv)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		loweredBindings[i] = pat
+		loweredBindings[i+1] = loweredExpr
+		if loweredExpr != expr {
+			bindingsChanged = true
 		}
 		vars, err := checkIrrefutablePattern(pat, valType, letEnv, make(map[string]bool))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, bv := range vars {
 			if err := letEnv.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ}); err != nil {
-				return nil, typeErr(bv.sym.GetToken(), "%v", err)
+				return nil, nil, typeErr(bv.sym.GetToken(), "%v", err)
 			}
 		}
 	}
 
+	outBindVec := ast.Node(bindVec)
+	if bindingsChanged {
+		outBindVec = &ast.Vector{Token: bindVec.Token, Value: loweredBindings, Type: bindVec.Type}
+	}
+
 	body := rest.Value[1:]
+	loweredBody := make([]ast.Node, len(body))
 	var last ast.TypeAsserter = ast.ANilType
 	for i, exp := range body {
+		var le ast.Node
 		var t ast.TypeAsserter
 		var err error
 		if i == len(body)-1 {
-			t, err = c.checkExprWithExpected(exp, expected, letEnv)
+			le, t, err = c.checkExprWithExpected(exp, expected, letEnv)
 		} else {
-			t, err = c.Check(exp, letEnv)
+			le, t, err = c.Check(exp, letEnv)
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		loweredBody[i] = le
 		last = t
 	}
 	if err := checkNoDanglingDoc(letEnv, "block"); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return last, nil
+	tail := make([]ast.Node, 1+len(loweredBody))
+	tail[0] = outBindVec
+	copy(tail[1:], loweredBody)
+	return rebuildListWithHead(form, first, tail), last, nil
 }
 
 // checkIrrefutablePattern validates a binding pattern for `def` / `let` against valType.

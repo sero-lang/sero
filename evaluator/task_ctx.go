@@ -176,7 +176,7 @@ func taskCtxOrBackground(tc *TaskCtx) context.Context {
 }
 
 // EvalWithTaskCtx runs the full 3-phase pipeline (MacroExpand, typechecker.Check,
-// evalRuntime) executing Phase 3 under tc with Phase 2's ResolvedDots table.
+// evalRuntime) executing Phase 3 under tc on Phase 2's lowered AST.
 func EvalWithTaskCtx(node ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	caller := DefaultModuleContext()
 	if module != nil {
@@ -198,18 +198,19 @@ func evalWithModuleCtx(node ast.Node, env *ast.Environment, module *ast.Module, 
 	} else {
 		checker.CurrentPackageID = caller.CurrentPkg
 	}
-	if _, err := checker.Check(expanded, typeEnv); err != nil {
+	lowered, _, err := checker.Check(expanded, typeEnv)
+	if err != nil {
 		return nil, err
 	}
-	return evalRuntime(expanded, env, module, tc, checker.ResolvedDots(), false)
+	return evalRuntime(lowered, env, module, tc, false)
 }
 
-// EvalExpandedWithTaskCtx evaluates an already-expanded, type-checked AST node under tc.
+// EvalExpandedWithTaskCtx evaluates an already-expanded, type-checked, lowered AST node under tc.
 func EvalExpandedWithTaskCtx(node ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
-	return evalRuntime(node, env, module, tc, nil, false)
+	return evalRuntime(node, env, module, tc, false)
 }
 
 // ApplyWithTaskCtx invokes fn with unevaluated params under tc.
 func ApplyWithTaskCtx(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
-	return applyForm(fn, params, env, module, false, tc, nil, false)
+	return applyForm(fn, params, env, module, false, tc, false)
 }

@@ -185,7 +185,7 @@ import "./helpers" [fmt_err] ; selective import
 
 #### Package-Qualified Canonical Type Keys
 - Update [`ast.TypeKey`](../../ast/type_key.go) so `NominalType`, `EnumType`, and `Protocol` include their defining canonical module key when non-empty (e.g. `Nominal:<moduleKey>::User`, `Enum:<moduleKey>::Error`, `Protocol:<moduleKey>::Encoder`), while keeping `ast.TypeName` concise for diagnostics (qualifying only when disambiguating).
-- Guarantees that `pkgA/User` and `pkgB/User` never collide in `Eq`, `ToStr`, `Protocol.ExactTypes`, or `DotResolutionTable`.
+- Guarantees that `pkgA/User` and `pkgB/User` never collide in `Eq`, `ToStr`, `Protocol.ExactTypes`, or lowered `*ast.ResolvedRef` nodes.
 
 #### Rust-Style Package Ownership & Orphan Rules
 - **Inherent `impl Type` ([`typechecker/inherent_impl.go`](../../typechecker/inherent_impl.go)):** Allowed only when the nominal `struct`/`type`/`enum` is defined in the **current package**. External packages cannot monkey-patch inherent methods onto another package's types.

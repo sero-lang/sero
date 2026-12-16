@@ -135,7 +135,7 @@ func TestDocExamples(t *testing.T) {
 							require.NoError(t, err, "macro expand error in %s:\n%s", name, b.code)
 							tenv := typechecker.FromEnv(env)
 							tc := typechecker.New(evaluator.LoadModule)
-							_, err = tc.Check(expanded, tenv)
+							_, _, err = tc.Check(expanded, tenv)
 							require.NoError(t, err, "typecheck error in %s:\n%s", name, b.code)
 							return
 						}

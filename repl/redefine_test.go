@@ -179,7 +179,7 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 	assert.Equal(t, `"B1(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 
 	// Replacing the blanket impl itself (even with alpha-renamed type variable `x`) succeeds cleanly
-	// and updates committed closures whose ResolvedDots cached the old DispatchKey.
+	// and updates committed closures whose lowered *ast.ResolvedRef cached the old DispatchKey.
 	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    defn show [b]\n        \"\".join [\"B2(\" ((b :value).show) \")\"]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, boxImpl2))
 	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))

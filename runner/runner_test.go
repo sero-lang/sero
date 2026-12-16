@@ -154,43 +154,39 @@ import core/os [args exit]
 import core/io [print println eprintln]
 
 defmacro defcmd [cmd_name ..clauses]
-    def unwrap_some
-        fn [m]
-            match m
+    anno lookup_entry [Keyword (List [Keyword Expr])] (Option Expr)
+    defn lookup_entry [target entries]
+        match entries
+            (list)
                 None
-                    Nil
-                (Some v)
-                    v
-    def lookup_entry
-        fn [self target entries]
-            match (entries.first)
-                None
+            (list [k v] ..rest)
+                if (= k target)
+                    Some v
+                    lookup_entry target rest
+            (list _ ..rest)
+                lookup_entry target rest
+
+    anno flag_field_kw [Str] Keyword
+    defn flag_field_kw [raw]
+        Keyword ((raw.trim_prefix "--").replace "-" "_")
+
+    anno capitalize_str [Str] Str
+    defn capitalize_str [s]
+        match (s.subs 0 1)
+            None
+                ""
+            (Some first)
+                match (s.subs 1 (s.count))
                     None
-                (Some pair)
-                    match pair
-                        [k v]
-                            if (= k target)
-                                Some v
-                                self self target (entries.rest)
-    def flag_field_kw
-        fn [raw]
-            Keyword ((raw.trim_prefix "--").replace "-" "_")
-    def capitalize_str
-        fn [s]
-            match (s.subs 0 1)
-                None
-                    ""
-                (Some first)
-                    match (s.subs 1 (s.count))
-                        None
-                            first.upper_case
-                        (Some rest)
-                            (first.upper_case).concat rest
-    def pad_right
-        fn [self s width]
-            if ((s.count).< width)
-                self self (s.concat " ") width
-                s
+                        first.upper_case
+                    (Some rest)
+                        (first.upper_case).concat rest
+
+    anno pad_right [Str Int] Str
+    defn pad_right [s width]
+        if ((s.count).< width)
+            pad_right (s.concat " ") width
+            s
 
     def cmd_str (cmd_name.to_str)
     def struct_sym (Symbol ((capitalize_str cmd_str).concat "Opts"))
@@ -199,142 +195,155 @@ defmacro defcmd [cmd_name ..clauses]
     def run_sym (Symbol ("run_".concat cmd_str))
     def opts_tmp (gensym "opts")
 
-    def find_doc
-        fn [self cs]
-            match (cs.first)
-                None
-                    ""
-                (Some c)
-                    if (= (c.first) (Some 'doc))
-                        unwrap_some ((c.rest).first)
-                        self self (cs.rest)
+    anno find_doc [(List Expr)] Str
+    defn find_doc [cs]
+        match cs
+            (list)
+                ""
+            (list (list 'doc (Str d)) .._)
+                d
+            (list _ ..rest)
+                find_doc rest
 
-    def find_run
-        fn [self cs]
-            match (cs.first)
-                None
-                    '()
-                (Some c)
-                    if (= (c.first) (Some 'run))
-                        c.rest
-                        self self (cs.rest)
+    anno find_run [(List Expr)] (List Expr)
+    defn find_run [cs]
+        match cs
+            (list)
+                '()
+            (list (list 'run ..body) .._)
+                body
+            (list _ ..rest)
+                find_run rest
 
-    def collect_flags
-        fn [self cs]
-            match (cs.first)
-                None
-                    '()
-                (Some c)
-                    if (= (c.first) (Some 'flag))
-                        (self self (cs.rest)).conj (c.rest)
-                        self self (cs.rest)
+    anno collect_flags [(List Expr)] (List (List Expr))
+    defn collect_flags [cs]
+        match cs
+            (list)
+                '()
+            (list (list 'flag ..spec) ..rest)
+                (collect_flags rest).conj spec
+            (list _ ..rest)
+                collect_flags rest
 
-    def doc_text (find_doc find_doc clauses)
-    def run_clause (find_run find_run clauses)
-    def run_params (unwrap_some (run_clause.first))
-    def run_param (unwrap_some (run_params.nth 0))
+    def doc_text (find_doc clauses)
+    def run_clause (find_run clauses)
+    def run_param
+        match run_clause
+            (list (Vec params) .._)
+                (params.nth 0).unwrap_or '_
+            _
+                '_
     def run_body (run_clause.rest)
-    def flags (collect_flags collect_flags clauses)
+    def flags (collect_flags clauses)
 
-    def build_struct_fields
-        fn [self fs]
-            match (fs.first)
-                None
-                    '()
-                (Some f)
-                    def flag_name ((unwrap_some (f.first)).to_str)
-                    def flag_type (unwrap_some ((f.rest).first))
-                    def kw (flag_field_kw flag_name)
-                    (self self (fs.rest)).conj [kw flag_type]
+    anno flag_entries [Expr] (List [Keyword Expr])
+    defn flag_entries [opts_ast]
+        match opts_ast
+            (Struct s)
+                s.entries
+            _
+                '()
 
-    def build_defaults
-        fn [self fs]
-            match (fs.first)
-                None
-                    '()
-                (Some f)
-                    def flag_name ((unwrap_some (f.first)).to_str)
-                    def opts_ast (unwrap_some (((f.rest).rest).first))
-                    def kw (flag_field_kw flag_name)
-                    def entries (opts_ast.entries)
-                    def def_val (unwrap_some (lookup_entry lookup_entry :default entries))
-                    (self self (fs.rest)).conj [kw def_val]
+    anno build_struct_fields [(List (List Expr))] (List [Keyword Expr])
+    defn build_struct_fields [fs]
+        match fs
+            (list)
+                '()
+            (list (list flag_sym flag_type .._) ..rest)
+                def kw (flag_field_kw (flag_sym.to_str))
+                (build_struct_fields rest).conj [kw flag_type]
+            (list _ ..rest)
+                build_struct_fields rest
 
-    def build_help_lines
-        fn [self fs]
-            match (fs.first)
-                None
-                    ""
-                (Some f)
-                    def flag_name ((unwrap_some (f.first)).to_str)
-                    def opts_ast (unwrap_some (((f.rest).rest).first))
-                    def entries (opts_ast.entries)
-                    def short_sym (lookup_entry lookup_entry :short entries)
-                    def fdoc
-                        match (lookup_entry lookup_entry :doc entries)
-                            None
-                                ""
-                            (Some d)
-                                d.to_str
-                    def label
-                        match short_sym
-                            None
-                                "    ".concat flag_name
-                            (Some s)
-                                "".join ["  " (s.to_str) ", " flag_name]
-                    "".join [(pad_right pad_right label 16) fdoc "\n" (self self (fs.rest))]
+    anno build_defaults [(List (List Expr))] (List [Keyword Expr])
+    defn build_defaults [fs]
+        match fs
+            (list)
+                '()
+            (list (list flag_sym _ opts_ast .._) ..rest)
+                def kw (flag_field_kw (flag_sym.to_str))
+                def entries (flag_entries opts_ast)
+                def def_val ((lookup_entry :default entries).unwrap_or Nil)
+                (build_defaults rest).conj [kw def_val]
+            (list _ ..rest)
+                build_defaults rest
 
-    def build_step_if
-        fn [self fs tok_sym next_sym acc_sym idx_sym loop_sym]
-            match (fs.first)
-                None
-                    ` + "`" + `(Error ("unknown flag: ".concat ~tok_sym))
-                (Some f)
-                    def flag_name ((unwrap_some (f.first)).to_str)
-                    def flag_type (unwrap_some ((f.rest).first))
-                    def opts_ast (unwrap_some (((f.rest).rest).first))
-                    def kw (flag_field_kw flag_name)
-                    def entries (opts_ast.entries)
-                    def short_sym (lookup_entry lookup_entry :short entries)
-                    def short_str
-                        match short_sym
-                            None
-                                ""
-                            (Some s)
-                                s.to_str
-                    def eq_prefix (flag_name.concat "=")
-                    def match_flag
-                        if (= short_str "")
-                            ` + "`" + `(= ~tok_sym ~flag_name)
-                            ` + "`" + `(or (= ~tok_sym ~flag_name) (= ~tok_sym ~short_str))
-                    def rest_expr (self self (fs.rest) tok_sym next_sym acc_sym idx_sym loop_sym)
-                    if (= flag_type 'Bool)
+    anno build_help_lines [(List (List Expr))] Str
+    defn build_help_lines [fs]
+        match fs
+            (list)
+                ""
+            (list (list flag_sym _ opts_ast .._) ..rest)
+                def flag_name (flag_sym.to_str)
+                def entries (flag_entries opts_ast)
+                def short_sym (lookup_entry :short entries)
+                def fdoc
+                    match (lookup_entry :doc entries)
+                        None
+                            ""
+                        (Some d)
+                            d.to_str
+                def label
+                    match short_sym
+                        None
+                            "    ".concat flag_name
+                        (Some s)
+                            "".join ["  " (s.to_str) ", " flag_name]
+                "".join [(pad_right label 16) fdoc "\n" (build_help_lines rest)]
+            (list _ ..rest)
+                build_help_lines rest
+
+    anno build_step_if [(List (List Expr)) Expr Expr Expr Expr Expr] Expr
+    defn build_step_if [fs tok_sym next_sym acc_sym idx_sym loop_sym]
+        match fs
+            (list)
+                ` + "`" + `(Error ("unknown flag: ".concat ~tok_sym))
+            (list (list flag_sym flag_type opts_ast .._) ..rest)
+                def flag_name (flag_sym.to_str)
+                def kw (flag_field_kw flag_name)
+                def entries (flag_entries opts_ast)
+                def short_sym (lookup_entry :short entries)
+                def short_str
+                    match short_sym
+                        None
+                            ""
+                        (Some s)
+                            s.to_str
+                def eq_prefix (flag_name.concat "=")
+                def match_flag
+                    if (= short_str "")
+                        ` + "`" + `(= ~tok_sym ~flag_name)
+                        ` + "`" + `(or (= ~tok_sym ~flag_name) (= ~tok_sym ~short_str))
+                def rest_expr (build_step_if rest tok_sym next_sym acc_sym idx_sym loop_sym)
+                if (= flag_type 'Bool)
+                    ` + "`" + `(if ~match_flag
+                        (~loop_sym (~acc_sym ~kw true) ((. ~idx_sym +) 1))
+                        ~rest_expr)
+                    do
+                        def eq_branch
+                            ` + "`" + `(if ((. ~tok_sym starts_with?) ~eq_prefix)
+                                (match ((. ~tok_sym split_once) "=")
+                                    (None (Error "bad flag"))
+                                    ((Some [k v])
+                                        (match ((. v parse_int))
+                                            (None (Error ("".join ["invalid int for " ~flag_name ": " v])))
+                                            ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
+                                ~rest_expr)
                         ` + "`" + `(if ~match_flag
-                            (~loop_sym (~acc_sym ~kw true) ((. ~idx_sym +) 1))
-                            ~rest_expr)
-                        do
-                            def eq_branch
-                                ` + "`" + `(if ((. ~tok_sym starts_with?) ~eq_prefix)
-                                    (match ((. ~tok_sym split_once) "=")
-                                        (None (Error "bad flag"))
-                                        ((Some [k v])
-                                            (match ((. v parse_int))
-                                                (None (Error ("".join ["invalid int for " ~flag_name ": " v])))
-                                                ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
-                                    ~rest_expr)
-                            ` + "`" + `(if ~match_flag
-                                (match ~next_sym
-                                    (None (Error ("missing value for ".concat ~flag_name)))
-                                    ((Some raw)
-                                        (match ((. raw parse_int))
-                                            (None (Error ("".join ["invalid int for " ~flag_name ": " raw])))
-                                            ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
-                                ~eq_branch)
+                            (match ~next_sym
+                                (None (Error ("missing value for ".concat ~flag_name)))
+                                ((Some raw)
+                                    (match ((. raw parse_int))
+                                        (None (Error ("".join ["invalid int for " ~flag_name ": " raw])))
+                                        ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
+                            ~eq_branch)
+            (list _ ..rest)
+                build_step_if rest tok_sym next_sym acc_sym idx_sym loop_sym
 
-    def struct_body (Struct (build_struct_fields build_struct_fields flags))
-    def default_body (Struct (build_defaults build_defaults flags))
-    def help_str ("".join ["Usage: " cmd_str " [flags]\n\n" doc_text "\n\nFlags:\n" (build_help_lines build_help_lines flags)])
-    def step_body (build_step_if build_step_if flags 'tok 'next 'acc 'i 'step)
+    def struct_body (Struct (build_struct_fields flags))
+    def default_body (Struct (build_defaults flags))
+    def help_str ("".join ["Usage: " cmd_str " [flags]\n\n" doc_text "\n\nFlags:\n" (build_help_lines flags)])
+    def step_body (build_step_if flags 'tok 'next 'acc 'i 'step)
 
     ` + "`" + `(do
         (struct ~struct_sym ~struct_body)

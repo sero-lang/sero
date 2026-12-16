@@ -56,20 +56,19 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 			}
 		}
 
-		// Phase 2: Strict static type checking (AllowTrailingDoc permits standalone `;;` across prompts).
+		// Phase 2: Strict static type checking and AST lowering (AllowTrailingDoc permits standalone `;;` across prompts).
 		checker := typechecker.New(evaluator.MakeModuleLoader(caller))
 		checker.AllowTrailingDoc = true
 		checker.CurrentPackageID = caller.CurrentPkg
-		st, err := checker.Check(expanded, typechecker.FromEnv(stage))
+		lowered, st, err := checker.Check(expanded, typechecker.FromEnv(stage))
 		if err != nil {
 			rollbackNominals()
 			evalErr = err
 			return
 		}
 
-		// Phase 3: Strict runtime evaluation (zero REPL flags) using Phase 2's ResolvedDots.
-		resolved := checker.ResolvedDots()
-		v, err := evaluator.EvalExpandedWithResolutions(expanded, stage, nil, resolved)
+		// Phase 3: Strict runtime evaluation (zero REPL flags) on Phase 2's lowered AST.
+		v, err := evaluator.EvalExpanded(lowered, stage, nil)
 		if err != nil {
 			rollbackNominals()
 			evalErr = err
@@ -77,7 +76,7 @@ func (s *Session) evalStaged(program *ast.List) (ast.Node, ast.TypeAsserter, err
 		}
 
 		// Commit staged bindings, annotations, protocol impls, and type functions back into flat s.Env.
-		s.commitStage(stage, prep, resolved)
+		s.commitStage(stage, prep, lowered)
 
 		// If the expression returned a staged clone node, remap it to the live original
 		// and reparent any captured stage frames to s.Env.
@@ -358,9 +357,9 @@ func collectLowercaseSymbols(node ast.Node, out map[string]bool) {
 	}
 }
 
-func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep, resolved *ast.DotResolutionTable) {
-	// Remap staged protocol clones in Phase 2's ResolvedDots table back to live protocols.
-	resolved.RemapLiveProtocols(prep.cloneProtoToOrig)
+func (s *Session) commitStage(stage *ast.Environment, prep *stagePrep, lowered ast.Node) {
+	// Remap staged protocol clones on Phase 2's lowered *ast.ResolvedRef nodes back to live protocols.
+	ast.RemapResolvedProtocols(lowered, prep.cloneProtoToOrig)
 
 	stageAnnos := stage.LocalAnnos()
 
@@ -465,12 +464,13 @@ func reparentClosures(node ast.Node, stage, live *ast.Environment, protoRemap ma
 			return
 		}
 		n.Env = n.Env.ReplaceFrame(stage, live)
-		n.ResolvedDots.RemapLiveProtocols(protoRemap)
+		ast.RemapResolvedProtocols(n.Body, protoRemap)
 	case *ast.Macro:
 		if n == nil {
 			return
 		}
 		n.Env = n.Env.ReplaceFrame(stage, live)
+		ast.RemapResolvedProtocols(n.Body, protoRemap)
 	case *ast.PartialFn:
 		if n == nil {
 			return

@@ -18,6 +18,6 @@ Architecture & file map: see [doc.go](doc.go) (`go doc ./evaluator`).
 - `eval_closure_test.go` — `fn`, lexical closures
 - `eval_generics_test.go` — rank-1 generics & `where`
 - `eval_protocol_test.go`, `eval_blanket_impl_test.go`, `eval_dispatch_test.go`, `eval_eq_test.go` — protocols, blanket impls, dispatch, `Eq`/`=`
-- `eval_selector_test.go`, `eval_dot_resolution_test.go`, `eval_vec_test.go`, `eval_struct_test.go`, `eval_nominal_test.go`, `eval_type_symbols_test.go`, `eval_param_type_test.go`, `eval_map_test.go` — dot selectors, `ResolvedDots` fast-path, `Vec` type functions, `struct`, `type`, `alias`, `unwrap`, parameterized types, `Map`
+- `eval_selector_test.go`, `eval_dot_resolution_test.go`, `eval_vec_test.go`, `eval_struct_test.go`, `eval_nominal_test.go`, `eval_type_symbols_test.go`, `eval_param_type_test.go`, `eval_map_test.go` — dot selectors, `*ast.ResolvedRef` / `*ast.PartialExpr` O(1) dispatch, `Vec` type functions, `struct`, `type`, `alias`, `unwrap`, parameterized types, `Map`
 - `eval_match_test.go`, `eval_macro_test.go`, `eval_threading_test.go`, `eval_module_test.go`, `eval_comment_test.go`, `eval_continuation_test.go` — `match`, macros, `->`/`->>`, modules, comments, `,` continuation
 - `special_forms_test.go` — drift guard asserting `evalRuntime`, `typechecker.Check`, and `macroExpandRec` stay in sync with `ast.SpecialForms`

@@ -5,29 +5,29 @@ import (
 	"github.com/sero-lang/sero/tokens"
 )
 
-func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkProtocol(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	protoDoc, _, _, err := consumePendingDoc(env, "protocol", "")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(rest.Value) < 3 {
-		return nil, typeErr(first.GetToken(), "protocol requires a name, a type parameter vector, and at least one method anno")
+		return nil, nil, typeErr(first.GetToken(), "protocol requires a name, a type parameter vector, and at least one method anno")
 	}
 
 	nameSym, ok := rest.Value[0].(*ast.Symbol)
 	if !ok {
-		return nil, typeErr(rest.Value[0].GetToken(), "expected a symbol for protocol name, got %T", rest.Value[0])
+		return nil, nil, typeErr(rest.Value[0].GetToken(), "expected a symbol for protocol name, got %T", rest.Value[0])
 	}
 	if !ast.IsUppercaseIdent(nameSym.Value) {
-		return nil, typeErr(nameSym.GetToken(), "protocol name '%s' must start with an uppercase letter", nameSym.Value)
+		return nil, nil, typeErr(nameSym.GetToken(), "protocol name '%s' must start with an uppercase letter", nameSym.Value)
 	}
 	if _, exists := env.GetLocal(nameSym.Value); exists {
-		return nil, typeErr(nameSym.GetToken(), "redefinition of '%s'", nameSym.Value)
+		return nil, nil, typeErr(nameSym.GetToken(), "redefinition of '%s'", nameSym.Value)
 	}
 
 	paramsVec, ok := rest.Value[1].(*ast.Vector)
 	if !ok || len(paramsVec.Value) == 0 {
-		return nil, typeErr(rest.Value[1].GetToken(), "protocol %s requires a non-empty vector of type parameters", nameSym.Value)
+		return nil, nil, typeErr(rest.Value[1].GetToken(), "protocol %s requires a non-empty vector of type parameters", nameSym.Value)
 	}
 
 	typeParams := make([]*ast.Symbol, 0, len(paramsVec.Value))
@@ -36,13 +36,13 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 	for _, p := range paramsVec.Value {
 		sym, ok := p.(*ast.Symbol)
 		if !ok {
-			return nil, typeErr(p.GetToken(), "expected a symbol in protocol type parameters, got %T", p)
+			return nil, nil, typeErr(p.GetToken(), "expected a symbol in protocol type parameters, got %T", p)
 		}
 		if !ast.IsLowercaseIdent(sym.Value) {
-			return nil, typeErr(sym.GetToken(), "protocol type parameter '%s' must start with a lowercase letter", sym.Value)
+			return nil, nil, typeErr(sym.GetToken(), "protocol type parameter '%s' must start with a lowercase letter", sym.Value)
 		}
 		if typeParamSet[sym.Value] {
-			return nil, typeErr(sym.GetToken(), "duplicate type parameter '%s' in protocol %s", sym.Value, nameSym.Value)
+			return nil, nil, typeErr(sym.GetToken(), "duplicate type parameter '%s' in protocol %s", sym.Value, nameSym.Value)
 		}
 		typeParamSet[sym.Value] = true
 		typeParams = append(typeParams, sym)
@@ -63,6 +63,7 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		ImplTypeKeys: make(map[string]bool),
 	}
 
+	bodyStartIdx := 2
 	bodyClauses := rest.Value[2:]
 	for len(bodyClauses) > 0 {
 		whereList, isWhere := IsWhereClause(bodyClauses[0])
@@ -71,54 +72,60 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		}
 		superConstraints, err := ParseWhereClause(whereList, placeholderEnv)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		proto.SuperConstraints = append(proto.SuperConstraints, superConstraints...)
 		bodyClauses = bodyClauses[1:]
+		bodyStartIdx++
 	}
 	if len(bodyClauses) == 0 {
-		return nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
+		return nil, nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
 	}
 
 	type pendingDefault struct {
-		spec      *ast.ProtocolMethodSpec
-		fnNode    *ast.Fn
-		bodySig   *ast.FnType
-		paramPats []ast.Node
-		body      *ast.List
-		retTok    *tokens.Token
+		clauseIdx  int
+		clauseList *ast.List
+		methodSym  *ast.Symbol
+		argsNode   ast.Node
+		bodyExprs  *ast.List
+		spec       *ast.ProtocolMethodSpec
+		fnNode     *ast.Fn
+		bodySig    *ast.FnType
+		paramPats  []ast.Node
+		body       *ast.List
+		retTok     *tokens.Token
 	}
 	var pendingDefaults []*pendingDefault
 	var pendingMethodDoc *ast.PendingDoc
-	for _, clause := range bodyClauses {
+	for bi, clause := range bodyClauses {
 		if dl, isDoc := IsDocForm(clause); isDoc {
 			docText, docTok, err := ParseDocForm(dl)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if pendingMethodDoc != nil {
-				return nil, typeErr(docTok, "duplicate doc comment in protocol %s", nameSym.Value)
+				return nil, nil, typeErr(docTok, "duplicate doc comment in protocol %s", nameSym.Value)
 			}
 			pendingMethodDoc = &ast.PendingDoc{Text: docText, Token: docTok}
 			continue
 		}
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 {
-			return nil, typeErr(nodeToken(clause, first.GetToken()), "protocol %s body clauses must be 'anno' or default 'defn' method declarations", nameSym.Value)
+			return nil, nil, typeErr(nodeToken(clause, first.GetToken()), "protocol %s body clauses must be 'anno' or default 'defn' method declarations", nameSym.Value)
 		}
 		head := ast.Car(clauseList).TokenLiteral()
 		switch head {
 		case "anno":
 			spec, err := parseProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet, placeholderEnv)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if pendingMethodDoc != nil {
 				spec.Doc = pendingMethodDoc.Text
 				pendingMethodDoc = nil
 			}
 			if _, dup := proto.Methods[spec.Name]; dup {
-				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "duplicate method '%s' in protocol %s", spec.Name, nameSym.Value)
+				return nil, nil, typeErr(nodeToken(clauseList, first.GetToken()), "duplicate method '%s' in protocol %s", spec.Name, nameSym.Value)
 			}
 			proto.MethodList = append(proto.MethodList, spec)
 			proto.Methods[spec.Name] = spec
@@ -126,23 +133,23 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 
 		case "defn":
 			if len(clauseList.Value) < 4 {
-				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "protocol %s default defn requires (defn name [args...] body...)", nameSym.Value)
+				return nil, nil, typeErr(nodeToken(clauseList, first.GetToken()), "protocol %s default defn requires (defn name [args...] body...)", nameSym.Value)
 			}
 			fnRest := ast.Cdr(clauseList)
 			methodSym, ok := fnRest.Value[0].(*ast.Symbol)
 			if !ok {
-				return nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for default method name in protocol %s, got %T", nameSym.Value, fnRest.Value[0])
+				return nil, nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for default method name in protocol %s, got %T", nameSym.Value, fnRest.Value[0])
 			}
 			spec, exists := proto.Methods[methodSym.Value]
 			if !exists {
-				return nil, typeErr(methodSym.GetToken(), "default method '%s' must follow its 'anno' declaration in protocol %s", methodSym.Value, nameSym.Value)
+				return nil, nil, typeErr(methodSym.GetToken(), "default method '%s' must follow its 'anno' declaration in protocol %s", methodSym.Value, nameSym.Value)
 			}
 			if spec.DefaultFn != nil {
-				return nil, typeErr(methodSym.GetToken(), "duplicate default implementation for method '%s' in protocol %s", methodSym.Value, nameSym.Value)
+				return nil, nil, typeErr(methodSym.GetToken(), "duplicate default implementation for method '%s' in protocol %s", methodSym.Value, nameSym.Value)
 			}
 			if pendingMethodDoc != nil {
 				if spec.Doc != "" {
-					return nil, typeErr(pendingMethodDoc.Token, "duplicate doc comment for method '%s' in protocol %s", methodSym.Value, nameSym.Value)
+					return nil, nil, typeErr(pendingMethodDoc.Token, "duplicate doc comment for method '%s' in protocol %s", methodSym.Value, nameSym.Value)
 				}
 				spec.Doc = pendingMethodDoc.Text
 				pendingMethodDoc = nil
@@ -150,12 +157,12 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 			clauseTok := nodeToken(clauseList, first.GetToken())
 			methodSig, err := EvalGenericFnType(clauseTok, methodSym, spec.RawArgs, spec.RawReturn, spec.RawWhere, placeholderEnv, typeParamSet)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			argsNode := fnRest.Value[1]
 			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, methodSig)
 			if err != nil {
-				return nil, typeErr(argsNode.GetToken(), "protocol %s.%s: %v", nameSym.Value, methodSym.Value, err)
+				return nil, nil, typeErr(argsNode.GetToken(), "protocol %s.%s: %v", nameSym.Value, methodSym.Value, err)
 			}
 			bodyExprs := ast.Cdr(ast.Cdr(fnRest))
 			body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
@@ -177,26 +184,39 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 			// Mark tentatively so duplicate defn detection works in the same loop.
 			spec.DefaultFn = fnNode
 			pendingDefaults = append(pendingDefaults, &pendingDefault{
-				spec:      spec,
-				fnNode:    fnNode,
-				bodySig:   methodSig,
-				paramPats: paramPats,
-				body:      body,
-				retTok:    retTok,
+				clauseIdx:  bodyStartIdx + bi,
+				clauseList: clauseList,
+				methodSym:  methodSym,
+				argsNode:   argsNode,
+				bodyExprs:  bodyExprs,
+				spec:       spec,
+				fnNode:     fnNode,
+				bodySig:    methodSig,
+				paramPats:  paramPats,
+				body:       body,
+				retTok:     retTok,
 			})
 
 		default:
-			return nil, typeErr(nodeToken(clause, first.GetToken()), "protocol %s body clauses must be 'anno' or default 'defn' method declarations", nameSym.Value)
+			return nil, nil, typeErr(nodeToken(clause, first.GetToken()), "protocol %s body clauses must be 'anno' or default 'defn' method declarations", nameSym.Value)
 		}
 	}
 	if pendingMethodDoc != nil {
-		return nil, typeErr(pendingMethodDoc.Token, "dangling doc comment at end of protocol %s", nameSym.Value)
+		return nil, nil, typeErr(pendingMethodDoc.Token, "dangling doc comment at end of protocol %s", nameSym.Value)
 	}
 	if len(proto.MethodList) == 0 {
-		return nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
+		return nil, nil, typeErr(first.GetToken(), "protocol %s requires at least one method anno", nameSym.Value)
 	}
 
-	// Type-check any default method bodies generically with the protocol itself,
+	loweredRest := make([]ast.Node, len(rest.Value))
+	copy(loweredRest, rest.Value)
+
+	// Mark proto as locally defined before checking default method bodies so
+	// LiveProtocol(proto) returns nil and lowered *ast.ResolvedRef nodes inside
+	// default bodies resolve against the live runtime protocol in Phase 3.
+	env.MarkLocalProtocol(proto)
+
+	// Type-check and lower any default method bodies generically with the protocol itself,
 	// its type parameters (rigid), its self-constraint `(Proto a...)`, and super-constraints in scope.
 	if len(pendingDefaults) > 0 {
 		checkEnv := env.Extend()
@@ -218,7 +238,7 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 		for _, pd := range pendingDefaults {
 			bodyEnv := paramEnv.Extend()
 			if err := bindParamPatternsToTypeEnv(bodyEnv, pd.paramPats, pd.bodySig, paramEnv); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			bodyEnv.AddConstraints(selfConstraint)
 			if len(proto.SuperConstraints) > 0 {
@@ -227,29 +247,37 @@ func (c *Checker) checkProtocol(first ast.Node, rest *ast.List, env *TypeEnv) (a
 			if len(pd.bodySig.Constraints) > 0 {
 				bodyEnv.AddConstraints(pd.bodySig.Constraints...)
 			}
-			bodyType, err := c.checkExprWithExpected(pd.body, pd.bodySig.ReturnType, bodyEnv)
+			loweredBody, bodyType, err := c.checkExprWithExpected(pd.body, pd.bodySig.ReturnType, bodyEnv)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if !isAssignableInEnv(bodyType, pd.bodySig.ReturnType, bodyEnv) {
-				return nil, typeErr(pd.retTok, "protocol %s.%s: return type mismatch: expected %s, got %s",
+				return nil, nil, typeErr(pd.retTok, "protocol %s.%s: return type mismatch: expected %s, got %s",
 					nameSym.Value, pd.spec.Name, ast.TypeName(pd.bodySig.ReturnType), ast.TypeName(bodyType))
 			}
+			if lBody, ok := loweredBody.(*ast.List); ok {
+				pd.fnNode.Body = lBody
+			}
+			loweredExprs := unwrapDoBody(loweredBody, pd.bodyExprs)
+			fnTail := make([]ast.Node, 2+len(loweredExprs))
+			fnTail[0] = pd.methodSym
+			fnTail[1] = pd.argsNode
+			copy(fnTail[2:], loweredExprs)
+			loweredRest[pd.clauseIdx] = rebuildListWithHead(pd.clauseList, pd.clauseList.Value[0], fnTail)
 		}
 	}
 
 	// Commit protocol into env; protocol functions are invoked via `receiver.fn` / `Protocol.fn` / `Type.fn`
 	// and do not pollute the flat function scope.
-	env.MarkLocalProtocol(proto)
 	if err := env.Set(nameSym.Value, Binding{Kind: BindProtocol, Type: proto, Def: proto}); err != nil {
-		return nil, typeErr(nameSym.GetToken(), "%v", err)
+		return nil, nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
 	env.RegisterProtocol(proto)
 
-	return proto, nil
+	return rebuildListWithHead(form, first, loweredRest), proto, nil
 }
 
 // parseProtocolMethodAnno validates one `anno` clause inside a `protocol` block.

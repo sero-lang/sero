@@ -15,7 +15,8 @@ func checkSelectorCode(t *testing.T, env *TypeEnv, loader ModuleLoader, code str
 	p := parser.NewParser(code)
 	p.Parse()
 	require.Empty(t, p.Errors, "parse errors: %v", p.Errors)
-	return New(loader).Check(p.Program, env)
+	_, typ, err := New(loader).Check(p.Program, env)
+	return typ, err
 }
 
 func TestInherentImplTypeChecking(t *testing.T) {

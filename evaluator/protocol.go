@@ -12,7 +12,7 @@ import (
 // evalProtocol defines a runtime *ast.Protocol and its *ast.ProtocolFn dispatchers
 // in env (and module.Exports if inside a module). Called by evalRuntime in Phase 3
 // after typechecker.Checker has already validated the protocol block.
-func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, res *ast.DotResolutionTable) (ast.Node, error) {
+func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	pd, hasDoc := env.PopPendingDoc()
 	if len(rest.Value) < 3 {
 		return nil, &EvalError{
@@ -192,16 +192,15 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 				}
 			}
 			spec.DefaultFn = &ast.Fn{
-				Token:        clauseList.GetToken(),
-				Name:         methodSym.Value,
-				Doc:          spec.Doc,
-				Args:         argsNode,
-				Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
-				Env:          env,
-				ParamPats:    paramPats,
-				NormArgs:     normArgs,
-				HasSpread:    hasSpread,
-				ResolvedDots: res,
+				Token:     clauseList.GetToken(),
+				Name:      methodSym.Value,
+				Doc:       spec.Doc,
+				Args:      argsNode,
+				Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
+				Env:       env,
+				ParamPats: paramPats,
+				NormArgs:  normArgs,
+				HasSpread: hasSpread,
 			}
 
 		default:
@@ -309,7 +308,7 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 // evalImpl registers runtime function implementations for either a protocol
 // (`impl Proto Type`) or a nominal type (`impl Type`, delegated to
 // evalInherentImpl). Called by evalRuntime in Phase 3 after coherence & type checks pass.
-func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module, res *ast.DotResolutionTable) (ast.Node, error) {
+func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
@@ -327,7 +326,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 		}
 	}
 	if proto == nil {
-		return evalInherentImpl(first, rest, env, res)
+		return evalInherentImpl(first, rest, env)
 	}
 	// Never mutate a cached imported module's *ast.Protocol in place; operate on
 	// env's isolated protocol instance (which merges cleanly across importers).
@@ -418,17 +417,16 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			hasPendingFnDoc = false
 		}
 		fnNode := &ast.Fn{
-			Token:        clauseList.GetToken(),
-			Name:         methodSym.Value,
-			Doc:          fnDoc,
-			Args:         argsNode,
-			Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
-			Env:          env,
-			Type:         sig,
-			ParamPats:    paramPats,
-			NormArgs:     normArgs,
-			HasSpread:    hasSpread,
-			ResolvedDots: res,
+			Token:     clauseList.GetToken(),
+			Name:      methodSym.Value,
+			Doc:       fnDoc,
+			Args:      argsNode,
+			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
+			Env:       env,
+			Type:      sig,
+			ParamPats: paramPats,
+			NormArgs:  normArgs,
+			HasSpread: hasSpread,
 		}
 		pf := proto.Fns[methodSym.Value]
 		impl := pf.BuildProtocolImpl(fnNode, sig)

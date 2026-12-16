@@ -35,11 +35,11 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 	return fnType, nil
 }
 
-func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, res *ast.DotResolutionTable) (ast.Node, error) {
+func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx) (ast.Node, error) {
 	if len(rest.Value) != 1 {
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: "unwrap requires 1 argument"}
 	}
-	val, err := evalRuntime(rest.Value[0], env, nil, tc, res, false)
+	val, err := evalRuntime(rest.Value[0], env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx
 	return nv.Value, nil
 }
 
-func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment, res *ast.DotResolutionTable) (ast.Node, error) {
+func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment) (ast.Node, error) {
 	if len(l.Value) < 2 {
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: "fn requires a parameter vector and body"}
 	}
@@ -64,20 +64,19 @@ func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment, re
 		fnType = rebindRuntimeNominalTypes(ft, env)
 	}
 	return &ast.Fn{
-		Token:        node.GetToken(),
-		Name:         "",
-		Args:         argsNode,
-		Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
-		Env:          env,
-		Type:         fnType,
-		ParamPats:    paramPats,
-		NormArgs:     normArgs,
-		HasSpread:    hasSpread,
-		ResolvedDots: res,
+		Token:     node.GetToken(),
+		Name:      "",
+		Args:      argsNode,
+		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
+		Env:       env,
+		Type:      fnType,
+		ParamPats: paramPats,
+		NormArgs:  normArgs,
+		HasSpread: hasSpread,
 	}, nil
 }
 
-func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Module, res *ast.DotResolutionTable) (ast.Node, error) {
+func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Module) (ast.Node, error) {
 	name := ast.Car(l).String()
 	pd, hasDoc := env.PopPendingDoc()
 	typeAsserter, ok := env.PopAnno(name)
@@ -98,17 +97,16 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 		doc = pd.Text
 	}
 	fnDef := &ast.Fn{
-		Token:        node.GetToken(),
-		Name:         name,
-		Doc:          doc,
-		Args:         argsNode,
-		Body:         ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
-		Env:          env,
-		Type:         typeAsserter,
-		ParamPats:    paramPats,
-		NormArgs:     normArgs,
-		HasSpread:    hasSpread,
-		ResolvedDots: res,
+		Token:     node.GetToken(),
+		Name:      name,
+		Doc:       doc,
+		Args:      argsNode,
+		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
+		Env:       env,
+		Type:      typeAsserter,
+		ParamPats: paramPats,
+		NormArgs:  normArgs,
+		HasSpread: hasSpread,
 	}
 	if _, err := env.Set(name, fnDef); err != nil {
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: err.Error()}
@@ -128,6 +126,7 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 	if err != nil {
 		return nil, err
 	}
+	macro.Lowered = true
 	if hasDoc {
 		macro.Doc = pd.Text
 	}

@@ -5,7 +5,7 @@
 // Entry point:
 //
 //	typeEnv := typechecker.FromEnv(env)            // snapshot runtime env → TypeEnv
-//	_, err := typechecker.New(loader).Check(node, typeEnv)
+//	lowered, _, err := typechecker.New(loader).Check(node, typeEnv)
 //
 // FromEnv derives bindings from runtime values (builtins contribute their
 // BuiltIn.Type signatures) and clones protocols so checking cannot mutate the
@@ -14,20 +14,22 @@
 // Check dispatches special forms by head symbol. Keep that switch in sync with
 // evaluator/eval.go evalRuntime and evaluator/macro_expand.go macroExpandRec.
 //
-// It validates: anno/defn signatures and bodies, fn (bidirectional parameter
-// inference), struct/type/alias definitions, protocol/impl completeness and
-// coherence (including blanket impls with where constraints), Elm-style rank-1
-// generics via unification, dot selectors (type functions and protocol
-// functions, module members, struct field access), match patterns with union
-// narrowing, calls, and type construction. It also records a DotResolutionTable
-// side-table mapping checked dot selectors to their static targets for Phase 3.
+// It validates: anno/defn signatures and bodies, defmacro bodies (implicitly typed
+// over Expr / (List Expr) -> Expr), fn (bidirectional parameter inference),
+// struct/type/alias definitions, protocol/impl completeness and coherence
+// (including blanket impls with where constraints), Elm-style rank-1 generics via
+// unification, dot selectors (type functions and protocol functions, module
+// members, struct field access), match patterns with union narrowing, calls, and
+// type construction. Via single-pass copy-on-write, it lowers dot selectors and
+// immutable module exports into *ast.ResolvedRef and *ast.PartialExpr nodes for Phase 3.
 //
 // Errors are *TypeError, printed as "TypeError: L:C: msg\n"; tests compare these
 // strings exactly.
 //
 // File map:
 //
-//	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/if/import/defn/anno/quote)
+//	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/if/import/defn/defmacro/anno/quote)
+//	lower.go             copy-on-write AST rebuild helpers and *ast.ResolvedRef constructors
 //	doc_form.go          `doc` special form checking, pending-doc attachment/dangling rules, struct field doc guards
 //	destructure.go       def, let, irrefutable deep destructuring, struct match field resolution
 //	call.go              function calls, argument checking, type & generic nominal construction

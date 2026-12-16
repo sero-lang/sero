@@ -13,7 +13,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 - **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/type-function/protocol-function/constructor calls.
 - **Static typing inspired by Elm:** Follow Elm for type design (`enum`, `Union`, `alias`, parameterized `type`, rank-1 erased generics).
 - **Immutable by default:** Bindings and values do not mutate in place; updates return new values. Intentional shared mutable state belongs in an explicit container (e.g. `Atom`/`Ref`).
-- **Internal evaluator enables macros:** Phase 1 macro expansion invokes Go's internal `evalRuntime` to execute `defmacro` bodies at expansion time; there is no runtime `eval` special form in user code, so compiled binaries never need to embed an interpreter.
+- **Internal evaluator enables macros:** Phase 1 macro expansion invokes Go's internal `evalRuntime` to execute statically checked, lowered `defmacro` bodies at expansion time; there is no runtime `eval` special form in user code, so compiled binaries never need to embed an interpreter.
 - **Core & stdlib implementation principles:**
   - **Use `?` for predicate checks** in Lisp style (e.g. `empty?`).
   - **Prefer defining type/protocol functions in `sero` itself (`core/*.sr`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `= (v.count) 0` in `core/vec.sr` rather than in Go).
@@ -23,9 +23,9 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 
 ## 3-Phase Execution Pipeline
 
-1. **Phase 1 — Macro expansion (`evaluator/macro_expand.go`):** `defmacro` runs dynamically via internal `evalRuntime` to expand AST forms into core forms.
-2. **Phase 2 — Static type checking (`typechecker/`):** A separate static evaluator maps bindings to static types and validates `anno`, `defn` bodies/returns, `protocol`/`impl`, `if` branches, `match`, struct fields, and calls before runtime without side effects.
-3. **Phase 3 — Lean runtime evaluation (`evaluator/`):** Maps variables to values in a single unified `Environment.store` with no per-call type validation on plain functions.
+1. **Phase 1 — Macro expansion (`evaluator/macro_expand.go`):** `defmacro` bodies are macro-expanded once at definition time, statically checked and lowered over `Expr` / `(List Expr) -> Expr`, and executed via internal `evalRuntime` to expand macro calls into core forms.
+2. **Phase 2 — Static type checking & AST lowering (`typechecker/`):** A separate static evaluator maps bindings to static types, validates `anno`, `defn`/`defmacro` bodies/returns, `protocol`/`impl`, `if` branches, `match`, struct fields, and calls without side effects, and lowers dot selectors (`3.+ 2`, `Int.+ 3 2`, `Map.from [...]`, `u.greet "hi"`, `Printable.show x`, bare-indented `xs.count`) and immutable module exports (`mod/fn`) via single-pass copy-on-write into uniform `*ast.ResolvedRef` / `*ast.PartialExpr` nodes.
+3. **Phase 3 — Lean runtime evaluation (`evaluator/`):** Evaluates the lowered AST in a single unified `Environment.store` with no per-call type validation, no runtime `.` dispatch, and no runtime macro expansion.
 
 ---
 
@@ -81,11 +81,11 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - **Closed `Expr` union & bare `Struct`:** `Expr` is `Union Nil Int Float Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct`, where bare `Struct` means an `Expr`-valued unnamed struct (`Struct.entries : (Fn [Struct] (List [Keyword Expr]))`). Nominal values never silently decay into `Struct` or `Expr`.
 - **Unified `type` and `alias`:** `type` handles concrete (`type UserId Int`) and parameterized (`type Tag [a] a`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Tree [a] (Union a (List (Tree a)))`).
 - **Compile-time `match` exhaustiveness & list destructuring:** Phase 2 verifies exhaustiveness statically for `enum` (all variants covered), `Union` (all union variants covered), `Bool` (`true` and `false` covered), and `List` (length coverage tracked across exact `(list ...)` / `'()` and trailing-spread `(list p1 ..rest)` clauses when prefix sub-patterns are exhaustive), and requires a catch-all (`_` / lowercase binding) or irrefutable pattern for open types (`Int`, `Float`, `Str`, `Expr`, `(Vec T)`, `(Map K V)`, `Struct`, existential protocols). Matching a bare generic `(Box b)` against an open existential protocol where type args cannot be inferred, or binding a payload variable `(Some x)` on a wildcard enum `(Option _)`, is rejected statically (use concrete `((Box Int) b)` or wildcard `_`). List destructuring uses Racket-style `(list p1 p2 ..rest)` (keeping `(List xs)` as whole-list type matching and `[...]` strictly for `Vec`), paired with quoted atom and empty-list patterns (`'sym`, `'..`, `'()`, and longhand `(quote ...)`). Non-empty quoted lists (`'(1 2)`) are rejected in favor of `(list 1 2)`.
-- **Keyword-keyed structs vs. dot-selector type & protocol functions (plus Phase 2→3 `ResolvedDots`):**
+- **Keyword-keyed structs vs. dot-selector type & protocol functions (plus Phase 2→3 AST lowering):**
   Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector type functions (`[<module>/]<Type>.<func>`, `(<Type> <Args>...).<func>`, `<Protocol>.<func>`, and value-first sugar `val.func`):
   - `impl Type` (`anno` + `defn`) defines both receiver type functions (arg 0 is `Type`) and associated (receiver-less) constructors/factories (`Map.empty`, `Map.from`, `Str.from_codepoint`, user `Type.new`, callable only via `Type.fn` or `((Type Args...).fn)` and rejected on `val.fn`). `impl Protocol Type` (`defn`) defines protocol functions (the older `msg` keyword was removed).
-  - Value-position `val.func` (e.g. `def f xs.count`, `def add10 10.+`) binds an eager `PartialFn` (`(Fn [] Int)`, `(Fn [Int] Int)`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, and bare-indented 0-arg lines fuse directly without closure allocation.
-  - Phase 2 populates an immutable `ast.DotResolutionTable` (`ResolvedDots`) attached to the eval pass and to each `*ast.Fn`, caching live target hosts, built-in tags, live `*ast.Protocol` pointers, and concrete `ExactKey`/`DispatchKey` impl keys so Phase 3 skips `env.AllProtocols()` and frame-walking built-in lookups while staying REPL-safe (via `RemapLiveProtocols`) and macro-safe (invalidating shared AST pointers with divergent resolutions back to dynamic fallback).
+  - Value-position `val.func` (e.g. `def f xs.count`, `def add10 10.+`) lowers to `*ast.PartialExpr` (evaluating the receiver once eagerly to build a `PartialFn`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, `Int.+ 3 2`, `Map.from [...]`, bare-indented 0-arg lines (`xs.count`), and immutable module exports (`os/args`) all lower to uniform plain calls `(<ResolvedRef> args...)` without closure allocation.
+  - Phase 2 lowers dot selectors and `mod/fn` exports via single-pass copy-on-write into `*ast.ResolvedRef` nodes carrying canonical `ModuleKey`, `OwnerName`, `Name`, live target hosts / built-in tags / live `*ast.Protocol` pointers, and concrete `ExactKey`/`DispatchKey` impl hints (and `ast.RemapResolvedProtocols` keeps REPL staging safe). Because `defmacro` bodies are also statically typed (`Expr` / `(List Expr) -> Expr`) and lowered, Phase 3 needs zero dynamic `.` dispatch and zero runtime macro expansion.
   ```lisp
   struct User {:name Str :age Int}
   def user (User {:name "alice" :age 30})
@@ -120,7 +120,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   | **Immutable + COW / FBIP** | Swift, Roc, Koka, Lean | Values never change | O(1) when unshared (`rc == 1`) | Race-free by default (atomic `rc`) | Low for users; refcounted runtime |
 
   - **Copy-on-Write (COW) / Functional-But-In-Place (FBIP):** Preserves 100% immutable user-facing semantics while checking reference count at update time: when `rc == 1` (unshared, e.g. single-threaded pipelines/loops with last-use ownership transfer), the runtime mutates in place with zero allocation; when `rc > 1` (shared locally or across threads), it clones before writing so other holders never observe mutation. Because the user-facing semantics match Elm/Clojure identically, COW/FBIP can be adopted later in a refcounted VM or native backend without changing `.sr` code.
-- **Go host & staged performance strategy:**
+- **Go host & staged performance strategy ([performance.md](performance.md)):**
   - Go uses a non-generational, non-moving GC (relying on escape analysis rather than a generational nursery like HotSpot), so heavy short-lived heap churn from persistent trees (HAMT/RRB) in a Go tree-walker adds unnecessary GC pressure early on.
   - Because Phase 1 finishes macros and Phase 2 proves static types, Phase 3 can evolve independently without breaking `.sr` semantics:
     1. **Near term:** Shallow copy-on-update for `Struct` (O(fields), cheap for records), nested update macros (`assoc-in` / `update`), tail-call optimization (TCO), and an explicit `Atom`/`Ref` escape hatch for intentional shared state.

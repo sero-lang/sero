@@ -17,7 +17,8 @@ func checkWithPackage(t *testing.T, pkgID, modKey string, env *TypeEnv, code str
 	c := New(nil)
 	c.CurrentPackageID = pkgID
 	c.CurrentModuleKey = modKey
-	return c.Check(p.Program, env)
+	_, typ, err := c.Check(p.Program, env)
+	return typ, err
 }
 
 func makeForeignNominal(pkgID, modKey, name string) *ast.NominalDef {

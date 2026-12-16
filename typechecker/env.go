@@ -230,7 +230,7 @@ func (e *TypeEnv) rootState() *typeEnvState {
 }
 
 // MarkLocalHost records a NominalDef/EnumDef created during this Phase-2 Check pass
-// so Phase 2 does not embed Phase-2-only host pointers into DotResolution.
+// so Phase 2 does not embed Phase-2-only host pointers into *ast.ResolvedRef.
 func (e *TypeEnv) MarkLocalHost(h ast.MethodHost) {
 	if h == nil || e == nil {
 		return

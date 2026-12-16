@@ -186,28 +186,33 @@ func EvalInherentMethodAnno(
 }
 
 type pendingInherentMethod struct {
-	method    *ast.TypeFn
-	bodySig   *ast.FnType
-	paramPats []ast.Node
-	body      *ast.List
-	tok       *tokens.Token
-	retTok    *tokens.Token
+	clauseIdx  int
+	clauseList *ast.List
+	nameSym    *ast.Symbol
+	argsNode   ast.Node
+	bodyExprs  *ast.List
+	method     *ast.TypeFn
+	bodySig    *ast.FnType
+	paramPats  []ast.Node
+	body       *ast.List
+	tok        *tokens.Token
+	retTok     *tokens.Token
 }
 
-func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	def, targetType, typeParams, err := ParseInherentImplTarget(rest.Value[0], env)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defName := def.DefName().Value
 	if def.DefPackageID() != c.CurrentPackageID {
-		return nil, typeErr(nodeToken(rest.Value[0], first.GetToken()),
+		return nil, nil, typeErr(nodeToken(rest.Value[0], first.GetToken()),
 			"cannot define inherent impl on %s: type is defined in package %q, not current package %q (define a protocol or wrap in a local nominal type)",
 			defName, displayPackageName(def.DefPackageID()), displayPackageName(c.CurrentPackageID))
 	}
 	clauses := rest.Value[1:]
 	if len(clauses) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
+		return nil, nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
 	}
 
 	var targetTypeArgs []ast.TypeAsserter
@@ -241,10 +246,10 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 	var pending []*pendingInherentMethod
 	var pendingFnDoc *ast.PendingDoc
 
-	for _, clause := range clauses {
+	for ci, clause := range clauses {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) == 0 {
-			return nil, typeErr(nodeToken(clause, first.GetToken()),
+			return nil, nil, typeErr(nodeToken(clause, first.GetToken()),
 				"impl %s clauses must be (anno ...) and (defn name [args...] body...)", defName)
 		}
 		head := ast.Car(clauseList).TokenLiteral()
@@ -252,26 +257,26 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		case "doc":
 			docText, docTok, err := ParseDocForm(clauseList)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if pendingFnDoc != nil {
-				return nil, typeErr(docTok, "duplicate doc comment in impl %s", defName)
+				return nil, nil, typeErr(docTok, "duplicate doc comment in impl %s", defName)
 			}
 			pendingFnDoc = &ast.PendingDoc{Text: docText, Token: docTok}
 
 		case "anno":
 			nameSym, bodySig, callSig, isAssociated, err := EvalInherentMethodAnno(clauseList, typeParams, targetType, implScopeEnv)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if _, dup := annos[nameSym.Value]; dup {
-				return nil, typeErr(nameSym.GetToken(), "duplicate unconsumed annotation for '%s' in impl %s", nameSym.Value, defName)
+				return nil, nil, typeErr(nameSym.GetToken(), "duplicate unconsumed annotation for '%s' in impl %s", nameSym.Value, defName)
 			}
 			if seen[nameSym.Value] {
-				return nil, typeErr(nameSym.GetToken(), "duplicate function '%s' in impl %s", nameSym.Value, defName)
+				return nil, nil, typeErr(nameSym.GetToken(), "duplicate function '%s' in impl %s", nameSym.Value, defName)
 			}
 			if err := checkNominalMemberCollision(nameSym.GetToken(), def, nameSym.Value, env, true); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			pa := pendingAnno{bodySig: bodySig, callSig: callSig, isAssociated: isAssociated, tok: nameSym.GetToken()}
 			if pendingFnDoc != nil {
@@ -283,19 +288,19 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 
 		case "defn":
 			if len(clauseList.Value) < 4 {
-				return nil, typeErr(nodeToken(clauseList, first.GetToken()), "impl %s defn requires (defn name [args...] body...)", defName)
+				return nil, nil, typeErr(nodeToken(clauseList, first.GetToken()), "impl %s defn requires (defn name [args...] body...)", defName)
 			}
 			fnRest := ast.Cdr(clauseList)
 			nameSym, ok := fnRest.Value[0].(*ast.Symbol)
 			if !ok {
-				return nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for function name in impl, got %T", fnRest.Value[0])
+				return nil, nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for function name in impl, got %T", fnRest.Value[0])
 			}
 			pa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
-				return nil, typeErr(nameSym.GetToken(), "Undeclared function %s.%s, define its type first using 'anno'", defName, nameSym.Value)
+				return nil, nil, typeErr(nameSym.GetToken(), "Undeclared function %s.%s, define its type first using 'anno'", defName, nameSym.Value)
 			}
 			if pa.hasDoc && pendingFnDoc != nil {
-				return nil, typeErr(pendingFnDoc.Token, "duplicate doc comment for function '%s' in impl %s", nameSym.Value, defName)
+				return nil, nil, typeErr(pendingFnDoc.Token, "duplicate doc comment for function '%s' in impl %s", nameSym.Value, defName)
 			}
 			fnDoc := pa.doc
 			if pendingFnDoc != nil {
@@ -308,7 +313,7 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 			argsNode := fnRest.Value[1]
 			paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, pa.bodySig)
 			if err != nil {
-				return nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", defName, nameSym.Value, err)
+				return nil, nil, typeErr(argsNode.GetToken(), "impl %s.%s: %v", defName, nameSym.Value, err)
 			}
 			bodyExprs := ast.Cdr(ast.Cdr(fnRest))
 			body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
@@ -338,31 +343,36 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 				Sig:          pa.callSig,
 			}
 			pending = append(pending, &pendingInherentMethod{
-				method:    method,
-				bodySig:   pa.bodySig,
-				paramPats: paramPats,
-				body:      body,
-				tok:       clauseTok,
-				retTok:    retTok,
+				clauseIdx:  1 + ci,
+				clauseList: clauseList,
+				nameSym:    nameSym,
+				argsNode:   argsNode,
+				bodyExprs:  bodyExprs,
+				method:     method,
+				bodySig:    pa.bodySig,
+				paramPats:  paramPats,
+				body:       body,
+				tok:        clauseTok,
+				retTok:     retTok,
 			})
 
 		default:
-			return nil, typeErr(nodeToken(clauseList, first.GetToken()),
+			return nil, nil, typeErr(nodeToken(clauseList, first.GetToken()),
 				"impl %s clauses must be (anno ...) and (defn name [args...] body...)", defName)
 		}
 	}
 
 	if pendingFnDoc != nil {
-		return nil, typeErr(pendingFnDoc.Token, "dangling doc comment at end of impl %s", defName)
+		return nil, nil, typeErr(pendingFnDoc.Token, "dangling doc comment at end of impl %s", defName)
 	}
 
 	if len(annos) > 0 {
 		for name, pa := range annos {
-			return nil, typeErr(pa.tok, "unimplemented function annotation '%s' in impl %s", name, defName)
+			return nil, nil, typeErr(pa.tok, "unimplemented function annotation '%s' in impl %s", name, defName)
 		}
 	}
 	if len(pending) == 0 {
-		return nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
+		return nil, nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
 	}
 
 	snap := env.SnapshotNominalTable(def)
@@ -370,32 +380,41 @@ func (c *Checker) checkInherentImpl(first ast.Node, rest *ast.List, env *TypeEnv
 		env.SetNominalMethod(def, pm.method)
 	}
 
+	loweredRest := make([]ast.Node, len(rest.Value))
+	copy(loweredRest, rest.Value)
+
 	for _, pm := range pending {
 		bodyEnv := implScopeEnv.Extend()
 		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, implScopeEnv); err != nil {
 			env.RestoreNominalTable(def, snap)
-			return nil, err
+			return nil, nil, err
 		}
 		if len(pm.bodySig.Constraints) > 0 {
 			bodyEnv.AddConstraints(pm.bodySig.Constraints...)
 		}
-		bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
+		loweredBody, bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
 		if err != nil {
 			env.RestoreNominalTable(def, snap)
-			return nil, err
+			return nil, nil, err
 		}
 		if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
 			env.RestoreNominalTable(def, snap)
-			return nil, err
+			return nil, nil, err
 		}
 		if !isAssignableInEnv(bodyType, pm.bodySig.ReturnType, bodyEnv) {
 			env.RestoreNominalTable(def, snap)
-			return nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
+			return nil, nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
 				defName, pm.method.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
 		}
+		loweredExprs := unwrapDoBody(loweredBody, pm.bodyExprs)
+		fnTail := make([]ast.Node, 2+len(loweredExprs))
+		fnTail[0] = pm.nameSym
+		fnTail[1] = pm.argsNode
+		copy(fnTail[2:], loweredExprs)
+		loweredRest[pm.clauseIdx] = rebuildListWithHead(pm.clauseList, pm.clauseList.Value[0], fnTail)
 	}
 
-	return ast.ANilType, nil
+	return rebuildListWithHead(form, first, loweredRest), ast.ANilType, nil
 }
 
 func checkNominalMemberCollision(tok *tokens.Token, def ast.MethodHost, name string, env *TypeEnv, isInherent bool) error {

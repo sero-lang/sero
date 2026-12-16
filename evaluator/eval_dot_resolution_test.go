@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sero-lang/sero/ast"
@@ -77,52 +79,72 @@ def se (show_exist u)
 		require.NoError(t, err)
 
 		checker := typechecker.New(LoadModule)
-		_, err = checker.Check(expanded, typechecker.FromEnv(env))
+		lowered, _, err := checker.Check(expanded, typechecker.FromEnv(env))
 		require.NoError(t, err)
 
-		resolved := checker.ResolvedDots()
-		require.NotNil(t, resolved)
-		require.NotEmpty(t, resolved.Entries)
-
-		var sawBuiltinVal, sawBuiltinType, sawNominalVal, sawNominalType bool
-		var sawExactEq, sawExactUserShow, sawBlanketBoxShow, sawBlanketEmpty, sawDynamicProto bool
-		for _, r := range resolved.Entries {
-			if r == nil {
-				continue
+		var refs []*ast.ResolvedRef
+		var unloweredDots int
+		var walk func(ast.Node)
+		walk = func(n ast.Node) {
+			switch v := n.(type) {
+			case *ast.ResolvedRef:
+				refs = append(refs, v)
+			case *ast.PartialExpr:
+				walk(v.Ref)
+				walk(v.Receiver)
+			case *ast.List:
+				if len(v.Value) > 0 {
+					if sym, ok := v.Value[0].(*ast.Symbol); ok && sym.Value == "." {
+						unloweredDots++
+					}
+				}
+				for _, el := range v.Value {
+					walk(el)
+				}
+			case *ast.Vector:
+				for _, el := range v.Value {
+					walk(el)
+				}
+			case *ast.Struct:
+				for _, kv := range v.Entries {
+					walk(kv.Value)
+				}
 			}
+		}
+		walk(lowered)
+		assert.Zero(t, unloweredDots, "expected zero unlowered '.' forms in lowered AST")
+		require.NotEmpty(t, refs)
+
+		var sawBuiltinIntPlus, sawNominalGreetLiveHost bool
+		var sawExactEq, sawExactUserShow, sawBlanketBoxShow, sawBlanketEmpty, sawDynamicProto bool
+		for _, r := range refs {
 			switch {
-			case r.Kind == ast.DotBuiltinFn && !r.IsTypeTarget && r.BuiltinTag == "Int" && r.Name == "+":
-				sawBuiltinVal = true
-			case r.Kind == ast.DotBuiltinFn && r.IsTypeTarget && r.BuiltinTag == "Int" && r.Name == "+":
-				sawBuiltinType = true
-			case r.Kind == ast.DotNominalFn && !r.IsTypeTarget && r.Name == "greet":
-				sawNominalVal = true
-			case r.Kind == ast.DotNominalFn && r.IsTypeTarget && r.Name == "greet" && r.Host != nil:
-				sawNominalType = true
-			case r.Kind == ast.DotProtocolFn && r.Name == "=" && r.LiveProto != nil && r.ExactKey == "Int|Int":
+			case r.Kind == ast.ResolvedBuiltinFn && r.BuiltinTag == "Int" && r.Name == "+" && r.String() == "Int.+":
+				sawBuiltinIntPlus = true
+			case r.Kind == ast.ResolvedNominalFn && r.Name == "greet" && r.Host != nil && r.String() == "User.greet":
+				sawNominalGreetLiveHost = true
+			case r.Kind == ast.ResolvedProtocolFn && r.Name == "=" && r.LiveProto != nil && r.ExactKey == "Int|Int":
 				sawExactEq = true
-			case r.Kind == ast.DotProtocolFn && r.Name == "show" && r.LiveProto != nil && r.ExactKey == "Nominal:User":
+			case r.Kind == ast.ResolvedProtocolFn && r.Name == "show" && r.LiveProto != nil && r.ExactKey == "Nominal:User":
 				sawExactUserShow = true
-			case r.Kind == ast.DotProtocolFn && r.Name == "show" && r.LiveProto != nil && r.ExactKey == "" && r.DispatchKey == "Nominal:Box[Var:a]":
+			case r.Kind == ast.ResolvedProtocolFn && r.Name == "show" && r.LiveProto != nil && r.ExactKey == "" && r.DispatchKey == "Nominal:Box[Var:a]":
 				sawBlanketBoxShow = true
-			case r.Kind == ast.DotProtocolFn && r.Name == "empty?" && r.LiveProto != nil && r.ExactKey == "" && r.DispatchKey == "(Vec Var:a)":
+			case r.Kind == ast.ResolvedProtocolFn && r.Name == "empty?" && r.LiveProto != nil && r.ExactKey == "" && r.DispatchKey == "(Vec Var:a)":
 				sawBlanketEmpty = true
-			case r.Kind == ast.DotProtocolFn && r.Name == "show" && r.LiveProto != nil && r.ExactKey == "" && r.DispatchKey == "":
+			case r.Kind == ast.ResolvedProtocolFn && r.Name == "show" && r.LiveProto != nil && r.ExactKey == "" && r.DispatchKey == "":
 				sawDynamicProto = true
 			}
 		}
 
-		assert.True(t, sawBuiltinVal, "expected cached DotBuiltinFn for 3.+ 4")
-		assert.True(t, sawBuiltinType, "expected cached DotBuiltinFn for Int.+ 3 4")
-		assert.True(t, sawNominalVal, "expected cached DotNominalFn for u.greet")
-		assert.True(t, sawNominalType, "expected cached DotNominalFn with live Host for User.greet")
+		assert.True(t, sawBuiltinIntPlus, "expected lowered ResolvedBuiltinFn Int.+ for 3.+ 4 and Int.+ 3 4")
+		assert.True(t, sawNominalGreetLiveHost, "expected lowered ResolvedNominalFn with live Host for u.greet / User.greet")
 		assert.True(t, sawExactEq, "expected cached ExactKey Int|Int for 3.= 4")
 		assert.True(t, sawExactUserShow, "expected cached ExactKey Nominal:User for u.show / Printable.show u")
 		assert.True(t, sawBlanketBoxShow, "expected cached DispatchKey Nominal:Box[Var:a] for b.show")
 		assert.True(t, sawBlanketEmpty, "expected cached DispatchKey (Vec Var:a) for xs.empty?")
 		assert.True(t, sawDynamicProto, "expected live proto without static key for generic/existential show")
 
-		val, err := EvalExpandedWithResolutions(expanded, env, nil, resolved)
+		val, err := EvalExpanded(lowered, env, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "false|7|7|hi ada|yo ada|User:ada|User:ada|Box(7)|false|42|User:ada", val.String())
 	})
@@ -184,5 +206,74 @@ impl P Int
 `)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "impl P clauses must be (defn name [args...] body...)")
+	})
+
+	t.Run("unimported module type method works even when caller shadows module name", func(t *testing.T) {
+		tmpRoot := t.TempDir()
+		WithIsolatedModules(func() {
+			modADir := filepath.Join(tmpRoot, "m_user")
+			modBDir := filepath.Join(tmpRoot, "m_factory")
+			require.NoError(t, os.MkdirAll(modADir, 0o755))
+			require.NoError(t, os.MkdirAll(modBDir, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(modADir, "user.sr"), []byte(`
+struct User {:name Str}
+impl User
+    anno label [User] Str
+    defn label [u]
+        "user:".concat (u :name)
+`), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(modBDir, "factory.sr"), []byte(`
+import m_user [User]
+anno make_user [Str] User
+defn make_user [n]
+    User {:name n}
+`), 0o644))
+
+			origWd, err := os.Getwd()
+			require.NoError(t, err)
+			require.NoError(t, os.Chdir(tmpRoot))
+			defer func() { _ = os.Chdir(origWd) }()
+
+			env := setupTestEnv(t)
+			// Caller imports ONLY m_factory (never m_user or User) and shadows `m_user` with an Int.
+			code := `
+import m_factory [make_user]
+def m_user 99
+def u (make_user "ada")
+def get_label u.label
+"|".join [(u.label) (get_label) (m_user.to_str)]
+`
+			val, err := evalTestCode(t, env, nil, code)
+			require.NoError(t, err)
+			assert.Equal(t, "user:ada|user:ada|99", val.String())
+		})
+	})
+
+	t.Run("same-file statically typed defmacro using dots and cond expands and lowers cleanly", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+defmacro describe_lit [x]
+    cond
+        (= x 'yes)
+            "YES"
+        else
+            "lit:".concat (x.to_str)
+
+"|".join [(describe_lit yes) (describe_lit 42)]
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "YES|lit:42", val.String())
+	})
+
+	t.Run("EvalExpanded rejects unlowered dot selector defensively", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		p := parser.NewParser(`1.+ 2`)
+		p.Parse()
+		require.Empty(t, p.Errors)
+		_, err := EvalExpanded(p.Program, env, nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "unlowered '.' selector reached Phase 3")
 	})
 }

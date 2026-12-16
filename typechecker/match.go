@@ -18,23 +18,24 @@ type patternMatchInfo struct {
 	exhaustive  bool                 // true when pattern irrefutably covers its matched variant/type/target
 }
 
-// checkMatch type-checks a `match` expression without an expected return type,
+// checkMatch type-checks and lowers a `match` expression without an expected return type,
 // delegating to checkMatchWithExpected.
-func (c *Checker) checkMatch(first ast.Node, rest *ast.List, env *TypeEnv) (ast.TypeAsserter, error) {
-	return c.checkMatchWithExpected(first, rest, nil, env)
+func (c *Checker) checkMatch(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
+	return c.checkMatchWithExpected(form, first, rest, nil, env)
 }
 
-func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+func (c *Checker) checkMatchWithExpected(form *ast.List, first ast.Node, rest *ast.List, expected ast.TypeAsserter, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, typeErr(first.GetToken(), "match requires a target expression and at least one clause")
+		return nil, nil, typeErr(first.GetToken(), "match requires a target expression and at least one clause")
 	}
 
-	targetType, err := c.Check(ast.Car(rest), env)
+	loweredTarget, targetType, err := c.Check(ast.Car(rest), env)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	clauses := ast.Cdr(rest)
+	loweredClauses := make([]ast.Node, len(clauses.Value))
 	var branchTypes []ast.TypeAsserter
 	remaining := targetType
 	coveredAll := false
@@ -43,17 +44,17 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 	coveredEnumVariants := make(map[*ast.EnumDef]map[string]bool)
 	coveredLists := newListCoverageTracker()
 
-	for _, clause := range clauses.Value {
+	for ci, clause := range clauses.Value {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 2 {
-			return nil, typeErr(nodeToken(clause, first.GetToken()), "match clause must have a pattern and a body")
+			return nil, nil, typeErr(nodeToken(clause, first.GetToken()), "match clause must have a pattern and a body")
 		}
 		pattern := ast.Car(clauseList)
 		body := ast.Cdr(clauseList)
 
 		info, err := checkPatternRec(pattern, remaining, env, make(map[string]bool))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		clauseEnv := env.Extend()
@@ -69,13 +70,14 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 			},
 			body,
 		)
-		bt, err := c.checkExprWithExpected(bodyWithDo, expected, clauseEnv)
+		loweredBody, bt, err := c.checkExprWithExpected(bodyWithDo, expected, clauseEnv)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := checkNoDanglingDoc(clauseEnv, "block"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		loweredClauses[ci] = rebuildListWithHead(clauseList, pattern, unwrapDoBody(loweredBody, body))
 		branchTypes = append(branchTypes, bt)
 
 		// Update exhaustiveness and residual union narrowing.
@@ -135,16 +137,19 @@ func (c *Checker) checkMatchWithExpected(first ast.Node, rest *ast.List, expecte
 	}
 
 	if len(branchTypes) == 0 {
-		return nil, typeErr(first.GetToken(), "match requires at least one valid clause")
+		return nil, nil, typeErr(first.GetToken(), "match requires at least one valid clause")
 	}
 
 	if !coveredAll {
 		if err := checkMatchExhaustive(first.GetToken(), targetType, remaining, coveredTrue, coveredFalse, coveredEnumVariants, &coveredLists); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
-	return ast.CombineTypes(branchTypes...), nil
+	tail := make([]ast.Node, 1+len(loweredClauses))
+	tail[0] = loweredTarget
+	copy(tail[1:], loweredClauses)
+	return rebuildListWithHead(form, first, tail), ast.CombineTypes(branchTypes...), nil
 }
 
 func remainingCovers(remaining, matched ast.TypeAsserter) bool {

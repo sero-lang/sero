@@ -134,8 +134,17 @@ list (= g1 g2) ((g1.to_str).starts_with? "opts__") ((g3.to_str).starts_with? "g_
 		env := setupTestEnv(t)
 		code := `
 defmacro defrecord_with_adder [type_name ..field_specs]
+    anno parse_specs [(List Expr)] (List [Keyword Expr])
+    defn parse_specs [specs]
+        match specs
+            (list)
+                '()
+            (list [(Keyword k) t] ..rest)
+                (parse_specs rest).conj [k t]
+            _
+                '()
     def tmp (gensym "val")
-    def struct_body (Struct field_specs)
+    def struct_body (Struct (parse_specs field_specs))
     ` + "`" + `(do
         (struct ~type_name ~struct_body)
         (def ~tmp 10)

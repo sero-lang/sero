@@ -104,13 +104,14 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 				c.pushAmbientUnify(freshVars, subst)
 				pushedAmbient = true
 			}
-			inferredFn, err := c.checkFn(fnForm, ast.Car(fnForm), ast.Cdr(fnForm), expFn, freshVars, env)
+			loweredFn, inferredFn, err := c.checkFn(fnForm, ast.Car(fnForm), ast.Cdr(fnForm), expFn, freshVars, env)
 			if pushedAmbient {
 				c.popAmbientUnify()
 			}
 			if err != nil {
 				return nil, err
 			}
+			argNodes[i] = loweredFn
 			resolveSubstTransitive(subst)
 			if err := c.unify(paramForArg(i), inferredFn, subst, freshVars, emptyContainerVars, env); err != nil {
 				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)

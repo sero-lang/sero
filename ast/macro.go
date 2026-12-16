@@ -9,7 +9,8 @@ type Macro struct {
 	Args  Node
 	Body  *List
 	// Env is the lexical environment captured when this macro was defined.
-	Env *Environment
+	Env     *Environment
+	Lowered bool // true once Body has been statically typechecked and lowered by Phase 2
 }
 
 func (f *Macro) TokenLiteral() string {

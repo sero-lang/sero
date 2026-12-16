@@ -15,7 +15,8 @@ func checkWithLoader(t *testing.T, code string, loader ModuleLoader) (ast.TypeAs
 	p := parser.NewParser(code)
 	p.Parse()
 	require.Empty(t, p.Errors, "parse errors: %v", p.Errors)
-	return New(loader).Check(p.Program, newTestTypeEnv())
+	_, typ, err := New(loader).Check(p.Program, newTestTypeEnv())
+	return typ, err
 }
 
 func makeStubModule(name, key string, exports map[string]ast.Node) *ast.Module {

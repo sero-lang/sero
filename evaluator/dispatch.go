@@ -86,7 +86,7 @@ func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.
 			}
 		}
 
-		res, err := evalRuntime(fn.Body, callEnv, nil, tc, fn.ResolvedDots, true)
+		res, err := evalRuntime(fn.Body, callEnv, nil, tc, true)
 		if err != nil {
 			return nil, err
 		}
