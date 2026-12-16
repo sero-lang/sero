@@ -21,7 +21,7 @@ defn unbox [b]
 
 def b1 (Box {:value 42})
 def b2 ((Box Int) {})
-+ (unbox b1) (unbox b2)
+(unbox b1).+ (unbox b2)
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -47,7 +47,7 @@ struct Pair [a] {
     :second a
 }
 def p ((Pair Int) {:first 10})
-+ (p :first) (p :second)
+(p :first).+ (p :second)
 `
 		typ, err := checkGenericsCode(t, explicit)
 		require.NoError(t, err)
@@ -96,7 +96,7 @@ struct Bad {
 	t.Run("strict nominal isolation: MyInt does not coerce to Int and unwrap extracts inner type", func(t *testing.T) {
 		bad := `
 type MyInt Int
-+ (MyInt 1) 1
+Int.+ (MyInt 1) 1
 `
 		_, err := checkGenericsCode(t, bad)
 		require.Error(t, err)
@@ -106,7 +106,7 @@ type MyInt Int
 type MyInt Int
 anno inc_my [MyInt] MyInt
 defn inc_my [m]
-    MyInt (+ (unwrap m) 1)
+    MyInt ((unwrap m).+ 1)
 inc_my (MyInt 5)
 `
 		typ, err := checkGenericsCode(t, good)
@@ -312,7 +312,7 @@ defn read_text [ok]
 
 anno parse_num [Str] (Result Int ParseErr)
 defn parse_num [s]
-    if (= s "42") (Ok 42) (Error (ParseErr {:line 1}))
+    if (s.= "42") (Ok 42) (Error (ParseErr {:line 1}))
 
 anno same_type_res [Bool] (Result Str Str)
 defn same_type_res [ok]
@@ -339,7 +339,7 @@ def num
                     pe :line
         (Ok n)
             n
-+ from_ok from_err num
+(from_ok.+ from_err).+ num
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -357,7 +357,7 @@ defn and_then_same [f r]
 
 anno parse_int [Str] (Result Int Str)
 defn parse_int [s]
-    if (= s "1") (Ok 1) (Error "bad")
+    if (s.= "1") (Ok 1) (Error "bad")
 
 anno get_str [Bool] (Result Str Int)
 defn get_str [ok]

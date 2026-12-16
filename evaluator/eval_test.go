@@ -15,7 +15,7 @@ func TestEval(t *testing.T) {
 anno greet [Str] Str
 defn greet [name]
     def greeting
-        if (= name "alice") "Yo" "Hello"
+        if (name.= "alice") "Yo" "Hello"
     " ".join [greeting name]
 
 greet "alice"
@@ -37,7 +37,7 @@ type MyInt Int
 type YourInt Int
 anno +1 [MyInt] MyInt
 defn +1 [num]
-    MyInt (+ (unwrap num) 1)
+    MyInt ((unwrap num).+ 1)
 +1 (MyInt 1)
 `
 		code2 := `
@@ -45,7 +45,7 @@ type MyInt Int
 type YourInt Int
 anno +1 [MyInt] MyInt
 defn +1 [num]
-    MyInt (+ (unwrap num) 1)
+    MyInt ((unwrap num).+ 1)
 +1 (YourInt 1)
 `
 		tests := []struct {
@@ -133,9 +133,9 @@ defn +1 [num]
 	t.Run("cond", func(t *testing.T) {
 		cond := `
 cond
-    (= 1 2) "it is false"
-    (= 1 3) "it is false"
-    (= 1 1) "it is true"
+    (1.= 2) "it is false"
+    (1.= 3) "it is false"
+    (1.= 1) "it is true"
 `
 		tests := []struct {
 			code     string

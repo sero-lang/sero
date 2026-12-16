@@ -193,12 +193,12 @@ def r1
         .run
         .map (fn [out] ((out :stdout).to_utf8_lossy))
 
-def raw ((bytes [0 255 254 128]).unwrap_or ("".to_bytes))
+def raw ((Bytes.from_vec [0 255 254 128]).unwrap_or ("".to_bytes))
 def r2
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "cat"])
         .stdin_bytes raw
         .run
-        .map (fn [out] (= (out :stdout) raw))
+        .map (fn [out] ((out :stdout).= raw))
 
 [r1 r2]
 `, helperBin, helperBin)
@@ -507,7 +507,7 @@ def u (User {:name "alice"})
 def flags ["-n" "5" "--oneline"]
 def empty_flags []
 
-def res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(+ 1 2) ~(u :name) ~..flags ~..empty_flags end)
+def res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(1.+ 2) ~(u :name) ~..flags ~..empty_flags end)
 match res
     (Error e)
         "ERR:".concat (e.message)

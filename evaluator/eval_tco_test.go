@@ -15,9 +15,9 @@ func TestTailCallOptimization(t *testing.T) {
 		code := `
 anno sum_down [Int Int] Int
 defn sum_down [n acc]
-    if (= n 0)
+    if (n.= 0)
         acc
-        sum_down (n.- 1) (+ acc n)
+        sum_down (n.- 1) (acc.+ n)
 
 sum_down 200000 0
 `
@@ -32,13 +32,13 @@ sum_down 200000 0
 		code := `
 anno bounce [Int (Fn [Int] Bool)] Bool
 defn bounce [n k]
-    if (= n 0)
+    if (n.= 0)
         false
         k (n.- 1)
 
 anno is_even [Int] Bool
 defn is_even [n]
-    if (= n 0)
+    if (n.= 0)
         true
         bounce (n.- 1) is_even
 
@@ -60,7 +60,7 @@ defn loop_match [n acc]
             acc
         k
             let [next (k.- 1)
-                   total (+ acc 1)]
+                   total (acc.+ 1)]
                 (loop_match next total)
 
 loop_match 150000 0
@@ -79,19 +79,19 @@ struct Counter {:n Int :acc Int}
 impl Counter
     anno drain [Counter] Int
     defn drain [c]
-        if (= (c :n) 0)
+        if ((c :n).= 0)
             c :acc
             let [next (c :n ((c :n).- 1))]
-                (next :acc (+ (next :acc) 1)).drain
+                (next :acc ((next :acc).+ 1)).drain
 
 protocol Stepper [a]
     anno run_steps [a Int Int] Int
 
 impl Stepper Int
     defn run_steps [step n acc]
-        if (= n 0)
+        if (n.= 0)
             acc
-            step.run_steps (n.- 1) (+ acc step)
+            step.run_steps (n.- 1) (acc.+ step)
 
 list ((Counter {:n 100000 :acc 0}).drain) (2.run_steps 100000 0)
 `
@@ -108,7 +108,7 @@ anno fib [Int] Int
 defn fib [n]
     if (n.<= 1)
         n
-        + (fib (n.- 1)) (fib (n.- 2))
+        (fib (n.- 1)).+ (fib (n.- 2))
 
 fib 12
 `

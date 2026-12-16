@@ -25,7 +25,7 @@ Both `defn` and `fn` capture their lexical environment. `fn` infers parameter ty
 ```clojure
 anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [n]
-    fn [x] (+ x n)
+    fn [x] (x.+ n)
 
 def add5 (make_adder 5)
 def nums [1 2 3]

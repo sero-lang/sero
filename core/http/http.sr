@@ -85,7 +85,7 @@ defn __headers_add_pairs [m pairs i]
         None
             m
         (Some [k v])
-            __headers_add_pairs (__headers_add_raw m k v) pairs (+ i 1)
+            __headers_add_pairs (__headers_add_raw m k v) pairs (i.+ 1)
 
 anno __append_header_vals [Str (Vec Str) Int (Vec [Str Str])] (Vec [Str Str])
 defn __append_header_vals [k vals i acc]
@@ -93,7 +93,7 @@ defn __append_header_vals [k vals i acc]
         None
             acc
         (Some v)
-            __append_header_vals k vals (+ i 1) (acc.conj [k v])
+            __append_header_vals k vals (i.+ 1) (acc.conj [k v])
 
 anno __headers_flatten [(Vec [Str (Vec Str)]) Int (Vec [Str Str])] (Vec [Str Str])
 defn __headers_flatten [entries i acc]
@@ -101,7 +101,7 @@ defn __headers_flatten [entries i acc]
         None
             acc
         (Some [k vals])
-            __headers_flatten entries (+ i 1) (__append_header_vals k vals 0 acc)
+            __headers_flatten entries (i.+ 1) (__append_header_vals k vals 0 acc)
 
 impl Headers
     ;; Returns an empty Headers map.

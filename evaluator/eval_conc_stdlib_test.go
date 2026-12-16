@@ -34,7 +34,7 @@ def dash
         def b (spawn (do (sleep 5) (Ok 32)))
         def opt (try_spawn (Error "non-fatal"))
         def fallback ((opt.await).unwrap_or 0)
-        Ok (+ (+ (a.await) (b.await)) fallback)
+        Ok (((a.await).+ (b.await)).+ fallback)
 
 def timed
     scope {:timeout_ms 25}
@@ -63,9 +63,9 @@ def mapped
     pmap 3 [1 2 3 4 5]
         fn [x]
             sleep 3
-            if (= x 99)
+            if (x.= 99)
                 Error "never"
-                Ok (+ x 10)
+                Ok (x.+ 10)
 
 def settled
     settle [
@@ -106,9 +106,9 @@ import core/conc c
 def mapped
     c/pmap 2 [2 4 6]
         fn [x]
-            if (= x 0)
+            if (x.= 0)
                 Error "zero"
-                Ok (+ x 1)
+                Ok (x.+ 1)
 
 def timed (c/timeout 20 (fn [] (do (c/sleep 5000) (Ok 1))))
 def ch ((c/Chan Int) 1)

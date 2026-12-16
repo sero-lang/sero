@@ -102,7 +102,7 @@ func TestDefMacroValidStillWorks(t *testing.T) {
 	env := ast.NewEnvironment()
 	mustLoadBuiltins(t, env)
 	code := `defmacro sum [x y]
-    ` + "`(+ ~x ~y)" + `
+    ` + "`((. ~x +) ~y)" + `
 
 sum 1 2`
 	val, err := evalTestCode(t, env, nil, code)
@@ -138,7 +138,7 @@ def wrap_pair "shadowed"
 named_num "sum"
     def a 20
     def b 22
-    + a b
+    a.+ b
 `
 				val, err := evalTestCode(t, env, nil, code)
 				require.NoError(t, err)
@@ -174,7 +174,7 @@ defmacro loc_str [x]
 
 def a
     loc_str 42
-def b (loc_str (+ 1 2))
+def b (loc_str (1.+ 2))
 list a b
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -193,7 +193,7 @@ defmacro step_loc [x expected]
     ` + "`" + `("".join [((. ~x to_str)) "@" ((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str))])
 
 -> 10
-    + 5
+    .+ 5
     step_loc 15
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -206,7 +206,7 @@ defmacro step_loc [x expected]
 		mustLoadBuiltins(t, env)
 		code := `
 defmacro custom [&form]
-    ` + "`" + `(+ ~&form 1)
+    ` + "`" + `((. ~&form +) 1)
 
 custom 41
 `

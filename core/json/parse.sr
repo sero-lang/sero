@@ -12,9 +12,9 @@ defn __line_col_loop [bs target i line col]
             None
                 [line col]
             (Some 10)
-                __line_col_loop bs target (+ i 1) (+ line 1) 1
+                __line_col_loop bs target (i.+ 1) (line.+ 1) 1
             (Some _)
-                __line_col_loop bs target (+ i 1) line (+ col 1)
+                __line_col_loop bs target (i.+ 1) line (col.+ 1)
 
 anno __mk_err [Bytes Int Str] ParseError
 defn __mk_err [bs off msg]
@@ -23,7 +23,7 @@ defn __mk_err [bs off msg]
 
 anno __is_ws [Int] Bool
 defn __is_ws [b]
-    or (= b 32) (or (= b 9) (or (= b 10) (= b 13)))
+    or (b.= 32) (or (b.= 9) (or (b.= 10) (b.= 13)))
 
 anno __is_digit [Int] Bool
 defn __is_digit [b]
@@ -46,18 +46,18 @@ defn __skip_ws [bs len pos]
         match (bs.nth pos)
             (Some b)
                 if (__is_ws b)
-                    __skip_ws bs len (+ pos 1)
+                    __skip_ws bs len (pos.+ 1)
                     pos
             None
                 pos
 
 anno __parse_hex4 [Bytes Int] (Option Int)
 defn __parse_hex4 [bs pos]
-    match [(bs.nth pos) (bs.nth (+ pos 1)) (bs.nth (+ pos 2)) (bs.nth (+ pos 3))]
+    match [(bs.nth pos) (bs.nth (pos.+ 1)) (bs.nth (pos.+ 2)) (bs.nth (pos.+ 3))]
         [(Some b0) (Some b1) (Some b2) (Some b3)]
             match [(__hex_digit b0) (__hex_digit b1) (__hex_digit b2) (__hex_digit b3)]
                 [(Some d0) (Some d1) (Some d2) (Some d3)]
-                    Some (+ (d0.* 4096) (d1.* 256) (d2.* 16) d3)
+                    Some ((((d0.* 4096).+ (d1.* 256)).+ (d2.* 16)).+ d3)
                 _
                     None
         _
@@ -65,13 +65,13 @@ defn __parse_hex4 [bs pos]
 
 anno __slice_utf8 [Bytes Int Int] (Result Str ParseError)
 defn __slice_utf8 [bs start end]
-    if (= start end)
+    if (start.= end)
         Ok ""
         match (bs.slice start end)
             None
                 Error (__mk_err bs start "unexpected end of input")
             (Some seg)
-                (seg.to_utf8).map_err (fn [u] (__mk_err bs (+ start (u :offset)) (u.message)))
+                (seg.to_utf8).map_err (fn [u] (__mk_err bs (start.+ (u :offset)) (u.message)))
 
 anno __parse_unicode_escape [Bytes Int Int] (Result [Str Int] ParseError)
 defn __parse_unicode_escape [bs len pos]
@@ -82,29 +82,29 @@ defn __parse_unicode_escape [bs len pos]
             if (and (code.>= 55296) (code.<= 56319))
                 ; High surrogate 0xD800..0xDBFF must be followed by \uXXXX low surrogate 0xDC00..0xDFFF.
                 do
-                    def next_pos (+ pos 4)
-                    if (and ((+ next_pos 6).<= len)
-                            (and (= (bs.nth next_pos) (Some 92))
-                                 (= (bs.nth (+ next_pos 1)) (Some 117))))
-                        match (__parse_hex4 bs (+ next_pos 2))
+                    def next_pos (pos.+ 4)
+                    if (and ((next_pos.+ 6).<= len)
+                            (and ((bs.nth next_pos).= (Some 92))
+                                 ((bs.nth (next_pos.+ 1)).= (Some 117))))
+                        match (__parse_hex4 bs (next_pos.+ 2))
                             None
-                                Error (__mk_err bs (+ next_pos 2) "invalid low surrogate \\uXXXX hex escape")
+                                Error (__mk_err bs (next_pos.+ 2) "invalid low surrogate \\uXXXX hex escape")
                             (Some low)
                                 if (and (low.>= 56320) (low.<= 57343))
                                     do
-                                        def cp (+ 65536 ((code.- 55296).* 1024) (low.- 56320))
+                                        def cp ((65536.+ ((code.- 55296).* 1024)).+ (low.- 56320))
                                         match (Str.from_codepoint cp)
                                             (Some s)
-                                                Ok [s (+ next_pos 6)]
+                                                Ok [s (next_pos.+ 6)]
                                             None
                                                 Error (__mk_err bs pos "invalid Unicode codepoint")
-                                    Error (__mk_err bs (+ next_pos 2) "expected low surrogate after high surrogate")
+                                    Error (__mk_err bs (next_pos.+ 2) "expected low surrogate after high surrogate")
                         Error (__mk_err bs pos "unpaired high surrogate in string")
                 if (and (code.>= 56320) (code.<= 57343))
                     Error (__mk_err bs pos "unpaired low surrogate in string")
                     match (Str.from_codepoint code)
                         (Some s)
-                            Ok [s (+ pos 4)]
+                            Ok [s (pos.+ 4)]
                         None
                             Error (__mk_err bs pos "invalid Unicode codepoint")
 
@@ -114,23 +114,23 @@ defn __parse_escape [bs len pos]
         None
             Error (__mk_err bs pos "unterminated escape sequence")
         (Some 34)
-            Ok ["\"" (+ pos 1)]
+            Ok ["\"" (pos.+ 1)]
         (Some 92)
-            Ok ["\\" (+ pos 1)]
+            Ok ["\\" (pos.+ 1)]
         (Some 47)
-            Ok ["/" (+ pos 1)]
+            Ok ["/" (pos.+ 1)]
         (Some 98)
-            Ok [((Str.from_codepoint 8).unwrap_or "") (+ pos 1)]
+            Ok [((Str.from_codepoint 8).unwrap_or "") (pos.+ 1)]
         (Some 102)
-            Ok [((Str.from_codepoint 12).unwrap_or "") (+ pos 1)]
+            Ok [((Str.from_codepoint 12).unwrap_or "") (pos.+ 1)]
         (Some 110)
-            Ok ["\n" (+ pos 1)]
+            Ok ["\n" (pos.+ 1)]
         (Some 114)
-            Ok ["\r" (+ pos 1)]
+            Ok ["\r" (pos.+ 1)]
         (Some 116)
-            Ok ["\t" (+ pos 1)]
+            Ok ["\t" (pos.+ 1)]
         (Some 117)
-            __parse_unicode_escape bs len (+ pos 1)
+            __parse_unicode_escape bs len (pos.+ 1)
         (Some _)
             Error (__mk_err bs pos "invalid string escape sequence")
 
@@ -146,16 +146,16 @@ defn __parse_str_loop [bs len seg_start pos parts]
                     (Error e)
                         Error e
                     (Ok tail)
-                        if (= (parts.count) 0)
-                            Ok [tail (+ pos 1)]
-                            Ok [("".join (parts.conj tail)) (+ pos 1)]
+                        if ((parts.count).= 0)
+                            Ok [tail (pos.+ 1)]
+                            Ok [("".join (parts.conj tail)) (pos.+ 1)]
             (Some 92)
                 match (__slice_utf8 bs seg_start pos)
                     (Error e)
                         Error e
                     (Ok prefix)
-                        def parts1 (if (= prefix "") parts (parts.conj prefix))
-                        match (__parse_escape bs len (+ pos 1))
+                        def parts1 (if (prefix.= "") parts (parts.conj prefix))
+                        match (__parse_escape bs len (pos.+ 1))
                             (Error e)
                                 Error e
                             (Ok [esc next_pos])
@@ -163,13 +163,13 @@ defn __parse_str_loop [bs len seg_start pos parts]
             (Some b)
                 if (b.< 32)
                     Error (__mk_err bs pos "unescaped control character in string")
-                    __parse_str_loop bs len seg_start (+ pos 1) parts
+                    __parse_str_loop bs len seg_start (pos.+ 1) parts
 
 anno __parse_string [Bytes Int Int] (Result [Str Int] ParseError)
 defn __parse_string [bs len pos]
     match (bs.nth pos)
         (Some 34)
-            __parse_str_loop bs len (+ pos 1) (+ pos 1) []
+            __parse_str_loop bs len (pos.+ 1) (pos.+ 1) []
         _
             Error (__mk_err bs pos "expected '\"'")
 
@@ -180,7 +180,7 @@ defn __scan_digits [bs len pos]
         match (bs.nth pos)
             (Some b)
                 if (__is_digit b)
-                    __scan_digits bs len (+ pos 1)
+                    __scan_digits bs len (pos.+ 1)
                     pos
             None
                 pos
@@ -191,18 +191,18 @@ defn __parse_number_exp [bs len pos is_float]
         Ok [pos is_float]
         match (bs.nth pos)
             (Some b)
-                if (or (= b 101) (= b 69))
+                if (or (b.= 101) (b.= 69))
                     do
                         def sign_pos
-                            match (bs.nth (+ pos 1))
+                            match (bs.nth (pos.+ 1))
                                 (Some sb)
-                                    if (or (= sb 43) (= sb 45))
-                                        + pos 2
-                                        + pos 1
+                                    if (or (sb.= 43) (sb.= 45))
+                                        pos.+ 2
+                                        pos.+ 1
                                 None
-                                    + pos 1
+                                    pos.+ 1
                         def end_pos (__scan_digits bs len sign_pos)
-                        if (= end_pos sign_pos)
+                        if (end_pos.= sign_pos)
                             Error (__mk_err bs sign_pos "expected digit in exponent")
                             Ok [end_pos true]
                     Ok [pos is_float]
@@ -215,9 +215,9 @@ defn __parse_number_frac [bs len pos]
         Ok [pos false]
         match (bs.nth pos)
             (Some 46)
-                def frac_start (+ pos 1)
+                def frac_start (pos.+ 1)
                 def frac_end (__scan_digits bs len frac_start)
-                if (= frac_end frac_start)
+                if (frac_end.= frac_start)
                     Error (__mk_err bs frac_start "expected digit after decimal point")
                     __parse_number_exp bs len frac_end true
             _
@@ -248,29 +248,29 @@ defn __finish_number [bs start end is_float]
 anno __parse_number [Bytes Int Int] (Result [Json Int] ParseError)
 defn __parse_number [bs len start]
     def p0
-        if (= (bs.nth start) (Some 45))
-            + start 1
+        if ((bs.nth start).= (Some 45))
+            start.+ 1
             start
     match (bs.nth p0)
         None
             Error (__mk_err bs p0 "expected digit in number")
         (Some 48)
             ; Leading zero must not be followed by another digit (RFC 8259).
-            match (bs.nth (+ p0 1))
+            match (bs.nth (p0.+ 1))
                 (Some d)
                     if (__is_digit d)
-                        Error (__mk_err bs (+ p0 1) "leading zeros are not allowed in JSON numbers")
-                        match (__parse_number_frac bs len (+ p0 1))
+                        Error (__mk_err bs (p0.+ 1) "leading zeros are not allowed in JSON numbers")
+                        match (__parse_number_frac bs len (p0.+ 1))
                             (Error e)
                                 Error e
                             (Ok [end is_float])
                                 __finish_number bs start end is_float
                 None
-                    __finish_number bs start (+ p0 1) false
+                    __finish_number bs start (p0.+ 1) false
         (Some d)
             if (__is_digit d)
                 do
-                    def int_end (__scan_digits bs len (+ p0 1))
+                    def int_end (__scan_digits bs len (p0.+ 1))
                     match (__parse_number_frac bs len int_end)
                         (Error e)
                             Error e
@@ -281,11 +281,11 @@ defn __parse_number [bs len start]
 anno __match_literal [Bytes Int Int Bytes] Bool
 defn __match_literal [bs len pos expected]
     def elen (expected.count)
-    if ((+ pos elen).> len)
+    if ((pos.+ elen).> len)
         false
-        match (bs.slice pos (+ pos elen))
+        match (bs.slice pos (pos.+ elen))
             (Some seg)
-                = seg expected
+                seg.= expected
             None
                 false
 
@@ -299,9 +299,9 @@ defn __parse_array_items [bs len pos depth acc parse_val]
             def p (__skip_ws bs len next_pos)
             match (bs.nth p)
                 (Some 93)
-                    Ok [(JsonArray acc1) (+ p 1)]
+                    Ok [(JsonArray acc1) (p.+ 1)]
                 (Some 44)
-                    def p2 (__skip_ws bs len (+ p 1))
+                    def p2 (__skip_ws bs len (p.+ 1))
                     __parse_array_items bs len p2 depth acc1 parse_val
                 _
                     Error (__mk_err bs p "expected ',' or ']' in array")
@@ -311,10 +311,10 @@ defn __parse_array [bs len pos depth parse_val]
     if (depth.> __json_max_depth)
         Error (__mk_err bs pos "maximum JSON nesting depth exceeded")
         do
-            def p (__skip_ws bs len (+ pos 1))
+            def p (__skip_ws bs len (pos.+ 1))
             match (bs.nth p)
                 (Some 93)
-                    Ok [(JsonArray []) (+ p 1)]
+                    Ok [(JsonArray []) (p.+ 1)]
                 _
                     __parse_array_items bs len p depth [] parse_val
 
@@ -327,7 +327,7 @@ defn __parse_object_entries [bs len pos depth acc parse_val]
             def colon_pos (__skip_ws bs len after_key)
             match (bs.nth colon_pos)
                 (Some 58)
-                    def val_pos (__skip_ws bs len (+ colon_pos 1))
+                    def val_pos (__skip_ws bs len (colon_pos.+ 1))
                     match (parse_val bs len val_pos depth)
                         (Error e)
                             Error e
@@ -336,9 +336,9 @@ defn __parse_object_entries [bs len pos depth acc parse_val]
                             def p (__skip_ws bs len next_pos)
                             match (bs.nth p)
                                 (Some 125)
-                                    Ok [(JsonObject acc1) (+ p 1)]
+                                    Ok [(JsonObject acc1) (p.+ 1)]
                                 (Some 44)
-                                    def p2 (__skip_ws bs len (+ p 1))
+                                    def p2 (__skip_ws bs len (p.+ 1))
                                     __parse_object_entries bs len p2 depth acc1 parse_val
                                 _
                                     Error (__mk_err bs p "expected ',' or '}' in object")
@@ -350,10 +350,10 @@ defn __parse_object [bs len pos depth parse_val]
     if (depth.> __json_max_depth)
         Error (__mk_err bs pos "maximum JSON nesting depth exceeded")
         do
-            def p (__skip_ws bs len (+ pos 1))
+            def p (__skip_ws bs len (pos.+ 1))
             match (bs.nth p)
                 (Some 125)
-                    Ok [(JsonObject ((Map Str Json).empty)) (+ p 1)]
+                    Ok [(JsonObject ((Map Str Json).empty)) (p.+ 1)]
                 _
                     __parse_object_entries bs len p depth ((Map Str Json).empty) parse_val
 
@@ -364,9 +364,9 @@ defn __parse_value [bs len pos depth]
         None
             Error (__mk_err bs p "unexpected end of JSON input")
         (Some 123)
-            __parse_object bs len p (+ depth 1) __parse_value
+            __parse_object bs len p (depth.+ 1) __parse_value
         (Some 91)
-            __parse_array bs len p (+ depth 1) __parse_value
+            __parse_array bs len p (depth.+ 1) __parse_value
         (Some 34)
             match (__parse_string bs len p)
                 (Error e)
@@ -375,18 +375,18 @@ defn __parse_value [bs len pos depth]
                     Ok [(JsonStr s) next_pos]
         (Some 116)
             if (__match_literal bs len p ("true".to_bytes))
-                Ok [(JsonBool true) (+ p 4)]
+                Ok [(JsonBool true) (p.+ 4)]
                 Error (__mk_err bs p "invalid literal; expected 'true'")
         (Some 102)
             if (__match_literal bs len p ("false".to_bytes))
-                Ok [(JsonBool false) (+ p 5)]
+                Ok [(JsonBool false) (p.+ 5)]
                 Error (__mk_err bs p "invalid literal; expected 'false'")
         (Some 110)
             if (__match_literal bs len p ("null".to_bytes))
-                Ok [JsonNull (+ p 4)]
+                Ok [JsonNull (p.+ 4)]
                 Error (__mk_err bs p "invalid literal; expected 'null'")
         (Some b)
-            if (or (= b 45) (__is_digit b))
+            if (or (b.= 45) (__is_digit b))
                 __parse_number bs len p
                 Error (__mk_err bs p "unexpected token in JSON input")
 
@@ -399,7 +399,7 @@ defn parse_bytes [bs]
             Error e
         (Ok [val next_pos])
             def end (__skip_ws bs len next_pos)
-            if (= end len)
+            if (end.= len)
                 Ok val
                 Error (__mk_err bs end "unexpected trailing characters after JSON value")
 

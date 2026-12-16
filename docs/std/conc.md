@@ -45,7 +45,7 @@ import core/conc [scope spawn_ok]
 
 def res
     scope [s]
-        def ans (spawn_ok (+ 20 22))
+        def ans (spawn_ok (20.+ 22))
         def v (ans.await)
         s.cancel
         Ok v
@@ -144,8 +144,8 @@ import core/conc [atom scope spawn_ok]
 def counter (atom 0)
 def res
     scope
-        def t1 (spawn_ok (counter.swap (fn [n] (+ n 10))))
-        def t2 (spawn_ok (counter.swap (fn [n] (+ n 32))))
+        def t1 (spawn_ok (counter.swap (fn [n] (n.+ 10))))
+        def t2 (spawn_ok (counter.swap (fn [n] (n.+ 32))))
         t1.await
         t2.await
         Ok (counter.deref)
@@ -170,7 +170,7 @@ defn counter_actor [inbox state]
         None
             Nil
         (Some (Inc delta))
-            counter_actor inbox (+ state delta)
+            counter_actor inbox (state.+ delta)
         (Some (Get reply))
             reply.send state
             counter_actor inbox state

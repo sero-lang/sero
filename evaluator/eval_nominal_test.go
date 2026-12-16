@@ -21,7 +21,7 @@ defn unbox [b]
     b :value
 
 def b1 (Box {:value 41})
-def b1_updated (b1 :value (+ (b1 :value) 1))
+def b1_updated (b1 :value ((b1 :value).+ 1))
 def b2 ((Box Int) {})
 
 anno inspect_box [(Option (Box Int))] Int
@@ -32,7 +32,7 @@ defn inspect_box [m]
         (Some (Box b))
             b :value
 
-+ (unbox b1) (unbox b1_updated) (unbox b2) (inspect_box (Some b1_updated)) (inspect_box None)
+[ (unbox b1) (unbox b1_updated) (unbox b2) (inspect_box (Some b1_updated)) (inspect_box None) ].reduce 0 Int.+
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -53,7 +53,7 @@ defn sum_nodes [n]
         None
             0
         (Some (Node node))
-            + (node :val) (sum_nodes (node :next))
+            (node :val).+ (sum_nodes (node :next))
 
 def n3 (Node {:val 30 :next None})
 def n2 (Node {:val 10 :next (Some n3)})
@@ -89,10 +89,10 @@ def u (User raw)
 def err_user (Error u)
 def err_myint (Error (MyInt 7))
 
-def eq1 (= (MyInt 1) (MyInt 1))
-def eq2 (= (MyInt 1) (MyInt 2))
-def eq3 (= (as_result_ok 1) (as_result_err 1))
-def eq4 (= (Error 1) (Error 1))
+def eq1 ((MyInt 1).= (MyInt 1))
+def eq2 ((MyInt 1).= (MyInt 2))
+def eq3 ((as_result_ok 1).= (as_result_err 1))
+def eq4 ((Error 1).= (Error 1))
 
 def name
     match err_user
@@ -122,13 +122,13 @@ def num
 		assert.False(t, hasAge, "constructing nominal User must not mutate raw unnamed struct")
 
 		// Cross-type nominal equality and unimplemented nominal equality are rejected statically.
-		_, err = evalTestCode(t, setupTestEnv(t), nil, "type MyInt Int\ntype YourInt Int\n= (MyInt 1) (YourInt 1)\n")
+		_, err = evalTestCode(t, setupTestEnv(t), nil, "type MyInt Int\ntype YourInt Int\nEq.= (MyInt 1) (YourInt 1)\n")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expected MyInt, got YourInt")
 
-		_, err = evalTestCode(t, setupTestEnv(t), nil, "type Secret Int\n= (Secret 1) (Secret 1)\n")
+		_, err = evalTestCode(t, setupTestEnv(t), nil, "type Secret Int\n(Secret 1).= (Secret 1)\n")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "does not satisfy constraint (Eq Secret)")
+		assert.Contains(t, err.Error(), "Secret does not implement function '=' (protocol Eq)")
 	})
 
 	t.Run("Result Str Str disambiguates Ok Str and Error Str in both match orders and accumulates errors in and_then", func(t *testing.T) {
@@ -183,7 +183,7 @@ defn step1 [ok]
 
 anno step2 [Str] (Result Int ParseErr)
 defn step2 [s]
-    if (= s "42") (Ok 42) (Error (ParseErr {:line 9}))
+    if (s.= "42") (Ok 42) (Error (ParseErr {:line 9}))
 
 anno show_chain [(Result Int (Union IoErr ParseErr))] Str
 defn show_chain [r]
@@ -238,7 +238,7 @@ defn sum_tree [t]
                 None
                     0
                 (Some head)
-                    + (sum_tree head) (sum_tree (xs.rest))
+                    (sum_tree head).+ (sum_tree (xs.rest))
 
 sum_tree (list 1 (list 2 3) (list 4 (list 5)))
 `
@@ -257,7 +257,7 @@ def tag_val (Tag "hi")
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `":".join [(unwrap tag_val) ((+ (b :value) 1).to_str)]`)
+		val, err := evalTestCode(t, env, nil, `":".join [(unwrap tag_val) (((b :value).+ 1).to_str)]`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

@@ -198,7 +198,7 @@ defmacro my_pair [a ..rest]
 	t.Run("rejects type error inside defmacro body", func(t *testing.T) {
 		code := `
 defmacro bad_add [x]
-    + x 1
+    Int.+ x 1
 `
 		_, _, err := checkAndLowerCode(t, code, nil)
 		require.Error(t, err)

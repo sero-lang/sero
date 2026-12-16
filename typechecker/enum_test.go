@@ -22,9 +22,9 @@ defn area [s]
         Point
             0
         (Circle r)
-            + r r
+            r.+ r
         (Rect w h)
-            + w h
+            w.+ h
 
 area (Rect 3 4)
 `
@@ -63,7 +63,7 @@ defn from_either [res]
         (Right n)
             n
 
-+ (unwrap_opt e 1) (unwrap_opt m 2) (from_either r)
+((unwrap_opt e 1).+ (unwrap_opt m 2)).+ (from_either r)
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -82,7 +82,7 @@ defn sum_tree [t]
         Leaf
             0
         (Node l v r)
-            + (sum_tree l) v (sum_tree r)
+            ((sum_tree l).+ v).+ (sum_tree r)
 
 sum_tree (Node Leaf 5 (Node Leaf 7 Leaf))
 `
@@ -108,7 +108,7 @@ impl (Opt a)
 
 def a (Vacant.unwrap_or 42)
 def b ((Full 10).unwrap_or 0)
-+ a b
+a.+ b
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)

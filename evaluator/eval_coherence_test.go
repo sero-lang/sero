@@ -31,7 +31,7 @@ struct User {:id Int}
 
 impl Eq User
     defn = [x y]
-        = (x :id) (y :id)
+        (x :id).= (y :id)
 
 impl ToStr User
     defn to_str [u]
@@ -77,7 +77,7 @@ struct User {:name Str}
 
 impl Eq User
     defn = [x y]
-        = (x :name) (y :name)
+        (x :name).= (y :name)
 
 impl ToStr User
     defn to_str [u]
@@ -137,7 +137,7 @@ def ub2 (b/User {:name "ada"})
 def sa a/Ready
 def sb b/Ready
 
-[(= ua1 ua2) (= ub1 ub2) (ua1.to_str) (ub1.to_str) (ua1.render) (ub1.render) (= sa a/Ready) (= sb b/Ready) (sa.to_str) (sb.to_str) (a/Tag.tag 9) (b/Tag.tag "ok")]
+[(ua1.= ua2) (ub1.= ub2) (ua1.to_str) (ub1.to_str) (ua1.render) (ub1.render) (sa.= a/Ready) (sb.= b/Ready) (sa.to_str) (sb.to_str) (a/Tag.tag 9) (b/Tag.tag "ok")]
 `)
 				require.NoError(t, err)
 				assert.Equal(t, `[ true true A:7 B:ada render-A:7 render-B:ada true true A:ready B:ready tagA:9 tagB:ok ]`, val.String())
@@ -247,7 +247,7 @@ impl lib/Format Int
 
 impl Empty Int
     defn empty? [n]
-        = n 0
+        n.= 0
 `)
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "orphan impl")

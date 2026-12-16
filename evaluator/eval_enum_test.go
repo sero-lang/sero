@@ -25,9 +25,9 @@ defn area [s]
         Point
             0
         (Circle r)
-            + r r
+            r.+ r
         (Rect w h)
-            + w h
+            w.+ h
 
 list (Point.to_str) ((Circle 5).to_str) ((Rect 3 4).to_str) (area Point) (area (Circle 5)) (area (Rect 3 4))
 `
@@ -120,7 +120,7 @@ derive [Eq]
         Vacant
         Full a
 
-list (= Point Point) (= Point (Circle 1)) (= (Rect 2 3) (Rect 2 3)) (= (Rect 2 3) (Rect 2 4)) (= Vacant Vacant) (= Vacant (Full 1)) (= (Full 42) (Full 42)) (= (Full 42) (Full 99))
+list (Point.= Point) (Point.= (Circle 1)) ((Rect 2 3).= (Rect 2 3)) ((Rect 2 3).= (Rect 2 4)) (Vacant.= Vacant) (Vacant.= (Full 1)) ((Full 42).= (Full 42)) ((Full 42).= (Full 99))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

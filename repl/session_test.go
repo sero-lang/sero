@@ -26,7 +26,7 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	}
 
 	// Basic expression with static type
-	assert.Equal(t, "3 : Int", eval("+ 1 2"))
+	assert.Equal(t, "3 : Int", eval("1.+ 2"))
 	assert.Equal(t, `"hello" : Str`, eval(`"hello"`))
 
 	// Keyword & struct formatting (sorted keys, clean spacing)
@@ -34,7 +34,7 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	assert.Equal(t, `{:age 30 :name "alice"} : {:age Int :name Str}`, eval(`{:name "alice" :age 30}`))
 
 	// Threading macros -> and ->> and try are auto-imported in REPL sessions
-	assert.Equal(t, "10 : Int", eval(`-> 1 (+ 2) (+ 7)`))
+	assert.Equal(t, "10 : Int", eval(`-> 1 (.+ 2) (.+ 7)`))
 	assert.Equal(t, `"a-b-c" : Str`, eval(`->> "c" ("b-".concat) ("a-".concat)`))
 	assert.Equal(t, `Bytes[68 69] : Bytes`, eval(`"hi".to_bytes`))
 	assert.Equal(t, `(Ok 42) : (Result Int Str)`, eval("try [n ((\"42\".parse_int).ok_or \"bad\")]\n    Ok n"))
@@ -49,12 +49,12 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	// Cross-line Atom persistence in REPL
 	assert.Equal(t, `<module core/conc>`, eval(`import core/conc [atom]`))
 	assert.Equal(t, `<atom> : (Atom Int)`, eval(`def a (atom 1)`))
-	assert.Equal(t, `2 : Int`, eval(`a.swap (fn [x] (+ x 1))`))
+	assert.Equal(t, `2 : Int`, eval(`a.swap (fn [x] (x.+ 1))`))
 	assert.Equal(t, `2 : Int`, eval(`a.deref`))
 
 	// Define anno + buggy defn, call it, then fix defn without repeating anno
 	assert.Equal(t, "(Fn [Int Int] Int)", eval("anno add [Int Int] Int"))
-	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    + x 1"))
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    x.+ 1"))
 	assert.Equal(t, "3 : Int", eval("add 2 3"))
 
 	// Failing edit preserves previous working defn
@@ -63,7 +63,7 @@ func TestSessionMultilineAndRedefineWorkflow(t *testing.T) {
 	assert.Equal(t, "3 : Int", eval("add 2 3"))
 
 	// Fix defn directly
-	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    + x y"))
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    x.+ y"))
 	assert.Equal(t, "5 : Int", eval("add 2 3"))
 
 	// Define protocol and impl, then edit impl in place
@@ -116,7 +116,7 @@ func TestSessionRecoversFromLexerParserAndRuntimePanics(t *testing.T) {
 	assert.Contains(t, out, "Runtime panic:")
 
 	// Session remains usable after errors/panics
-	assert.Equal(t, "42 : Int\n", eval("+ 40 2"))
+	assert.Equal(t, "42 : Int\n", eval("40.+ 2"))
 }
 
 func TestSessionLoadsPackageDepsAndDevDeps(t *testing.T) {
@@ -145,7 +145,7 @@ func TestSessionLoadsPackageDepsAndDevDeps(t *testing.T) {
 
 	assert.NotContains(t, eval("import mock"), "Eval:")
 	assert.NotContains(t, eval(`import "./localmod"`), "Eval:")
-	assert.Equal(t, "130 : Int\n", eval("+ mock/magic localmod/extra"))
+	assert.Equal(t, "130 : Int\n", eval("mock/magic.+ localmod/extra"))
 }
 
 func TestEditorReadLoopHistoryArrowEditingAndBackspace(t *testing.T) {
@@ -198,7 +198,7 @@ func TestRunNonTTYPipedMultiline(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
-	input := "anno add [Int Int] Int\ndefn add [x y]\n    + x y\n\nadd 2 3\n"
+	input := "anno add [Int Int] Int\ndefn add [x y]\n    x.+ y\n\nadd 2 3\n"
 	var out bytes.Buffer
 	runNonTTY(session, strings.NewReader(input), &out)
 

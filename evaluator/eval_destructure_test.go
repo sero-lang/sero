@@ -34,8 +34,8 @@ def {:name n :profile {:city c}} (User {:name "alice" :age 30 :profile (Profile 
 def (User {:age age}) (User {:name "bob" :age 5 :profile (Profile {:city "Rome"})})
 def [k v] ["env" "prod"]
 def (Flags items) (Flags ["v" "q"])
-def _ (+ x y)
-"".join [n ":" c ":" k "=" v ":" ((+ x y age (items.count)).to_str)]
+def _ (x.+ y)
+"".join [n ":" c ":" k "=" v ":" ((((x.+ y).+ age).+ (items.count)).to_str)]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "alice:Paris:env=prod:37", got.String())
@@ -49,7 +49,7 @@ def _ (+ x y)
 		code := `
 def {:x exported_x :y exported_y} {:x 7 :y 8}
 def [exported_a _] [100 200]
-+ exported_x exported_y exported_a
+(exported_x.+ exported_y).+ exported_a
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -75,10 +75,10 @@ struct Pair {:first Int :second Int}
 def x 100
 def res
     let [x 10
-           y (+ x 5)
+           y (x.+ 5)
            {:first a :second b} (Pair {:first x :second y})]
-        + a b
-+ x res
+        a.+ b
+x.+ res
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "125", got.String())
@@ -92,12 +92,12 @@ def res
 anno pick [Bool Int] Int
 defn pick [flag n]
     if flag
-        let [tmp (+ n 10)]
-            + tmp 1
-        let [tmp (+ n 100)]
-            + tmp 2
+        let [tmp (n.+ 10)]
+            tmp.+ 1
+        let [tmp (n.+ 100)]
+            tmp.+ 2
 
-+ (pick true 5) (pick false 5)
+(pick true 5).+ (pick false 5)
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, "123", got.String())
@@ -176,15 +176,15 @@ derive [Eq]
     type Tag [a] a
 
 [
-    (= (Output {:code 0 :stdout "ok"}) (Output {:code 0 :stdout "ok"}))
-    (= (Output {:code 0 :stdout "ok"}) (Output {:code 1 :stdout "ok"}))
-    (= (EmptyStruct {}) (EmptyStruct {}))
-    (= (Flags ["a" "b"]) (Flags ["a" "b"]))
-    (= (Flags ["a"]) (Flags ["b"]))
-    (= (Box {:val 42}) (Box {:val 42}))
-    (= (Box {:val 42}) (Box {:val 99}))
-    (= (Tag "x") (Tag "x"))
-    (= (Tag "x") (Tag "y"))
+    ((Output {:code 0 :stdout "ok"}).= (Output {:code 0 :stdout "ok"}))
+    ((Output {:code 0 :stdout "ok"}).= (Output {:code 1 :stdout "ok"}))
+    ((EmptyStruct {}).= (EmptyStruct {}))
+    ((Flags ["a" "b"]).= (Flags ["a" "b"]))
+    ((Flags ["a"]).= (Flags ["b"]))
+    ((Box {:val 42}).= (Box {:val 42}))
+    ((Box {:val 42}).= (Box {:val 99}))
+    ((Tag "x").= (Tag "x"))
+    ((Tag "x").= (Tag "y"))
 ]
 `
 		got := mustEvalDestructure(t, code, env)
@@ -229,7 +229,7 @@ def first_entry
             "".join ["(Some [ " (k.to_str) " " (v.to_str) " ])"]
         _
             "none"
-":".join [(raw :name) ((raw :age).to_str) ((raw_box :val).to_str) ((= raw (unwrap rebuilt)).to_str) first_entry]
+":".join [(raw :name) ((raw :age).to_str) ((raw_box :val).to_str) ((raw.= (unwrap rebuilt)).to_str) first_entry]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, `alice:30:42:true:(Some [ :age 30 ])`, got.String())

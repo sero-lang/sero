@@ -17,7 +17,7 @@ defn sum [xs]
         (list)
             0
         (list h ..t)
-            + h (sum t)
+            h.+ (sum t)
 
 anno sum_quoted_empty [(List Int)] Int
 defn sum_quoted_empty [xs]
@@ -25,7 +25,7 @@ defn sum_quoted_empty [xs]
         '()
             0
         (list h ..t)
-            + h (sum_quoted_empty t)
+            h.+ (sum_quoted_empty t)
 
 anno sum_long_quote [(List Int)] Int
 defn sum_long_quote [xs]
@@ -33,7 +33,7 @@ defn sum_long_quote [xs]
         (quote ())
             0
         (list h ..t)
-            + h (sum_long_quote t)
+            h.+ (sum_long_quote t)
 
 anno exact_plus_spread [(List Int)] Int
 defn exact_plus_spread [xs]
@@ -43,7 +43,7 @@ defn exact_plus_spread [xs]
         (list a)
             a
         (list a b ..rest)
-            + a b (sum rest)
+            (a.+ b).+ (sum rest)
 
 anno spread_only [(List Int)] (List Int)
 defn spread_only [xs]
@@ -65,9 +65,9 @@ defn typed_int_elem [xs]
         (list)
             0
         (list (Int n) ..rest)
-            + n (typed_int_elem rest)
+            n.+ (typed_int_elem rest)
 
-+ (sum (list 1 2)) (sum_quoted_empty (list 3)) (sum_long_quote (list 4)) (exact_plus_spread (list 5 6 7)) (typed_int_elem (list 8))
+((((sum (list 1 2)).+ (sum_quoted_empty (list 3))).+ (sum_long_quote (list 4))).+ (exact_plus_spread (list 5 6 7))).+ (typed_int_elem (list 8))
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -85,7 +85,7 @@ defn sum_wrapped [xs]
         (list)
             0
         (list (MkWrap n) ..rest)
-            + n (sum_wrapped rest)
+            n.+ (sum_wrapped rest)
 
 sum_wrapped (list (MkWrap 1) (MkWrap 2))
 `
@@ -209,7 +209,7 @@ defn sum_tree [t]
         (list)
             0
         (list head ..rest)
-            + (sum_tree head) (sum_tree rest)
+            (sum_tree head).+ (sum_tree rest)
 
 sum_tree (list 1 (list 2 3))
 `
@@ -228,7 +228,7 @@ defn describe [x]
         (list h .._)
             h
         n
-            + n 1
+            n.+ 1
 
 anno describe_spread [(Union Int (List Int))] Int
 defn describe_spread [x]
@@ -236,7 +236,7 @@ defn describe_spread [x]
         (list .._)
             0
         n
-            + n 1
+            n.+ 1
 
 anno describe_multi_list [(Union (List Int) (List Str) Bool)] Int
 defn describe_multi_list [x]
@@ -248,7 +248,7 @@ defn describe_multi_list [x]
         b
             if b 2 3
 
-+ (describe 10) (describe_spread 20) (describe_multi_list true)
+((describe 10).+ (describe_spread 20)).+ (describe_multi_list true)
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -323,7 +323,7 @@ defn f [xs]
         (list)
             0
         (list a b .._)
-            + a b
+            a.+ b
 `,
 			wantErr: "non-exhaustive match on (List Int): missing (list _)",
 		},
@@ -456,7 +456,7 @@ match 42
 			code: `
 match [1 2]
     (list a b)
-        + a b
+        a.+ b
     _
         0
 `,

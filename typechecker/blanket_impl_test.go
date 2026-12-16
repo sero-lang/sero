@@ -274,11 +274,11 @@ protocol Orderable [a]
 
 impl Equatable Int
     defn eq [x y]
-        = x y
+        x.= y
 
 impl Orderable Int
     defn lt [x y]
-        = x y
+        x.= y
 
 impl Equatable (Box a)
     where (Equatable a)
@@ -299,12 +299,12 @@ impl Size (List a)
             None
                 0
             (Some _)
-                + 1 ((cdr xs).size)
+                1.+ ((cdr xs).size)
 
 def ok ((Box {:value 1}).lt (Box {:value 2}))
 def n ('().size)
 def m ((list 1 2 3).size)
-if ok (+ n m) 0
+if ok (n.+ m) 0
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)

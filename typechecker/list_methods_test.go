@@ -142,7 +142,7 @@ func TestListMethodsStaticTypesAndSelectors(t *testing.T) {
 		}{
 			{
 				name: "map with unannotated fn preserving type",
-				code: `(list 1 2 3).map (fn [x] (+ x 1))`,
+				code: `(list 1 2 3).map (fn [x] (x.+ 1))`,
 				want: "(List Int)",
 			},
 			{
@@ -176,7 +176,7 @@ impl Printable Int
 				name: "unbound List.map on empty list with typed fn",
 				code: `
 anno inc [Int] Int
-defn inc [x] (+ x 1)
+defn inc [x] (x.+ 1)
 List.map '() inc
 `,
 				want: "(List Int)",
@@ -193,17 +193,17 @@ List.map '() inc
 			},
 			{
 				name: "reduce with anonymous fn",
-				code: `(list 1 2 3).reduce 0 (fn [acc x] (+ acc x))`,
+				code: `(list 1 2 3).reduce 0 (fn [acc x] (acc.+ x))`,
 				want: "Int",
 			},
 			{
-				name: "reduce with variadic builtin +",
-				code: `(list 1 2 3).reduce 0 +`,
+				name: "reduce with Int.+",
+				code: `(list 1 2 3).reduce 0 Int.+`,
 				want: "Int",
 			},
 			{
 				name: "reduce with empty list accumulator upgrades to (List Int)",
-				code: `(list 1 2 3).reduce '() (fn [acc x] (acc.conj (+ x 1)))`,
+				code: `(list 1 2 3).reduce '() (fn [acc x] (acc.conj (x.+ 1)))`,
 				want: "(List Int)",
 			},
 			{
@@ -213,7 +213,7 @@ List.map '() inc
 			},
 			{
 				name: "unbound List.reduce",
-				code: `List.reduce (list 1 2 3) 0 +`,
+				code: `List.reduce (list 1 2 3) 0 Int.+`,
 				want: "Int",
 			},
 			{
@@ -255,12 +255,12 @@ List.map '() inc
 			},
 			{
 				name:    "each callback must return Nil",
-				code:    `(list 1 2 3).each (fn [x] (+ x 1))`,
+				code:    `(list 1 2 3).each (fn [x] (x.+ 1))`,
 				wantErr: "expected Nil, got Int",
 			},
 			{
 				name:    "map callback wrong arity",
-				code:    `(list 1 2 3).map (fn [a b] (+ a b))`,
+				code:    `(list 1 2 3).map (fn [a b] (a.+ b))`,
 				wantErr: "fn has 2 parameter(s)",
 			},
 			{

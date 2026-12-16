@@ -7,7 +7,7 @@ A complete, single-page reference for writing idiomatic Sero (`.sr`) — built f
 ## 1. Syntax Rules
 
 - **4 spaces per indent level** (tabs are rejected). Each indent level opens a nested list.
-- **No outer parens at top level:** write `+ 1 2`, not `(+ 1 2)`. Inline `(...)` works anywhere.
+- **No outer parens at top level:** write `1.+ 2`, not `(1.+ 2)`. Inline `(...)` works anywhere.
 - **Leading `,`** continues the previous logical line without opening a new list (free alignment). Mid-line `,` is whitespace. `,` between digits groups numbers (`1,000,000`).
 - **`;`** starts a line comment (swallows to EOL, including closing parens). **`;;`** (exact double semicolon at line start) is a **doc comment** attached to the next declaration or struct field.
 
@@ -16,7 +16,7 @@ A complete, single-page reference for writing idiomatic Sero (`.sr`) — built f
 anno greet [Str] Str
 defn greet [name]
     def prefix
-        if (= name "alice") "Yo" "Hello"
+        if (name.= "alice") "Yo" "Hello"
     format "{}, {}!" prefix name
 
 greet "alice" ; => "Yo, alice!"
@@ -84,7 +84,7 @@ def {:name n} {:name "sero"}
 
 ;; let: scoped sequential bindings (shadows outer names, no leak)
 def sum
-    let [a (+ x 1)
+    let [a (x.+ 1)
          b (a.+ y)]
         b
 
@@ -114,7 +114,7 @@ anno parse_sum [Str Str] (Result Int Str)
 defn parse_sum [a b]
     try [x ((a.parse_int).ok_or "bad a")
          y ((b.parse_int).ok_or "bad b")]
-        Ok (+ x y)
+        Ok (x.+ y)
 
 parse_sum "10" "32" ; => (Ok 42)
 ```
@@ -135,7 +135,7 @@ struct Counter {:n Int}
 impl Counter
     anno inc [Counter Int] Counter
     defn inc [{:n n} step]
-        Counter {:n (+ n step)}
+        Counter {:n (n.+ step)}
 
 ; Protocol + impl + constrained generic
 protocol Label [a]
@@ -177,7 +177,7 @@ defn sum_list [xs]
         (list)
             0
         (list h ..t)
-            + h (sum_list t)
+            h.+ (sum_list t)
 
 sum_list (list 1 2 3 4) ; => 10
 ```
@@ -227,7 +227,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 
 ### Always in Scope (Every `.sr` File & REPL)
 
-- **Globals:** `+ [..Int] Int`, `= [a a ..a] Bool where (Eq a)`, `bytes [(Vec Int)] (Result Bytes Str)`, `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
+- **Globals:** `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
 - **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr]`, `format`, `try`
 - **Protocols:** `Eq` (`=`), `Ord` (`cmp`, defaulted `<`/`<=`/`>`/`>=`/`min`/`max`), `Hash` (`hash`), `ToStr` (`to_str`), `Empty` (`empty?`)
 - **Prelude Enums:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Ordering` (`Less`, `Equal`, `Greater`), plus `Utf8Error` (`:offset`, `.message`)
@@ -235,7 +235,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 - **`Float`:** `.+`, `.-`, `.*`, `./`, `.abs`, `.neg`, `.floor`, `.ceil`, `.round`, `.nan?`, `.inf?`, `.to_int` (`Option Int`)
 - **`Bool`:** `.not`
 - **`Str`:** `.count` (runes), `.empty?`, `.starts_with?`, `.ends_with?`, `.includes?`, `.blank?`, `.trim`, `.trim_prefix`, `.trim_suffix`, `.replace`, `.split`, `.split_once`, `.split_lines`, `.subs`, `.upper_case`, `.lower_case`, `.concat`, `.index_of`, `.join` (`",".join xs`), `.reverse`, `.parse_int`, `.parse_float`, `Str.from_codepoint`, `.to_bytes`
-- **`Bytes`:** `.count`, `.empty?`, `.nth`, `.slice`, `.concat`, `.index_of`, `.to_utf8` (`Result Str Utf8Error`), `.to_utf8_lossy`
+- **`Bytes`:** `Bytes.from_vec`, `.count`, `.empty?`, `.nth`, `.slice`, `.concat`, `.index_of`, `.to_utf8` (`Result Str Utf8Error`), `.to_utf8_lossy`
 - **`Vec`:** `.count`, `.empty?`, `.nth`, `.assoc`, `.conj` *(appends)*, `.first`, `.rest`, `.last`, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.subvec`, `.sort` *(requires `Ord`)*, `.sort_by`, `.to_list`, `.map`, `.filter`, `.reduce`, `.each`
 - **`List`:** `.count`, `.empty?`, `.nth`, `.first`, `.rest`, `.last`, `.conj` *(prepends)*, `.peek`, `.pop`, `.concat`, `.reverse`, `.take`, `.drop`, `.to_vec`, `.map`, `.filter`, `.reduce`, `.each`
 - **`Map`:** `Map.empty`, `((Map K V).empty)`, `Map.from`, `.count`, `.empty?`, `.get`, `.has?`, `.assoc`, `.dissoc`, `.entries`, `.keys`, `.values`, `.merge` *(requires `Hash K`)*
@@ -268,11 +268,11 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 
 | Wrong | Right | Why |
 |---|---|---|
-| `(+ 1 2)` at top level | `+ 1 2` | Top-level forms omit outer parens |
+| `(1.+ 2)` at top level | `1.+ 2` | Top-level forms omit outer parens |
 | `defn add [x: Int] Int` | `anno add [Int] Int` then `defn add [x]` | Types go in `anno`, never inline on params |
 | `user.name` for a struct field | `user :name` | Fields use `:keyword`; `.` is for type/protocol fns |
 | `if x ...` where `x : Option` | `match x` or `if (x.some?) ...` | `if`, `and`, `or` require strict `Bool` |
-| `map f xs` or `(- a b)` | `xs.map f` and `a.- b` | Collection ops and `-`/`*`/`<` are type functions |
+| `map f xs`, `(+ a b)`, `(= a b)` | `xs.map f`, `a.+ b`, `a.= b` | Collection ops and `+`/`-`/`*`/`<`/`=` are type/protocol functions |
 | `format "{}" xs.count` | `format "{}" (xs.count)` | 0-arg dot calls in value position need parens |
 | `def x (if flag 1)` | `if flag (println "hi")` | 1-armed `if` is only valid when body has type `Nil` |
 | `User {:name "a"}` with `enum` field | Pass every `enum` / `Option` field explicitly | `enum` types have no implicit zero value |

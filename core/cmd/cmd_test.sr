@@ -102,7 +102,7 @@ describe "core/cmd"
         test "$! captures output with literal words, dot-chains, quoted '|', ~expr, and ~..flags"
             def msg "world"
             def flags ["a" "b"]
-            def res ($! printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(+ 1 2) main.go .gitignore ~..flags)
+            def res ($! printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(1.+ 2) main.go .gitignore ~..flags)
             def out_str
                 -> res
                     .map (fn [out] ((out :stdout).to_utf8_lossy))

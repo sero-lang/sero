@@ -153,8 +153,8 @@ def e_assoc ([].assoc 0 42)
 
 alias FnVec (Vec (Fn [Int] Int))
 def fs (FnVec [])
-def fs2 (fs.conj (fn [x] (+ x 1)))
-def fs3 (fs2.assoc 0 (fn [x] (+ x 2)))
+def fs2 (fs.conj (fn [x] (x.+ 1)))
+def fs3 (fs2.assoc 0 (fn [x] (x.+ 2)))
 
 def m1 (map_list Vec.count (list [1] [2 3]))
 def m2 (map_list Empty.empty? (list [1] [2 3]))
@@ -274,7 +274,7 @@ def g0_res (g0 0)
 		}{
 			{
 				name: "map with unannotated fn preserving type",
-				code: `[1 2 3].map (fn [x] (+ x 1))`,
+				code: `[1 2 3].map (fn [x] (x.+ 1))`,
 				want: "(Vec Int)",
 			},
 			{
@@ -317,7 +317,7 @@ users.map (fn [(User {:name n})] n)
 				name: "unbound Vec.map on empty vec with typed fn",
 				code: `
 anno inc [Int] Int
-defn inc [x] (+ x 1)
+defn inc [x] (x.+ 1)
 Vec.map [] inc
 `,
 				want: "(Vec Int)",
@@ -334,12 +334,12 @@ Vec.map [] inc
 			},
 			{
 				name: "reduce with anonymous fn",
-				code: `[1 2 3].reduce 0 (fn [acc x] (+ acc x))`,
+				code: `[1 2 3].reduce 0 (fn [acc x] (acc.+ x))`,
 				want: "Int",
 			},
 			{
-				name: "reduce with variadic builtin +",
-				code: `[1 2 3].reduce 0 +`,
+				name: "reduce with Int.+",
+				code: `[1 2 3].reduce 0 Int.+`,
 				want: "Int",
 			},
 			{
@@ -349,7 +349,7 @@ Vec.map [] inc
 			},
 			{
 				name: "reduce with empty vec accumulator upgrades to (Vec Int)",
-				code: `[1 2 3].reduce [] (fn [acc x] (acc.conj (+ x 1)))`,
+				code: `[1 2 3].reduce [] (fn [acc x] (acc.conj (x.+ 1)))`,
 				want: "(Vec Int)",
 			},
 			{
@@ -359,7 +359,7 @@ Vec.map [] inc
 			},
 			{
 				name: "unbound Vec.reduce",
-				code: `Vec.reduce [1 2 3] 0 +`,
+				code: `Vec.reduce [1 2 3] 0 Int.+`,
 				want: "Int",
 			},
 			{
@@ -401,12 +401,12 @@ Vec.map [] inc
 			},
 			{
 				name:    "each callback must return Nil",
-				code:    `[1 2 3].each (fn [x] (+ x 1))`,
+				code:    `[1 2 3].each (fn [x] (x.+ 1))`,
 				wantErr: "expected Nil, got Int",
 			},
 			{
 				name:    "map callback wrong arity",
-				code:    `[1 2 3].map (fn [a b] (+ a b))`,
+				code:    `[1 2 3].map (fn [a b] (a.+ b))`,
 				wantErr: "fn has 2 parameter(s)",
 			},
 			{

@@ -254,7 +254,7 @@ def get_label u.label
 		code := `
 defmacro describe_lit [x]
     cond
-        (= x 'yes)
+        (x.= 'yes)
             "YES"
         else
             "lit:".concat (x.to_str)

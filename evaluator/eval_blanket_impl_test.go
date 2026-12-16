@@ -86,7 +86,7 @@ impl Foldable (List a) a
             (Some head)
                 (xs.rest).fold (f acc head) f
 
-def total ((list 10 20 30).fold 0 (fn [acc x] (+ acc x)))
+def total ((list 10 20 30).fold 0 (fn [acc x] (acc.+ x)))
 def joined ((list "a" "b").fold "start" (fn [acc s] ("-".join [acc s])))
 ":".join [(total.to_str) joined]
 `

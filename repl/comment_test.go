@@ -56,10 +56,10 @@ func TestSessionCommentOnlyInputPrintsNothing(t *testing.T) {
 	assert.Equal(t, "", out.String())
 
 	out.Reset()
-	session.EvalInput("+ 1 2 ; add", &out)
+	session.EvalInput("1.+ 2 ; add", &out)
 	assert.Contains(t, out.String(), "3")
 
 	out.Reset()
-	session.EvalInput("(+ 1 2 ; add)", &out)
+	session.EvalInput("(1.+ 2 ; add)", &out)
 	assert.Contains(t, out.String(), "Expected )")
 }

@@ -168,9 +168,9 @@ Parses Sero source text into its top-level `(do ...)` AST list while preserving 
 ```clojure
 import core/parser [parse]
 
-match (parse "+ 1 2")
+match (parse "1.+ 2")
     (Ok ast)
-        ast.count ; => 2 (`do` + `(+ 1 2)`)
+        ast.count ; => 2 (`do` + `((. 1 +) 2)`)
     (Error err)
         0
 ```

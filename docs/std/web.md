@@ -116,7 +116,7 @@ def obj
 def encoded (stringify obj)
 def decoded (parse encoded)
 
-[ encoded (= decoded (Ok obj)) ] ; => [ "{\"name\":\"sero\",\"stage\":3}" true ]
+[ encoded (decoded.= (Ok obj)) ] ; => [ "{\"name\":\"sero\",\"stage\":3}" true ]
 ```
 
 | Export | Signature / Behavior |

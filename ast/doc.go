@@ -35,7 +35,7 @@
 //	float.go                 built-in IEEE 754 Float (`float64`) value/type and canonical FormatFloat
 //	float_methods.go         built-in Float inherent method signatures (`+`, `-`, `*`, `/`, `abs`, `neg`, `floor`, `ceil`, `round`, `nan?`, `inf?`, `to_int`)
 //	bytes.go                 built-in immutable Bytes value/type and prelude Utf8Error struct
-//	bytes_methods.go         built-in Bytes (`count`, `nth`, `slice`, `concat`, `index_of`, `to_utf8`, `to_utf8_lossy`) and Utf8Error (`message`) inherent method signatures
+//	bytes_methods.go         built-in Bytes (`from_vec`, `count`, `nth`, `slice`, `concat`, `index_of`, `to_utf8`, `to_utf8_lossy`) and Utf8Error (`message`) method signatures
 //	map.go                   built-in immutable hash-bucketed Map runtime value (`Buckets`, `Size`)
 //	map_methods.go           built-in Map inherent & associated method signatures (`empty`, `from`, `get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`)
 //	conc.go                  built-in parameterized concurrency types (Scope, Task, Chan, Atom, SelectCase), runtime handles, and SendError/TimeoutError enums

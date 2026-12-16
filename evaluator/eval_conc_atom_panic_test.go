@@ -18,7 +18,7 @@ def a (atom 1)
 def v0 (a.deref)
 a.reset 10
 def v1 (a.deref)
-def v2 (a.swap (fn [n] (+ n (a.deref))))
+def v2 (a.swap (fn [n] (n.+ (a.deref))))
 def v3 (a.deref)
 [v0 v1 v2 v3]
 `
@@ -37,7 +37,7 @@ defn inc_n [a n]
     if (n.<= 0)
         Ok Nil
         do
-            def _ (a.swap (fn [x] (+ x 1)))
+            def _ (a.swap (fn [x] (x.+ 1)))
             inc_n a (n.- 1)
 
 def res

@@ -52,7 +52,7 @@ None.ok_or "missing"                 ; => (Error "missing")
 (Ok 42).ok?                          ; => true
 (Error "oops").error?                ; => true
 (Error "oops").unwrap_or 0           ; => 0
-(Ok 5).map (fn [x] (+ x 1))          ; => (Ok 6)
+(Ok 5).map (fn [x] (x.+ 1))          ; => (Ok 6)
 (Error 404).map_err Int.to_str       ; => (Error "404")
 ```
 
@@ -66,7 +66,7 @@ type Tag [a] a
 
 anno next_id [UserId] UserId
 defn next_id [id]
-    UserId (+ (unwrap id) 1)
+    UserId ((unwrap id).+ 1)
 
 def t (Tag "ok")             ; type argument inferred as (Tag Str)
 def explicit ((Tag Int) 7)   ; explicit instantiation
@@ -90,7 +90,7 @@ defn sum_tree [node]
         (list)
             0
         (list h ..t)
-            + (sum_tree h) (sum_tree t)
+            (sum_tree h).+ (sum_tree t)
 
 sum_tree (list 1 (list 2 3) 4) ; => 10
 ```

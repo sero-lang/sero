@@ -160,7 +160,7 @@ defmacro defcmd [cmd_name ..clauses]
             (list)
                 None
             (list [k v] ..rest)
-                if (= k target)
+                if (k.= target)
                     Some v
                     lookup_entry target rest
             (list _ ..rest)
@@ -311,11 +311,11 @@ defmacro defcmd [cmd_name ..clauses]
                             s.to_str
                 def eq_prefix (flag_name.concat "=")
                 def match_flag
-                    if (= short_str "")
-                        ` + "`" + `(= ~tok_sym ~flag_name)
-                        ` + "`" + `(or (= ~tok_sym ~flag_name) (= ~tok_sym ~short_str))
+                    if (short_str.= "")
+                        ` + "`" + `((. ~tok_sym =) ~flag_name)
+                        ` + "`" + `(or ((. ~tok_sym =) ~flag_name) ((. ~tok_sym =) ~short_str))
                 def rest_expr (build_step_if rest tok_sym next_sym acc_sym idx_sym loop_sym)
-                if (= flag_type 'Bool)
+                if (flag_type.= 'Bool)
                     ` + "`" + `(if ~match_flag
                         (~loop_sym (~acc_sym ~kw true) ((. ~idx_sym +) 1))
                         ~rest_expr)
@@ -364,7 +364,7 @@ defmacro defcmd [cmd_name ..clauses]
         (defn ~run_sym [argv]
             (def wants_help
                 (and ((argv.count).> 0)
-                    (or (= (argv.nth 0) (Some "--help")) (= (argv.nth 0) (Some "-h")))))
+                    (or ((argv.nth 0).= (Some "--help")) ((argv.nth 0).= (Some "-h")))))
             (if wants_help
                 (do
                     (print (~help_sym))
@@ -511,7 +511,7 @@ anno describe_item [Item] Str
 defn describe_item [it]
     def status
         cond
-            (and (= (it :qty) 0) (((it :name).empty?).not)) "out"
+            (and ((it :qty).= 0) (((it :name).empty?).not)) "out"
             (or ((it :qty).> 0) false) "in"
             else "empty"
     -> it

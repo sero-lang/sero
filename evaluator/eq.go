@@ -2,7 +2,6 @@ package evaluator
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 
 	"github.com/sero-lang/sero/ast"
@@ -217,34 +216,6 @@ func resolveRuntimeBuiltinProtocol(env *ast.Environment, kind string) *ast.Proto
 
 func resolveRuntimeEqProtocol(env *ast.Environment) *ast.Protocol {
 	return resolveRuntimeBuiltinProtocol(env, "Eq")
-}
-
-func evalEqBuiltin(defaultEq *ast.Protocol) ast.BuiltInCtxFn {
-	return func(ctx context.Context, args []ast.Node, env *ast.Environment) (ast.Node, error) {
-		tc := TaskCtxFromContext(ctx)
-		eqProto := resolveRuntimeEqProtocol(env)
-		if eqProto == nil {
-			eqProto = defaultEq
-		}
-		pf := eqProto.Fns["="]
-		if len(args) == 2 {
-			return applyProtocolFn(pf, args, nil, env, tc, false)
-		}
-		for i := 1; i < len(args); i++ {
-			res, err := applyProtocolFn(pf, []ast.Node{args[i-1], args[i]}, nil, env, tc, false)
-			if err != nil {
-				return nil, err
-			}
-			eqBool, ok := res.(*ast.Boolean)
-			if !ok {
-				return nil, fmt.Errorf("=: expected Bool, got %s", ast.DescribeValueType(res))
-			}
-			if !eqBool.Value {
-				return boolNode(false), nil
-			}
-		}
-		return boolNode(true), nil
-	}
 }
 
 // findRuntimeProtocolByIdentity locates an existing protocol in env that has

@@ -98,13 +98,13 @@ impl Printable Int
         "#".concat (n.to_str)
 
 anno inc [Int] Int
-defn inc [x] (+ x 1)
+defn inc [x] (x.+ 1)
 
 anno even? [Int] Bool
 defn even? [x]
     match (x.rem 2)
         (Some r)
-            = r 0
+            r.= 0
         None
             false
 
@@ -116,15 +116,15 @@ def mapped_some ((list 1 2).map Some)
 def mapped_empty (List.map '() inc)
 def filtered (xs.filter even?)
 def filtered_empty (List.filter '() even?)
-def sum (xs.reduce 0 +)
-def sum_empty ((list).reduce 42 +)
-def built (xs.reduce '() (fn [acc x] (acc.conj (+ x 10))))
+def sum (xs.reduce 0 Int.+)
+def sum_empty ((list).reduce 42 Int.+)
+def built (xs.reduce '() (fn [acc x] (acc.conj (x.+ 10))))
 def last_opt (xs.reduce None (fn [_ x] (Some x)))
 def piped
     -> (list 1 2 3 4 5)
         .filter (fn [x] (x.> 1))
         .map (fn [x] (x.* 10))
-        .reduce 0 +
+        .reduce 0 Int.+
 
 def ch ((Chan Int) 4)
 anno send_one [Int] Nil

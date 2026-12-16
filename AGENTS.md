@@ -48,7 +48,7 @@ source → lexer → parser → (do ...) AST
 
 ## Core design constraints (do not violate)
 - **Clean up parentheses `()` so code reads like Python or Ruby.**
-  - Top-level expressions omit outer parentheses (`+ 1 2`, **not** `(+ 1 2)`).
+  - Top-level expressions omit outer parentheses (`1.+ 2`, **not** `(1.+ 2)`).
   - **Every indent level (`0, 1, 2, ...`) is a list `(...)`.** For example, `quote\n    1` intentionally parses as `(quote (1))` and evaluates to `( 1 )`.
   - **Values evaluate to themselves.** A single value on an indented line (e.g., `u` in `defn id [u]\n    u`) parses as `(u)` and resolves to `u`.
 - **The AST is the runtime value.** There is no separate object layer. `Eval` takes and returns `ast.Node`. New value kinds implement `ast.Node` (`TokenLiteral, String, GetToken, SetType, GetType`); new types implement `ast.TypeAsserter` (`AssertType, ConstructType, ZeroValue`) and are Nodes too, so they live in the env.
@@ -59,7 +59,7 @@ source → lexer → parser → (do ...) AST
 - **Single-definition, fixed-arity `defn`** (trailing variadic `[..xs]` allowed). `Environment.Set` rejects any redefinition in the same frame; only the REPL's staged mode allows top-level redefinition.
 - Naming: `snake_case` for values/functions; Capitalized types and protocols (enforced); lowercase type variables in `anno`; `?` suffix for predicates (e.g. `empty?`).
 - **Core / stdlib minimalism & self-hosting:**
-  - Define type/protocol functions in `sero` itself (`core/*.sr`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.sr` is `= (v.count) 0`).
+  - Define type/protocol functions in `sero` itself (`core/*.sr`) whenever there is no runtime performance penalty (e.g. `Empty.empty?` in `core/vec.sr` is `(v.count).= 0`).
   - Always ask *"do we need it right now?"* before adding a type function, function, or feature — removing it later is much harder than adding it later.
 - Modules are directory based, resolved from the project root: `import core`, `import core alias`, `import core [cond ->]`. Top-level `def`, `defn`, `struct`, `type`, `alias`, `enum` (plus its variants), `protocol`, `defmacro` export automatically.
 

@@ -82,7 +82,7 @@ describe "core/http"
                             b2
                             (r3 :status)
                             b3
-                            (= too_big (Error (BodyTooLarge 4)))
+                            (too_big.= (Error (BodyTooLarge 4)))
                             (r5 :status)
                             ((r5 :headers).get "location")
                         ]

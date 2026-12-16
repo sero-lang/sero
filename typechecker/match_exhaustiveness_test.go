@@ -91,7 +91,7 @@ anno first2 [(Vec Int)] Int
 defn first2 [v]
     match v
         [a b]
-            + a b
+            a.+ b
 `,
 				wantErr: "non-exhaustive match on (Vec Int): add a catch-all '_' or binding clause",
 			},
@@ -177,7 +177,7 @@ anno inc [Int] Int
 defn inc [n]
     match n
         (Int x)
-            + x 1
+            x.+ 1
 `,
 			},
 			{
@@ -197,7 +197,7 @@ anno sum2 [[Int Int]] Int
 defn sum2 [pair]
     match pair
         [a b]
-            + a b
+            a.+ b
 `,
 			},
 			{
@@ -237,7 +237,7 @@ match None
 				code: `
 match (Ok 42)
     (Ok n)
-        + n 1
+        n.+ 1
     (Error _)
         0
 `,

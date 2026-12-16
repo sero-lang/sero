@@ -16,12 +16,12 @@ func TestEvalDocAttachments(t *testing.T) {
 ;;   add 1 2 ; => 3
 anno add [Int Int] Int
 defn add [x y]
-    + x y
+    x.+ y
 
 anno double [Int] Int
 ;; Doubles an integer.
 defn double [x]
-    + x x
+    x.+ x
 
 ;; Identity macro.
 defmacro id_m [x]
@@ -237,8 +237,8 @@ defmacro def_tagged [name]
 
 def_tagged Tag
 
-def ok_eq (= OkStatus OkStatus)
-def fail_eq (= (FailStatus 1) (FailStatus 1))
+def ok_eq (OkStatus.= OkStatus)
+def fail_eq ((FailStatus 1).= (FailStatus 1))
 def fail_str ((FailStatus 7).to_str)
 def cfg_str ((Config {:host "localhost" :port 80}).to_str)
 def port_val (get_port)

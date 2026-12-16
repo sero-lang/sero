@@ -52,9 +52,12 @@ Atom [1]`
 	})
 
 	t.Run("multi-line arithmetic and string concat with comma continuation", func(t *testing.T) {
-		code := `+ 1,000
-  , 2,500
-  , 500`
+		code := `anno add3 [Int Int Int] Int
+defn add3 [a b c]
+    (a.+ b).+ c
+add3 1,000
+   , 2,500
+   , 500`
 		p := parser.NewParser(code)
 		p.Parse()
 		require.Empty(t, p.Errors)
@@ -73,11 +76,11 @@ Atom [1]`
 			code string
 			want string
 		}{
-			{"sum grouped ints", "+ 1,000 2,500", "3500"},
+			{"sum grouped ints", "1,000.+ 2,500", "3500"},
 			{"vector digits glued by comma", "[1,2,3]", "[ 123 ]"},
 			{"vector separated by comma-space", "[1, 2, 3]", "[ 1 2 3 ]"},
 			{"vector of grouped ints", "[1,000, 2,000]", "[ 1000 2000 ]"},
-			{"struct with grouped int and comma separator", "def s {:a 1,000, :b 2,000}\n+ (s :a) (s :b)", "3000"},
+			{"struct with grouped int and comma separator", "def s {:a 1,000, :b 2,000}\n(s :a).+ (s :b)", "3000"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {

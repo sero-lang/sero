@@ -134,15 +134,15 @@ protocol Combinable [a]
 
 impl Combinable Int
     defn combine [x y]
-        + x y
+        x.+ y
     defn is_empty [x]
-        = x 0
+        x.= 0
 
 impl Combinable Str
     defn combine [x y]
         x.concat y
     defn is_empty [x]
-        = x ""
+        x.= ""
 
 ":".join [((10.combine 32).to_str) ("a".combine "b") ((0.is_empty).to_str) (("x".is_empty).to_str)]
 `
@@ -417,7 +417,7 @@ protocol Greet [a]
         format "hello, {}!" (x.name)
     anno same_greeting? [a a] Bool
     defn same_greeting? [x y]
-        or (= x y) (= (x.greet) (y.greet))
+        or (x.= y) ((x.greet).= (y.greet))
 
 derive [Eq]
     struct Person {:name Str}

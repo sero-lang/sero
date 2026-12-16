@@ -6,6 +6,7 @@ import "github.com/sero-lang/sero/tokens"
 // inherent messages. When nil (e.g. standalone static typechecker environments),
 // only static signatures are registered.
 type BuiltinBytesHandlers struct {
+	FromVec     BuiltInEnvFn
 	Count       BuiltInEnvFn
 	Nth         BuiltInEnvFn
 	Slice       BuiltInEnvFn
@@ -15,7 +16,8 @@ type BuiltinBytesHandlers struct {
 	ToUtf8Lossy BuiltInEnvFn
 }
 
-// NewBuiltinBytesMethods builds the built-in inherent method table for `Bytes`:
+// NewBuiltinBytesMethods builds the built-in inherent & associated method table for `Bytes`:
+//   - from_vec      : (Fn [(Vec Int)] (Result Bytes Str))  [associated]
 //   - count         : (Fn [Bytes] Int)
 //   - nth           : (Fn [Bytes Int] (Option Int))
 //   - slice         : (Fn [Bytes Int Int] (Option Bytes))
@@ -34,6 +36,8 @@ func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*TypeFn {
 	optInt := OptionOf(AIntType)
 	optBytes := OptionOf(ABytesType)
 	resUtf8 := ResultOf(AStrType, Utf8ErrorType())
+	vecInt := &VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: AIntType}
+	resBytesStr := ResultOf(ABytesType, AStrType)
 
 	makeMethod := func(name string, sig *FnType, fn BuiltInEnvFn) *TypeFn {
 		tok := &tokens.Token{Type: "builtin", Literal: "Bytes." + name}
@@ -55,6 +59,14 @@ func NewBuiltinBytesMethods(handlers *BuiltinBytesHandlers) map[string]*TypeFn {
 	}
 
 	return map[string]*TypeFn{
+		"from_vec": func() *TypeFn {
+			m := makeMethod("from_vec", &FnType{
+				Args:       []TypeAsserter{vecInt},
+				ReturnType: resBytesStr,
+			}, h.FromVec)
+			m.IsAssociated = true
+			return m
+		}(),
 		"count": makeMethod("count", &FnType{
 			Args:       []TypeAsserter{ABytesType},
 			ReturnType: AIntType,

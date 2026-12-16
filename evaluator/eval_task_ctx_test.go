@@ -32,9 +32,9 @@ def base 100
 
 anno sum_to [Int Int] Int
 defn sum_to [n acc]
-    if (= n 0)
-        + acc base
-        sum_to (n.- 1) (+ acc n)
+    if (n.= 0)
+        acc.+ base
+        sum_to (n.- 1) (acc.+ n)
 `)
 		require.NoError(t, err)
 
@@ -124,7 +124,7 @@ func TestTaskCtxCancellationAndShielding(t *testing.T) {
 		_, err := evalTestCode(t, env, nil, `
 anno spin [Int] Int
 defn spin [n]
-    spin (+ n 1)
+    spin (n.+ 1)
 `)
 		require.NoError(t, err)
 
@@ -155,7 +155,7 @@ defn spin [n]
 		_, err := evalTestCode(t, env, nil, `
 anno spin [Int] Int
 defn spin [n]
-    spin (+ n 1)
+    spin (n.+ 1)
 `)
 		require.NoError(t, err)
 
@@ -179,7 +179,7 @@ defn spin [n]
 		_, err := evalTestCode(t, env, nil, `
 anno add1 [Int] Int
 defn add1 [x]
-    + x 1
+    x.+ 1
 `)
 		require.NoError(t, err)
 

@@ -66,19 +66,19 @@ describe "prelude Option and Result"
     test "Option.map, Option.and_then, and Option.ok_or"
         anno half_opt [Int] (Option Int)
         defn half_opt [n]
-            if (= (n.rem 2) (Some 0)) (n.quot 2) None
+            if ((n.rem 2).= (Some 0)) (n.quot 2) None
 
         anno add5 [Int] Int
         defn add5 [x]
-            + x 5
+            x.+ 5
 
         def hit (Some 10)
         def miss None
         def typed_miss (if false (Some 1) None)
         all
-            eq (hit.map (fn [x] (+ x 5))) (Some 15)
+            eq (hit.map (fn [x] (x.+ 5))) (Some 15)
             eq (miss.map add5) None
-            eq (typed_miss.map (fn [x] (+ x 5))) None
+            eq (typed_miss.map (fn [x] (x.+ 5))) None
             eq (hit.and_then half_opt) (Some 5)
             eq ((Some 9).and_then half_opt) None
             eq (miss.and_then half_opt) None
@@ -95,8 +95,8 @@ describe "prelude Option and Result"
         def good (check_int true)
         def bad (check_int false)
         all
-            eq (good.map (fn [x] (+ x 8))) (Ok 50)
-            eq (bad.map (fn [x] (+ x 8))) (Error "bad")
+            eq (good.map (fn [x] (x.+ 8))) (Ok 50)
+            eq (bad.map (fn [x] (x.+ 8))) (Error "bad")
             eq (good.and_then check_pos) (Ok 42)
             eq ((Ok (5.neg)).and_then check_pos) (Error "non-positive")
             eq (bad.and_then check_pos) (Error "bad")

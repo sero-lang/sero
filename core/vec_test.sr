@@ -171,9 +171,9 @@ describe "core/vec"
             anno id_int [Int] Int
             defn id_int [x] x
             def fs (FnVec [])
-            def fs2 (fs.conj (fn [x] (+ x 1)))
+            def fs2 (fs.conj (fn [x] (x.+ 1)))
             def fs3
-                match (fs2.assoc 0 (fn [x] (+ x 10)))
+                match (fs2.assoc 0 (fn [x] (x.+ 10)))
                     None
                         fs2
                     (Some v)
@@ -190,16 +190,16 @@ describe "core/vec"
                         id_int
                     (Some f)
                         f
-            eq (+ (f1 5) (f2 5)) 21
+            eq ((f1 5).+ (f2 5)) 21
         test "map, filter, reduce, and each"
             import core/conc [Chan]
             anno inc [Int] Int
-            defn inc [x] (+ x 1)
+            defn inc [x] (x.+ 1)
             anno even? [Int] Bool
             defn even? [x]
                 match (x.rem 2)
                     (Some r)
-                        = r 0
+                        r.= 0
                     None
                         false
             def xs [1 2 3 4]
@@ -207,7 +207,7 @@ describe "core/vec"
                 -> [1 2 3 4 5]
                     .filter (fn [x] (x.> 1))
                     .map (fn [x] (x.* 10))
-                    .reduce 0 +
+                    .reduce 0 Int.+
             def ch ((Chan Int) 4)
             def each_res
                 [10 20 30].each
@@ -223,9 +223,9 @@ describe "core/vec"
                 eq (Vec.map [] inc) []
                 eq (xs.filter even?) [2 4]
                 eq (Vec.filter [] even?) []
-                eq (xs.reduce 0 +) 10
-                eq ([].reduce 42 +) 42
-                eq (xs.reduce [] (fn [acc x] (acc.conj (+ x 10)))) [11 12 13 14]
+                eq (xs.reduce 0 Int.+) 10
+                eq ([].reduce 42 Int.+) 42
+                eq (xs.reduce [] (fn [acc x] (acc.conj (x.+ 10)))) [11 12 13 14]
                 eq (xs.reduce None (fn [_ x] (Some x))) (Some 4)
                 eq piped 140
                 eq each_res Nil

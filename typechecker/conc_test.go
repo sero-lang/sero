@@ -235,11 +235,11 @@ Worker {}
 
 	t.Run("ChannelClosed and TimeoutError support built-in Eq", func(t *testing.T) {
 		got, err := checkConcCode(t, `
-def c1 (= ChannelClosed ChannelClosed)
+def c1 (ChannelClosed.= ChannelClosed)
 anno mk_te [Bool] (TimeoutError Str)
 defn mk_te [b]
     if b TimedOut (Failed "oops")
-def c2 (= (mk_te true) (mk_te false))
+def c2 ((mk_te true).= (mk_te false))
 [c1 c2]
 `)
 		require.NoError(t, err)
@@ -387,14 +387,14 @@ timed
 		got, err := checkConcCode(t, `
 anno fetch [Int] (Result Int Str)
 defn fetch [n]
-    if (= n 0) (Error "zero") (Ok n)
+    if (n.= 0) (Error "zero") (Ok n)
 
 with_scope
     fn [s]
         def __scope s
         def t1 (__scope.spawn (fn [] (fetch 1)))
         def t2 (__scope.spawn (fn [] (fetch 2)))
-        Ok (+ (t1.await) (t2.await))
+        Ok ((t1.await).+ (t2.await))
 `)
 		require.NoError(t, err)
 		assert.Equal(t, "(Result Int Str)", ast.TypeName(got))
@@ -404,7 +404,7 @@ with_scope
 		got, err := checkConcCode(t, `
 anno fetch [Int] (Result Int Str)
 defn fetch [n]
-    if (= n 0) (Error "zero") (Ok n)
+    if (n.= 0) (Error "zero") (Ok n)
 
 (with_scope (fn [__scope] (def t1 (__scope.spawn (fn [] (fetch 1)))) (Ok (t1.await))))
 `)
@@ -416,7 +416,7 @@ defn fetch [n]
 		gotPure, err := checkConcCode(t, `
 with_scope
     fn [s]
-        def t (s.spawn (fn [] (Ok (+ 1 2))))
+        def t (s.spawn (fn [] (Ok (1.+ 2))))
         Ok (t.await)
 `)
 		require.NoError(t, err)
@@ -455,7 +455,7 @@ with_scope
     fn [s]
         def t1 (start_worker s)
         def t2 (s.spawn (fn [] (if true (Ok 20) (Error "bad"))))
-        Ok (+ (t1.await) (t2.await))
+        Ok ((t1.await).+ (t2.await))
 `)
 		require.NoError(t, err)
 		assert.Equal(t, "(Result Int Str)", ast.TypeName(got))
@@ -574,7 +574,7 @@ def chosen
         on_after 100 (fn [] "timeout")
 
 def cleaned
-    with_finally (fn [] (tx.close)) (fn [] (+ 40 2))
+    with_finally (fn [] (tx.close)) (fn [] (40.+ 2))
 
 [chosen cleaned]
 `)

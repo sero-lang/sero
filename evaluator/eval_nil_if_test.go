@@ -20,7 +20,7 @@ func TestNilStrictBoolIfAndPreludeEnumsRuntime(t *testing.T) {
 import core/io [print]
 def r1 (if true (print "ran;"))
 def r2 (if false (print "skipped;"))
-list r1 r2 (= r1 Nil) (= r2 Nil) (Eq.= r1 r2) (Nil.= r2)
+list r1 r2 (r1.= Nil) (r2.= Nil) (Eq.= r1 r2) (Nil.= r2)
 `
 			val, err := evalTestCode(t, env, nil, code)
 			require.NoError(t, err)
@@ -88,7 +88,7 @@ def r2 (err_res "boom")
 list
     (Option.= m1 (Some 10))
     (Option.= m1 m2)
-    (= m2 None)
+    (m2.= None)
     (Result.= r1 (ok_res 7))
     (Result.= r1 r2)
     (Result.= r2 (err_res "boom"))

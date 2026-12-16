@@ -5,4 +5,4 @@ protocol Empty [a]
 
 impl Empty Bytes
     defn empty? [b]
-        = (b.count) 0
+        (b.count).= 0

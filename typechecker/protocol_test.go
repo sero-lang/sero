@@ -58,7 +58,7 @@ protocol Printable [a]
 
 impl Printable Int
     defn show [n]
-        + n 1
+        n.+ 1
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
@@ -265,7 +265,7 @@ handle "hi"
 anno same [a a] Bool
     where (Eq a)
 defn same [x y]
-    = x y
+    x.= y
 
 anno bad_eq [Eq Eq] Bool
 defn bad_eq [a b]

@@ -21,7 +21,7 @@ func TestREPLRedefineDefTypeAndFlatEnv(t *testing.T) {
 
 	// Redefine let including self-reference and changing types.
 	assert.Equal(t, "10 : Int", evalSession(session, `def x 10`))
-	assert.Equal(t, "15 : Int", evalSession(session, `def x (+ x 5)`))
+	assert.Equal(t, "15 : Int", evalSession(session, `def x (x.+ 5)`))
 	assert.Equal(t, `"now-str" : Str`, evalSession(session, `def x "now-str"`))
 
 	// Redefine concrete, struct, and parameterized types.
@@ -47,7 +47,7 @@ func TestREPLClosuresAndTopLevelRedefinition(t *testing.T) {
 
 	assert.Equal(t, "10 : Int", evalSession(session, `def offset 10`))
 	assert.Equal(t, "(Fn [Int] (Fn [Int] Int))", evalSession(session, `anno make_adder [Int] (Fn [Int] Int)`))
-	assert.Equal(t, "<fn make_adder> : (Fn [Int] (Fn [Int] Int))", evalSession(session, "defn make_adder [n]\n    fn [x] (+ x n offset)"))
+	assert.Equal(t, "<fn make_adder> : (Fn [Int] (Fn [Int] Int))", evalSession(session, "defn make_adder [n]\n    fn [x] ((x.+ n).+ offset)"))
 	assert.Equal(t, "<fn> : (Fn [Int] Int)", evalSession(session, `def add5 (make_adder 5)`))
 	assert.Equal(t, "16 : Int", evalSession(session, `add5 1`))
 
@@ -57,7 +57,7 @@ func TestREPLClosuresAndTopLevelRedefinition(t *testing.T) {
 
 	// Contextual anonymous fn returned from defn persists its concrete type across REPL lines.
 	assert.Equal(t, "(Fn [] (Fn [Int Int] Int))", evalSession(session, `anno make_add [] (Fn [Int Int] Int)`))
-	assert.Equal(t, "<fn make_add> : (Fn [] (Fn [Int Int] Int))", evalSession(session, "defn make_add []\n    fn [a b] (+ a b)"))
+	assert.Equal(t, "<fn make_add> : (Fn [] (Fn [Int Int] Int))", evalSession(session, "defn make_add []\n    fn [a b] (a.+ b)"))
 	assert.Equal(t, "<fn> : (Fn [Int Int] Int)", evalSession(session, `def add (make_add)`))
 	assert.Equal(t, "42 : Int", evalSession(session, `add 40 2`))
 }
@@ -71,7 +71,7 @@ func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
 	assert.Equal(t, "(Fn [Int Int] Int)", evalSession(session, `anno add [Int Int] Int`))
 
 	// Define add with a bug, verify behavior, then fail an edit and verify rollback.
-	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", evalSession(session, "defn add [x y]\n    + x 1"))
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", evalSession(session, "defn add [x y]\n    x.+ 1"))
 	assert.Equal(t, "3 : Int", evalSession(session, `add 2 3`))
 
 	errOut := evalSession(session, "defn add [x y]\n    \"bad\"")
@@ -79,7 +79,7 @@ func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
 	assert.Equal(t, "3 : Int", evalSession(session, `add 2 3`))
 
 	// Re-running defn without repeating anno reuses existing function signature.
-	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", evalSession(session, "defn add [x y]\n    + x y"))
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", evalSession(session, "defn add [x y]\n    x.+ y"))
 	assert.Equal(t, "5 : Int", evalSession(session, `add 2 3`))
 
 	// Changing signature with new anno + defn in one block (even with a stale pending anno first).
@@ -89,7 +89,7 @@ func TestREPLRedefineAnnoDefnAndStrictBodies(t *testing.T) {
 	assert.Empty(t, session.Env.LocalAnnos())
 
 	// Strictness is still enforced inside function bodies.
-	badBody := "anno bad [Int] Int\ndefn bad [x]\n    def a 1\n    def a 2\n    + x a"
+	badBody := "anno bad [Int] Int\ndefn bad [x]\n    def a 1\n    def a 2\n    x.+ a"
 	assert.Contains(t, evalSession(session, badBody), "redefinition of 'a'")
 }
 
@@ -124,7 +124,7 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	assert.Equal(t, `"num=42" : Str`, evalSession(session, `42.describe "num"`))
 
 	// Failed impl edit rolls back cleanly, preserving v2.
-	badImpl := "impl Printable Int\n    defn show [n]\n        + n 1\n    defn describe [n p]\n        p"
+	badImpl := "impl Printable Int\n    defn show [n]\n        n.+ 1\n    defn describe [n p]\n        p"
 	assert.Contains(t, evalSession(session, badImpl), "TypeError")
 	assert.Equal(t, `"v2:42" : Str`, evalSession(session, `42.show`))
 
@@ -145,7 +145,7 @@ func TestREPLRedefineProtocolImplMultiParamAndPointers(t *testing.T) {
 	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Merge Str Int Str\n    defn merge [s n]\n        s.concat (n.to_str)"))
 	assert.Equal(t, `"v2" : Str`, evalSession(session, `"v".merge 2`))
 
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Merge Str Int Int\n    defn merge [s n]\n        + n 10"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Merge Str Int Int\n    defn merge [s n]\n        n.+ 10"))
 	assert.Equal(t, "12 : Int", evalSession(session, `"v".merge 2`))
 
 	// Macro-generated impl replacement works too (Phase 1 expands before staging).

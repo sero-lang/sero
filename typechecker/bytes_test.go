@@ -9,7 +9,7 @@ import (
 )
 
 func TestBytesTypechecking(t *testing.T) {
-	t.Run("Bytes methods, Str.to_bytes, bytes constructor, and Utf8Error", func(t *testing.T) {
+	t.Run("Bytes methods, Str.to_bytes, Bytes.from_vec, and Utf8Error", func(t *testing.T) {
 		code := `
 anno inspect [Str] [Int (Option Int) (Option Bytes) Bytes (Option Int) (Result Str Utf8Error) Str (Result Bytes Str) Str]
 defn inspect [s]
@@ -21,7 +21,7 @@ defn inspect [s]
     def pos (b.index_of b)
     def utf8_res (b.to_utf8)
     def lossy (b.to_utf8_lossy)
-    def built (bytes [104 105])
+    def built (Bytes.from_vec [104 105])
     def err_msg
         match utf8_res
             (Ok txt)
@@ -37,11 +37,28 @@ inspect "hello"
 		assert.Equal(t, "[Int (Option Int) (Option Bytes) Bytes (Option Int) (Result Str Utf8Error) Str (Result Bytes Str) Str]", ast.TypeName(got))
 	})
 
+	t.Run("Bytes.from_vec is an associated function and top-level bytes is undeclared", func(t *testing.T) {
+		got, err := checkCode(t, `Bytes.from_vec [1 2]`)
+		require.NoError(t, err)
+		assert.Equal(t, "(Result Bytes Str)", ast.TypeName(got))
+
+		_, err = checkCode(t, `
+def b ("hi".to_bytes)
+b.from_vec [1 2]
+`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "from_vec")
+
+		_, err = checkCode(t, `bytes [1 2]`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "Undeclared function bytes")
+	})
+
 	t.Run("Bytes implements built-in Eq and ToStr including generic where constraints", func(t *testing.T) {
 		code := `
 anno same [a a] Bool (where (Eq a))
 defn same [x y]
-    = x y
+    x.= y
 
 anno render [a] Str (where (ToStr a))
 defn render [x]
@@ -50,7 +67,7 @@ defn render [x]
 def a ("hi".to_bytes)
 def b ("hi".to_bytes)
 def err (Utf8Error {:offset 2})
-[(same a b) (render a) (a.to_str) (= err err) (render err) (err :offset)]
+[(same a b) (render a) (a.to_str) (err.= err) (render err) (err :offset)]
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -91,15 +108,15 @@ func TestOptionResultCombinatorsTypechecking(t *testing.T) {
 		code := `
 anno half [Int] (Option Int)
 defn half [n]
-    if (= (n.rem 2) (Some 0))
+    if ((n.rem 2).= (Some 0))
         n.quot 2
         None
 
 anno inc [Int] Int
 defn inc [x]
-    + x 1
+    x.+ 1
 
-def a ((Some 10).map (fn [x] (+ x 5)))
+def a ((Some 10).map (fn [x] (x.+ 5)))
 def b ((Some 10).and_then half)
 def c ((Some 10).ok_or "missing")
 def d (None.ok_or "missing")
@@ -155,7 +172,7 @@ defn g [x]
 
 	t.Run("Option.and_then rejects non-Option callback return", func(t *testing.T) {
 		code := `
-(Some 1).and_then (fn [x] (+ x 1))
+(Some 1).and_then (fn [x] (x.+ 1))
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)

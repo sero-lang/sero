@@ -181,34 +181,6 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	return proto
 }
 
-// NewBuiltinEqFnType returns the constrained variadic polymorphic signature of top-level `=`:
-//
-//	(Fn [a a ..a] Bool where (Eq a))
-func NewBuiltinEqFnType(eqProto *Protocol) *FnType {
-	opTok := &tokens.Token{Type: "builtin", Literal: "="}
-	eqTok := &tokens.Token{Type: "builtin", Literal: "Eq"}
-	spreadTok := &tokens.Token{Type: "builtin", Literal: ".."}
-	tvA := &TypeVar{Token: &tokens.Token{Type: "builtin", Literal: "a"}, Name: "a"}
-	return &FnType{
-		Token:      opTok,
-		TypeParams: []string{"a"},
-		Constraints: []*TypeConstraint{
-			{
-				Token:        eqTok,
-				ProtocolName: "Eq",
-				Protocol:     eqProto,
-				Args:         []TypeAsserter{tvA},
-			},
-		},
-		Args: []TypeAsserter{
-			tvA,
-			tvA,
-			&VariadicType{Token: spreadTok, ElementType: tvA},
-		},
-		ReturnType: ABoolType,
-	}
-}
-
 // MergeBuiltinProtocolImpls copies any non-duplicate implementations and rules
 // from src into dst (remapping constraint protocol pointers from src to dst).
 // Used when importing modules that register additional impls on built-in `Eq`.

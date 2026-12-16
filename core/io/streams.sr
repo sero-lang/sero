@@ -109,10 +109,10 @@ defn __read_all_loop [r max_bytes total chunks]
             Error e
         (Ok chunk)
             def n (chunk.count)
-            if (= n 0)
+            if (n.= 0)
                 Ok (__io_concat_bytes chunks)
                 do
-                    def next_total (+ total n)
+                    def next_total (total.+ n)
                     if (next_total.> max_bytes)
                         Error (TooLarge max_bytes)
                         __read_all_loop r max_bytes next_total (chunks.conj chunk)
@@ -130,7 +130,7 @@ anno __write_all_loop [w Bytes] (Result Nil IoError)
     where (Writer w)
 defn __write_all_loop [w data]
     def n (data.count)
-    if (= n 0)
+    if (n.= 0)
         Ok Nil
         match (w.write data)
             (Error e)
@@ -160,13 +160,13 @@ defn __copy_loop [src dst total]
             Error e
         (Ok chunk)
             def n (chunk.count)
-            if (= n 0)
+            if (n.= 0)
                 Ok total
                 match (write_all dst chunk)
                     (Error e)
                         Error e
                     (Ok _)
-                        __copy_loop src dst (+ total n)
+                        __copy_loop src dst (total.+ n)
 
 ;; Copies all bytes from src to dst in 32 KiB chunks, returning total bytes copied.
 anno copy [r w] (Result Int IoError)
@@ -193,7 +193,7 @@ impl Reader BytesReader
             Error Closed
             if (max_bytes.< 0)
                 Error (InvalidInput "max_bytes must be >= 0")
-                if (= max_bytes 0)
+                if (max_bytes.= 0)
                     Ok ("".to_bytes)
                     do
                         def data (r :data)

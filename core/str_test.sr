@@ -84,7 +84,7 @@ describe "core/str & built-in messages"
         test "Str.from_codepoint validates Unicode scalar values"
             all
                 eq (Str.from_codepoint 65) (Some "A")
-                eq (Str.from_codepoint 0) (Some (((bytes [0]).unwrap_or ("".to_bytes)).to_utf8_lossy))
+                eq (Str.from_codepoint 0) (Some (((Bytes.from_vec [0]).unwrap_or ("".to_bytes)).to_utf8_lossy))
                 eq (Str.from_codepoint 128640) (Some "🚀")
                 is_none (Str.from_codepoint (1.neg))
                 is_none (Str.from_codepoint 55296)

@@ -71,10 +71,10 @@ defn __escape_str_loop [bs len seg_start pos parts]
     if (pos.>= len)
         do
             def tail
-                if (= seg_start pos)
+                if (seg_start.= pos)
                     ""
                     ((bs.slice seg_start pos).map (fn [s] (s.to_utf8_lossy))).unwrap_or ""
-            def parts1 (if (= tail "") parts (parts.conj tail))
+            def parts1 (if (tail.= "") parts (parts.conj tail))
             "".join (parts1.conj "\"")
         match (bs.nth pos)
             None
@@ -82,14 +82,14 @@ defn __escape_str_loop [bs len seg_start pos parts]
             (Some b)
                 match (__escape_byte b)
                     None
-                        __escape_str_loop bs len seg_start (+ pos 1) parts
+                        __escape_str_loop bs len seg_start (pos.+ 1) parts
                     (Some esc)
                         def prefix
-                            if (= seg_start pos)
+                            if (seg_start.= pos)
                                 ""
                                 ((bs.slice seg_start pos).map (fn [s] (s.to_utf8_lossy))).unwrap_or ""
-                        def parts1 (if (= prefix "") parts (parts.conj prefix))
-                        __escape_str_loop bs len (+ pos 1) (+ pos 1) (parts1.conj esc)
+                        def parts1 (if (prefix.= "") parts (parts.conj prefix))
+                        __escape_str_loop bs len (pos.+ 1) (pos.+ 1) (parts1.conj esc)
 
 anno __quote_json_str [Str] Str
 defn __quote_json_str [s]
@@ -108,7 +108,7 @@ defn __stringify_array_loop [xs i indent depth acc fmt_fn]
         None
             acc
         (Some el)
-            __stringify_array_loop xs (+ i 1) indent depth (acc.conj (fmt_fn el indent depth)) fmt_fn
+            __stringify_array_loop xs (i.+ 1) indent depth (acc.conj (fmt_fn el indent depth)) fmt_fn
 
 anno __stringify_obj_loop [(Vec [Str Json]) Int Int Int Str (Vec Str) (Fn [Json Int Int] Str)] (Vec Str)
 defn __stringify_obj_loop [entries i indent depth sep acc fmt_fn]
@@ -117,7 +117,7 @@ defn __stringify_obj_loop [entries i indent depth sep acc fmt_fn]
             acc
         (Some [k v])
             def rendered ((__quote_json_str k).concat (sep.concat (fmt_fn v indent depth)))
-            __stringify_obj_loop entries (+ i 1) indent depth sep (acc.conj rendered) fmt_fn
+            __stringify_obj_loop entries (i.+ 1) indent depth sep (acc.conj rendered) fmt_fn
 
 anno __stringify_rec [Json Int Int] Str
 defn __stringify_rec [val indent depth]
@@ -135,25 +135,25 @@ defn __stringify_rec [val indent depth]
         (JsonStr s)
             __quote_json_str s
         (JsonArray xs)
-            if (= (xs.count) 0)
+            if ((xs.count).= 0)
                 "[]"
                 if (indent.<= 0)
-                    let [parts (__stringify_array_loop xs 0 0 (+ depth 1) [] __stringify_rec)]
+                    let [parts (__stringify_array_loop xs 0 0 (depth.+ 1) [] __stringify_rec)]
                         "[".concat ((",".join parts).concat "]")
-                    let [next_depth (+ depth 1)
+                    let [next_depth (depth.+ 1)
                          pad (__repeat_spaces (next_depth.* indent) "")
                          close_pad (__repeat_spaces (depth.* indent) "")
                          parts (__stringify_array_loop xs 0 indent next_depth [] __stringify_rec)
                          joined ((",\n".concat pad).join parts)]
                         ("[\n".concat pad).concat (joined.concat (("\n".concat close_pad).concat "]"))
         (JsonObject m)
-            if (= (m.count) 0)
+            if ((m.count).= 0)
                 "{}"
                 let [sorted ((m.entries).sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2)))]
                     if (indent.<= 0)
-                        let [parts (__stringify_obj_loop sorted 0 0 (+ depth 1) ":" [] __stringify_rec)]
+                        let [parts (__stringify_obj_loop sorted 0 0 (depth.+ 1) ":" [] __stringify_rec)]
                             "{".concat ((",".join parts).concat "}")
-                        let [next_depth (+ depth 1)
+                        let [next_depth (depth.+ 1)
                              pad (__repeat_spaces (next_depth.* indent) "")
                              close_pad (__repeat_spaces (depth.* indent) "")
                              parts (__stringify_obj_loop sorted 0 indent next_depth ": " [] __stringify_rec)

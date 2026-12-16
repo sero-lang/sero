@@ -7,7 +7,7 @@ All values in Sero are **immutable**. Operations on collections, strings, bytes,
 | Integer | `0`, `-5`, `42`, `1,000` | `Int` |
 | Float | `0.5`, `-3.14`, `1e5`, `-1.5e-3` | `Float` |
 | String | `"hello"`, `"a\nb"` (`\n`, `\t`, `\r`, `\"`, `\\`, raw multi-line) | `Str` |
-| Bytes | `"hi".to_bytes`, `bytes [72 105]` | `Bytes` |
+| Bytes | `"hi".to_bytes`, `Bytes.from_vec [72 105]` | `Bytes` |
 | Boolean | `true`, `false` | `Bool` |
 | Nil | `Nil` (side-effect return value, never null) | `Nil` |
 | Symbol | `'add`, `'my_var` (`snake_case` by convention) | `Symbol` |
@@ -43,7 +43,7 @@ b.nth 0                      ; => (Some 104)
 b.slice 1 4                  ; => (Some <"ell">)
 b.to_utf8                    ; => (Ok "hello")
 
-bytes [72 105]               ; => (Ok <"Hi">) — errors on values outside 0..255
+Bytes.from_vec [72 105]      ; => (Ok <"Hi">) — errors on values outside 0..255
 ```
 
 ## Vectors (`Vec`)
@@ -60,7 +60,7 @@ v.assoc 1 99                 ; => (Some [ 10 99 30 ])
 v.subvec 1 3                 ; => (Some [ 20 30 ])
 v.map (fn [x] (x.* 2))       ; => [ 20 40 60 ]
 v.filter (fn [x] (x.> 15))   ; => [ 20 30 ]
-v.reduce 0 +                 ; => 60
+v.reduce 0 Int.+             ; => 60
 v.to_list                    ; => ( 10 20 30 )
 ```
 
@@ -74,9 +74,9 @@ xs.count                     ; => 3
 xs.first                     ; => (Some 10)
 xs.rest                      ; => ( 20 30 )
 xs.conj 5                    ; => ( 5 10 20 30 )
-xs.map (fn [x] (+ x 1))      ; => ( 11 21 31 )
+xs.map (fn [x] (x.+ 1))      ; => ( 11 21 31 )
 xs.filter (fn [x] (x.> 15))  ; => ( 20 30 )
-xs.reduce 0 +                ; => 60
+xs.reduce 0 Int.+            ; => 60
 xs.to_vec                    ; => [ 10 20 30 ]
 ```
 
@@ -93,7 +93,7 @@ def m3 (m2.dissoc "a")
 
 ## Numbers (`Int`, `Float`), Booleans & Unnamed Structs
 
-Top-level `+` adds any number of `Int`s (`+ 1 2 3`) and `=` compares 2+ `Eq` values (`= 1 1 1`). Float literals require digits on both sides of `.` (`0.5`, `3.0`) or scientific notation (`1e5`, `-1.5e-3`). Other arithmetic, ordering (`Ord`), and boolean negation live as type/protocol functions:
+Arithmetic, equality (`Eq.=`), ordering (`Ord`), and boolean negation live as type/protocol functions (use value-first dot sugar like `a.+ b` and `a.= b`, or qualified `Int.+` / `Eq.=` in higher-order positions). Float literals require digits on both sides of `.` (`0.5`, `3.0`) or scientific notation (`1e5`, `-1.5e-3`):
 
 ```clojure
 10.- 3                       ; => 7  (also +, *, <, <=, >, >=, abs, neg, to_float)

@@ -29,7 +29,7 @@ defn unwrap_or [m fallback]
         (Some val)
             val
 
-def a (+ (id 40) 2)
+def a ((id 40).+ 2)
 def b (first_of "ok" 999)
 def c (unwrap_or ((list 10 20).first) 0)
 def d (unwrap_or None 7)
@@ -74,16 +74,16 @@ defn id [x]
 
 anno inc [Int] Int
 defn inc [n]
-    + n 1
+    n.+ 1
 
 anno is_two [Int] Bool
 defn is_two [n]
-    = n 2
+    n.= 2
 
 def nums (list 1 2 3)
 def bumped (map inc nums)
 def same (map id bumped)
-def sum (reduce + 0 same)
+def sum (reduce Int.+ 0 same)
 def joined (reduce Str.concat "" (list "a" "b" "c"))
 def twos (filter is_two (list 1 2 3 2))
 "|".join [(sum.to_str) joined (twos.to_str)]
@@ -136,7 +136,7 @@ protocol Combinable [a]
 
 impl Combinable Int
     defn combine [x y]
-        + x y
+        x.+ y
 
 impl Combinable Str
     defn combine [x y]
@@ -171,7 +171,7 @@ anno merge_and_show [a b] Str
 defn merge_and_show [x y]
     (x.merge y).show
 
-def n (+ (quadruple 5) 2)
+def n ((quadruple 5).+ 2)
 def s (double "ha")
 def m (merge_and_show "v" 7)
 ":".join [(n.to_str) s m]
@@ -194,11 +194,11 @@ protocol Orderable [a]
 
 impl Equatable Int
     defn eq [x y]
-        = x y
+        x.= y
 
 impl Orderable Int
     defn rank [x y]
-        if (= x y) 0 1
+        if (x.= y) 0 1
 
 anno same_ord [a a] Bool
     where (Orderable a)
@@ -223,7 +223,7 @@ anno append_num [Str Int] Str
 defn append_num [acc n]
     acc.concat (n.to_str)
 
-def s1 ((IntList (list 10 20 12)).fold 0 +)
+def s1 ((IntList (list 10 20 12)).fold 0 Int.+)
 def s2 ((IntList (list 1 2 3)).fold "nums:" append_num)
 "|".join [((same_ord 4 4).to_str) (s1.to_str) s2]
 `
@@ -242,7 +242,7 @@ protocol Combinable [a]
 
 impl Combinable Int
     defn combine [x y]
-        + x y
+        x.+ y
 
 impl Combinable Str
     defn combine [x y]
@@ -258,7 +258,7 @@ defn double [x]
 		assert.True(t, exported, "generic defn should be exported on module")
 
 		// Separate Eval call #2 (simulating REPL line 2)
-		v1, err := evalTestCode(t, env, nil, `+ (double 20) 2`)
+		v1, err := evalTestCode(t, env, nil, `(double 20).+ 2`)
 		require.NoError(t, err)
 		assert.Equal(t, "42", v1.String())
 

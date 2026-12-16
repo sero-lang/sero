@@ -13,7 +13,7 @@ def name "alice"
 def [k v] ["env" "prod"]
 def {:name n :profile {:city c}} (User {:name name :profile (Profile {:city "NYC"})})
 def (Tag label) (Tag "v1")
-def _ (+ 1 2)
+def _ (1.+ 2)
 
 format "{} {} {} {} {}" k v n c label ; => "env prod alice NYC v1"
 ```
@@ -28,9 +28,9 @@ Opens a fresh child scope with sequential `[pat expr ...]` bindings and evaluate
 def x 100
 def result
     let [x 10
-         y (+ x 5)
+         y (x.+ 5)
          [a b] [1 2]]
-        + x y a b
+        (x.+ y).+ (a.+ b)
 
 [x result] ; => [ 100 18 ]
 ```
@@ -42,7 +42,7 @@ Evaluates expressions in order and returns the last value. `do` does **not** ope
 ```clojure
 do
     def a 10
-    + a 5 ; => 15
+    a.+ 5 ; => 15
 ```
 
 ## `if`, `cond`, `and`, `or`
@@ -61,7 +61,7 @@ anno classify [Int] Str
 defn classify [n]
     cond
         (n.< 0) "negative"
-        (= n 0) "zero"
+        (n.= 0) "zero"
         (and (n.> 0) (n.< 10)) "small"
         else "large"
 
@@ -124,7 +124,7 @@ anno sum_ports [Str Str] (Result Int Str)
 defn sum_ports [a b]
     try [p1 (parse_port a)
          p2 (parse_port b)]
-        Ok (+ p1 p2)
+        Ok (p1.+ p2)
 
 [ (sum_ports "80" "443") (sum_ports "80" "bad") ]
 ; => [ (Ok 523) (Error "not an integer") ]

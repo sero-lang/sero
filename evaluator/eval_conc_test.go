@@ -35,7 +35,7 @@ defn fetch_user [id]
 anno fetch_orders [Int] (Result Int Int)
 defn fetch_orders [id]
     sleep 10
-    Ok (+ id 100)
+    Ok (id.+ 100)
 
 anno load_dashboard [Int] (Result [Str Int Int] DashErr)
 defn load_dashboard [id]
@@ -89,7 +89,7 @@ def c (log.recv)
 		code := `
 anno spin [Int] (Result Int Str)
 defn spin [n]
-    spin (+ n 1)
+    spin (n.+ 1)
 
 def cleanups ((Chan Str) 4)
 
@@ -164,7 +164,7 @@ cleanups.close
 anno spinner [Int] (Result Nil Str)
 defn spinner [n]
     sleep 5
-    spinner (+ n 1)
+    spinner (n.+ 1)
 
 def cleanups ((Chan Str) 2)
 def res
@@ -205,7 +205,7 @@ with_scope
                     sleep 20
                     Ok 42
         def fallback ((opt_task.await).unwrap_or 10)
-        Ok (+ fallback (main_task.await))
+        Ok (fallback.+ (main_task.await))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -416,7 +416,7 @@ defn produce [out cur limit]
         Ok Nil
         do
             def _ (out.send cur)
-            produce out (+ cur 1) limit
+            produce out (cur.+ 1) limit
 
 anno double_stage [(Chan Int) (Chan Int)] (Result Nil Str)
 defn double_stage [in out]
@@ -424,7 +424,7 @@ defn double_stage [in out]
         None
             Ok Nil
         (Some x)
-            def _ (out.send (+ x x))
+            def _ (out.send (x.+ x))
             double_stage in out
 
 anno sum_stage [(Chan Int) Int] (Result Int Str)
@@ -433,7 +433,7 @@ defn sum_stage [in acc]
         None
             Ok acc
         (Some x)
-            sum_stage in (+ acc x)
+            sum_stage in (acc.+ x)
 
 def c1 (make_pipe)
 def c2 (make_pipe)
@@ -461,7 +461,7 @@ with_scope
 		code := `
 anno spam [(Chan Int) Int] (Result Nil Str)
 defn spam [ch n]
-    if (= n 0)
+    if (n.= 0)
         Ok Nil
         match (ch.send n)
             (Ok _)
@@ -475,7 +475,7 @@ defn drain [ch count]
         None
             Ok count
         (Some _)
-            drain ch (+ count 1)
+            drain ch (count.+ 1)
 
 def ch ((Chan Int) 8)
 with_scope
@@ -492,7 +492,7 @@ with_scope
                     ch.close
                     ch.close
                     Ok Nil
-        Ok ((+ (r1.await) (r2.await)).>= 0)
+        Ok (((r1.await).+ (r2.await)).>= 0)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

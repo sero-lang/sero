@@ -8,7 +8,7 @@ A line starting at column 1 begins a top-level expression (no outer parentheses)
 anno greet [Str] Str
 defn greet [name]
     def greeting
-        if (= name "alice") "Yo" "Hello"
+        if (name.= "alice") "Yo" "Hello"
     " ".join [greeting name]
 
 greet "alice" ; => "Yo alice"
@@ -21,7 +21,7 @@ That code parses equivalently to:
 (anno greet [Str] Str)
 (defn greet [name]
   (def greeting
-    (if (= name "alice") "Yo" "Hello"))
+    (if ((. name =) "alice") "Yo" "Hello"))
   ((. " " join) [greeting name]))
 ```
 
@@ -30,7 +30,7 @@ That code parses equivalently to:
 Classic Lisp parentheses `(...)` work anywhere inline:
 
 ```clojure
-+ 1 2 (+ 3 4) ; => 10
+1.+ (2.* 3) ; => 7
 ```
 
 ## Line Continuation & Commas (`,`)
@@ -50,9 +50,8 @@ alias Atom
                , Keyword
 
 def total
-    + 1,000
-      , 2,500
-      , 500
+    Int.+ 1,000
+        , (2,500.+ 500)
 
 def grid
     [ 1 2
@@ -71,9 +70,9 @@ def grid
 anno add [Int Int] Int ; trailing comment
 defn add [x y]
     ; comment inside body
-    + x y
+    x.+ y
 
-(+ 1 2 ; close paren on the next line
+(1.+ 2 ; close paren on the next line
 )
 ```
 
@@ -93,7 +92,7 @@ A line-leading **exact `;;`** (not `;` and not `;;;`+) attaches Markdown documen
 ;;   add 1 2 ; => 3
 anno add [Int Int] Int
 defn add [x y]
-    + x y
+    x.+ y
 
 ;; A user record.
 struct User {

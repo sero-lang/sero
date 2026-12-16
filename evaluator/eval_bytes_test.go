@@ -46,7 +46,7 @@ def p2 (Packet {:id 1 :payload ("hi".to_bytes)})
     (b.to_str)
     (render b)
     (format "pkt={}" p1)
-    (= p1 p2)
+    (p1.= p2)
     (empty.empty?)
     (b.empty?)
 ]
@@ -58,10 +58,10 @@ def p2 (Packet {:id 1 :payload ("hi".to_bytes)})
 
 	t.Run("bytes constructor validation, slice, concat, index_of, to_utf8, to_utf8_lossy", func(t *testing.T) {
 		code := `
-def raw_ok (bytes [104 101 108 108 111])
-def raw_neg (bytes [1 (1.neg) 2])
-def raw_big (bytes [256])
-def invalid_utf8 ((bytes [97 98 255 99]).unwrap_or ("".to_bytes))
+def raw_ok (Bytes.from_vec [104 101 108 108 111])
+def raw_neg (Bytes.from_vec [1 (1.neg) 2])
+def raw_big (Bytes.from_vec [256])
+def invalid_utf8 ((Bytes.from_vec [97 98 255 99]).unwrap_or ("".to_bytes))
 def utf8_err_msg
     match (invalid_utf8.to_utf8)
         (Ok s)
@@ -99,7 +99,7 @@ anno parse_and_double [Str] (Result Int Str)
 defn parse_and_double [s]
     try [n ((s.parse_int).ok_or "bad int")
          m (if (n.> 0) (Ok (n.* 2)) (Error "must be positive"))]
-        Ok (+ m 1)
+        Ok (m.+ 1)
 
 [(parse_and_double "10") (parse_and_double "abc") (parse_and_double "-3")]
 `

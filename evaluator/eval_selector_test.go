@@ -88,7 +88,7 @@ impl (Box t)
         Box {:val (f (b :val))}
 
 def b1 (Box {:val 20})
-def b2 (b1.map_box (fn [x] (+ x 22)))
+def b2 (b1.map_box (fn [x] (x.+ 22)))
 def b3 (b2.map_box (fn [x] ("n=".concat (x.to_str))))
 "|".join [((b1.get).to_str) ((b2.get).to_str) (b3.get)]
 `

@@ -40,7 +40,7 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	selector.go      type function impls, *ast.ResolvedRef / *ast.PartialExpr O(1) dispatch, partial functions
-//	builtin.go       LoadBuiltins: Eq Ord Hash ToStr = + hash_combine source_loc gensym bytes and built-in methods
+//	builtin.go       LoadBuiltins: Eq Ord Hash ToStr hash_combine source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	ord.go           Go handlers for the built-in Ord protocol (`cmp` + defaulted `<`/`<=`/`>`/`>=`/`min`/`max`)
@@ -50,7 +50,7 @@
 //	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each, sort, sort_by)
 //	map.go           Go handlers for built-in immutable Map functions (empty, from, get, has?, assoc, dissoc, entries, keys, values, count, merge)
 //	str.go           Go handlers for built-in Str messages & associated fns (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, parse_int, parse_float, from_codepoint, to_bytes, ...)
-//	bytes.go         Go handlers for built-in Bytes messages (count, nth, slice, concat, index_of, to_utf8, to_utf8_lossy), bytes constructor, and Utf8Error.message
+//	bytes.go         Go handlers for built-in Bytes messages & associated fns (from_vec, count, nth, slice, concat, index_of, to_utf8, to_utf8_lossy) and Utf8Error.message
 //	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg, to_float)
 //	float.go         Go handlers for built-in Float messages (+, -, *, /, abs, neg, floor, ceil, round, nan?, inf?, to_int)
 //	bool.go          Go handlers for built-in Bool messages (not)

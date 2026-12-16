@@ -62,7 +62,7 @@ match x
 def x 42
 match x
     (Int n)
-        + n 1
+        n.+ 1
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -83,7 +83,7 @@ type UserId Int
 def id (UserId 123)
 match id
     (UserId n)
-        + n 1
+        n.+ 1
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -103,7 +103,7 @@ match id
 def v [1 2]
 match v
     [a b]
-        + a b
+        a.+ b
 `
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
@@ -142,7 +142,7 @@ match x
 		code1 := `
 anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") (Ok "success") (Error "something went wrong")
+    if (switch.= "ok") (Ok "success") (Error "something went wrong")
 
 match (do-something "ok")
     (Error e)
@@ -153,7 +153,7 @@ match (do-something "ok")
 		code2 := `
 anno do-something [Str] (Result Str Str)
 defn do-something [switch]
-    if (= switch "ok") (Ok "success") (Error "something went wrong")
+    if (switch.= "ok") (Ok "success") (Error "something went wrong")
 
 match (do-something "not ok")
     (Error e)

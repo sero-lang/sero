@@ -46,10 +46,10 @@ def r2
 		code := fmt.Sprintf(`
 import core/cmd [$!]
 
-def expected ((bytes [0 255 254 128 111 107]).unwrap_or ("".to_bytes))
+def expected ((Bytes.from_vec [0 255 254 128 111 107]).unwrap_or ("".to_bytes))
 match ($! %q -test.run=^TestHelperProcess$ -- binary | %q -test.run=^TestHelperProcess$ -- cat)
     (Ok out)
-        [(= (out :stdout) expected) (((out :stdout).to_utf8).error?)]
+        [((out :stdout).= expected) (((out :stdout).to_utf8).error?)]
     (Error _)
         [false false]
 `, helperBin, helperBin)

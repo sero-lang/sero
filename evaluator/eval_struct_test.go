@@ -192,7 +192,7 @@ struct Point {
 }
 
 def p (Point {:x 10 :y 20})
-+ (p :x) (p :y)
+(p :x).+ (p :y)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {

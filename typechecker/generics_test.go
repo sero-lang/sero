@@ -119,7 +119,7 @@ anno id2 (Fn [a] a)
 defn id2 [x]
     x
 
-def n (+ (id 41) 1)
+def n ((id 41).+ 1)
 (id2 "n=").concat (n.to_str)
 `
 		typ, err := checkGenericsCode(t, code)
@@ -131,7 +131,7 @@ def n (+ (id 41) 1)
 		code := `
 anno bad [a] Int
 defn bad [x]
-    + x 1
+    Int.+ x 1
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -142,7 +142,7 @@ defn bad [x]
 		code := `
 anno add_one [int] Int
 defn add_one [x]
-    + x 1
+    x.+ 1
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -222,13 +222,13 @@ defn reduce [f acc xs]
 
 anno inc [Int] Int
 defn inc [n]
-    + n 1
+    n.+ 1
 
 def mapped (map inc (list 1 2 3))
 def first (unwrap_or (car mapped) 0)
 def from_none (unwrap_or None 10)
-def total (reduce + 0 mapped)
-+ first from_none total
+def total (reduce Int.+ 0 mapped)
+(first.+ from_none).+ total
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)
@@ -259,14 +259,14 @@ protocol Combinable [a]
 
 impl Combinable Int
     defn combine [x y]
-        + x y
+        x.+ y
 
 anno double [a] a
     where (Combinable a)
 defn double [x]
     x.combine x
 
-+ (double 21) 0
+(double 21).+ 0
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -278,7 +278,7 @@ protocol Combinable [a]
 
 impl Combinable Int
     defn combine [x y]
-        + x y
+        x.+ y
 
 anno double [a] a
     where (Combinable a)
@@ -371,11 +371,11 @@ protocol Orderable [a]
 
 impl Equatable Int
     defn eq [x y]
-        = x y
+        x.= y
 
 impl Orderable Int
     defn rank [x y]
-        if (= x y) 0 1
+        if (x.= y) 0 1
 
 anno same_ord [a a] Bool
     where (Orderable a)
@@ -405,7 +405,7 @@ impl Foldable IntList Int
             (Some head)
                 (IntList (cdr items)).fold (f acc head) f
 
-(IntList (list 1 2 3)).fold 0 +
+(IntList (list 1 2 3)).fold 0 Int.+
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -444,7 +444,7 @@ protocol Combinable [a]
 
 impl Combinable Int
     defn combine [x y]
-        + x y
+        x.+ y
 
 impl Combinable Str
     defn combine [x y]

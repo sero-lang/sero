@@ -67,11 +67,11 @@ import core/testing [describe test all eq ok]
 describe "math"
     describe "addition"
         test "adds ints"
-            eq (+ 1 2) 3
+            eq (1.+ 2) 3
         test "multiple checks"
             all
-                eq (+ 2 2) 4
-                ok (= 5 5)
+                eq (2.+ 2) 4
+                ok (5.= 5)
     test "unrelated"
         ok true
 `)
@@ -111,12 +111,12 @@ defn boom [n]
 describe "mixed"
     test "multi failure"
         all
-            eq (+ 1 1) 3
+            eq (1.+ 1) 3
             label "second" (ok false)
     test "panics cleanly"
         eq (boom 99) 0
     test "still runs after panic"
-        eq (+ 2 3) 5
+        eq (2.+ 3) 5
 `)
 		report := RunFile(path, Options{})
 		require.Empty(t, report.Error)
@@ -143,11 +143,11 @@ describe "mixed"
 		assert.Contains(t, out, "--- FAIL: mixed/multi failure")
 		assert.Contains(t, out, path+":13:13: expected 3, got 2\n"+
 			"      12 |         all\n"+
-			"    > 13 |             eq (+ 1 1) 3\n"+
+			"    > 13 |             eq (1.+ 1) 3\n"+
 			"         |             ^\n"+
 			"      14 |             label \"second\" (ok false)\n")
 		assert.Contains(t, out, path+":14:28: second: expected true, got false\n"+
-			"      13 |             eq (+ 1 1) 3\n"+
+			"      13 |             eq (1.+ 1) 3\n"+
 			"    > 14 |             label \"second\" (ok false)\n"+
 			"         |                            ^\n"+
 			"      15 |     test \"panics cleanly\"\n")
@@ -172,7 +172,7 @@ describe "locs"
     test "pipeline and helper"
         all
             -> 10
-                + 5
+                .+ 5
                 eq 99
             helper_eq 1 2
     test "zero loc falls back to test line"
@@ -196,7 +196,7 @@ describe "locs"
 		WriteFileReport(&buf, report, false)
 		out := buf.String()
 		assert.Contains(t, out, path+":13:17: expected 99, got 15\n"+
-			"      12 |                 + 5\n"+
+			"      12 |                 .+ 5\n"+
 			"    > 13 |                 eq 99\n"+
 			"         |                 ^\n"+
 			"      14 |             helper_eq 1 2\n")
@@ -230,7 +230,7 @@ describe "locs"
 
 	t.Run("rejects file that does not evaluate to a core/testing Test", func(t *testing.T) {
 		path := writeTempTestFile(t, tmp, "non_test_test.sr", `
-+ 1 2
+1.+ 2
 `)
 		report := RunFile(path, Options{})
 		assert.False(t, report.Passed())
@@ -243,7 +243,7 @@ import core/testing [describe test]
 
 describe "bad"
     test "returns int instead of Check"
-        + 1 2
+        1.+ 2
 `)
 		report := RunFile(path, Options{})
 		assert.False(t, report.Passed())
@@ -311,7 +311,7 @@ import "./helper"
 
 describe "pkg test"
     test "uses dev_deps and relative import"
-        eq (+ mock/stub_val helper/bonus) 80
+        eq (mock/stub_val.+ helper/bonus) 80
 `)
 
 	report := RunFile(testPath, Options{})

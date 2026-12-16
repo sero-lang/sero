@@ -10,7 +10,7 @@
 ```clojure
 def x 5
 def q '(1 2 3)
-def tmpl `(+ ~x 1)
+def tmpl `(Int.+ ~x 1)
 def spliced `(a ~..(list 1 2) c)
 def vec_ast `[0 ~x ~..[6 7]]
 def map_ast `{:port ~x :label "web"}
@@ -59,6 +59,6 @@ defmacro with_loc [expr]
     `(let [~tmp ~expr]
         {:val ~tmp :line ~(loc :line) :col ~(loc :col)})
 
-def r (with_loc (+ 20 22))
+def r (with_loc (20.+ 22))
 r :val ; => 42
 ```

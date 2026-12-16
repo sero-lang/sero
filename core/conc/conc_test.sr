@@ -18,7 +18,7 @@ derive [Eq ToStr]
 anno fetch_user [Int] (Result Str Str)
 defn fetch_user [id]
     sleep 10
-    if (= id 0)
+    if (id.= 0)
         Error "missing-user"
         Ok ("user:".concat (id.to_str))
 
@@ -27,7 +27,7 @@ defn fetch_orders [id]
     sleep 10
     if (id.< 0)
         Error 500
-        Ok (+ id 100)
+        Ok (id.+ 100)
 
 anno load_dashboard [Int] (Result [Str Int] DashErr)
 defn load_dashboard [id]
@@ -38,7 +38,7 @@ defn load_dashboard [id]
 
 anno spin_forever [Int] (Result Nil Str)
 defn spin_forever [n]
-    spin_forever (+ n 1)
+    spin_forever (n.+ 1)
 
 anno start_helper [(Scope Str) (Chan Str)] (Task Nil)
 defn start_helper [s out]
@@ -54,7 +54,7 @@ defn produce_nums [out cur limit]
         Ok Nil
         do
             out.send cur
-            produce_nums out (+ cur 1) limit
+            produce_nums out (cur.+ 1) limit
 
 anno transform_nums [(Chan Int) (Chan Int)] (Result Nil Str)
 defn transform_nums [in out]
@@ -62,7 +62,7 @@ defn transform_nums [in out]
         None
             Ok Nil
         (Some x)
-            out.send (+ x x)
+            out.send (x.+ x)
             transform_nums in out
 
 anno sum_chan [(Chan Int) Int] (Result Int Str)
@@ -71,7 +71,7 @@ defn sum_chan [in acc]
         None
             Ok acc
         (Some x)
-            sum_chan in (+ acc x)
+            sum_chan in (acc.+ x)
 
 enum CounterMsg
     Inc Int
@@ -85,7 +85,7 @@ defn counter_actor [inbox state]
         (Some msg)
             match msg
                 (Inc delta)
-                    counter_actor inbox (+ state delta)
+                    counter_actor inbox (state.+ delta)
                 (Get reply)
                     reply.send state
                     counter_actor inbox state
@@ -116,7 +116,7 @@ describe "core/conc"
             def res
                 scope [s]
                     start_helper s log
-                    def quick (spawn_ok (+ 20 22))
+                    def quick (spawn_ok (20.+ 22))
                     sleep 15
                     s.cancel
                     Ok (quick.await)
@@ -146,7 +146,7 @@ describe "core/conc"
             cleanups.close
             def fast
                 scope {:timeout_ms 500}
-                    def t (spawn_ok (+ 1 2))
+                    def t (spawn_ok (1.+ 2))
                     Ok (t.await)
             def err_before_timeout
                 scope {:timeout_ms 500}
@@ -413,12 +413,12 @@ describe "core/conc"
             def doubled
                 pmap 3 nums
                     fn [x]
-                        sleep (if (= x 1) 20 5)
-                        Ok (+ x x)
+                        sleep (if (x.= 1) 20 5)
+                        Ok (x.+ x)
             def failed
                 pmap 3 nums
                     fn [x]
-                        if (= x 4)
+                        if (x.= 4)
                             Error "bad-four"
                             do
                                 sleep 50
@@ -440,18 +440,18 @@ describe "core/conc"
             def initial (counter.deref)
             counter.reset 10
             def after_reset (counter.deref)
-            def after_swap (counter.swap (fn [x] (+ x 5)))
+            def after_swap (counter.swap (fn [x] (x.+ 5)))
             def workers
                 scope
                     def t1
                         spawn_ok
-                            counter.swap (fn [x] (+ x 1))
-                            counter.swap (fn [x] (+ x 1))
+                            counter.swap (fn [x] (x.+ 1))
+                            counter.swap (fn [x] (x.+ 1))
                             Nil
                     def t2
                         spawn_ok
-                            counter.swap (fn [x] (+ x 1))
-                            counter.swap (fn [x] (+ x 1))
+                            counter.swap (fn [x] (x.+ 1))
+                            counter.swap (fn [x] (x.+ 1))
                             Nil
                     t1.await
                     t2.await

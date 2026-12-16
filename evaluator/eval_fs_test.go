@@ -43,7 +43,7 @@ def content
         (Ok s)
             s
 def missing_not_found
-    = (read_file "` + missingPath + `") (Error NotFound)
+    (read_file "` + missingPath + `").= (Error NotFound)
 
 def stream_roundtrip
     try [out (create "` + streamPath + `")
@@ -61,7 +61,7 @@ def stream_after_close_closed
             false
         (Ok f)
             def _ (f.close)
-            = (f.read 4) (Error Closed)
+            (f.read 4).= (Error Closed)
 
 def stat_size
     match (stat "` + streamPath + `")

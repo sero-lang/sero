@@ -87,7 +87,7 @@ struct Instant {
 
 impl Eq Instant
     defn = [a b]
-        and (= (a :sec) (b :sec)) (= (a :nsec) (b :nsec))
+        and ((a :sec).= (b :sec)) ((a :nsec).= (b :nsec))
 
 impl Hash Instant
     defn hash [t]

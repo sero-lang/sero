@@ -69,7 +69,7 @@ impl Output
     ;; Returns true when the command exited with status code 0.
     anno ok? [Output] Bool
     defn ok? [{:code code}]
-        = code 0
+        code.= 0
 
 impl ExecError
     ;; Formats an ExecError into a concise human-readable error message.

@@ -14,12 +14,12 @@ func TestDocValidAttachments(t *testing.T) {
 ;; Adds two integers.
 anno add [Int Int] Int
 defn add [x y]
-    + x y
+    x.+ y
 
 anno sub [Int Int] Int
 ;; Subtracts b from a.
 defn sub [a b]
-    + a b
+    a.+ b
 
 ;; A macro helper.
 defmacro id_macro [x]
@@ -174,7 +174,7 @@ func TestDocErrors(t *testing.T) {
 		},
 		{
 			name:      "doc before expression call",
-			code:      ";; Stray.\n+ 1 2",
+			code:      ";; Stray.\n1.+ 2",
 			wantError: "doc comment must precede a declaration",
 		},
 		{

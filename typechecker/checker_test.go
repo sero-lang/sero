@@ -13,18 +13,6 @@ import (
 func newTestTypeEnv() *TypeEnv {
 	env := NewTypeEnv()
 	// Register core builtin signatures for standalone typechecker tests
-	env.SetReplace("+", Binding{
-		Kind: BindValue,
-		Type: &ast.FnType{
-			Args:       []ast.TypeAsserter{&ast.VariadicType{ElementType: ast.AIntType}},
-			ReturnType: ast.AIntType,
-		},
-	})
-	eqProto := env.BuiltinEqProtocol()
-	env.SetReplace("=", Binding{
-		Kind: BindValue,
-		Type: ast.NewBuiltinEqFnType(eqProto),
-	})
 	env.SetReplace("println", Binding{
 		Kind: BindValue,
 		Type: &ast.FnType{
@@ -52,15 +40,6 @@ func newTestTypeEnv() *TypeEnv {
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AStrType},
 			ReturnType: ast.ASymbolType,
-		},
-	})
-	env.SetReplace("bytes", Binding{
-		Kind: BindValue,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AIntType},
-			},
-			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
 		},
 	})
 	env.SetReplace("hash_combine", Binding{
@@ -139,11 +118,26 @@ func TestStaticCheckerCatchesUncalledDefnAndReturnErrors(t *testing.T) {
 		code := `
 anno bad [Int] Int
 defn bad [x]
-    + x "not-an-int"
+    x.+ "not-an-int"
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expected Int, got Str")
+	})
+
+	t.Run("removed top-level +, =, bytes are undeclared", func(t *testing.T) {
+		for _, tc := range []struct {
+			code string
+			want string
+		}{
+			{code: `+ 1 2`, want: "Undeclared function +"},
+			{code: `= 1 2`, want: "Undeclared function ="},
+			{code: `bytes [1 2]`, want: "Undeclared function bytes"},
+		} {
+			_, err := checkCode(t, tc.code)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		}
 	})
 
 	t.Run("defn return type mismatch caught statically", func(t *testing.T) {
@@ -159,7 +153,7 @@ defn greet [name]
 
 	t.Run("dead if branch error caught statically", func(t *testing.T) {
 		code := `
-if true 42 (+ 1 "boom")
+if true 42 (1.+ "boom")
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
@@ -170,7 +164,7 @@ if true 42 (+ 1 "boom")
 		good := `
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") (Ok "data") (Error "fail")
+    if (k.= "ok") (Ok "data") (Error "fail")
 fetch "ok"
 `
 		typ, err := checkCode(t, good)
@@ -180,7 +174,7 @@ fetch "ok"
 		bad := `
 anno fetch [Str] (Result Str Str)
 defn fetch [k]
-    if (= k "ok") (Ok "data") (Error "fail")
+    if (k.= "ok") (Ok "data") (Error "fail")
 "res: ".concat (fetch "ok")
 `
 		_, err = checkCode(t, bad)
@@ -192,7 +186,7 @@ defn fetch [k]
 		code := `
 anno countup [Int] Int
 defn countup [n]
-    if (= n 10) n (countup (+ n 1))
+    if (n.= 10) n (countup (n.+ 1))
 countup 5
 `
 		typ, err := checkCode(t, code)
@@ -250,7 +244,7 @@ defn apply_int [f x]
 
 anno inc [Int] Int
 defn inc [n]
-    + n 1
+    n.+ 1
 
 apply_int inc 41
 `
@@ -279,7 +273,7 @@ apply_int to_str 41
 def pair [10 "ten"]
 match pair
     [n s]
-        ": ".join [s ((+ n 1).to_str)]
+        ": ".join [s ((n.+ 1).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)

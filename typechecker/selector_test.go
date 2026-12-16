@@ -55,7 +55,7 @@ impl (Box t)
         Box {:val (f (b :val))}
 
 def b (Box {:val 41})
-def b2 (b.map_box (fn [n] (+ n 1)))
+def b2 (b.map_box (fn [n] (n.+ 1)))
 b2.get
 `
 		got, err := checkSelectorCode(t, env, nil, code)
@@ -142,7 +142,7 @@ impl User
 impl Int
     anno double [Int] Int
     defn double [n]
-        + n n
+        n.+ n
 `,
 				wantErr: "inherent impl requires a nominal struct, type, or enum",
 			},

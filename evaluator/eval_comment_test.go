@@ -35,7 +35,7 @@ greet "sero"
 anno add [Int Int] Int
 defn add [a b]
 ; does not end the body
-    + a b
+    a.+ b
 add 3 4
 `,
 			expected: "7",

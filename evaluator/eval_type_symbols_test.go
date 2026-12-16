@@ -14,14 +14,14 @@ func TestUnifiedTypeSymbols(t *testing.T) {
 			code     string
 			expected string
 		}{
-			{code: `= 'Int 'Int`, expected: "true"},
-			{code: `= 'Str 'Str`, expected: "true"},
-			{code: `= 'Bool 'Bool`, expected: "true"},
-			{code: `= 'Nil 'Nil`, expected: "true"},
-			{code: `= 'Symbol 'Symbol`, expected: "true"},
-			{code: `= 'Keyword 'Keyword`, expected: "true"},
-			{code: `= 'Int 'Str`, expected: "false"},
-			{code: `= 'List 'List`, expected: "true"},
+			{code: `'Int.= 'Int`, expected: "true"},
+			{code: `'Str.= 'Str`, expected: "true"},
+			{code: `'Bool.= 'Bool`, expected: "true"},
+			{code: `'Nil.= 'Nil`, expected: "true"},
+			{code: `'Symbol.= 'Symbol`, expected: "true"},
+			{code: `'Keyword.= 'Keyword`, expected: "true"},
+			{code: `'Int.= 'Str`, expected: "false"},
+			{code: `'List.= 'List`, expected: "true"},
 		}
 		for _, test := range tests {
 			env := ast.NewEnvironment()
@@ -49,10 +49,10 @@ anno label [Status] Str
 defn label [s]
     match (unwrap s)
         (Symbol k)
-            if (= k 'ok) "good" "other"
+            if (k.= 'ok) "good" "other"
 
 def s (Status 'ok)
-if (= 'a 'a) (label s) "fail"
+if ('a.= 'a) (label s) "fail"
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -89,7 +89,7 @@ defn describe [k]
 
 def t1 (Tag :ok)
 def kw (unwrap t1)
-if (= :a :a) (":".join [(describe kw) (:id.show)]) "fail"
+if (:a.= :a) (":".join [(describe kw) (:id.show)]) "fail"
 `
 		p := parser.NewParser(code)
 		p.Parse()
@@ -169,7 +169,7 @@ match {:a 1}
 		code := `
 def n (Int 42)
 def s (Str "ok")
-if (= s "ok") n 0
+if (s.= "ok") n 0
 `
 		p := parser.NewParser(code)
 		p.Parse()

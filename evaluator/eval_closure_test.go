@@ -17,7 +17,7 @@ def n 100
 
 anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [n]
-    fn [x] (+ x n)
+    fn [x] (x.+ n)
 
 anno call_with_shadow [(Fn [Int] Int) Int] Int
 defn call_with_shadow [f v]
@@ -26,7 +26,7 @@ defn call_with_shadow [f v]
 
 def add5 (make_adder 5)
 def add10 (make_adder 10)
-+ (call_with_shadow add5 1) (call_with_shadow add10 1) n
+((call_with_shadow add5 1).+ (call_with_shadow add10 1)).+ n
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -85,19 +85,19 @@ defn compose [f g]
     fn [x] (f (g x))
 
 anno inc [Int] Int
-defn inc [x] (+ x 1)
+defn inc [x] (x.+ 1)
 
 anno labeler [Int] (Option Str)
 defn labeler [n]
     cond
-        (= n 22) (Some "ok")
+        (n.= 22) (Some "ok")
         else (Some "nope")
 
 def nums (list 1 2 3 4)
-def kept (filter (fn [x] (if (= x 2) false true)) nums)
-def inc_and_double (compose (fn [y] (+ y y)) inc)
+def kept (filter (fn [x] (if (x.= 2) false true)) nums)
+def inc_and_double (compose (fn [y] (y.+ y)) inc)
 def mapped (map inc_and_double kept)
-def total (reduce (fn [acc x] (+ acc x)) 0 mapped)
+def total (reduce (fn [acc x] (acc.+ x)) 0 mapped)
 def label (labeler total)
 def label_str
     match label
@@ -122,7 +122,7 @@ defn make_const [v]
 
 anno make_adder_pair [] (Fn [Int Int] Int)
 defn make_adder_pair []
-    fn [x y] (+ x y)
+    fn [x y] (x.+ y)
 
 anno make_head_var [] (Fn [..Int] Int)
 defn make_head_var []
@@ -139,7 +139,7 @@ def sum_all (make_head_var)
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `":".join [(always_hi 0) ((+ (add 20 15) (sum_all 7 99)).to_str)]`)
+		val, err := evalTestCode(t, env, nil, `":".join [(always_hi 0) (((add 20 15).+ (sum_all 7 99)).to_str)]`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})
@@ -150,7 +150,7 @@ def sum_all (make_head_var)
 anno make_sum3 [Int] (Fn [Int] (Fn [Int] Int))
 defn make_sum3 [a]
     fn [b]
-        fn [c] (+ a b c)
+        fn [c] ((a.+ b).+ c)
 
 (((make_sum3 10) 20) 12)
 `
@@ -167,7 +167,7 @@ defn make_sum3 [a]
 
 		helperFile := filepath.Join(modDir, "a_helper.sr")
 		apiFile := filepath.Join(modDir, "b_api.sr")
-		require.NoError(t, os.WriteFile(helperFile, []byte("def secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    + x secret_base\n"), 0o644))
+		require.NoError(t, os.WriteFile(helperFile, []byte("def secret_base 40\n\nanno helper_inc [Int] Int\ndefn helper_inc [x]\n    x.+ secret_base\n"), 0o644))
 		require.NoError(t, os.WriteFile(apiFile, []byte("anno public_calc [Int] Int\ndefn public_calc [n]\n    helper_inc n\n"), 0o644))
 
 		WithIsolatedModules(func() {

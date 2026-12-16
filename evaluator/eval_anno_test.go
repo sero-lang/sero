@@ -15,7 +15,7 @@ func TestAnno(t *testing.T) {
 anno check [Str]
     Result Str Str
 defn check [status]
-    if (= status "ok") (Ok "good") (Error "bad")
+    if (status.= "ok") (Ok "good") (Error "bad")
 
 match (check "ok")
     (Error e) e
@@ -39,7 +39,7 @@ match (check "ok")
 anno add
     Fn [Int Int] Int
 defn add [a b]
-    + a b
+    a.+ b
 add 3 4
 `
 		p := parser.NewParser(code)
@@ -61,13 +61,13 @@ alias Transform (Fn [Int] Int)
 
 anno add1 Transform
 defn add1 [x]
-    + x 1
+    x.+ 1
 
 anno add2 Transform
 defn add2 [x]
-    + x 2
+    x.+ 2
 
-+ (add1 10) (add2 10)
+(add1 10).+ (add2 10)
 `
 		p := parser.NewParser(code)
 		p.Parse()

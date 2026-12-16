@@ -32,7 +32,7 @@ impl Check
     ;; Reports whether the check recorded zero failures.
     anno passed? [Check] Bool
     defn passed? [(Check fs)]
-        = fs '()
+        fs.= '()
 
     ;; Returns the list of Failures recorded by this check.
     anno failures [Check] (List Failure)
@@ -75,7 +75,7 @@ impl CaseResult
     ;; Reports whether this test case passed with no failures.
     anno passed? [CaseResult] Bool
     defn passed? [{:failures fs}]
-        = fs '()
+        fs.= '()
 
     ;; Returns the failure message strings for this test case.
     anno messages [CaseResult] (List Str)
@@ -96,7 +96,7 @@ impl Summary
     ;; Reports whether every test case in the summary passed.
     anno ok? [Summary] Bool
     defn ok? [{:failed n}]
-        = n 0
+        n.= 0
 
 ; --- Assertions ---
 
@@ -119,7 +119,7 @@ defmacro fail [msg]
 anno eq_at [a a Int Int] Check
     where (Eq a) (ToStr a)
 defn eq_at [actual expected line col]
-    if (= actual expected)
+    if (actual.= expected)
         Check '()
         Check (list (Failure {:msg (format "expected {}, got {}" expected actual) :line line :col col}))
 
@@ -132,7 +132,7 @@ defmacro eq [actual expected]
 anno neq_at [a a Int Int] Check
     where (Eq a) (ToStr a)
 defn neq_at [actual unexpected line col]
-    if (= actual unexpected)
+    if (actual.= unexpected)
         Check (list (Failure {:msg (format "expected value not equal to {}" unexpected) :line line :col col}))
         Check '()
 
@@ -225,7 +225,7 @@ defn describe [name ..items]
 
 anno join_path [Str Str] Str
 defn join_path [prefix name]
-    if (= prefix "")
+    if (prefix.= "")
         name
         "/".join [prefix name]
 
@@ -252,7 +252,7 @@ defn count_passed [results]
         None
             0
         (Some head)
-            + (if (head.passed?) 1 0) (count_passed (results.rest))
+            (if (head.passed?) 1 0).+ (count_passed (results.rest))
 
 anno count_failed [(List CaseResult)] Int
 defn count_failed [results]
@@ -260,7 +260,7 @@ defn count_failed [results]
         None
             0
         (Some head)
-            + (if (head.passed?) 0 1) (count_failed (results.rest))
+            (if (head.passed?) 0 1).+ (count_failed (results.rest))
 
 ;; Executes a Test tree and returns its aggregated Summary without printing.
 anno run [Test] Summary
@@ -270,7 +270,7 @@ defn run [t]
 
 anno format_failure [Failure] Str
 defn format_failure [{:msg msg :line line :col col}]
-    if (= line 0)
+    if (line.= 0)
         msg
         format "{}:{}: {}" line col msg
 

@@ -15,7 +15,7 @@ struct State {:counter (Atom Int)}
 
 anno bump [(Atom Int)] Int
 defn bump [a]
-    a.swap (fn [n] (+ n 1))
+    a.swap (fn [n] (n.+ 1))
 
 def a (atom 10)
 def s (State {:counter a})
@@ -60,7 +60,7 @@ def v2 (bump (s :counter))
 			},
 			{
 				"Atom does not implement Eq",
-				"def a (atom 1)\ndef b (atom 1)\n= a b",
+				"def a (atom 1)\ndef b (atom 1)\nEq.= a b",
 				"does not satisfy constraint (Eq (Atom Int))",
 			},
 		} {

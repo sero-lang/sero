@@ -68,5 +68,5 @@ derive [Eq ToStr]
 
 def a (Box {:val (Output {:code 0 :stdout "ok"})})
 def b (Box {:val (Output {:code 0 :stdout "ok"})})
-[ (= a b) (a.to_str) ] ; => [ true "(Box {:val (Output {:code 0 :stdout ok})})" ]
+[ (a.= b) (a.to_str) ] ; => [ true "(Box {:val (Output {:code 0 :stdout ok})})" ]
 ```

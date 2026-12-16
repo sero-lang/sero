@@ -64,7 +64,7 @@ def k3
         .trim_prefix "--"
         .replace "-" "_"
         Keyword
-list (= s1 'DeployArgs) (= s2 'already) (= k1 :port) (= k2 :dry_run) (= k3 :max_retries)
+list (s1.= 'DeployArgs) (s2.= 'already) (k1.= :port) (k2.= :dry_run) (k3.= :max_retries)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -100,7 +100,7 @@ list (= s1 'DeployArgs) (= s2 'already) (= k1 :port) (= k2 :dry_run) (= k3 :max_
 def s (Struct (list [:z 3] [:a 1] [:m "two"]))
 def entries (s.entries)
 def s2 (Struct entries)
-list (= s s2) entries
+list (s.= s2) entries
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -123,7 +123,7 @@ def g1 (gensym "opts")
 def g2 (gensym "opts")
 def g3 (gensym "Upper")
 def g4 (gensym "")
-list (= g1 g2) ((g1.to_str).starts_with? "opts__") ((g3.to_str).starts_with? "g_Upper__") ((g4.to_str).starts_with? "g__")
+list (g1.= g2) ((g1.to_str).starts_with? "opts__") ((g3.to_str).starts_with? "g_Upper__") ((g4.to_str).starts_with? "g__")
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -155,7 +155,7 @@ defrecord_with_adder Size [:w Int] [:h Int]
 
 def p (Point {:x 3 :y 4})
 def s (Size {:w 10 :h 20})
-+ (p :x) (p :y) (s :w) (s :h)
+((p :x).+ (p :y)).+ ((s :w).+ (s :h))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

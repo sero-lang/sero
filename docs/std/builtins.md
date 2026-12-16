@@ -6,9 +6,6 @@ Everything on this page is **available automatically in every `.sr` file and the
 
 | Function | Signature | Behavior |
 |---|---|---|
-| `+` | `(Fn [..Int] Int)` | Variadic integer addition (`+ 1 2 3`) |
-| `=` | `(Fn [a a ..a] Bool where (Eq a))` | Variadic (2+) structural equality via `Eq.=` |
-| `bytes` | `(Fn [(Vec Int)] (Result Bytes Str))` | Construct `Bytes` from integer byte values (`0..255`) |
 | `hash_combine` | `(Fn [Int Int] Int)` | Mix two hash values (for manual `Hash` impls) |
 | `source_loc` | `(Fn [Expr] {:line Int :col Int})` | Source `{:line :col}` of an AST node (for macros) |
 | `gensym` | `(Fn [Str] Symbol)` | Unique lowercase symbol for macro hygiene |
@@ -95,6 +92,7 @@ All indices and `.count` operate on **Unicode runes**.
 
 | Type Function | Signature | Behavior |
 |---|---|---|
+| `Bytes.from_vec` | `[(Vec Int)] (Result Bytes Str)` | Associated constructor: build `Bytes` from integer byte values (`0..255`) |
 | `count` | `[Bytes] Int` | Byte length |
 | `nth` | `[Bytes Int] (Option Int)` | O(1) byte at index (`0..255`) |
 | `slice` | `[Bytes Int Int] (Option Bytes)` | O(1) zero-copy half-open slice `[start, end)` |

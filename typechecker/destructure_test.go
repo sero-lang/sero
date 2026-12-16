@@ -20,7 +20,7 @@ def {:name n :profile {:city c}} (User {:name "alice" :age 30 :profile (Profile 
 def (User {:age age}) (User {:name "bob" :age 40 :profile (Profile {:city "Rome"})})
 def [k v] ["env" "prod"]
 def (Flags items) (Flags ["v" "q"])
-def _ (+ x age)
+def _ (x.+ age)
 ":".join [n c y k v ((items.count).to_str)]
 `
 		typ, err := checkCode(t, code)
@@ -35,7 +35,7 @@ type Wrap [a] a
 
 def {:val n} (Box {:val 42})
 def (Wrap s) (Wrap "ok")
-":".join [s ((+ n 1).to_str)]
+":".join [s ((n.+ 1).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -47,7 +47,7 @@ def (Wrap s) (Wrap "ok")
 anno f [(Vec Int)] Int
 defn f [xs]
     def [a b] xs
-    + a b
+    a.+ b
 `
 		_, err := checkCode(t, code)
 		require.Error(t, err)
@@ -106,10 +106,10 @@ struct User {:name Str :age Int}
 def x 100
 def r
     let [x 10
-         y (+ x 5)
+         y (x.+ 5)
          {:name n :age a} (User {:name "ada" :age y})]
-        + a x
-+ x r
+        a.+ x
+x.+ r
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -152,9 +152,9 @@ let [x 1
 		code := `
 anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [base]
-    let [offset (+ base 1)]
+    let [offset (base.+ 1)]
         fn [x]
-            + x offset
+            x.+ offset
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -196,7 +196,7 @@ defn handle [r]
         (Fail {:msg m})
             "other:".concat m
         n
-            (+ n 1).to_str
+            (n.+ 1).to_str
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -211,7 +211,7 @@ defn describe_pair [p]
         [0 [label _]]
             "zero:".concat label
         [n [label k]]
-            ":".join [label ((+ n k).to_str)]
+            ":".join [label ((n.+ k).to_str)]
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -256,7 +256,7 @@ def u (User {:name "ada" :age 36})
 def raw (unwrap u)
 def raw_box (unwrap (Box {:val 42}))
 def rebuilt (User raw)
-+ (raw :age) (raw_box :val) (rebuilt :age)
+((raw :age).+ (raw_box :val)).+ (rebuilt :age)
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -290,7 +290,7 @@ impl Flags
 
 anno combine [User [Str Int] (Box Int) Str ..Int] Str
 defn combine [(User {:name n}) [k v] (Box b) _ .._]
-    ":".join [n k ((+ v b).to_str)]
+    ":".join [n k ((v.+ b).to_str)]
 
 anno apply_pair [(Fn [[Int Int]] Int) [Int Int]] Int
 defn apply_pair [f p]
@@ -302,12 +302,12 @@ defn apply_flags [f fl]
 
 anno make_fns [] (Vec (Fn [Int] Int))
 defn make_fns []
-    [(fn [x] (+ x 1)) (fn [_] 0)]
+    [(fn [x] (x.+ 1)) (fn [_] 0)]
 
 def u (User {:name "alice" :profile (Profile {:city "Paris"})})
 def r1 (combine u ["p" 10] (Box 5) "ignored" 1 2 3)
 def r2 (u.label)
-def r3 (apply_pair (fn [[a b]] (+ a b)) [2 3])
+def r3 (apply_pair (fn [[a b]] (a.+ b)) [2 3])
 def r4 (apply_flags (fn [(Flags xs)] (xs.count)) (Flags ["a" "b"]))
 def r5 ((fn [{:name n} ..rest] (":".join [n (rest.to_str)])) u 9)
 def fns (make_fns)
@@ -342,7 +342,7 @@ defn f [1]
 		dynamicVecParam := `
 anno f [(Vec Int)] Int
 defn f [[a b]]
-    + a b
+    a.+ b
 `
 		_, err = checkCode(t, dynamicVecParam)
 		require.Error(t, err)
@@ -351,7 +351,7 @@ defn f [[a b]]
 		spreadPattern := `
 anno f [..Int] Int
 defn f [..[a b]]
-    + a b
+    a.+ b
 `
 		_, err = checkCode(t, spreadPattern)
 		require.Error(t, err)
@@ -371,7 +371,7 @@ struct S {:v Int}
 impl S
     anno get [S Int] Int
     defn get [s (Int x)]
-        + (s :v) x
+        (s :v).+ x
 `
 		_, err = checkCode(t, inlineMsgAnnot)
 		require.Error(t, err)

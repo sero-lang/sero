@@ -37,7 +37,7 @@ func TestOrdHashFloatMapTypechecking(t *testing.T) {
 			{name: "Map.get", code: `(Map.from [["a" 1]]).get "a"`, want: "(Option Int)"},
 			{name: "Map.entries", code: `(Map.from [["a" 1]]).entries`, want: "(Vec [Str Int])"},
 			{name: "Map if branch join", code: `if true (Map.empty) (Map.from [["a" 1]])`, want: "(Map Str Int)"},
-			{name: "Map Eq", code: `= (Map.from [["a" 1]]) (Map.empty)`, want: "Bool"},
+			{name: "Map Eq", code: `(Map.from [["a" 1]]).= (Map.empty)`, want: "Bool"},
 			{name: "Map ToStr", code: `(Map.from [["a" 1]]).to_str`, want: "Str"},
 		}
 		for _, tc := range cases {

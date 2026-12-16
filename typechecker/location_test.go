@@ -39,7 +39,7 @@ func TestTypeErrorLocations(t *testing.T) {
 	}{
 		{
 			name:      "call argument mismatch points to offending arg",
-			code:      `+ 1 "a"`,
+			code:      `1.+ "a"`,
 			startLine: 1,
 			wantLine:  1,
 			wantCol:   5,
@@ -47,7 +47,7 @@ func TestTypeErrorLocations(t *testing.T) {
 		},
 		{
 			name:      "call argument mismatch with startLine offset",
-			code:      "def x 1\n+ x \"bad\"",
+			code:      "def x 1\nx.+ \"bad\"",
 			startLine: 10,
 			wantLine:  11,
 			wantCol:   5,
@@ -55,7 +55,7 @@ func TestTypeErrorLocations(t *testing.T) {
 		},
 		{
 			name:      "indented call argument mismatch points to exact visual col",
-			code:      "anno add [Int Int] Int\ndefn add [x y]\n    + x \"bad\"",
+			code:      "anno add [Int Int] Int\ndefn add [x y]\n    x.+ \"bad\"",
 			startLine: 1,
 			wantLine:  3,
 			wantCol:   9,
@@ -63,7 +63,7 @@ func TestTypeErrorLocations(t *testing.T) {
 		},
 		{
 			name:      "defn return type mismatch points to final body expression",
-			code:      "anno add [Int Int] Int\ndefn add [x y]\n    def z (+ x y)\n    \"oops\"",
+			code:      "anno add [Int Int] Int\ndefn add [x y]\n    def z (x.+ y)\n    \"oops\"",
 			startLine: 4,
 			wantLine:  7,
 			wantCol:   5,
@@ -99,10 +99,10 @@ func TestTypeErrorLocations(t *testing.T) {
     anno show [a] Str
 impl Printable Int
     defn show [n]
-        + n 1`,
+        n.+ 1`,
 			startLine: 1,
 			wantLine:  5,
-			wantCol:   9,
+			wantCol:   10,
 			wantSub:   "impl Printable.show: return type mismatch: expected Str, got Int",
 		},
 		{

@@ -32,7 +32,7 @@ anno wrap [Str Str Str] Str
 defn wrap [s left right]
     "".join [left s right]
 
-def n1 (-> 10 (+ 5) (+ 27))
+def n1 (-> 10 (.+ 5) (.+ 27))
 def n2 (-> 42)
 
 def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
@@ -104,7 +104,7 @@ defn reduce [f acc xs]
 
 anno not_two [Int] Bool
 defn not_two [n]
-    if (= n 2) false true
+    if (n.= 2) false true
 
 def single (->> 99)
 def joined
@@ -133,7 +133,7 @@ import core [-> ->>]
 
 anno inc [Int] Int
 defn inc [n]
-    + n 1
+    n.+ 1
 
 anno shout [Str] Str
 defn shout [s]

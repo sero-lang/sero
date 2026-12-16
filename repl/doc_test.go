@@ -31,7 +31,7 @@ func TestREPLDocAcrossPromptsAndRedefinition(t *testing.T) {
 
 	// Prompt 3: defn consumes pending doc
 	out.Reset()
-	session.EvalInput("defn add [x y]\n    + x y", &out)
+	session.EvalInput("defn add [x y]\n    x.+ y", &out)
 	assert.NotContains(t, out.String(), "Error")
 	assert.Nil(t, session.Env.PendingDoc())
 
@@ -41,7 +41,7 @@ func TestREPLDocAcrossPromptsAndRedefinition(t *testing.T) {
 
 	// Redefining add without a new doc comment does not inherit the old doc
 	out.Reset()
-	session.EvalInput("defn add [x y]\n    + x (+ y 1)", &out)
+	session.EvalInput("defn add [x y]\n    x.+ (y.+ 1)", &out)
 	assert.NotContains(t, out.String(), "Error")
 	fnNode, ok = session.Env.Get("add")
 	require.True(t, ok)
@@ -67,7 +67,7 @@ func TestREPLDocAcrossPromptsAndRedefinition(t *testing.T) {
 	require.NotNil(t, session.Env.PendingDoc())
 
 	out.Reset()
-	session.EvalInput("+ 1 2", &out)
+	session.EvalInput("1.+ 2", &out)
 	assert.Contains(t, out.String(), "TypeError")
 	require.NotNil(t, session.Env.PendingDoc())
 	assert.Equal(t, "Next constant.", session.Env.PendingDoc().Text)
@@ -85,7 +85,7 @@ func TestREPLNonTTYMultiLineDocBlock(t *testing.T) {
 	session, err := NewSession()
 	require.NoError(t, err)
 
-	input := ";; Line 1.\n;; Line 2.\nanno inc [Int] Int\ndefn inc [x]\n    + x 1\n\ninc 41\n"
+	input := ";; Line 1.\n;; Line 2.\nanno inc [Int] Int\ndefn inc [x]\n    x.+ 1\n\ninc 41\n"
 	var out bytes.Buffer
 	runNonTTY(session, strings.NewReader(input), &out)
 

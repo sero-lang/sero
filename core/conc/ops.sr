@@ -15,7 +15,7 @@ defn __spawn_try_all [s thunks i acc]
             acc
         (Some f)
             def t (s.spawn (fn [] (Ok (f))))
-            __spawn_try_all s thunks (+ i 1) (acc.conj t)
+            __spawn_try_all s thunks (i.+ 1) (acc.conj t)
 
 anno __await_vec [(Vec (Task a)) Int (Vec a)] (Vec a)
 defn __await_vec [tasks i acc]
@@ -23,7 +23,7 @@ defn __await_vec [tasks i acc]
         None
             acc
         (Some t)
-            __await_vec tasks (+ i 1) (acc.conj (t.await))
+            __await_vec tasks (i.+ 1) (acc.conj (t.await))
 
 ;; Runs all thunks concurrently and returns every Result in input order without cancelling on individual errors.
 anno settle [(Vec (Fn [] (Result a e)))] (Vec (Result a e))
@@ -42,15 +42,15 @@ anno __partition_results [(Vec (Result a e)) Int (Vec a) (Vec e)] (Result (Vec a
 defn __partition_results [results i oks errs]
     match (results.nth i)
         None
-            if (= (errs.count) 0)
+            if ((errs.count).= 0)
                 Ok oks
                 Error errs
         (Some r)
             match r
                 (Ok v)
-                    __partition_results results (+ i 1) (oks.conj v) errs
+                    __partition_results results (i.+ 1) (oks.conj v) errs
                 (Error e)
-                    __partition_results results (+ i 1) oks (errs.conj e)
+                    __partition_results results (i.+ 1) oks (errs.conj e)
 
 ;; Runs all thunks concurrently, returning Ok values if all succeed or Error with all failures otherwise.
 anno all_or_errors [(Vec (Fn [] (Result a e)))] (Result (Vec a) (Vec e))
@@ -68,11 +68,11 @@ defn __spawn_to_chan [s thunks out i]
                 fn []
                     out.send (f)
                     Ok Nil
-            __spawn_to_chan s thunks out (+ i 1)
+            __spawn_to_chan s thunks out (i.+ 1)
 
 anno __collect_first_ok [(Scope s_err) (Chan (Result a e)) Int (Vec e)] (Result a (Vec e))
 defn __collect_first_ok [s ch remaining errs]
-    if (= remaining 0)
+    if (remaining.= 0)
         Error errs
         match (ch.recv)
             None
@@ -90,7 +90,7 @@ defn __collect_first_ok [s ch remaining errs]
 anno first_ok [(Vec (Fn [] (Result a e)))] (Result a (Vec e))
 defn first_ok [thunks]
     def n (thunks.count)
-    if (= n 0)
+    if (n.= 0)
         Error []
         do
             def out ((Chan (Result a e)) n)
@@ -109,7 +109,7 @@ defn first_ok [thunks]
 anno race [(Vec (Fn [] (Result a e)))] (Option (Result a e))
 defn race [thunks]
     def n (thunks.count)
-    if (= n 0)
+    if (n.= 0)
         None
         do
             def out ((Chan (Result a e)) n)
@@ -156,7 +156,7 @@ defn __feed_indexed [items jobs i]
             Nil
         (Some item)
             jobs.send [i item]
-            __feed_indexed items jobs (+ i 1)
+            __feed_indexed items jobs (i.+ 1)
 
 anno __pmap_worker [(Chan [Int a]) (Chan [Int b]) (Fn [a] (Result b e))] (Result Nil e)
 defn __pmap_worker [jobs results f]
@@ -204,16 +204,16 @@ defn __unwrap_slots [slots i acc]
         (Some opt)
             match opt
                 None
-                    __unwrap_slots slots (+ i 1) acc
+                    __unwrap_slots slots (i.+ 1) acc
                 (Some v)
-                    __unwrap_slots slots (+ i 1) (acc.conj v)
+                    __unwrap_slots slots (i.+ 1) (acc.conj v)
 
 ;; Applies fallible function f across items concurrently using up to workers goroutines,
 ;; preserving input order and failing fast on the first Error.
 anno pmap [Int (Vec a) (Fn [a] (Result b e))] (Result (Vec b) e)
 defn pmap [workers items f]
     def n (items.count)
-    if (= n 0)
+    if (n.= 0)
         Ok []
         do
             def clamped_low

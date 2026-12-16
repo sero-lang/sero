@@ -53,7 +53,7 @@ defn sum_list [xs]
         (list)
             0
         (list h ..t)
-            + h (sum_list t)
+            h.+ (sum_list t)
 
 anno classify_form [Expr] Str
 defn classify_form [form]
@@ -88,7 +88,7 @@ def pair [10 20]
 def total
     match pair
         [a b]
-            + a b
+            a.+ b
 
 [ (handle_result (Ok (Response {:code 200 :body "ok"}))) total ]
 ; => [ "ok" 30 ]

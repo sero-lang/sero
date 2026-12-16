@@ -109,7 +109,7 @@ defmacro derive [protos def_form]
     def [kind name type_params variant_forms] (parse_def_form def_form)
     def param_list (type_params.to_list)
     def target
-        if (= (type_params.count) 0)
+        if ((type_params.count).= 0)
             name
             param_list.conj name
 
@@ -117,9 +117,9 @@ defmacro derive [protos def_form]
     defn build_eq_chain [xs ys]
         match [xs ys]
             [(list x) (list y)]
-                `(= ~x ~y)
+                `((. Eq =) ~x ~y)
             [(list x ..rx) (list y ..ry)]
-                `(if (= ~x ~y) ~(build_eq_chain rx ry) false)
+                `(if ((. Eq =) ~x ~y) ~(build_eq_chain rx ry) false)
             _
                 true
 
@@ -198,14 +198,14 @@ defmacro derive [protos def_form]
     defn build_tostr_body [a]
         def type_label (name.to_str)
         cond
-            (= kind 'enum)
+            (kind.= 'enum)
                 let [clauses (build_tostr_enum_clauses variant_forms)]
                     `(match ~a ~..clauses)
-            (= kind 'struct)
+            (kind.= 'struct)
                 match (variant_forms.first)
                     (Some (Struct fields_ast))
                         let [entries (fields_ast.entries)]
-                            if (= (entries.count) 0)
+                            if ((entries.count).= 0)
                                 ("".join ["(" type_label " {})"])
                                 let [field_parts (build_tostr_struct_fields a entries true)
                                        all_parts (field_parts.conj ("".join ["(" type_label " "]))]
@@ -271,13 +271,13 @@ defmacro derive [protos def_form]
             (list (list 'doc .._) ..rest)
                 build_ord_rank_clauses rest idx
             (list (list v_name) ..rest)
-                (build_ord_rank_clauses rest (+ idx 1)).conj `(~v_name ~idx)
+                (build_ord_rank_clauses rest (idx.+ 1)).conj `(~v_name ~idx)
             (list (list v_name ..v_payloads) ..rest)
                 let [wilds (build_wildcard_args v_payloads)
                        pat (wilds.conj v_name)]
-                    (build_ord_rank_clauses rest (+ idx 1)).conj `(~pat ~idx)
+                    (build_ord_rank_clauses rest (idx.+ 1)).conj `(~pat ~idx)
             (list v_name ..rest)
-                (build_ord_rank_clauses rest (+ idx 1)).conj `(~v_name ~idx)
+                (build_ord_rank_clauses rest (idx.+ 1)).conj `(~v_name ~idx)
 
     anno build_ord_same_clauses [(List Expr)] (List Expr)
     defn build_ord_same_clauses [vs]
@@ -302,53 +302,53 @@ defmacro derive [protos def_form]
     defn build_impl [proto]
         def type_label (name.to_str)
         cond
-            (= proto 'Eq)
+            (proto.= 'Eq)
                 let [a (gensym "a")
                        b (gensym "b")
-                       eq_body (if (= kind 'enum)
+                       eq_body (if (kind.= 'enum)
                                    (let [clauses (build_enum_clauses variant_forms)]
                                        `(match [~a ~b] ~..clauses))
-                                   `(= (unwrap ~a) (unwrap ~b)))
+                                   `((. Eq =) (unwrap ~a) (unwrap ~b)))
                        fn_form `(defn = [~a ~b] ~eq_body)]
-                    if (= (type_params.count) 0)
+                    if ((type_params.count).= 0)
                         `(impl Eq ~target ~fn_form)
                         let [where_form ((map_constraints 'Eq param_list).conj 'where)]
                             `(impl Eq ~target ~where_form ~fn_form)
-            (= proto 'Hash)
+            (proto.= 'Hash)
                 let [a (gensym "a")
-                       hash_body (if (= kind 'enum)
+                       hash_body (if (kind.= 'enum)
                                      (let [clauses (build_hash_enum_clauses variant_forms)]
                                          `(match ~a ~..clauses))
                                      `(hash_combine ((. Hash hash) ~type_label) ((. Hash hash) (unwrap ~a))))
                        fn_form `(defn hash [~a] ~hash_body)]
-                    if (= (type_params.count) 0)
+                    if ((type_params.count).= 0)
                         `(impl Hash ~target ~fn_form)
                         let [where_form ((map_constraints 'Hash param_list).conj 'where)]
                             `(impl Hash ~target ~where_form ~fn_form)
-            (= proto 'Ord)
+            (proto.= 'Ord)
                 let [a (gensym "a")
                        b (gensym "b")
-                       ord_body (if (= kind 'enum)
+                       ord_body (if (kind.= 'enum)
                                     (let [ra (gensym "ra")
                                             rb (gensym "rb")
                                             rank_clauses (build_ord_rank_clauses variant_forms 0)
                                             same_clauses (build_ord_same_clauses variant_forms)]
                                         `(let [~ra (match ~a ~..rank_clauses)
                                                  ~rb (match ~b ~..rank_clauses)]
-                                             (if (= ~ra ~rb)
+                                             (if ((. Eq =) ~ra ~rb)
                                                  (match [~a ~b] ~..same_clauses)
                                                  ((. Ord cmp) ~ra ~rb))))
                                     `((. Ord cmp) (unwrap ~a) (unwrap ~b)))
                        fn_form `(defn cmp [~a ~b] ~ord_body)]
-                    if (= (type_params.count) 0)
+                    if ((type_params.count).= 0)
                         `(impl Ord ~target ~fn_form)
                         let [where_form ((map_constraints 'Ord param_list).conj 'where)]
                             `(impl Ord ~target ~where_form ~fn_form)
-            (= proto 'ToStr)
+            (proto.= 'ToStr)
                 let [a (gensym "a")
                        tostr_body (build_tostr_body a)
                        fn_form `(defn to_str [~a] ~tostr_body)]
-                    if (= (type_params.count) 0)
+                    if ((type_params.count).= 0)
                         `(impl ToStr ~target ~fn_form)
                         let [where_form ((map_constraints 'ToStr param_list).conj 'where)]
                             `(impl ToStr ~target ~where_form ~fn_form)
@@ -363,9 +363,9 @@ defmacro derive [protos def_form]
                     None
                         '()
                     (Some proto)
-                        let [rest (collect_matching (+ i 1) want_eq)
-                               is_eq (= proto 'Eq)]
-                            if (= is_eq want_eq)
+                        let [rest (collect_matching (i.+ 1) want_eq)
+                               is_eq (proto.= 'Eq)]
+                            if (is_eq.= want_eq)
                                 rest.conj (build_impl proto)
                                 rest
 
@@ -384,10 +384,10 @@ defmacro format [tmpl ..args]
             def n (s.count)
             anno scan [Int Str (List Expr) (List Expr)] Expr
             defn scan [i buf parts rem_args]
-                if (= i n)
+                if (i.= n)
                     match rem_args
                         (list)
-                            let [rev_parts (if (= buf "") parts (parts.conj buf))
+                            let [rev_parts (if (buf.= "") parts (parts.conj buf))
                                    final_parts (rev_parts.reverse)]
                                 match final_parts
                                     (list)
@@ -398,29 +398,29 @@ defmacro format [tmpl ..args]
                                         `("".join [~..final_parts])
                         _
                             __macro_error ("".join ["format: too many arguments (" ((rem_args.count).to_str) " unused)"])
-                    let [ch ((s.subs i (+ i 1)).unwrap_or "")
-                           next_ch (if ((+ i 1).< n) ((s.subs (+ i 1) (+ i 2)).unwrap_or "") "")]
+                    let [ch ((s.subs i (i.+ 1)).unwrap_or "")
+                           next_ch (if ((i.+ 1).< n) ((s.subs (i.+ 1) (i.+ 2)).unwrap_or "") "")]
                         cond
-                            (= ch "{")
+                            (ch.= "{")
                                 cond
-                                    (= next_ch "{")
-                                        scan (+ i 2) (buf.concat "{") parts rem_args
-                                    (= next_ch "}")
+                                    (next_ch.= "{")
+                                        scan (i.+ 2) (buf.concat "{") parts rem_args
+                                    (next_ch.= "}")
                                         match rem_args
                                             (list)
                                                 __macro_error "format: not enough arguments for '{}' placeholders"
                                             (list arg ..rest_args)
-                                                let [p1 (if (= buf "") parts (parts.conj buf))
+                                                let [p1 (if (buf.= "") parts (parts.conj buf))
                                                        p2 (p1.conj `((. ToStr to_str) ~arg))]
-                                                    scan (+ i 2) "" p2 rest_args
+                                                    scan (i.+ 2) "" p2 rest_args
                                     else
                                         __macro_error "format: unmatched '{' in format string (use '{{' for a literal '{')"
-                            (= ch "}")
-                                if (= next_ch "}")
-                                    scan (+ i 2) (buf.concat "}") parts rem_args
+                            (ch.= "}")
+                                if (next_ch.= "}")
+                                    scan (i.+ 2) (buf.concat "}") parts rem_args
                                     __macro_error "format: unmatched '}' in format string (use '}}' for a literal '}')"
                             else
-                                scan (+ i 1) (buf.concat ch) parts rem_args
+                                scan (i.+ 1) (buf.concat ch) parts rem_args
             scan 0 "" '() args
         _
             __macro_error "format: first argument must be a string literal"
@@ -436,7 +436,7 @@ defmacro try [bindings ..body]
             match bindings
                 (Vec vec)
                     def n (vec.count)
-                    if (= ((n.rem 2).unwrap_or 0) 1)
+                    if (((n.rem 2).unwrap_or 0).= 1)
                         __macro_error "try: binding vector requires an even number of elements [pat expr ...]"
                         do
                             def final_body
@@ -447,12 +447,12 @@ defmacro try [bindings ..body]
                                         `(do ~..body)
                             anno build [Int] Expr
                             defn build [i]
-                                if (= i n)
+                                if (i.= n)
                                     final_body
                                     let [pat ((vec.nth i).unwrap_or '_)
-                                           expr ((vec.nth (+ i 1)).unwrap_or 'Nil)
+                                           expr ((vec.nth (i.+ 1)).unwrap_or 'Nil)
                                            err_sym (gensym "try_err")
-                                           rest_body (build (+ i 2))]
+                                           rest_body (build (i.+ 2))]
                                         `(match ~expr ((Ok ~pat) ~rest_body) ((Error ~err_sym) (Error ~err_sym)))
                             build 0
                 _

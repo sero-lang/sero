@@ -82,7 +82,7 @@ func TestImportDefaultBindingsCollisionsAndRelativePaths(t *testing.T) {
 		assert.Contains(t, err.Error(), "explicit alias")
 
 		// Adding an explicit alias resolves the collision cleanly.
-		got, err := checkWithLoader(t, "import core/parser\nimport web/parser wp\n+ parser/ver wp/ver\n", loader)
+		got, err := checkWithLoader(t, "import core/parser\nimport web/parser wp\nparser/ver.+ wp/ver\n", loader)
 		require.NoError(t, err)
 		assert.Equal(t, "Int", ast.TypeName(got))
 	})

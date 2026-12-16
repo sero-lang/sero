@@ -98,7 +98,7 @@ defn sum [xs]
         (list)
             0
         (list h ..t)
-            + h (sum t)
+            h.+ (sum t)
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -112,7 +112,7 @@ anno zip_sum [(List Int) (List Int)] (List Int)
 defn zip_sum [xs ys]
     match [xs ys]
         [(list x ..rx) (list y ..ry)]
-            (zip_sum rx ry).conj (+ x y)
+            (zip_sum rx ry).conj (x.+ y)
         _
             '()
 
@@ -126,9 +126,9 @@ defn sum_tree [t]
         (list)
             0
         (list head ..rest)
-            + (sum_tree head) (sum_tree rest)
+            (sum_tree head).+ (sum_tree rest)
 
-def doubled (map (fn [n] (+ n n)) (list 1 2 3))
+def doubled (map (fn [n] (n.+ n)) (list 1 2 3))
 def zipped (zip_sum (list 10 20 30) (list 1 2))
 def tree_total (sum_tree (list 1 (list 2 3) (list 4 (list 5))))
 [ (sum doubled) zipped tree_total ]
@@ -212,7 +212,7 @@ defn first_user [us]
 defmacro mini_dispatch [..form]
     match form
         (list 'add a b)
-            list '+ a b
+            list (list '. a '+) b
         (list (quote sub) a b)
             list (list '. a '-) b
         (list '~ '.. xs)
@@ -261,7 +261,7 @@ defn score [x]
         (list h .._)
             h
         n
-            + n 100
+            n.+ 100
 
 [ (score '()) (score (list 7 8)) (score 5) ]
 `

@@ -56,9 +56,9 @@ func TestSessionCumulativeErrorLineAndColumn(t *testing.T) {
 	assert.Equal(t, "(Fn [Int Int] Int)", eval("anno add [Int Int] Int"))
 	assert.Equal(t, 2, session.NextLine())
 
-	// Lines 2-3: arg type mismatch on line 3 col 9 (`    + x "bad"`)
-	errOut := eval("defn add [x y]\n    + x \"bad\"")
-	assert.Equal(t, "TypeError: 3:9: +: argument 2: expected Int, got Str", errOut)
+	// Lines 2-3: arg type mismatch on line 3 col 9 (`    x.+ "bad"`)
+	errOut := eval("defn add [x y]\n    x.+ \"bad\"")
+	assert.Equal(t, "TypeError: 3:9: Int.+: argument 2: expected Int, got Str", errOut)
 	assert.Equal(t, 4, session.NextLine())
 
 	// Lines 4-5: return type mismatch on line 5 col 5 (`    "oops"`)
@@ -67,7 +67,7 @@ func TestSessionCumulativeErrorLineAndColumn(t *testing.T) {
 	assert.Equal(t, 6, session.NextLine())
 
 	// Lines 6-7: valid defn
-	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    + x y"))
+	assert.Equal(t, "<fn add> : (Fn [Int Int] Int)", eval("defn add [x y]\n    x.+ y"))
 	assert.Equal(t, 8, session.NextLine())
 
 	// Line 8: call arg mismatch on line 8 col 7 (`add 2 "x"`)
@@ -90,7 +90,7 @@ func TestSessionCumulativeErrorLineAndColumn(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.Contains(t, eval("do\n    + 1 2\n    __test_panic 99"), "Runtime panic:")
+	assert.Contains(t, eval("do\n    1.+ 2\n    __test_panic 99"), "Runtime panic:")
 	assert.Equal(t, 13, session.NextLine())
 
 	// Line 13: undeclared symbol reports line 13 col 1
@@ -142,7 +142,7 @@ func TestRunNonTTYPipedLineNumbersAcrossBlankLines(t *testing.T) {
 	input := strings.Join([]string{
 		"anno add [Int Int] Int", // line 1
 		"defn add [x y]",         // line 2
-		"    + x y",              // line 3
+		"    x.+ y",              // line 3
 		"",                       // line 4 (blank ends multi-line defn)
 		"",                       // line 5 (extra blank)
 		`add 2 "bad"`,            // line 6 -> error at 6:7

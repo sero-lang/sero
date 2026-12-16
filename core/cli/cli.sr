@@ -11,7 +11,7 @@ derive [Eq ToStr]
 
 impl Empty Flags
     defn empty? [(Flags items)]
-        = (items.count) 0
+        (items.count).= 0
 
 impl Flags
     ;; Reports whether flag name was passed at least once.
@@ -23,7 +23,7 @@ impl Flags
                 None
                     false
                 (Some item)
-                    if (= item name)
+                    if (item.= name)
                         true
                         go (i.+ 1)
         go 0
@@ -37,7 +37,7 @@ impl Flags
                 None
                     acc
                 (Some item)
-                    if (= item name)
+                    if (item.= name)
                         go (i.+ 1) (acc.+ 1)
                         go (i.+ 1) acc
         go 0 0
@@ -53,7 +53,7 @@ derive [Eq ToStr]
 
 impl Empty Kwargs
     defn empty? [(Kwargs items)]
-        = (items.count) 0
+        (items.count).= 0
 
 impl Kwargs
     ;; Returns the last value passed for option name, or None if not present.
@@ -67,7 +67,7 @@ impl Kwargs
                     None
                         None
                     (Some [k v])
-                        if (= k name)
+                        if (k.= name)
                             Some v
                             go (i.- 1)
         go ((items.count).- 1)
@@ -81,7 +81,7 @@ impl Kwargs
                 None
                     acc
                 (Some [k v])
-                    if (= k name)
+                    if (k.= name)
                         go (i.+ 1) (acc.conj v)
                         go (i.+ 1) acc
         go 0 []
@@ -95,7 +95,7 @@ impl Kwargs
                 None
                     false
                 (Some item)
-                    if (= item target)
+                    if (item.= target)
                         true
                         seen? xs target (i.+ 1)
         anno go [Int (Vec Str)] (Vec Str)
@@ -138,11 +138,11 @@ defn parse_args [raw]
 
     anno is_flag_token? [Str] Bool
     defn is_flag_token? [tok]
-        if (= tok "--")
+        if (tok.= "--")
             true
             if (tok.starts_with? "--")
                 ((tok.trim_prefix "--").starts_with? "=").not
-                if (and (tok.starts_with? "-") ((= tok "-").not))
+                if (and (tok.starts_with? "-") ((tok.= "-").not))
                     let [short_rest (tok.trim_prefix "-")]
                         and ((short_rest.starts_with? "=").not) ((starts_with_digit? short_rest).not)
                     false
@@ -173,7 +173,7 @@ defn parse_args [raw]
                     :kwargs (Kwargs kw)
                 }
             (Some tok)
-                if (= tok "--")
+                if (tok.= "--")
                     ParsedArgs {
                         :args (push_rest (i.+ 1) pos)
                         :flags (Flags fl)
@@ -194,13 +194,13 @@ defn parse_args [raw]
                                     if (k.empty?)
                                         step (i.+ 1) (pos.conj tok) fl kw
                                         step (i.+ 1) pos fl (kw.conj [k v])
-                        if (and (tok.starts_with? "-") ((= tok "-").not))
+                        if (and (tok.starts_with? "-") ((tok.= "-").not))
                             let [short_rest (tok.trim_prefix "-")]
                                 if (starts_with_digit? short_rest)
                                     step (i.+ 1) (pos.conj tok) fl kw
                                     match (short_rest.split_once "=")
                                         None
-                                            if (= (short_rest.count) 1)
+                                            if ((short_rest.count).= 1)
                                                 match (raw.nth (i.+ 1))
                                                     None
                                                         step (i.+ 1) pos (fl.conj short_rest) kw

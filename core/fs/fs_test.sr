@@ -38,7 +38,7 @@ describe "core/fs"
                     def closed (f.close)
                     match [first rest closed]
                         [(Ok a) (Ok b) (Ok Nil)]
-                            and (= (a.count) 16) ((b.count).> 0)
+                            and ((a.count).= 16) ((b.count).> 0)
                         _
                             false
         def stat_file_ok

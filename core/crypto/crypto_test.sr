@@ -49,7 +49,7 @@ describe "core/crypto"
         def distinct
             match [r1 r2]
                 [(Ok b1) (Ok b2)]
-                    and (= (b1.count) 32) (and (= (b2.count) 32) ((constant_time_eq b1 b2).not))
+                    and ((b1.count).= 32) (and ((b2.count).= 32) ((constant_time_eq b1 b2).not))
                 _
                     false
         all

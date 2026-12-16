@@ -18,7 +18,7 @@ func TestDispatchAndStaticPipeline(t *testing.T) {
 		code := `
 anno inc [Int] Int
 defn inc [x]
-    + x 1
+    x.+ 1
 
 anno apply_int [(Fn [Int] Int) Int] Int
 defn apply_int [f x]
@@ -34,7 +34,7 @@ defn get_inc []
 
 def f inc
 def g (get_inc)
-+ (f (+ 1 2)) (apply_int inc (+ 10 20)) (apply_bin + (+ 2 3) (+ 4 5)) (g 5)
+(((f (1.+ 2)).+ (apply_int inc (10.+ 20))).+ (apply_bin Int.+ (2.+ 3) (4.+ 5))).+ (g 5)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -50,7 +50,7 @@ def g (get_inc)
 		code := `
 anno double [Int] Int
 defn double [x]
-    + x x
+    x.+ x
 `
 		_, err := evalTestCode(t, env, mod, code)
 		require.NoError(t, err)
@@ -69,9 +69,9 @@ def x 100
 
 anno use_shadow [Int] Int
 defn use_shadow [x]
-    + x 1
+    x.+ 1
 
-+ x (use_shadow 5)
+x.+ (use_shadow 5)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -99,7 +99,7 @@ defn join_with_prefix [prefix ..parts]
         None
             prefix
 
-",".join [((+).to_str) ("".join []) ((head_or_zero 9 8 7).to_str) (join_with_prefix "tag" "a" "b") (join_with_prefix "empty")]
+",".join [((head_or_zero).to_str) ("".join []) ((head_or_zero 9 8 7).to_str) (join_with_prefix "tag" "a" "b") (join_with_prefix "empty")]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -139,7 +139,7 @@ defn join_with_prefix [prefix ..parts]
 		assert.Contains(t, err.Error(), "parameter count mismatch")
 
 		// explicit 0-arg call to 2-arg function
-		_, err = evalTestCode(t, env, nil, "anno add2 [Int Int] Int\ndefn add2 [a b]\n    + a b\n(add2)\n")
+		_, err = evalTestCode(t, env, nil, "anno add2 [Int Int] Int\ndefn add2 [a b]\n    a.+ b\n(add2)\n")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expected 2 arguments, got 0")
 	})
@@ -152,7 +152,7 @@ defn join_with_prefix [prefix ..parts]
 def sentinel 123
 anno broken [Int] Str
 defn broken [x]
-    + x 1
+    x.+ 1
 `
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)
@@ -170,11 +170,11 @@ defn broken [x]
 		code := `
 type MyInt Int
 def num (MyInt 10)
-def sum (+ (unwrap num) 5)
+def sum ((unwrap num).+ 5)
 
 anno expect_myint [MyInt] Int
 defn expect_myint [m]
-    + (unwrap m) 0
+    (unwrap m).+ 0
 
 struct Box {:val Int}
 anno make_box [Int] Box
@@ -183,7 +183,7 @@ defn make_box [v]
 
 def b1 (make_box 1)
 def b2 (make_box 2)
-+ sum (expect_myint num) (b1 :val) (b2 :val)
+((sum.+ (expect_myint num)).+ (b1 :val)).+ (b2 :val)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -195,7 +195,7 @@ def b2 (make_box 2)
 		env := ast.NewEnvironment()
 		mustLoadBuiltins(t, env)
 
-		_, err := evalTestCode(t, env, nil, "anno add1 [Int] Int\ndefn add1 [x]\n    + x 1\n")
+		_, err := evalTestCode(t, env, nil, "anno add1 [Int] Int\ndefn add1 [x]\n    x.+ 1\n")
 		require.NoError(t, err)
 
 		add1Node, ok := env.Get("add1")

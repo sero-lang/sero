@@ -161,9 +161,9 @@ defn id_int [x] x
 
 alias FnVec (Vec (Fn [Int] Int))
 def fs (FnVec [])
-def fs2 (fs.conj (fn [x] (+ x 1)))
+def fs2 (fs.conj (fn [x] (x.+ 1)))
 def fs3
-    match (fs2.assoc 0 (fn [x] (+ x 10)))
+    match (fs2.assoc 0 (fn [x] (x.+ 10)))
         None
             fs2
         (Some v)
@@ -180,7 +180,7 @@ def f2
             id_int
         (Some f)
             f
-+ (f1 5) (f2 5)
+(f1 5).+ (f2 5)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -208,13 +208,13 @@ impl Printable Int
         "#".concat (n.to_str)
 
 anno inc [Int] Int
-defn inc [x] (+ x 1)
+defn inc [x] (x.+ 1)
 
 anno even? [Int] Bool
 defn even? [x]
     match (x.rem 2)
         (Some r)
-            = r 0
+            r.= 0
         None
             false
 
@@ -226,15 +226,15 @@ def mapped_some ([1 2].map Some)
 def mapped_empty (Vec.map [] inc)
 def filtered (xs.filter even?)
 def filtered_empty (Vec.filter [] even?)
-def sum (xs.reduce 0 +)
-def sum_empty ([].reduce 42 +)
-def built (xs.reduce [] (fn [acc x] (acc.conj (+ x 10))))
+def sum (xs.reduce 0 Int.+)
+def sum_empty ([].reduce 42 Int.+)
+def built (xs.reduce [] (fn [acc x] (acc.conj (x.+ 10))))
 def last_opt (xs.reduce None (fn [_ x] (Some x)))
 def piped
     -> [1 2 3 4 5]
         .filter (fn [x] (x.> 1))
         .map (fn [x] (x.* 10))
-        .reduce 0 +
+        .reduce 0 Int.+
 
 def ch ((Chan Int) 4)
 anno send_one [Int] Nil

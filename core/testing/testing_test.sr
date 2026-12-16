@@ -58,7 +58,7 @@ describe "core/testing"
                 eq (Score 7) (Score 7)
         test "eq works naturally in -> pipelines"
             -> 10
-                + 5
+                .+ 5
                 eq 15
         test "eq reports expected and actual on mismatch"
             def c (eq 2 3)
@@ -122,7 +122,7 @@ describe "core/testing"
             def second_bad (label "ctx" (ok false))
             def piped_bad
                 -> 10
-                    + 5
+                    .+ 5
                     eq 99
             def empty_fail (Failure {:msg "" :line 0 :col 0})
             def f1 (((first_bad.failures).first).unwrap_or empty_fail)
@@ -133,10 +133,10 @@ describe "core/testing"
                 neq (f1 :line) 0
                 eq (f1 :col) 17
                 eq (f2 :msg) "ctx: expected true, got false"
-                eq (f2 :line) (+ (f1 :line) 1)
+                eq (f2 :line) ((f1 :line).+ 1)
                 eq (f2 :col) 41
                 eq (f3 :msg) "expected 99, got 15"
-                eq (f3 :line) (+ (f1 :line) 5)
+                eq (f3 :line) ((f1 :line).+ 5)
                 eq (f3 :col) 21
                 eq f1 (Failure {:msg "expected 2, got 1" :line (f1 :line) :col 17})
 
@@ -146,7 +146,7 @@ describe "core/testing"
                 describe "outer"
                     describe "inner"
                         test "passes"
-                            eq (+ 1 2) 3
+                            eq (1.+ 2) 3
                         test_case "plain fn fails"
                             fn []
                                 eq 1 9

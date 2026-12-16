@@ -25,14 +25,14 @@ func requireBytesIntArg(method string, idx int, node ast.Node) (int64, error) {
 	return n.Value, nil
 }
 
-// bytesBuiltin implements `bytes : (Fn [(Vec Int)] (Result Bytes Str))`.
-func bytesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
+// bytesFromVecBuiltin implements `Bytes.from_vec : (Fn [(Vec Int)] (Result Bytes Str))`.
+func bytesFromVecBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	if len(args) != 1 {
-		return nil, fmt.Errorf("bytes: expected 1 argument, got %d", len(args))
+		return nil, fmt.Errorf("Bytes.from_vec: expected 1 argument, got %d", len(args))
 	}
 	vec, ok := args[0].(*ast.Vector)
 	if !ok {
-		return nil, fmt.Errorf("bytes: expected (Vec Int), got %s", ast.DescribeValueType(args[0]))
+		return nil, fmt.Errorf("Bytes.from_vec: expected (Vec Int), got %s", ast.DescribeValueType(args[0]))
 	}
 	if len(vec.Value) == 0 {
 		return ast.OkValue(ast.NewBytesOwned(nil)), nil
@@ -41,10 +41,10 @@ func bytesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
 	for i, el := range vec.Value {
 		n, ok := el.(*ast.Number)
 		if !ok {
-			return nil, fmt.Errorf("bytes: element %d: expected Int, got %s", i, ast.DescribeValueType(el))
+			return nil, fmt.Errorf("Bytes.from_vec: element %d: expected Int, got %s", i, ast.DescribeValueType(el))
 		}
 		if n.Value < 0 || n.Value > 255 {
-			return ast.ErrorValue(strNode(fmt.Sprintf("bytes: value %d at index %d out of range 0..255", n.Value, i))), nil
+			return ast.ErrorValue(strNode(fmt.Sprintf("Bytes.from_vec: value %d at index %d out of range 0..255", n.Value, i))), nil
 		}
 		buf[i] = byte(n.Value)
 	}
@@ -211,6 +211,7 @@ func utf8ErrorMessageBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, err
 
 func builtinBytesHandlers() *ast.BuiltinBytesHandlers {
 	return &ast.BuiltinBytesHandlers{
+		FromVec:     bytesFromVecBuiltin,
 		Count:       bytesCountBuiltin,
 		Nth:         bytesNthBuiltin,
 		Slice:       bytesSliceBuiltin,

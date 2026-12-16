@@ -7,21 +7,6 @@ import (
 	"github.com/sero-lang/sero/tokens"
 )
 
-func Add(l *ast.List) (ast.Node, error) {
-	final := &ast.Number{Value: 0, Type: ast.AIntType}
-	for _, node := range ast.Car(l).(*ast.List).Value {
-		val, ok := node.(*ast.Number)
-		if !ok {
-			return nil, &EvalError{
-				ErrorMsg: "expected a number",
-				Token:    node.GetToken(),
-			}
-		}
-		final.Value += val.Value
-	}
-	return final, nil
-}
-
 func sourceLocStructType() *ast.StructType {
 	lineKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":line"}, Value: ":line", Type: ast.AKeywordType}
 	colKey := &ast.Keyword{Token: &tokens.Token{Type: tokens.KEYWORD, Literal: ":col"}, Value: ":col", Type: ast.AKeywordType}
@@ -97,25 +82,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 	env.RegisterBuiltinMethods("Chan", ast.NewBuiltinChanMethods(builtinChanHandlers()))
 	env.RegisterBuiltinMethods("Atom", ast.NewBuiltinAtomMethods(builtinAtomHandlers()))
 
-	env.Set("=", &ast.BuiltIn{
-		Token:     &tokens.Token{Type: "builtin", Literal: "="},
-		CtxEvalFn: evalEqBuiltin(eqProto),
-		Type:      ast.NewBuiltinEqFnType(eqProto),
-	})
-	// match
-	env.Set("+", &ast.BuiltIn{
-		Token:  &tokens.Token{Type: "builtin", Literal: "+"},
-		EvalFn: Add,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VariadicType{
-					Token:       &tokens.Token{Literal: ".."},
-					ElementType: ast.AIntType,
-				},
-			},
-			ReturnType: ast.AIntType,
-		},
-	})
 	env.Set("source_loc", &ast.BuiltIn{
 		Token:  &tokens.Token{Type: "builtin", Literal: "source_loc"},
 		EvalFn: SourceLoc,
@@ -130,16 +96,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 		Type: &ast.FnType{
 			Args:       []ast.TypeAsserter{ast.AStrType},
 			ReturnType: ast.ASymbolType,
-		},
-	})
-	env.Set("bytes", &ast.BuiltIn{
-		Token:     &tokens.Token{Type: "builtin", Literal: "bytes"},
-		EnvEvalFn: bytesBuiltin,
-		Type: &ast.FnType{
-			Args: []ast.TypeAsserter{
-				&ast.VecType{Token: &tokens.Token{Type: "builtin", Literal: "Vec"}, ElementType: ast.AIntType},
-			},
-			ReturnType: ast.ResultOf(ast.ABytesType, ast.AStrType),
 		},
 	})
 	env.Set("hash_combine", &ast.BuiltIn{
