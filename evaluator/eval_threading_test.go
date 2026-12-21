@@ -3,6 +3,8 @@ package evaluator
 import (
 	"testing"
 
+	"github.com/sero-lang/sero/ast"
+	"github.com/sero-lang/sero/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -214,5 +216,172 @@ u .name
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "selector requires a target and a member name")
+	})
+
+	t.Run("thread-last ->> supports Type.fn, bound val.fn, val.fn with args, and indented fn", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := `
+import core [-> ->>]
+
+struct Joiner {:sep Str}
+
+impl Joiner
+    anno pair [Joiner Str Str] Str
+    defn pair [j a b]
+        (j :sep).join [a b]
+
+def j (Joiner {:sep ":"})
+
+def s_type_inline (->> "  hi  " Str.trim Str.upper_case)
+def s_type_ml
+    ->> "  hello  "
+        Str.trim
+        Str.upper_case
+def bound_inline (->> "world" "hello ".concat)
+def bound_args_inline (->> "right" (j.pair "left"))
+def bound_args_ml
+    ->> "right"
+        j.pair "left"
+def ml_fn
+    ->> 5
+        fn [n]
+            n.* 2
+
+"|".join [s_type_inline s_type_ml bound_inline bound_args_inline bound_args_ml (ml_fn.to_str)]
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "HI|HELLO|hello world|left:right|left:right|10", val.String())
+	})
+
+	t.Run("-> and ->> reject invalid steps with clear macro errors", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			code    string
+			wantErr string
+		}{
+			{
+				name:    "-> inline chained prefix dot",
+				code:    `import core [->]` + "\n" + `(-> " hi " .trim.upper_case)`,
+				wantErr: "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps",
+			},
+			{
+				name:    "-> multiline chained prefix dot",
+				code:    "import core [->]\n-> \" hi \"\n    .trim.upper_case",
+				wantErr: "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps",
+			},
+			{
+				name:    "-> inline chained prefix dot with args",
+				code:    `import core [->]` + "\n" + `(-> " hi " (.trim.concat "!"))`,
+				wantErr: "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps",
+			},
+			{
+				name:    "-> multiline chained prefix dot with args",
+				code:    "import core [->]\n-> \" hi \"\n    .trim.concat \"!\"",
+				wantErr: "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps",
+			},
+			{
+				name:    "->> inline 0-arg leading .fn",
+				code:    `import core [->>]` + "\n" + `(->> "hi" .upper_case)`,
+				wantErr: "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')",
+			},
+			{
+				name:    "->> multiline 0-arg leading .fn",
+				code:    "import core [->>]\n->> \"hi\"\n    .upper_case",
+				wantErr: "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')",
+			},
+			{
+				name:    "->> inline multi-arg leading .fn",
+				code:    `import core [->>]` + "\n" + `(->> [1 2] (.conj 3))`,
+				wantErr: "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')",
+			},
+			{
+				name:    "->> multiline multi-arg leading .fn",
+				code:    "import core [->>]\n->> [1 2]\n    .conj 3",
+				wantErr: "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')",
+			},
+			{
+				name:    "->> inline chained prefix dot",
+				code:    `import core [->>]` + "\n" + `(->> " hi " .trim.upper_case)`,
+				wantErr: "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')",
+			},
+			{
+				name:    "->> inline keyword read",
+				code:    "import core [->>]\nstruct User {:name Str}\ndef u (User {:name \"a\"})\n(->> u :name)",
+				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+			},
+			{
+				name:    "->> multiline keyword read",
+				code:    "import core [->>]\nstruct User {:name Str}\ndef u (User {:name \"a\"})\n->> u\n    :name",
+				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+			},
+			{
+				name:    "->> inline keyword update",
+				code:    "import core [->>]\nstruct User {:age Int}\ndef u (User {:age 1})\n(->> u (:age 2))",
+				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+			},
+			{
+				name:    "->> multiline keyword update",
+				code:    "import core [->>]\nstruct User {:age Int}\ndef u (User {:age 1})\n->> u\n    :age 2",
+				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+			},
+			{
+				name:    "-> empty list step",
+				code:    `import core [->]` + "\n" + `(-> 42 ())`,
+				wantErr: "->: empty () is not a valid pipeline step",
+			},
+			{
+				name:    "->> empty list step",
+				code:    `import core [->>]` + "\n" + `(->> 42 ())`,
+				wantErr: "->>: empty () is not a valid pipeline step",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				env := setupTestEnv(t)
+				_, err := evalTestCode(t, env, nil, tc.code)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+			})
+		}
+	})
+
+	t.Run("-> and ->> preserve original user token locations for LSP diagnostics and hover", func(t *testing.T) {
+		env := setupTestEnv(t)
+		code := "import core [-> ->>]\n" +
+			"def a (-> 10 Int.to_str)\n" +
+			"def b (-> 10 (fn [n] (n.+ 1)))\n" +
+			"def c (-> 10 .to_str)\n" +
+			"def d (->> 10 Int.to_str)\n" +
+			"def e (->> 10 (fn [n] (n.+ 1)))\n"
+
+		p := parser.NewParserWithFile(code, "user.sr")
+		p.Parse()
+		require.Empty(t, p.Errors)
+
+		expanded, err := MacroExpand(p.Program, env, nil)
+		require.NoError(t, err)
+
+		prog, ok := expanded.(*ast.List)
+		require.True(t, ok)
+
+		// prog.Value: [do, (import ...), (def a ...), (def b ...), (def c ...), (def d ...), (def e ...)]
+		checkHeadToken := func(defIdx int, wantLine int, wantHead string) {
+			defForm := prog.Value[defIdx].(*ast.List)
+			callForm := defForm.Value[2].(*ast.List)
+			headList := callForm.Value[0].(*ast.List)
+			headSym := headList.Value[0].(*ast.Symbol)
+			require.NotNil(t, headSym.Token)
+			assert.Equal(t, wantHead, headSym.Value)
+			assert.Equal(t, "user.sr", headSym.Token.FilePath)
+			assert.Equal(t, wantLine, headSym.Token.Line)
+		}
+
+		checkHeadToken(2, 2, ".")  // (-> 10 Int.to_str)
+		checkHeadToken(3, 3, "fn") // (-> 10 (fn [n] ...))
+		checkHeadToken(4, 4, ".")  // (-> 10 .to_str)
+		checkHeadToken(5, 5, ".")  // (->> 10 Int.to_str)
+		checkHeadToken(6, 6, "fn") // (->> 10 (fn [n] ...))
 	})
 }

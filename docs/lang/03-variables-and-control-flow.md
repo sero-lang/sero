@@ -70,8 +70,8 @@ classify 5 ; => "small"
 
 ## Pipelines (`->` and `->>`)
 
-- **`->` (thread-first)** inserts the previous value as the first argument (or receiver for `.fn` and `:field` steps).
-- **`->>` (thread-last)** inserts the previous value as the last argument.
+- **`->` (thread-first)** inserts the previous value as the first argument (or receiver for `.fn` and `:field` reads/updates).
+- **`->>` (thread-last)** inserts the previous value as the last argument (works with regular functions, `Type.fn`, `Protocol.fn`, `val.fn`, and `fn`).
 
 ```clojure
 struct User {:name Str :age Int}
@@ -102,11 +102,12 @@ defn add_tag [tag s]
 def tagged
     ->> msg
         add_tag "info"
+        Str.upper_case
 
-[tagged doubled_count] ; => [ "[info] Hello, alicia!" 4 ]
+[tagged doubled_count] ; => [ "[INFO] HELLO, ALICIA!" 4 ]
 ```
 
-> **Note:** Leading `.fn` steps work only inside `->`. Outside `->`, always attach `.fn` to a target (`x.fn` or `Type.fn`).
+> **Note:** Leading `.fn` and `:field` steps work only inside `->` (since methods and struct field access are receiver-first). Chained `.a.b` is rejected — write separate `.a` and `.b` steps. Outside `->`, always attach `.fn` to a target (`x.fn`, `Type.fn`, or `Protocol.fn`).
 
 ## `try` (Short-Circuiting `Result` Bindings)
 

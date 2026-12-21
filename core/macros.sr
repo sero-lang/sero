@@ -19,45 +19,105 @@ defmacro cond [..body]
             __macro_error "cond: each clause must be a (test expr...) list"
 
 ;; Thread-first pipeline macro.
-;; Inserts x as the first argument (or target for `.fn` / `:key` steps)
+;; Inserts x as the first argument (or receiver for `.fn` / `:key` steps)
 ;; into each subsequent form in sequence.
 defmacro -> [x ..forms]
-    match forms
-        (list)
-            x
-        (list (Keyword kw) ..rest)
-            `(-> ~(list x kw) ~..rest)
-        (list (list) ..rest)
-            `(-> ~'() ~..rest)
-        (list (list (Keyword kw) ..args) ..rest)
-            `(-> ~((args.conj kw).conj x) ~..rest)
-        (list (list (list '. msg_name) ..args) ..rest)
-            `(-> ~(args.conj (list '. x msg_name)) ~..rest)
-        (list (list '. msg_name) ..rest)
-            `(-> ~(list (list '. x msg_name)) ~..rest)
-        (list (list '. ..dot_args) ..rest)
-            `(-> ~(list (dot_args.conj '.) x) ~..rest)
-        (list (list 'fn ..fn_body) ..rest)
-            `(-> ~(list (fn_body.conj 'fn) x) ~..rest)
-        (list (list head ..args) ..rest)
-            `(-> ~((args.conj x).conj head) ~..rest)
-        (list step ..rest)
-            `(-> ~(list step x) ~..rest)
+    anno starts_with_prefix_dot? [Expr] Bool
+    defn starts_with_prefix_dot? [expr]
+        match expr
+            (list '. _)
+                true
+            (list '. inner _)
+                starts_with_prefix_dot? inner
+            _
+                false
+
+    anno step_first [Expr Expr] Expr
+    defn step_first [acc step]
+        match step
+            (Keyword kw)
+                list acc kw
+            (list)
+                __macro_error "->: empty () is not a valid pipeline step"
+            (list (Keyword kw) ..args)
+                (args.conj kw).conj acc
+            (list 'fn .._)
+                list step acc
+            (list head ..args)
+                if (head.= '.)
+                    match args
+                        (list msg_name)
+                            list (list head acc msg_name)
+                        _
+                            if (starts_with_prefix_dot? step)
+                                __macro_error "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps"
+                                list step acc
+                    match head
+                        (list dot_sym msg_name)
+                            if (dot_sym.= '.)
+                                args.conj (list dot_sym acc msg_name)
+                                (args.conj acc).conj head
+                        _
+                            if (starts_with_prefix_dot? head)
+                                __macro_error "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps"
+                                (args.conj acc).conj head
+            _
+                list step acc
+
+    anno thread [Expr (List Expr)] Expr
+    defn thread [acc rest]
+        match rest
+            (list)
+                acc
+            (list step ..more)
+                thread (step_first acc step) more
+
+    thread x forms
 
 ;; Thread-last pipeline macro.
 ;; Inserts x as the last argument into each subsequent form in sequence.
 defmacro ->> [x ..forms]
-    match forms
-        (list)
-            x
-        (list (list '. ..dot_args) ..rest)
-            `(->> ~(list (dot_args.conj '.) x) ~..rest)
-        (list (list 'fn ..fn_body) ..rest)
-            `(->> ~(list (fn_body.conj 'fn) x) ~..rest)
-        (list (list ..step) ..rest)
-            `(->> ~(step.concat (list x)) ~..rest)
-        (list step ..rest)
-            `(->> ~(list step x) ~..rest)
+    anno starts_with_prefix_dot? [Expr] Bool
+    defn starts_with_prefix_dot? [expr]
+        match expr
+            (list '. _)
+                true
+            (list '. inner _)
+                starts_with_prefix_dot? inner
+            _
+                false
+
+    anno step_last [Expr Expr] Expr
+    defn step_last [acc step]
+        match step
+            (Keyword _)
+                __macro_error "->>: ':keyword' struct access is only supported in '->'"
+            (list)
+                __macro_error "->>: empty () is not a valid pipeline step"
+            (list (Keyword _) .._)
+                __macro_error "->>: ':keyword' struct access is only supported in '->'"
+            (list 'fn .._)
+                list step acc
+            (list head ..args)
+                if (head.= '.)
+                    if (starts_with_prefix_dot? step)
+                        __macro_error "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')"
+                        list step acc
+                    if (starts_with_prefix_dot? head)
+                        __macro_error "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')"
+                        (args.concat (list acc)).conj head
+            _
+                list step acc
+
+    anno thread [Expr (List Expr)] Expr
+    defn thread [acc rest]
+        match rest
+            (list)
+                acc
+            (list step ..more)
+                thread (step_last acc step) more
+
+    thread x forms
 
 ;; Short-circuiting logical conjunction over strict Bool operands.
 ;; Returns true with no arguments; evaluates forms left to right and stops at

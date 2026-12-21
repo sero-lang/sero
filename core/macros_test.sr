@@ -147,10 +147,18 @@ describe "core/macros"
                 -> u
                     User.label
                     (fn [s] ("label=".concat s))
+            def indented_fn
+                -> u
+                    .label
+                    fn [s]
+                        "ind=".concat s
             def inline (-> u User.label (fn [s] ("inline=".concat s)))
+            def bound_partial (-> 5 10.-)
             all
                 eq multiline "label=alice:30"
+                eq indented_fn "ind=alice:30"
                 eq inline "inline=alice:30"
+                eq bound_partial 5
         test "threads through keyword struct reads and immutable chained writes"
             def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
             def city_inline (-> u :profile :city)
@@ -212,10 +220,26 @@ describe "core/macros"
                 ->> (list 1 2 3)
                     map (fn [n] (n.+ 10))
                     (fn [xs] (reduce Int.+ 0 xs))
+            def via_indented_fn
+                ->> (list 1 2 3)
+                    fn [xs]
+                        xs.count
             all
                 eq via_type "#1#3#4"
                 eq via_proto "#7#8"
                 eq via_fn 36
+                eq via_indented_fn 3
+        test "supports Type.fn and bound val.fn steps"
+            def str_ml
+                ->> "  hello  "
+                    Str.trim
+                    Str.upper_case
+            def str_inline (->> "  hi  " Str.trim Str.upper_case)
+            def bound_val (->> "world" "hello ".concat)
+            all
+                eq str_ml "HELLO"
+                eq str_inline "HI"
+                eq bound_val "hello world"
 
     describe "and / or"
         test "handles 0, 1, and multiple operands"
