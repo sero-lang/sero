@@ -3,7 +3,7 @@ import core/cmd [$! ExecError]
 import core/io [eprintln]
 import task [deftask $]
 
-let default_app "sero"
+def default_app "sero"
 
 anno run_vet [] (Result Nil Str)
 defn run_vet []
@@ -21,7 +21,7 @@ deftask build
     :doc "Build the executable"
     :default
     :kwarg out Str {:long "out" :short "o" :default default_app :desc "Output binary path"}
-    $ go build -trimpath -o ~out .
+    $ go build -trimpath -o ~out "."
 
 deftask release_snapshot
     :doc "Build local GoReleaser snapshot archives (Linux & macOS)"

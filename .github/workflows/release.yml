@@ -37,7 +37,7 @@ jobs:
           cat <<'EOF' > /tmp/smoke.sr
           import core [format]
           import core/io [println]
-          println (format "smoke ok: {}" (+ 1 2))
+          println (format "smoke ok: {}" (1.+ 2))
           EOF
           cd /tmp
           ./sero --version
