@@ -1,0 +1,219 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Sero",
+  "scopeName": "source.sero",
+  "fileTypes": [
+    "sr"
+  ],
+  "firstLineMatch": "^#!.*\\bsero\\b",
+  "patterns": [
+    { "include": "#shebang" },
+    { "include": "#doc-comment" },
+    { "include": "#line-comment" },
+    { "include": "#string" },
+    { "include": "#illegal-tab" },
+    { "include": "#continuation-comma" },
+    { "include": "#quote-operators" },
+    { "include": "#number" },
+    { "include": "#keyword-literal" },
+    { "include": "#constant" },
+    { "include": "#module-qualified" },
+    { "include": "#dot-selector" },
+    { "include": "#special-forms" },
+    { "include": "#prelude-macros" },
+    { "include": "#builtin-types" },
+    { "include": "#prelude-variants" },
+    { "include": "#type-name" },
+    { "include": "#delimiters" }
+  ],
+  "repository": {
+    "shebang": {
+      "name": "comment.line.number-sign.shebang.sero",
+      "match": "\\A#!.*$"
+    },
+    "doc-comment": {
+      "name": "comment.line.documentation.sero",
+      "begin": "^([ ]*)(;;)(?!;)",
+      "beginCaptures": {
+        "2": { "name": "punctuation.definition.comment.sero" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "name": "markup.inline.raw.string.sero",
+          "match": "`[^`]+`"
+        }
+      ]
+    },
+    "line-comment": {
+      "name": "comment.line.semicolon.sero",
+      "match": "(;).*$",
+      "captures": {
+        "1": { "name": "punctuation.definition.comment.sero" }
+      }
+    },
+    "string": {
+      "name": "string.quoted.double.sero",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.string.begin.sero" }
+      },
+      "end": "\"",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.sero" }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.sero",
+          "match": "\\\\[ntr\"\\\\]"
+        },
+        {
+          "name": "invalid.illegal.escape.sero",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "illegal-tab": {
+      "name": "invalid.illegal.tab.sero",
+      "match": "\\t+"
+    },
+    "continuation-comma": {
+      "match": "^([ ]*)(,)",
+      "captures": {
+        "2": { "name": "keyword.operator.continuation.sero" }
+      }
+    },
+    "quote-operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.unquote-splice.sero",
+          "match": "~\\.\\."
+        },
+        {
+          "name": "keyword.operator.spread.sero",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.unquote.sero",
+          "match": "~"
+        },
+        {
+          "name": "keyword.operator.quasiquote.sero",
+          "match": "`"
+        },
+        {
+          "name": "keyword.operator.quote.sero",
+          "match": "'"
+        }
+      ]
+    },
+    "number": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])-?\\d[\\d,]*(?:\\.\\d[\\d,]*(?:[eE][+-]?\\d[\\d,]*)?|[eE][+-]?\\d[\\d,]*)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        },
+        {
+          "name": "constant.numeric.integer.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])-?\\d[\\d,]*(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        }
+      ]
+    },
+    "keyword-literal": {
+      "name": "constant.other.keyword.sero",
+      "match": "(:)([^\\s,()\\[\\]{}\"'`~.:;]+)",
+      "captures": {
+        "1": { "name": "punctuation.definition.keyword.sero" }
+      }
+    },
+    "constant": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:true|false)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        },
+        {
+          "name": "constant.language.nil.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])Nil(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        }
+      ]
+    },
+    "module-qualified": {
+      "patterns": [
+        {
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])([a-z][^\\s,()\\[\\]{}\"'`~.:;/]*)(/)([A-Z][^\\s,()\\[\\]{}\"'`~.:;]*)",
+          "captures": {
+            "1": { "name": "entity.name.namespace.sero" },
+            "2": { "name": "punctuation.separator.namespace.sero" },
+            "3": { "name": "entity.name.type.sero" }
+          }
+        },
+        {
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])([a-z][^\\s,()\\[\\]{}\"'`~.:;/]*)(/)([^\\s,()\\[\\]{}\"'`~.:;]+)",
+          "captures": {
+            "1": { "name": "entity.name.namespace.sero" },
+            "2": { "name": "punctuation.separator.namespace.sero" },
+            "3": { "name": "entity.name.function.sero" }
+          }
+        }
+      ]
+    },
+    "dot-selector": {
+      "patterns": [
+        {
+          "match": "(?<!\\.)(\\.)(?!\\.)([^\\s,()\\[\\]{}\"'`~.:;]+)",
+          "captures": {
+            "1": { "name": "punctuation.accessor.sero" },
+            "2": { "name": "entity.name.function.method.sero" }
+          }
+        },
+        {
+          "name": "keyword.operator.dot.sero",
+          "match": "(?<=[('])(\\.)(?=$|[\\s,()\\[\\]{}\"'`~:;])"
+        }
+      ]
+    },
+    "special-forms": {
+      "patterns": [
+        {
+          "name": "keyword.control.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:if|match|do)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        },
+        {
+          "name": "keyword.declaration.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:def|let|defn|fn|defmacro|anno|struct|enum|type|alias|protocol|impl|import|where)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        },
+        {
+          "name": "keyword.other.sero",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:quote|unwrap|list|doc)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        }
+      ]
+    },
+    "prelude-macros": {
+      "name": "support.function.macro.sero",
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:cond|->>|->|and|or|derive|format|try)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+    },
+    "builtin-types": {
+      "name": "support.type.builtin.sero",
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:Int|Float|Str|Bytes|Bool|Symbol|Keyword|Expr|List|Vec|Map|Struct|Union|Fn|Option|Result|Ordering|Utf8Error|Eq|Ord|Hash|ToStr|Empty)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+    },
+    "prelude-variants": {
+      "name": "constant.other.enum.sero",
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:Some|None|Ok|Error|Less|Equal|Greater)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+    },
+    "type-name": {
+      "name": "entity.name.type.sero",
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])[A-Z][^\\s,()\\[\\]{}\"'`~.:;/]*(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+    },
+    "delimiters": {
+      "patterns": [
+        { "name": "punctuation.section.parens.begin.sero", "match": "\\(" },
+        { "name": "punctuation.section.parens.end.sero", "match": "\\)" },
+        { "name": "punctuation.section.brackets.begin.sero", "match": "\\[" },
+        { "name": "punctuation.section.brackets.end.sero", "match": "\\]" },
+        { "name": "punctuation.section.braces.begin.sero", "match": "\\{" },
+        { "name": "punctuation.section.braces.end.sero", "match": "\\}" }
+      ]
+    }
+  }
+}

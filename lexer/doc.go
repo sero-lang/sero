@@ -1,6 +1,8 @@
 // Package lexer turns sero source text into tokens.Token values. It is a byte-based
-// lexer created with NewLexer or NewLexerWithStartLine (the REPL uses the latter
-// so diagnostics carry cumulative line numbers).
+// lexer created with NewLexer, NewLexerWithStartLine (used by the REPL so
+// diagnostics carry cumulative line numbers), or NewLexerWithFile (used by the
+// LSP and file-aware parsers to populate FilePath, EndLine, and EndCol).
+// Tokenize and TokenizeWithTrivia capture a full token stream with error recovery.
 //
 // # Indentation
 //
@@ -48,5 +50,6 @@
 //
 // File map:
 //
-//	lexer.go   lexer state, NextToken, indentation, continuation, comments, char classes
+//	lexer.go      lexer state, NextToken, indentation, continuation, comments, char classes
+//	tokenize.go   Tokenize and TokenizeWithTrivia full-stream helpers with error recovery
 package lexer

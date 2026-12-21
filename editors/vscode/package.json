@@ -1,0 +1,69 @@
+{
+  "name": "sero",
+  "displayName": "Sero",
+  "description": "Language support for Sero (.sr) and XDN (.xdn)",
+  "version": "0.0.1",
+  "publisher": "sero-lang",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sero-lang/sero"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "sero",
+        "aliases": [
+          "Sero",
+          "sero"
+        ],
+        "extensions": [
+          ".sr"
+        ],
+        "firstLine": "^#!.*\\bsero\\b",
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "xdn",
+        "aliases": [
+          "XDN",
+          "xdn"
+        ],
+        "extensions": [
+          ".xdn"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sero",
+        "scopeName": "source.sero",
+        "path": "./syntaxes/sero.tmLanguage.json"
+      },
+      {
+        "language": "xdn",
+        "scopeName": "source.xdn",
+        "path": "./syntaxes/xdn.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[sero]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      },
+      "[xdn]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  }
+}

@@ -1,7 +1,8 @@
 // Package parser turns lexer tokens into an AST. Parse wraps the whole program in
 // a single (do ...) list stored in Parser.Program. Errors are collected in
 // Parser.Errors (ParserError, printed as "Parser error at L:C: msg literal\n")
-// rather than returned.
+// rather than returned. Use NewParserWithFile to populate FilePath, EndLine, and
+// EndCol on every AST token for editor tooling.
 //
 // Structure rules:
 //   - A token at column 1 starts a new top-level list (the parser inserts a

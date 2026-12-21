@@ -26,6 +26,8 @@ const (
 	NIL         = "Nil"
 	SPREAD      = ".."
 	DOC_COMMENT = "DOC_COMMENT"
+	COMMENT     = "COMMENT"
+	SHEBANG     = "SHEBANG"
 	EOF         = "EOF"
 	STRUCT      = "STRUCT"
 	ILLEGAL     = "ILLEGAL"
@@ -35,6 +37,8 @@ type Token struct {
 	Type     string
 	Line     int
 	Col      int
+	EndLine  int // 1-based inclusive end line (0 when unset)
+	EndCol   int // 1-based exclusive end column (0 when unset)
 	Literal  string
 	FilePath string
 }

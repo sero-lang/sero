@@ -1,0 +1,119 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "XDN",
+  "scopeName": "source.xdn",
+  "fileTypes": [
+    "xdn"
+  ],
+  "patterns": [
+    { "include": "#doc-comment" },
+    { "include": "#line-comment" },
+    { "include": "#string" },
+    { "include": "#illegal-tab" },
+    { "include": "#continuation-comma" },
+    { "include": "#number" },
+    { "include": "#keyword-literal" },
+    { "include": "#constant" },
+    { "include": "#xdn-sections" },
+    { "include": "#delimiters" }
+  ],
+  "repository": {
+    "doc-comment": {
+      "name": "comment.line.documentation.xdn",
+      "begin": "^([ ]*)(;;)(?!;)",
+      "beginCaptures": {
+        "2": { "name": "punctuation.definition.comment.xdn" }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "name": "markup.inline.raw.string.xdn",
+          "match": "`[^`]+`"
+        }
+      ]
+    },
+    "line-comment": {
+      "name": "comment.line.semicolon.xdn",
+      "match": "(;).*$",
+      "captures": {
+        "1": { "name": "punctuation.definition.comment.xdn" }
+      }
+    },
+    "string": {
+      "name": "string.quoted.double.xdn",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.string.begin.xdn" }
+      },
+      "end": "\"",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.xdn" }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.xdn",
+          "match": "\\\\[ntr\"\\\\]"
+        },
+        {
+          "name": "invalid.illegal.escape.xdn",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "illegal-tab": {
+      "name": "invalid.illegal.tab.xdn",
+      "match": "\\t+"
+    },
+    "continuation-comma": {
+      "match": "^([ ]*)(,)",
+      "captures": {
+        "2": { "name": "keyword.operator.continuation.xdn" }
+      }
+    },
+    "number": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.xdn",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])-?\\d[\\d,]*(?:\\.\\d[\\d,]*(?:[eE][+-]?\\d[\\d,]*)?|[eE][+-]?\\d[\\d,]*)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        },
+        {
+          "name": "constant.numeric.integer.xdn",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])-?\\d[\\d,]*(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        }
+      ]
+    },
+    "keyword-literal": {
+      "name": "constant.other.keyword.xdn",
+      "match": "(:)([^\\s,()\\[\\]{}\"'`~.:;]+)",
+      "captures": {
+        "1": { "name": "punctuation.definition.keyword.xdn" }
+      }
+    },
+    "constant": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.xdn",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:true|false)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        },
+        {
+          "name": "constant.language.nil.xdn",
+          "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])Nil(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+        }
+      ]
+    },
+    "xdn-sections": {
+      "name": "keyword.other.xdn",
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:package|main|deps|dev_deps|replace|lock_version|packages|pkg)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+    },
+    "delimiters": {
+      "patterns": [
+        { "name": "punctuation.section.parens.begin.xdn", "match": "\\(" },
+        { "name": "punctuation.section.parens.end.xdn", "match": "\\)" },
+        { "name": "punctuation.section.brackets.begin.xdn", "match": "\\[" },
+        { "name": "punctuation.section.brackets.end.xdn", "match": "\\]" },
+        { "name": "punctuation.section.braces.begin.xdn", "match": "\\{" },
+        { "name": "punctuation.section.braces.end.xdn", "match": "\\}" }
+      ]
+    }
+  }
+}

@@ -26,6 +26,7 @@ type Parser struct {
 	realToken *tokens.Token
 	token     *tokens.Token
 	lexer     lexer.Lexer
+	filePath  string
 	Program   *ast.List
 	Errors    []*ParserError
 }
@@ -39,15 +40,25 @@ func NewParser(input string) *Parser {
 // NewParserWithStartLine creates a Parser whose token line numbers start at startLine
 // (used by the REPL for cumulative line diagnostics).
 func NewParserWithStartLine(input string, startLine int) *Parser {
+	return newParserWithLexer(lexer.NewLexerWithStartLine(input, startLine), "")
+}
+
+// NewParserWithFile creates a Parser whose tokens carry FilePath, EndLine, and EndCol
+// starting at line 1 (used by the LSP and file-aware tools).
+func NewParserWithFile(input, filePath string) *Parser {
+	return newParserWithLexer(lexer.NewLexerWithFile(input, filePath, 1), filePath)
+}
+
+func newParserWithLexer(l lexer.Lexer, filePath string) *Parser {
 	ast.ConnectCircularReferences()
-	l := lexer.NewLexerWithStartLine(input, startLine)
 	return &Parser{
-		lexer: l,
+		lexer:    l,
+		filePath: filePath,
 		Program: &ast.List{
 			Value: []ast.Node{
 				&ast.Symbol{
 					Value: "do",
-					Token: &tokens.Token{Literal: "do"},
+					Token: &tokens.Token{Literal: "do", FilePath: filePath},
 					Type:  ast.ASymbolType,
 				},
 			},
@@ -89,6 +100,8 @@ func (p *Parser) parseIndentList(indentLevel int) *ast.List {
 			Type:     tokens.SYMBOL,
 			Line:     docTok.Line,
 			Col:      docTok.Col,
+			EndLine:  docTok.EndLine,
+			EndCol:   docTok.EndCol,
 			Literal:  "doc",
 			FilePath: docTok.FilePath,
 		}
@@ -401,26 +414,29 @@ func (p *Parser) readNextToken() *tokens.Token {
 			if len(errs) > 0 {
 				last := errs[len(errs)-1]
 				p.Errors = append(p.Errors, &ParserError{
-					Token: &tokens.Token{Line: last.Line, Col: last.Col},
+					Token: &tokens.Token{Line: last.Line, Col: last.Col, FilePath: p.filePath},
 					Error: last.Error,
 				})
 			} else {
 				p.Errors = append(p.Errors, &ParserError{
-					Token: &tokens.Token{},
+					Token: &tokens.Token{FilePath: p.filePath},
 					Error: "Lexer error",
 				})
 			}
 			p.realToken = nil
-			return &tokens.Token{Type: tokens.EOF, Literal: tokens.EOF}
+			return &tokens.Token{Type: tokens.EOF, Literal: tokens.EOF, FilePath: p.filePath}
 		}
 
 		// insert a phony indent to make our life easier while parsing lists
 		if token.Col == 1 && !isIndent(token) {
 			phony := &tokens.Token{
-				Type:    tokens.INDENT,
-				Literal: "",
-				Line:    token.Line,
-				Col:     token.Col,
+				Type:     tokens.INDENT,
+				Literal:  "",
+				Line:     token.Line,
+				Col:      token.Col,
+				EndLine:  token.EndLine,
+				EndCol:   token.EndCol,
+				FilePath: token.FilePath,
 			}
 			p.realToken = token
 			return phony

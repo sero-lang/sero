@@ -24,10 +24,15 @@ type LexerError struct {
 type lexer struct {
 	input            string
 	inputLength      int
+	filePath         string
+	trackSpans       bool
+	emitTrivia       bool
 	position         int
 	readPosition     int
 	line             int
 	col              int
+	prevLine         int
+	prevCol          int
 	ch               byte
 	indentLevel      int
 	delimStack       []byte
@@ -35,6 +40,7 @@ type lexer struct {
 	lineHasToken     bool
 	afterIndent      bool
 	lastIndentSpaces int
+	pendingShebang   *tokens.Token
 	errors           []*LexerError
 }
 
@@ -46,12 +52,25 @@ func NewLexer(input string) Lexer {
 // NewLexerWithStartLine creates a Lexer whose line numbers start at startLine
 // (used by the REPL so diagnostics match cumulative `[line]` prompt numbers).
 func NewLexerWithStartLine(input string, startLine int) Lexer {
+	return newLexer(input, "", startLine, false, false)
+}
+
+// NewLexerWithFile creates a Lexer that stamps FilePath, EndLine, and EndCol on
+// every emitted token (used by the LSP and file-aware parsers).
+func NewLexerWithFile(input, filePath string, startLine int) Lexer {
+	return newLexer(input, filePath, startLine, true, false)
+}
+
+func newLexer(input, filePath string, startLine int, trackSpans, emitTrivia bool) *lexer {
 	if startLine < 1 {
 		startLine = 1
 	}
 	normalizedInput := fmt.Sprintf("%s\n", input)
 	l := &lexer{
 		input:        normalizedInput,
+		filePath:     filePath,
+		trackSpans:   trackSpans,
+		emitTrivia:   emitTrivia,
 		line:         startLine,
 		col:          0,
 		position:     0,
@@ -59,11 +78,36 @@ func NewLexerWithStartLine(input string, startLine int) Lexer {
 		inputLength:  len(normalizedInput),
 	}
 	l.readChar()
-	// Skip an optional leading shebang line (#!...) at byte 0 while preserving line numbers.
+	// Skip (or capture as SHEBANG trivia) an optional leading shebang line (#!...) at byte 0.
 	if l.ch == '#' && l.readPosition < l.inputLength && l.input[l.readPosition] == '!' {
-		l.skipComment()
+		if l.emitTrivia {
+			shebangLine, shebangCol, shebangStart := l.line, l.col, l.position
+			l.skipComment()
+			l.pendingShebang = l.finishToken(&tokens.Token{
+				Type:    tokens.SHEBANG,
+				Line:    shebangLine,
+				Col:     shebangCol,
+				Literal: l.input[shebangStart:l.position],
+			})
+		} else {
+			l.skipComment()
+		}
 	}
 	return l
+}
+
+func (l *lexer) finishToken(tok *tokens.Token) *tokens.Token {
+	if l.trackSpans {
+		tok.FilePath = l.filePath
+		if tok.Type == tokens.EOF {
+			tok.EndLine = tok.Line
+			tok.EndCol = tok.Col
+		} else {
+			tok.EndLine = l.prevLine
+			tok.EndCol = l.prevCol + 1
+		}
+	}
+	return tok
 }
 
 func (l *lexer) addErrorAt(line, col int, err string) {
@@ -75,6 +119,8 @@ func (l *lexer) Errors() []*LexerError {
 }
 
 func (l *lexer) readChar() {
+	l.prevLine = l.line
+	l.prevCol = l.col
 	if l.readPosition >= l.inputLength {
 		l.ch = 0
 		return
@@ -133,6 +179,11 @@ func (l *lexer) isDocCommentStart() bool {
 // Inside `{...}`, line-leading `;;` also emits DOC_COMMENT for struct field docs.
 // Lexer errors are recorded on the lexer (retrieve via Errors()) rather than returned.
 func (l *lexer) NextToken() *tokens.Token {
+	if l.pendingShebang != nil {
+		tok := l.pendingShebang
+		l.pendingShebang = nil
+		return tok
+	}
 	for {
 		// Skip newlines; inside delimiters ()[]{} or past column 1 also skip spaces and commas.
 		for l.ch == '\n' || ((l.col > 1 || l.inDelims()) && (l.ch == ' ' || l.ch == ',')) {
@@ -159,6 +210,9 @@ func (l *lexer) NextToken() *tokens.Token {
 				return l.readDocComment(l.col - 1)
 			}
 			l.afterIndent = false
+			if l.emitTrivia {
+				return l.readComment()
+			}
 			l.skipComment()
 			continue
 		}
@@ -181,6 +235,9 @@ func (l *lexer) NextToken() *tokens.Token {
 			// An indented ordinary comment-only line is treated as blank and never emits an INDENT.
 			// Line-leading exact `;;` doc comments validate and emit INDENT like any other form.
 			if l.ch == ';' && !l.isDocCommentStart() {
+				if l.emitTrivia {
+					return l.readComment()
+				}
 				l.skipComment()
 				continue
 			}
@@ -207,12 +264,12 @@ func (l *lexer) NextToken() *tokens.Token {
 			l.indentLevel = curIndentLevel
 			l.afterIndent = true
 			l.lastIndentSpaces = len(spaces)
-			return &tokens.Token{
+			return l.finishToken(&tokens.Token{
 				Type:    tokens.INDENT,
 				Line:    startLine,
 				Col:     startCol,
 				Literal: spaces,
-			}
+			})
 		}
 		break
 	}
@@ -270,7 +327,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Literal = lit
 		l.sawToken = true
 		l.lineHasToken = true
-		return &token
+		return l.finishToken(&token)
 	} else if l.ch == '.' {
 		dotPos := l.position
 		var nextCh byte
@@ -313,7 +370,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		token.Literal = ":" + l.read(isSymbol)
 		l.sawToken = true
 		l.lineHasToken = true
-		return &token
+		return l.finishToken(&token)
 	} else if l.ch == '\t' {
 		l.addErrorAt(token.Line, token.Col, "Tabs are not allowed; use 4 spaces for indentation.")
 		return nil
@@ -346,7 +403,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		}
 		l.sawToken = true
 		l.lineHasToken = true
-		return &token
+		return l.finishToken(&token)
 	}
 
 	if token.Type != tokens.EOF {
@@ -354,7 +411,7 @@ func (l *lexer) NextToken() *tokens.Token {
 		l.lineHasToken = true
 	}
 	l.readChar()
-	return &token
+	return l.finishToken(&token)
 }
 
 // continueLine handles a leading ',' that swallows preceding whitespace/newlines
@@ -427,6 +484,19 @@ func (l *lexer) skipComment() {
 	}
 }
 
+// readComment scans an ordinary `;` comment into a COMMENT trivia token,
+// stopping before the terminating newline or EOF.
+func (l *lexer) readComment() *tokens.Token {
+	startLine, startCol, startPos := l.line, l.col, l.position
+	l.skipComment()
+	return l.finishToken(&tokens.Token{
+		Type:    tokens.COMMENT,
+		Line:    startLine,
+		Col:     startCol,
+		Literal: l.input[startPos:l.position],
+	})
+}
+
 // readDocComment scans one or more consecutive line-leading exact `;;` lines at
 // indentSpaces, stripping `;;` and at most one leading space per line, and joining
 // them with '\n'. Stops at (not consuming) the terminating newline or EOF.
@@ -458,12 +528,12 @@ func (l *lexer) readDocComment(indentSpaces int) *tokens.Token {
 	}
 	l.sawToken = true
 	l.lineHasToken = true
-	return &tokens.Token{
+	return l.finishToken(&tokens.Token{
 		Type:    tokens.DOC_COMMENT,
 		Line:    startLine,
 		Col:     startCol,
 		Literal: strings.Join(lines, "\n"),
-	}
+	})
 }
 
 func (l *lexer) nextLineContinuesDocComment(indentSpaces int) bool {

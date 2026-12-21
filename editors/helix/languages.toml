@@ -1,0 +1,25 @@
+# Sero & XDN language configuration for Helix
+# Copy or merge these entries into ~/.config/helix/languages.toml
+
+[language-server.sero]
+command = "sero"
+args = ["lsp"]
+
+[[language]]
+name = "sero"
+scope = "source.sero"
+file-types = ["sr"]
+shebangs = ["sero"]
+roots = ["pkg.xdn", ".git"]
+comment-token = ";"
+indent = { tab-width = 4, unit = "    " }
+language-servers = ["sero"]
+
+[[language]]
+name = "xdn"
+scope = "source.xdn"
+file-types = ["xdn"]
+roots = ["pkg.xdn", ".git"]
+comment-token = ";"
+indent = { tab-width = 4, unit = "    " }
+language-servers = ["sero"]
