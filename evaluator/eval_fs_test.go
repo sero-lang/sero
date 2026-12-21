@@ -60,7 +60,7 @@ def stream_after_close_closed
         (Error _)
             false
         (Ok f)
-            def _ (f.close)
+            f.close
             (f.read 4).= (Error Closed)
 
 def stat_size

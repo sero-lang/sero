@@ -243,7 +243,7 @@ impl Writer BytesWriter
                 def n (data.count)
                 if (n.> 0)
                     do
-                        def _ ((w :chunks).swap (fn [cs] (cs.conj data)))
+                        (w :chunks).swap (fn [cs] (cs.conj data))
                         Nil
                 Ok n
 

@@ -38,17 +38,16 @@ def dash
 
 def timed
     scope {:timeout_ms 25}
-        def _
-            spawn
-                ensure (do (def _ (cleaned.send "cleaned")) Nil)
-                    sleep 5000
-                    Ok 1
+        spawn
+            ensure (do (cleaned.send "cleaned") Nil)
+                sleep 5000
+                Ok 1
         sleep 5000
         Ok 0
 
 def slow_fn
     fn []
-        ensure (do (def _ (cleaned.send "loser")) Nil)
+        ensure (do (cleaned.send "loser") Nil)
             sleep 5000
             Ok "slow"
 
@@ -75,7 +74,7 @@ def settled
     ]
 
 def ch ((Chan Int) 1)
-def _ (ch.send 7)
+ch.send 7
 def sel
     select
         (recv ch v)
@@ -112,7 +111,7 @@ def mapped
 
 def timed (c/timeout 20 (fn [] (do (c/sleep 5000) (Ok 1))))
 def ch ((c/Chan Int) 1)
-def _ (ch.send 9)
+ch.send 9
 [mapped timed (ch.recv)]
 `
 			val, err := evalTestCode(t, env, nil, code)

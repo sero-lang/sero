@@ -37,7 +37,7 @@ defn inc_n [a n]
     if (n.<= 0)
         Ok Nil
         do
-            def _ (a.swap (fn [x] (x.+ 1)))
+            a.swap (fn [x] (x.+ 1))
             inc_n a (n.- 1)
 
 def res
@@ -47,10 +47,10 @@ def res
             def t2 (s.spawn (fn [] (inc_n counter 200)))
             def t3 (s.spawn (fn [] (inc_n counter 200)))
             def t4 (s.spawn (fn [] (inc_n counter 200)))
-            def _ (t1.await)
-            def _ (t2.await)
-            def _ (t3.await)
-            def _ (t4.await)
+            t1.await
+            t2.await
+            t3.await
+            t4.await
             Ok (counter.deref)
 res
 `
@@ -112,27 +112,25 @@ func TestConcPanicIsolationAndCleanup(t *testing.T) {
 def cleaned (atom [])
 with_scope
     fn [s]
-        def _
-            s.spawn
-                fn []
-                    with_finally
-                        fn []
-                            def _ (cleaned.swap (fn [xs] (xs.conj "sibling")))
-                            Nil
-                        fn []
-                            sleep 5000
-                            Ok Nil
-        def _
-            s.spawn
-                fn []
-                    with_finally
-                        fn []
-                            def _ (cleaned.swap (fn [xs] (xs.conj "panicker")))
-                            Nil
-                        fn []
-                            sleep 10
-                            trigger_panic "boom-in-child"
-                            Ok Nil
+        s.spawn
+            fn []
+                with_finally
+                    fn []
+                        cleaned.swap (fn [xs] (xs.conj "sibling"))
+                        Nil
+                    fn []
+                        sleep 5000
+                        Ok Nil
+        s.spawn
+            fn []
+                with_finally
+                    fn []
+                        cleaned.swap (fn [xs] (xs.conj "panicker"))
+                        Nil
+                    fn []
+                        sleep 10
+                        trigger_panic "boom-in-child"
+                        Ok Nil
         sleep 5000
         Ok Nil
 `
@@ -156,15 +154,14 @@ with_scope
 def drained (atom false)
 with_scope
     fn [s]
-        def _
-            s.spawn
-                fn []
-                    with_finally
-                        fn []
-                            drained.reset true
-                        fn []
-                            sleep 5000
-                            Ok Nil
+        s.spawn
+            fn []
+                with_finally
+                    fn []
+                        drained.reset true
+                    fn []
+                        sleep 5000
+                        Ok Nil
         sleep 10
         trigger_panic "body-boom"
         Ok Nil
@@ -194,21 +191,19 @@ import core/os [exit]
 def drained (atom false)
 with_scope
     fn [s]
-        def _
-            s.spawn
-                fn []
-                    with_finally
-                        fn []
-                            drained.reset true
-                        fn []
-                            sleep 5000
-                            Ok Nil
-        def _
-            s.spawn
-                fn []
-                    sleep 10
-                    exit 7
-                    Ok Nil
+        s.spawn
+            fn []
+                with_finally
+                    fn []
+                        drained.reset true
+                    fn []
+                        sleep 5000
+                        Ok Nil
+        s.spawn
+            fn []
+                sleep 10
+                exit 7
+                Ok Nil
         sleep 5000
         Ok Nil
 `

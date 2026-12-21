@@ -28,15 +28,15 @@ describe "core/io"
         def first (src.read 5)
         def rest (read_all src 100)
         def eof_chunk (src.read 10)
-        def _ (src.close)
+        src.close
         def after_close (src.read 5)
 
         def src2 (BytesReader.from_bytes ("copy me!".to_bytes))
         def dst (BytesWriter.new)
         def copied (copy src2 dst)
-        def _ (write_all dst (" + more".to_bytes))
+        write_all dst (" + more".to_bytes)
         def written_bytes (dst.to_bytes)
-        def _ (dst.close)
+        dst.close
         def write_closed (dst.write ("x".to_bytes))
 
         all

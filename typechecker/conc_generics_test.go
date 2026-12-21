@@ -14,13 +14,13 @@ func TestGenericDefnScopedTypeParams(t *testing.T) {
 anno make_box [a] (Chan a)
 defn make_box [x]
     def ch ((Chan a) 1)
-    def _ (ch.send x)
+    ch.send x
     ch
 
 anno make_res_chan [Int (Fn [] (Result a e))] (Chan (Result a e))
 defn make_res_chan [cap f]
     def ch ((Chan (Result a e)) cap)
-    def _ (ch.send (f))
+    ch.send (f)
     ch
 
 def c1 (make_box "hi")

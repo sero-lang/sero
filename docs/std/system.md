@@ -12,7 +12,7 @@ eprintln "warning: using defaults"
 
 def src (BytesReader.from_bytes ("stream me".to_bytes))
 def dst (BytesWriter.new)
-def _ (copy src dst)
+copy src dst
 (dst.to_bytes).to_utf8_lossy ; => "stream me"
 ```
 

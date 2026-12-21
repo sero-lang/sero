@@ -129,15 +129,15 @@ def piped
 def ch ((Chan Int) 4)
 anno send_one [Int] Nil
 defn send_one [x]
-    def _ (ch.send x)
+    ch.send x
     Nil
 def each_res
     (list 10 20 30).each
         fn [x]
-            def _ (ch.send x)
+            ch.send x
             Nil
 def empty_each (List.each '() send_one)
-def _ (ch.close)
+ch.close
 def seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
 
 list mapped mapped_str mapped_bound mapped_some mapped_empty filtered filtered_empty sum sum_empty built last_opt piped each_res empty_each seen xs

@@ -60,18 +60,16 @@ def log ((Chan Str) 4)
 def res
     with_scope
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        sleep 20
-                        def _ (log.send "child-1")
-                        Ok Nil
-            def _
-                s.spawn
-                    fn []
-                        sleep 10
-                        def _ (log.send "child-2")
-                        Ok Nil
+            s.spawn
+                fn []
+                    sleep 20
+                    log.send "child-1"
+                    Ok Nil
+            s.spawn
+                fn []
+                    sleep 10
+                    log.send "child-2"
+                    Ok Nil
             Ok "done"
 log.close
 def a (log.recv)
@@ -96,24 +94,21 @@ def cleanups ((Chan Str) 4)
 def res
     with_scope
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        with_finally (fn [] (do (def _ (cleanups.send "sleep-cleaned")) Nil))
-                            fn []
-                                sleep 5000
-                                Ok 1
-            def _
-                s.spawn
-                    fn []
-                        with_finally (fn [] (do (def _ (cleanups.send "cpu-cleaned")) Nil))
-                            fn []
-                                spin 0
-            def _
-                s.spawn
-                    fn []
-                        sleep 15
-                        Error "boom"
+            s.spawn
+                fn []
+                    with_finally (fn [] (do (cleanups.send "sleep-cleaned") Nil))
+                        fn []
+                            sleep 5000
+                            Ok 1
+            s.spawn
+                fn []
+                    with_finally (fn [] (do (cleanups.send "cpu-cleaned") Nil))
+                        fn []
+                            spin 0
+            s.spawn
+                fn []
+                    sleep 15
+                    Error "boom"
             sleep 5000
             Ok 99
 
@@ -138,13 +133,12 @@ def cleanups ((Chan Str) 2)
 def res
     with_scope
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        with_finally (fn [] (do (def _ (cleanups.send "cleaned")) Nil))
-                            fn []
-                                sleep 5000
-                                Ok 1
+            s.spawn
+                fn []
+                    with_finally (fn [] (do (cleanups.send "cleaned") Nil))
+                        fn []
+                            sleep 5000
+                            Ok 1
             sleep 15
             Error "body-failed"
 cleanups.close
@@ -170,12 +164,11 @@ def cleanups ((Chan Str) 2)
 def res
     with_scope
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        with_finally (fn [] (do (def _ (cleanups.send "spinner-stopped")) Nil))
-                            fn []
-                                spinner 0
+            s.spawn
+                fn []
+                    with_finally (fn [] (do (cleanups.send "spinner-stopped") Nil))
+                        fn []
+                            spinner 0
             sleep 20
             s.cancel
             Ok "finished"
@@ -216,16 +209,15 @@ with_scope
 		env := setupConcTestEnv(t)
 		code := `
 def leaked ((Chan (Scope Str)) 1)
-def _
-    with_scope
-        fn [s]
-            def _ (leaked.send s)
-            Ok Nil
+with_scope
+    fn [s]
+        leaked.send s
+        Ok Nil
 match (leaked.recv)
     None
         "unexpected"
     (Some dead_scope)
-        def _ (dead_scope.spawn (fn [] (Ok 1)))
+        dead_scope.spawn (fn [] (Ok 1))
         "should-not-reach"
 `
 		_, err := evalTestCode(t, env, nil, code)
@@ -240,27 +232,23 @@ def log ((Chan Str) 4)
 def res
     with_scope
         fn [outer]
-            def _
-                outer.spawn
-                    fn []
-                        def _
-                            with_scope
-                                fn [inner]
-                                    def _
-                                        inner.spawn
-                                            fn []
-                                                with_finally (fn [] (do (def _ (log.send "inner-child-cleaned")) Nil))
-                                                    fn []
-                                                        sleep 5000
-                                                        Ok Nil
-                                    sleep 5000
-                                    Ok Nil
-                        Ok Nil
-            def _
-                outer.spawn
-                    fn []
-                        sleep 20
-                        Error "outer-boom"
+            outer.spawn
+                fn []
+                    with_scope
+                        fn [inner]
+                            inner.spawn
+                                fn []
+                                    with_finally (fn [] (do (log.send "inner-child-cleaned") Nil))
+                                        fn []
+                                            sleep 5000
+                                            Ok Nil
+                            sleep 5000
+                            Ok Nil
+                    Ok Nil
+            outer.spawn
+                fn []
+                    sleep 20
+                    Error "outer-boom"
             sleep 5000
             Ok Nil
 log.close
@@ -293,13 +281,12 @@ def cleanups ((Chan Str) 2)
 def timed_res
     with_scope_timeout 30
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        with_finally (fn [] (do (def _ (cleanups.send "timeout-cleaned")) Nil))
-                            fn []
-                                sleep 5000
-                                Ok 1
+            s.spawn
+                fn []
+                    with_finally (fn [] (do (cleanups.send "timeout-cleaned") Nil))
+                        fn []
+                            sleep 5000
+                            Ok 1
             sleep 5000
             Ok 1
 cleanups.close
@@ -307,11 +294,10 @@ cleanups.close
 def err_res
     with_scope_timeout 500
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        sleep 10
-                        Error "db-down"
+            s.spawn
+                fn []
+                    sleep 10
+                    Error "db-down"
             sleep 5000
             Ok 1
 
@@ -327,11 +313,10 @@ def err_res
 		code := `
 with_scope_timeout 30
     fn [s]
-        def _
-            s.spawn
-                fn []
-                    sleep 5000
-                    Ok Nil
+        s.spawn
+            fn []
+                sleep 5000
+                Ok Nil
         Ok "early"
 `
 		start := time.Now()
@@ -373,8 +358,8 @@ with_scope
         def prod
             s.spawn
                 fn []
-                    def _ (ch.send 10)
-                    def _ (ch.send 20)
+                    ch.send 10
+                    ch.send 20
                     ch.close
                     Ok Nil
         def cons
@@ -389,13 +374,12 @@ with_scope
                 fn []
                     def res (blocked.send 99)
                     Ok res
-        def _
-            s.spawn
-                fn []
-                    sleep 15
-                    blocked.close
-                    Ok Nil
-        def _ (prod.await)
+        s.spawn
+            fn []
+                sleep 15
+                blocked.close
+                Ok Nil
+        prod.await
         Ok [(cons.await) (sender_on_closed.await)]
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -415,7 +399,7 @@ defn produce [out cur limit]
     if (cur.> limit)
         Ok Nil
         do
-            def _ (out.send cur)
+            out.send cur
             produce out (cur.+ 1) limit
 
 anno double_stage [(Chan Int) (Chan Int)] (Result Nil Str)
@@ -424,7 +408,7 @@ defn double_stage [in out]
         None
             Ok Nil
         (Some x)
-            def _ (out.send (x.+ x))
+            out.send (x.+ x)
             double_stage in out
 
 anno sum_stage [(Chan Int) Int] (Result Int Str)
@@ -440,14 +424,12 @@ def c2 (make_pipe)
 
 with_scope
     fn [s]
-        def _
-            s.spawn
-                fn []
-                    with_finally (fn [] (c1.close)) (fn [] (produce c1 1 100))
-        def _
-            s.spawn
-                fn []
-                    with_finally (fn [] (c2.close)) (fn [] (double_stage c1 c2))
+        s.spawn
+            fn []
+                with_finally (fn [] (c1.close)) (fn [] (produce c1 1 100))
+        s.spawn
+            fn []
+                with_finally (fn [] (c2.close)) (fn [] (double_stage c1 c2))
         def total (s.spawn (fn [] (sum_stage c2 0)))
         Ok (total.await)
 `
@@ -480,18 +462,17 @@ defn drain [ch count]
 def ch ((Chan Int) 8)
 with_scope
     fn [s]
-        def _ (s.spawn (fn [] (spam ch 200)))
-        def _ (s.spawn (fn [] (spam ch 200)))
-        def _ (s.spawn (fn [] (spam ch 200)))
+        s.spawn (fn [] (spam ch 200))
+        s.spawn (fn [] (spam ch 200))
+        s.spawn (fn [] (spam ch 200))
         def r1 (s.spawn (fn [] (drain ch 0)))
         def r2 (s.spawn (fn [] (drain ch 0)))
-        def _
-            s.spawn
-                fn []
-                    sleep 5
-                    ch.close
-                    ch.close
-                    Ok Nil
+        s.spawn
+            fn []
+                sleep 5
+                ch.close
+                ch.close
+                Ok Nil
         Ok (((r1.await).+ (r2.await)).>= 0)
 `
 		val, err := evalTestCode(t, env, nil, code)
@@ -505,7 +486,7 @@ func TestConcSelectAndSubprocessCancellation(t *testing.T) {
 		env := setupConcTestEnv(t)
 		code := `
 def rx ((Chan Str) 2)
-def _ (rx.send "queued")
+rx.send "queued"
 rx.close
 
 def r_drained
@@ -564,16 +545,14 @@ def cleanups ((Chan Str) 1)
 def res
     with_scope_timeout 25
         fn [s]
-            def _
-                s.spawn
-                    fn []
-                        with_finally (fn [] (do (def _ (cleanups.send "select-cancelled")) Nil))
-                            fn []
-                                def _
-                                    select_run
-                                        on_recv never (fn [_] 1)
-                                        on_after 5000 (fn [] 2)
-                                Ok Nil
+            s.spawn
+                fn []
+                    with_finally (fn [] (do (cleanups.send "select-cancelled") Nil))
+                        fn []
+                            select_run
+                                on_recv never (fn [_] 1)
+                                on_after 5000 (fn [] 2)
+                            Ok Nil
             Ok Nil
 cleanups.close
 [res (cleanups.recv)]

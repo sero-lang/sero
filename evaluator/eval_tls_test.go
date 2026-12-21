@@ -68,33 +68,33 @@ def cli_cfg (TlsClientConfig {:server_name "localhost" :ca_pem (Some test_cert_p
 def roundtrip
     scope
         try [ln (listen "127.0.0.1:0" srv_cfg)]
-            ensure (do (def _ (ln.close)) Nil)
+            ensure (do (ln.close) Nil)
                 def addr (ln.addr)
                 def srv1
                     spawn
                         try [c (ln.accept)]
-                            ensure (do (def _ (c.close)) Nil)
+                            ensure (do (c.close) Nil)
                                 try [msg (c.read 1024)
                                      _   (write_all c msg)]
                                     Ok Nil
                 try [c1 (tls/dial addr cli_cfg)]
-                    ensure (do (def _ (c1.close)) Nil)
+                    ensure (do (c1.close) Nil)
                         try [_  (write_all c1 ("hello-tls".to_bytes))
                              r1 (read_all c1 1024)]
-                            def _ (srv1.await)
+                            srv1.await
                             def srv2
                                 spawn
                                     try [c (ln.accept)]
-                                        ensure (do (def _ (c.close)) Nil)
+                                        ensure (do (c.close) Nil)
                                             try [msg (c.read 1024)
                                                  _   (write_all c msg)]
                                                 Ok Nil
                             try [raw (dial addr)
                                  c2  (wrap_client raw cli_cfg)]
-                                ensure (do (def _ (c2.close)) Nil)
+                                ensure (do (c2.close) Nil)
                                     try [_  (write_all c2 ("wrapped-tls".to_bytes))
                                          r2 (read_all c2 1024)]
-                                        def _ (srv2.await)
+                                        srv2.await
                                         Ok [(r1.to_utf8_lossy) (r2.to_utf8_lossy)]
 
 def invalid_ca

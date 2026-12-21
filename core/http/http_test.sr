@@ -56,9 +56,8 @@ describe "core/http"
                                 Response.new 302 ((Headers.empty).set "location" "/hello") EmptyBody
                             _
                                 Response.text 404 "not found"
-                    def _
-                        spawn
-                            (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
+                    spawn
+                        (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
 
                     def client (Client.default)
                     def no_redir_cfg ((ClientConfig.default) :follow_redirects false)
@@ -118,9 +117,8 @@ describe "core/http"
                                         Response.bytes 200 "application/json" ((stringify out).to_bytes)
                                     (Ok _)
                                         Response.text 400 "expected object"
-                    def _
-                        spawn
-                            (serve_listener ln (ServerConfig.new addr) json_handler).map_err (fn [e] (e.message))
+                    spawn
+                        (serve_listener ln (ServerConfig.new addr) json_handler).map_err (fn [e] (e.message))
                     def client (Client.default)
                     def payload (stringify (JsonObject (Map.from [["name" (JsonStr "sero")]])))
                     try [resp ((client.send (ClientRequest.post (format "http://{}/greet" addr) "application/json" (payload.to_bytes))).map_err (fn [e] (e.message)))

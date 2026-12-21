@@ -341,7 +341,7 @@ impl ClientResponse
     anno body_bytes [ClientResponse Int] (Result Bytes HttpError)
     defn body_bytes [resp max_bytes]
         def res ((read_all (resp :body) max_bytes).map_err __io_to_http_error)
-        def _ ((resp :body).close)
+        (resp :body).close
         res
 
     ;; Reads the entire response body up to max_bytes as valid UTF-8 and closes the body stream automatically.

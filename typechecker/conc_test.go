@@ -438,7 +438,7 @@ with_scope
 		gotErrOnly, err := checkConcCode(t, `
 with_scope
     fn [s]
-        def _ (s.spawn (fn [] (Error "boom")))
+        s.spawn (fn [] (Error "boom"))
         Ok Nil
 `)
 		require.NoError(t, err)
@@ -488,8 +488,8 @@ with_scope
 				code: `
 with_scope
     fn [s]
-        def _ (s.spawn (fn [] (Error "str_err")))
-        def _ (s.spawn (fn [] (Error 42)))
+        s.spawn (fn [] (Error "str_err"))
+        s.spawn (fn [] (Error 42))
         Ok Nil
 `,
 				wantErr: "expected Str, got Int",
@@ -503,8 +503,8 @@ defn start_worker [s]
 
 with_scope
     fn [s]
-        def _ (start_worker s)
-        def _ (s.spawn (fn [] (Error 42)))
+        start_worker s
+        s.spawn (fn [] (Error 42))
         Ok Nil
 `,
 				wantErr: "expected Str, got Int",
@@ -514,7 +514,7 @@ with_scope
 				code: `
 with_scope
     fn [s]
-        def _ (s.spawn (fn [] (Error "str_err")))
+        s.spawn (fn [] (Error "str_err"))
         Error 42
 `,
 				wantErr: "expected Str, got Int",
@@ -533,7 +533,7 @@ with_scope
 				code: `
 with_scope
     fn [s]
-        def _ (s.spawn (fn [] 42))
+        s.spawn (fn [] 42)
         Ok Nil
 `,
 				wantErr: "expected (Result",

@@ -239,15 +239,15 @@ def piped
 def ch ((Chan Int) 4)
 anno send_one [Int] Nil
 defn send_one [x]
-    def _ (ch.send x)
+    ch.send x
     Nil
 def each_res
     [10 20 30].each
         fn [x]
-            def _ (ch.send x)
+            ch.send x
             Nil
 def empty_each (Vec.each [] send_one)
-def _ (ch.close)
+ch.close
 def seen [(ch.recv) (ch.recv) (ch.recv) (ch.recv)]
 
 list mapped mapped_str mapped_bound mapped_some mapped_empty filtered filtered_empty sum sum_empty built last_opt piped each_res empty_each seen xs
@@ -268,11 +268,10 @@ def res
     scope {:timeout_ms 25}
         def t
             spawn
-                def _
-                    [1 2 3 4 5 6 7 8 9 10].map
-                        fn [x]
-                            sleep 20
-                            x
+                [1 2 3 4 5 6 7 8 9 10].map
+                    fn [x]
+                        sleep 20
+                        x
                 Ok 1
         Ok (t.await)
 

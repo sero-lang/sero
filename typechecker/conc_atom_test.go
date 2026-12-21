@@ -20,7 +20,7 @@ defn bump [a]
 def a (atom 10)
 def s (State {:counter a})
 def v1 (a.deref)
-def _ (a.reset 20)
+a.reset 20
 def v2 (bump (s :counter))
 [v1 v2]
 `)

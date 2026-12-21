@@ -14,20 +14,20 @@ import core/net [listen dial]
 def res
     scope
         try [ln (listen "127.0.0.1:0")]
-            ensure (do (def _ (ln.close)) Nil)
+            ensure (do (ln.close) Nil)
                 def addr (ln.addr)
                 def srv
                     spawn
                         try [c (ln.accept)]
-                            ensure (do (def _ (c.close)) Nil)
+                            ensure (do (c.close) Nil)
                                 try [msg (c.read 1024)
                                      _   (write_all c msg)]
                                     Ok Nil
                 try [c (dial addr)]
-                    ensure (do (def _ (c.close)) Nil)
+                    ensure (do (c.close) Nil)
                         try [_     (write_all c ("ping".to_bytes))
                              reply (read_all c 1024)]
-                            def _ (srv.await)
+                            srv.await
                             Ok (reply.to_utf8_lossy)
 
 res ; => (Ok "ping")
@@ -76,9 +76,8 @@ def res
             anno handler [Request] Response
             defn handler [req]
                 Response.text 200 (format "{} {}" (req :method) (req :path))
-            def _
-                spawn
-                    (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
+            spawn
+                (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
             def client (Client.default)
             try [resp ((client.send (ClientRequest.get (format "http://{}/hi" addr))).map_err (fn [e] (e.message)))
                  body ((resp.body_str 4096).map_err (fn [e] (e.message)))]

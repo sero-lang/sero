@@ -56,7 +56,7 @@ def res
             def base (format "https://{}" addr)
             def cfg
                 (((ServerConfig.new addr) :tls (Some srv_tls))
-                    :on_error (Some (fn [msg] (do (def _ (errs.swap (fn [xs] (xs.conj msg)))) Nil))))
+                    :on_error (Some (fn [msg] (do (errs.swap (fn [xs] (xs.conj msg))) Nil))))
             anno handler [Request] Response
             defn handler [req]
                 match (req :path)
@@ -65,9 +65,8 @@ def res
                         Response.text 200 "unreachable"
                     _
                         Response.text 200 "healthy"
-            def _
-                spawn
-                    (serve_listener ln cfg handler).map_err (fn [e] (e.message))
+            spawn
+                (serve_listener ln cfg handler).map_err (fn [e] (e.message))
 
             def cli_cfg ((ClientConfig.default) :tls (Some cli_tls))
             try [client ((Client.new cli_cfg).map_err (fn [e] (e.message)))

@@ -10,17 +10,17 @@ describe "core/net"
         def res
             scope
                 try [ln (listen "127.0.0.1:0")]
-                    ensure (do (def _ (ln.close)) Nil)
+                    ensure (do (ln.close) Nil)
                         def addr (ln.addr)
                         def server
                             spawn
                                 try [conn (ln.accept)]
-                                    ensure (do (def _ (conn.close)) Nil)
+                                    ensure (do (conn.close) Nil)
                                         try [chunk (conn.read 1024)
                                              _     (write_all conn chunk)]
                                             Ok (conn.remote_addr)
                         try [client (dial addr)]
-                            ensure (do (def _ (client.close)) Nil)
+                            ensure (do (client.close) Nil)
                                 try [_     (write_all client ("ping-tcp".to_bytes))
                                      reply (read_all client 1024)]
                                     def peer (server.await)
@@ -31,17 +31,17 @@ describe "core/net"
         def deadline_res
             scope
                 try [ln (listen "127.0.0.1:0")]
-                    ensure (do (def _ (ln.close)) Nil)
+                    ensure (do (ln.close) Nil)
                         def addr (ln.addr)
                         def server
                             spawn
                                 try [conn (ln.accept)]
-                                    ensure (do (def _ (conn.close)) Nil)
+                                    ensure (do (conn.close) Nil)
                                         try [_ (conn.set_read_deadline (Some ((now).add (Duration.millis 30))))]
                                             def r (conn.read 64)
                                             Ok r
                         try [client (dial addr)]
-                            ensure (do (def _ (client.close)) Nil)
+                            ensure (do (client.close) Nil)
                                 def got (server.await)
                                 Ok got
         def cancel_accept
@@ -49,7 +49,7 @@ describe "core/net"
                 (Error _)
                     false
                 (Ok ln)
-                    ensure (do (def _ (ln.close)) Nil)
+                    ensure (do (ln.close) Nil)
                         match (timeout 30 (fn [] (ln.accept)))
                             (Error conc/TimedOut)
                                 true
