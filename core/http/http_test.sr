@@ -8,11 +8,14 @@ import core/http [
 ]
 import core/io [BytesReader]
 import core/json
-import core/json [Json parse_bytes]
+import core/json [DecodeError decode_bytes]
 import core/net [listen]
 import core/testing [describe test all eq ok is_false]
 
-derive [json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
+    struct GreetReq {:name Str}
+
+derive [Eq ToStr json/ToJson json/FromJson]
     struct GreetResp {:greeting Str :status Int}
 
 describe "core/http"
@@ -92,6 +95,14 @@ describe "core/http"
         eq res (Ok [200 "hi:x=1?" ["one" "two"] 200 "POST:ping" 200 "streamed-payload" true 302 (Some "/hello")])
 
     test "end-to-end JSON API roundtrip over core/http + core/json"
+        anno decode_req [Bytes] (Result GreetReq DecodeError)
+        defn decode_req [bs]
+            decode_bytes bs
+
+        anno decode_resp [Bytes] (Result GreetResp DecodeError)
+        defn decode_resp [bs]
+            decode_bytes bs
+
         def res
             scope [s]
                 try [ln ((listen "127.0.0.1:0").map_err (fn [e] (e.message)))]
@@ -102,32 +113,20 @@ describe "core/http"
                             (Error e)
                                 Response.text 400 (e.message)
                             (Ok raw)
-                                match (parse_bytes raw)
-                                    (Error pe)
-                                        Response.text 400 (pe.message)
-                                    (Ok (Map m))
-                                        def name
-                                            match (m.get "name")
-                                                (Some (Str v))
-                                                    v
-                                                _
-                                                    "anon"
+                                match (decode_req raw)
+                                    (Error de)
+                                        Response.text 400 (de.message)
+                                    (Ok {:name name})
                                         def out (GreetResp {:greeting (format "hello, {}" name) :status 200})
                                         Response.bytes 200 "application/json" ((out.to_json).to_bytes)
-                                    (Ok _)
-                                        Response.text 400 "expected object"
                     spawn
                         (serve_listener ln (ServerConfig.new addr) json_handler).map_err (fn [e] (e.message))
                     def client (Client.default)
-                    def payload ((Map.from [["name" "sero"]]).to_json)
+                    def payload ((GreetReq {:name "sero"}).to_json)
                     try [resp ((client.send (ClientRequest.post (format "http://{}/greet" addr) "application/json" (payload.to_bytes))).map_err (fn [e] (e.message)))
                          body ((resp.body_bytes 4096).map_err (fn [e] (e.message)))
-                         parsed ((parse_bytes body).map_err (fn [e] (e.message)))]
+                         parsed ((decode_resp body).map_err (fn [e] (e.message)))]
                         s.cancel
                         Ok [(resp :status) ((resp :headers).get "content-type") parsed]
-        def expected_json
-            (Map Str Json).from [
-                ["greeting" "hello, sero"]
-                ["status" 200]
-            ]
-        eq res (Ok [200 (Some "application/json") expected_json])
+        def expected_resp (GreetResp {:greeting "hello, sero" :status 200})
+        eq res (Ok [200 (Some "application/json") expected_resp])
