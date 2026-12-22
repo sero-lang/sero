@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"runtime/pprof"
 	"strings"
 	"time"
 
@@ -88,10 +90,14 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 
 	var opts Options
+	var cpuProfile string
+	var memProfile string
 	fs.BoolVar(&opts.Verbose, "v", false, "verbose output: log every test case as it runs")
 	fs.StringVar(&opts.RunPattern, "run", "", "run only tests whose full name matches the regular expression")
+	fs.StringVar(&cpuProfile, "cpuprofile", "", "write CPU profile to file")
+	fs.StringVar(&memProfile, "memprofile", "", "write memory heap profile to file")
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: sero test [-v] [-run regexp] [paths...]")
+		fmt.Fprintln(stderr, "Usage: sero test [-v] [-run regexp] [-cpuprofile file] [-memprofile file] [paths...]")
 		fmt.Fprintln(stderr, "")
 		fmt.Fprintln(stderr, "Discover and run self-hosted sero test files (*_test.sr).")
 		fmt.Fprintln(stderr, "Paths accept directories (core), recursive patterns (./..., core/...), or files.")
@@ -114,6 +120,41 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		filter = compiled
+	}
+
+	if cpuProfile != "" {
+		f, err := os.Create(cpuProfile)
+		if err != nil {
+			fmt.Fprintf(stderr, "cannot create CPU profile %q: %v\n", cpuProfile, err)
+			return 1
+		}
+		if err := pprof.StartCPUProfile(f); err != nil {
+			_ = f.Close()
+			fmt.Fprintf(stderr, "cannot start CPU profile: %v\n", err)
+			return 1
+		}
+		defer func() {
+			pprof.StopCPUProfile()
+			if err := f.Close(); err != nil {
+				fmt.Fprintf(stderr, "error closing CPU profile %q: %v\n", cpuProfile, err)
+			}
+		}()
+	}
+	if memProfile != "" {
+		defer func() {
+			f, err := os.Create(memProfile)
+			if err != nil {
+				fmt.Fprintf(stderr, "cannot create memory profile %q: %v\n", memProfile, err)
+				return
+			}
+			runtime.GC()
+			if err := pprof.WriteHeapProfile(f); err != nil {
+				fmt.Fprintf(stderr, "cannot write memory profile %q: %v\n", memProfile, err)
+			}
+			if err := f.Close(); err != nil {
+				fmt.Fprintf(stderr, "error closing memory profile %q: %v\n", memProfile, err)
+			}
+		}()
 	}
 
 	cwd, err := os.Getwd()

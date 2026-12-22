@@ -89,7 +89,7 @@ res ; => (Ok [ 200 "GET /hi" ])
 
 | Export | Signature / Behavior |
 |---|---|
-| `Headers` | Case-insensitive multi-valued `(Map Str (Vec Str))` (`Eq`, `ToStr`, `Empty`) — `Headers.empty`, `Headers.from`, `.get`, `.get_all`, `.has?`, `.set`, `.add`, `.remove`, `.entries` |
+| `Headers` | Opaque immutable case-insensitive multi-valued HTTP headers (`Eq`, `ToStr`, `Empty`) — `Headers.empty`, `Headers.from`, `.get`, `.get_all`, `.has?`, `.set`, `.add`, `.remove`, `.entries` |
 | `Body` | `enum Body`: `EmptyBody`, `BytesBody Bytes`, `StreamBody Reader` |
 | `HttpError` | `enum HttpError`: `InvalidUrl`, `InvalidHeader`, `InvalidTls`, `RequestFailed`, `ServerFailed`, `BodyTooLarge`, `InvalidUtf8`, `Io` (+ `.message`) |
 | `Request` | `{:method :url :path :raw_query :headers :body :remote_addr}` + bounded `.body_bytes [Request Int]` and `.body_str [Request Int]` |

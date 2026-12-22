@@ -7,14 +7,20 @@ import (
 	"github.com/sero-lang/sero/ast"
 )
 
-func evalDef(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
+func evalDef(args []ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
 	pd, hasDoc := env.PopPendingDoc()
 	var doc string
 	if hasDoc {
 		doc = pd.Text
 	}
-	pattern := ast.Car(node)
-	value, err := evalRuntime(ast.Car(ast.Cdr(node)), env, nil, tc, false)
+	var pattern, valExpr ast.Node
+	if len(args) >= 1 {
+		pattern = args[0]
+	}
+	if len(args) >= 2 {
+		valExpr = args[1]
+	}
+	value, err := evalRuntime(valExpr, env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -24,19 +30,19 @@ func evalDef(node *ast.List, env *ast.Environment, module *ast.Module, tc *TaskC
 	return value, nil
 }
 
-func evalLet(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
-	if len(rest.Value) < 2 {
+func evalLet(first ast.Node, args []ast.Node, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
+	if len(args) < 2 {
 		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "let requires a binding vector and at least one body expression"}
 	}
-	bindVec, ok := rest.Value[0].(*ast.Vector)
+	bindVec, ok := args[0].(*ast.Vector)
 	if !ok {
-		return nil, &EvalError{Token: rest.Value[0].GetToken(), ErrorMsg: fmt.Sprintf("let requires a binding vector [...], got %T", rest.Value[0])}
+		return nil, &EvalError{Token: args[0].GetToken(), ErrorMsg: fmt.Sprintf("let requires a binding vector [...], got %T", args[0])}
 	}
 	if len(bindVec.Value)%2 != 0 {
 		return nil, &EvalError{Token: bindVec.GetToken(), ErrorMsg: "let binding vector requires an even number of forms (pattern/value pairs)"}
 	}
 
-	letEnv := ast.ExtendEnvironment(env)
+	letEnv := ast.ExtendEnvironmentWithCap(env, len(bindVec.Value)/2)
 	for i := 0; i < len(bindVec.Value); i += 2 {
 		pat := bindVec.Value[i]
 		val, err := evalRuntime(bindVec.Value[i+1], letEnv, nil, tc, false)
@@ -48,7 +54,10 @@ func evalLet(first ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx, 
 		}
 	}
 
-	body := rest.Value[1:]
+	body := args[1:]
+	if !exprSliceMutatesEnv(body) {
+		letEnv.Freeze()
+	}
 	last := len(body) - 1
 	var result ast.Node
 	for i, exp := range body {

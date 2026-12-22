@@ -26,6 +26,12 @@ describe "core/http"
                 .add "Set-Cookie" "a=1"
                 .add "set-cookie" "b=2"
         def h2 (h.remove "CONTENT-TYPE")
+        def h_from (Headers.from [["Z-Key" "1"] ["a-key" "2"] ["A-Key" "3"] ["M-Key" "4"] ["b-key" "5"] ["c-key" "6"]])
+        def h_same
+            -> (Headers.empty)
+                .set "content-type" "application/json"
+                .add "set-cookie" "a=1"
+                .add "set-cookie" "b=2"
         all
             ok ((Headers.empty).empty?)
             is_false (h.empty?)
@@ -34,6 +40,12 @@ describe "core/http"
             eq (h.get_all "SET-COOKIE") ["a=1" "b=2"]
             ok (h.has? "Set-Cookie")
             is_false (h2.has? "content-type")
+            ok (h.has? "content-type")
+            ok (h.= h_same)
+            is_false (h.= h2)
+            eq ((Headers.empty).to_str) "(Headers Map{})"
+            eq (h.entries) [["content-type" ["application/json"]] ["set-cookie" ["a=1" "b=2"]]]
+            eq (h_from.entries) [["a-key" ["2" "3"]] ["b-key" ["5"]] ["c-key" ["6"]] ["m-key" ["4"]] ["z-key" ["1"]]]
 
     test "serve_listener + pooled Client: GET, POST, multi-headers, StreamBody, BodyTooLarge, and graceful shutdown"
         def res

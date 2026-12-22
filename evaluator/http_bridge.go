@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"sync"
 	"time"
 
@@ -127,66 +126,6 @@ func (a *seroReadFnAdapter) Read(p []byte) (int, error) {
 		a.buf = append([]byte(nil), chunk.Value[n:]...)
 	}
 	return n, nil
-}
-
-func strPairVecType() *ast.VecType {
-	tok := &tokens.Token{Type: "builtin", Literal: "HeaderPairs"}
-	return &ast.VecType{
-		Token: tok,
-		ElementType: &ast.VecLiteralType{
-			Token:       tok,
-			ElementType: []ast.TypeAsserter{ast.AStrType, ast.AStrType},
-		},
-	}
-}
-
-func httpHeaderToPairsNode(h http.Header) *ast.Vector {
-	keys := make([]string, 0, len(h))
-	for k := range h {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
-	tok := &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET}
-	pairType := &ast.VecLiteralType{
-		Token:       tok,
-		ElementType: []ast.TypeAsserter{ast.AStrType, ast.AStrType},
-	}
-	var pairs []ast.Node
-	for _, k := range keys {
-		for _, v := range h[k] {
-			pairs = append(pairs, &ast.Vector{
-				Token: tok,
-				Value: []ast.Node{strNode(k), strNode(v)},
-				Type:  pairType,
-			})
-		}
-	}
-	return &ast.Vector{
-		Token: tok,
-		Value: pairs,
-		Type:  strPairVecType(),
-	}
-}
-
-func applyPairsToHTTPHeader(dst http.Header, pairsNode ast.Node) error {
-	vec, ok := pairsNode.(*ast.Vector)
-	if !ok {
-		return fmt.Errorf("expected header pairs Vec, got %s", ast.DescribeValueType(pairsNode))
-	}
-	for _, item := range vec.Value {
-		pair, ok := item.(*ast.Vector)
-		if !ok || len(pair.Value) != 2 {
-			return fmt.Errorf("malformed header pair")
-		}
-		k, ok1 := pair.Value[0].(*ast.String)
-		v, ok2 := pair.Value[1].(*ast.String)
-		if !ok1 || !ok2 {
-			return fmt.Errorf("header pair elements must be Str")
-		}
-		dst.Add(k.Value, v.Value)
-	}
-	return nil
 }
 
 func extractOptDuration(optNode ast.Node) (time.Duration, bool, error) {
@@ -374,7 +313,7 @@ func httpClientSendBuiltin(ctx context.Context, args []ast.Node, env *ast.Enviro
 	if err != nil {
 		return ast.ErrorValue(makeIoErrPair("invalid_url", err.Error())), nil
 	}
-	if err := applyPairsToHTTPHeader(req.Header, args[3]); err != nil {
+	if err := applyHeadersHandleToHTTPHeader(req.Header, args[3]); err != nil {
 		return ast.ErrorValue(makeIoErrPair("invalid_header", err.Error())), nil
 	}
 
@@ -387,14 +326,14 @@ func httpClientSendBuiltin(ctx context.Context, args []ast.Node, env *ast.Enviro
 	}
 
 	tok := &tokens.Token{Type: tokens.LBRACKET, Literal: tokens.LBRACKET}
-	hdrPairs := httpHeaderToPairsNode(resp.Header)
+	hdrHandle := newHTTPHeadersHandle(resp.Header)
 	bodyHandle := ast.NewHandleValue("HttpBody", &httpBodyHandle{rc: resp.Body})
 	resTuple := &ast.Vector{
 		Token: tok,
-		Value: []ast.Node{intNode(int64(resp.StatusCode)), hdrPairs, bodyHandle},
+		Value: []ast.Node{intNode(int64(resp.StatusCode)), hdrHandle, bodyHandle},
 		Type: &ast.VecLiteralType{
 			Token:       tok,
-			ElementType: []ast.TypeAsserter{ast.AIntType, strPairVecType(), ast.AHandleType},
+			ElementType: []ast.TypeAsserter{ast.AIntType, ast.AHandleType, ast.AHandleType},
 		},
 	}
 	return ast.OkValue(resTuple), nil

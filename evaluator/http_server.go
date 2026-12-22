@@ -21,8 +21,23 @@ func preloadCoreHTTP(modEnv *ast.Environment) error {
 	modEnv.Set("__Handle", ast.AHandleType)
 	tok := &tokens.Token{Type: "builtin", Literal: "http"}
 	errPair := ioErrPairType()
-	hdrPairs := strPairVecType()
+	strPairVec := &ast.VecType{
+		Token: tok,
+		ElementType: &ast.VecLiteralType{
+			Token:       tok,
+			ElementType: []ast.TypeAsserter{ast.AStrType, ast.AStrType},
+		},
+	}
+	strVec := &ast.VecType{Token: tok, ElementType: ast.AStrType}
+	headerEntriesVec := &ast.VecType{
+		Token: tok,
+		ElementType: &ast.VecLiteralType{
+			Token:       tok,
+			ElementType: []ast.TypeAsserter{ast.AStrType, strVec},
+		},
+	}
 	optInt := ast.OptionOf(ast.AIntType)
+	optStr := ast.OptionOf(ast.AStrType)
 	optBytes := ast.OptionOf(ast.ABytesType)
 
 	streamReadFn := &ast.FnType{
@@ -39,7 +54,7 @@ func preloadCoreHTTP(modEnv *ast.Environment) error {
 
 	respTuple := &ast.VecLiteralType{
 		Token:       tok,
-		ElementType: []ast.TypeAsserter{ast.AIntType, hdrPairs, ast.AStrType, ast.ABytesType, streamReadFn},
+		ElementType: []ast.TypeAsserter{ast.AIntType, ast.AHandleType, ast.AStrType, ast.ABytesType, streamReadFn},
 	}
 	handlerBridgeFn := &ast.FnType{
 		Token: tok,
@@ -48,7 +63,7 @@ func preloadCoreHTTP(modEnv *ast.Environment) error {
 			ast.AStrType,    // url
 			ast.AStrType,    // path
 			ast.AStrType,    // raw_query
-			hdrPairs,        // header pairs
+			ast.AHandleType, // headers handle
 			ast.AHandleType, // body handle
 			ast.AStrType,    // remote_addr
 		},
@@ -56,9 +71,22 @@ func preloadCoreHTTP(modEnv *ast.Environment) error {
 	}
 	clientRespTuple := &ast.VecLiteralType{
 		Token:       tok,
-		ElementType: []ast.TypeAsserter{ast.AIntType, hdrPairs, ast.AHandleType},
+		ElementType: []ast.TypeAsserter{ast.AIntType, ast.AHandleType, ast.AHandleType},
 	}
 
+	regEnv := func(name string, args []ast.TypeAsserter, ret ast.TypeAsserter, fn ast.BuiltInEnvFn) error {
+		t := &tokens.Token{Type: "builtin", Literal: name}
+		_, err := modEnv.Set(name, &ast.BuiltIn{
+			Token:     t,
+			EnvEvalFn: fn,
+			Type: &ast.FnType{
+				Token:      t,
+				Args:       args,
+				ReturnType: ret,
+			},
+		})
+		return err
+	}
 	regCtx := func(name string, args []ast.TypeAsserter, ret ast.TypeAsserter, fn ast.BuiltInCtxFn) error {
 		t := &tokens.Token{Type: "builtin", Literal: name}
 		_, err := modEnv.Set(name, &ast.BuiltIn{
@@ -70,6 +98,43 @@ func preloadCoreHTTP(modEnv *ast.Environment) error {
 				ReturnType: ret,
 			},
 		})
+		return err
+	}
+
+	if err := regEnv("__http_headers_empty", nil, ast.AHandleType, httpHeadersEmptyBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_from", []ast.TypeAsserter{strPairVec}, ast.AHandleType, httpHeadersFromBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_empty?", []ast.TypeAsserter{ast.AHandleType}, ast.ABoolType, httpHeadersIsEmptyBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_get", []ast.TypeAsserter{ast.AHandleType, ast.AStrType}, optStr, httpHeadersGetBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_get_all", []ast.TypeAsserter{ast.AHandleType, ast.AStrType}, strVec, httpHeadersGetAllBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_has?", []ast.TypeAsserter{ast.AHandleType, ast.AStrType}, ast.ABoolType, httpHeadersHasBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_set", []ast.TypeAsserter{ast.AHandleType, ast.AStrType, ast.AStrType}, ast.AHandleType, httpHeadersSetBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_add", []ast.TypeAsserter{ast.AHandleType, ast.AStrType, ast.AStrType}, ast.AHandleType, httpHeadersAddBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_remove", []ast.TypeAsserter{ast.AHandleType, ast.AStrType}, ast.AHandleType, httpHeadersRemoveBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_entries", []ast.TypeAsserter{ast.AHandleType}, headerEntriesVec, httpHeadersEntriesBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_eq", []ast.TypeAsserter{ast.AHandleType, ast.AHandleType}, ast.ABoolType, httpHeadersEqBuiltin); err != nil {
+		return err
+	}
+	if err := regEnv("__http_headers_to_str", []ast.TypeAsserter{ast.AHandleType}, ast.AStrType, httpHeadersToStrBuiltin); err != nil {
 		return err
 	}
 
@@ -85,7 +150,7 @@ func preloadCoreHTTP(modEnv *ast.Environment) error {
 	if err := regCtx("__http_client_new", []ast.TypeAsserter{optInt, ast.ABoolType, ast.ABoolType, ast.AStrType, optBytes, ast.ABoolType}, ast.ResultOf(ast.AHandleType, errPair), httpClientNewBuiltin); err != nil {
 		return err
 	}
-	if err := regCtx("__http_client_send", []ast.TypeAsserter{ast.AHandleType, ast.AStrType, ast.AStrType, hdrPairs, ast.AStrType, ast.ABytesType, streamReadFn}, ast.ResultOf(clientRespTuple, errPair), httpClientSendBuiltin); err != nil {
+	if err := regCtx("__http_client_send", []ast.TypeAsserter{ast.AHandleType, ast.AStrType, ast.AStrType, ast.AHandleType, ast.AStrType, ast.ABytesType, streamReadFn}, ast.ResultOf(clientRespTuple, errPair), httpClientSendBuiltin); err != nil {
 		return err
 	}
 	serveArgs := []ast.TypeAsserter{
@@ -210,13 +275,21 @@ func runHTTPServer(ctx context.Context, ln net.Listener, opts *httpServerOptions
 		}()
 
 		bodyHandle := ast.NewHandleValue("HttpBody", &httpBodyHandle{rc: r.Body})
-		rawURL := r.URL.String()
+		rawURL := r.URL.Path
+		if r.URL.RawQuery != "" || r.URL.Scheme != "" || r.URL.Host != "" || r.URL.Fragment != "" || r.URL.RawPath != "" {
+			rawURL = r.URL.String()
+		}
+		pathNode := strNode(r.URL.Path)
+		urlNode := pathNode
+		if rawURL != r.URL.Path {
+			urlNode = strNode(rawURL)
+		}
 		callArgs := []ast.Node{
 			strNode(r.Method),
-			strNode(rawURL),
-			strNode(r.URL.Path),
+			urlNode,
+			pathNode,
 			strNode(r.URL.RawQuery),
-			httpHeaderToPairsNode(r.Header),
+			newHTTPHeadersHandle(r.Header),
 			bodyHandle,
 			strNode(r.RemoteAddr),
 		}
@@ -245,7 +318,7 @@ func runHTTPServer(ctx context.Context, ln net.Listener, opts *httpServerOptions
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
-		if err := applyPairsToHTTPHeader(w.Header(), vec.Value[1]); err != nil {
+		if err := applyHeadersHandleToHTTPHeader(w.Header(), vec.Value[1]); err != nil {
 			reportHTTPHandlerError(opts, env, err.Error())
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return

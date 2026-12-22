@@ -77,12 +77,21 @@ func applyFn(fn *ast.Fn, evaledArgs []ast.Node, callTok *tokens.Token, env *ast.
 		if parentEnv == nil {
 			parentEnv = env
 		}
-		callEnv := ast.ExtendEnvironment(parentEnv)
-		if len(normArgs) > 0 || paramCount == 0 {
-			bindEvaluatedArgs(callEnv, normArgs, hasSpread, evaledArgs)
+		var callEnv *ast.Environment
+		if paramCount == 0 && fn.BodyImmutableEnv {
+			// Zero parameters and no frame-mutating forms in body: reuse parentEnv directly.
+			callEnv = parentEnv
 		} else {
-			if err := bindEvaluatedParamPatterns(callEnv, paramPats, hasSpread, evaledArgs); err != nil {
-				return nil, err
+			callEnv = ast.ExtendEnvironmentWithCap(parentEnv, paramCount)
+			if len(normArgs) > 0 || paramCount == 0 {
+				bindEvaluatedArgs(callEnv, normArgs, hasSpread, evaledArgs)
+			} else {
+				if err := bindEvaluatedParamPatterns(callEnv, paramPats, hasSpread, evaledArgs); err != nil {
+					return nil, err
+				}
+			}
+			if fn.BodyImmutableEnv {
+				callEnv.FreezeUnshared()
 			}
 		}
 
@@ -273,17 +282,17 @@ func applyCallable(callee ast.Node, evaledArgs []ast.Node, callTok *tokens.Token
 func bindEvaluatedArgs(callEnv *ast.Environment, normArgs []string, hasSpread bool, evaledArgs []ast.Node) {
 	if !hasSpread {
 		for i, name := range normArgs {
-			callEnv.Set(name, evaledArgs[i])
+			callEnv.SetUnshared(name, evaledArgs[i])
 		}
 		return
 	}
 	fixed := len(normArgs) - 1
 	for i := 0; i < fixed; i++ {
-		callEnv.Set(normArgs[i], evaledArgs[i])
+		callEnv.SetUnshared(normArgs[i], evaledArgs[i])
 	}
 	restSlice := make([]ast.Node, len(evaledArgs)-fixed)
 	copy(restSlice, evaledArgs[fixed:])
-	callEnv.Set(normArgs[fixed], &ast.List{
+	callEnv.SetUnshared(normArgs[fixed], &ast.List{
 		Token: tokens.Token{Type: tokens.LPAREN, Literal: tokens.LPAREN},
 		Value: restSlice,
 		Type:  ast.AListType,

@@ -165,17 +165,19 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 					ErrorMsg: fmt.Sprintf("impl %s.%s: %v", defName, nameSym.Value, err),
 				}
 			}
+			fnBody := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest)))
 			fnNode := &ast.Fn{
-				Token:     clauseList.GetToken(),
-				Name:      nameSym.Value,
-				Doc:       fnDoc,
-				Args:      argsNode,
-				Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
-				Env:       env,
-				Type:      callSig,
-				ParamPats: paramPats,
-				NormArgs:  normArgs,
-				HasSpread: hasSpread,
+				Token:            clauseList.GetToken(),
+				Name:             nameSym.Value,
+				Doc:              fnDoc,
+				Args:             argsNode,
+				Body:             fnBody,
+				Env:              env,
+				Type:             callSig,
+				ParamPats:        paramPats,
+				NormArgs:         normArgs,
+				HasSpread:        hasSpread,
+				BodyImmutableEnv: !exprMutatesEnv(fnBody),
 			}
 			staged = append(staged, &ast.TypeFn{
 				Token:        clauseList.GetToken(),
@@ -332,7 +334,7 @@ func evalResolvedRef(ref *ast.ResolvedRef, env *ast.Environment) (ast.Node, erro
 }
 
 // applyResolvedRef invokes a lowered call `(<ResolvedRef> args...)` directly in O(1).
-func applyResolvedRef(ref *ast.ResolvedRef, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
+func applyResolvedRef(ref *ast.ResolvedRef, params []ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
 	callTok := ref.GetToken()
 	switch ref.Kind {
 	case ast.ResolvedModuleMember:
@@ -347,7 +349,7 @@ func applyResolvedRef(ref *ast.ResolvedRef, params *ast.List, env *ast.Environme
 		if err != nil {
 			return nil, err
 		}
-		return applyBuiltIn(m.BuiltIn, evaledParams.Value, callTok, env, tc)
+		return applyBuiltIn(m.BuiltIn, evaledParams, callTok, env, tc)
 
 	case ast.ResolvedNominalFn:
 		evaledParams, err := evalParams(params, env, tc)
@@ -356,24 +358,24 @@ func applyResolvedRef(ref *ast.ResolvedRef, params *ast.List, env *ast.Environme
 		}
 		if ref.Host != nil {
 			if m, exists := ref.Host.GetMethods()[ref.Name]; exists && m.Fn != nil {
-				return callFnOrBounce(m.Fn, evaledParams.Value, callTok, env, tc, tail)
+				return callFnOrBounce(m.Fn, evaledParams, callTok, env, tc, tail)
 			}
 		}
-		if !ref.IsAssociated && len(evaledParams.Value) > 0 {
-			if nv, ok := evaledParams.Value[0].(*ast.NominalValue); ok && nv.Def != nil {
+		if !ref.IsAssociated && len(evaledParams) > 0 {
+			if nv, ok := evaledParams[0].(*ast.NominalValue); ok && nv.Def != nil {
 				if m, exists := nv.Def.Methods[ref.Name]; exists && m.Fn != nil {
-					return callFnOrBounce(m.Fn, evaledParams.Value, callTok, env, tc, tail)
+					return callFnOrBounce(m.Fn, evaledParams, callTok, env, tc, tail)
 				}
 			}
-			if ev, ok := evaledParams.Value[0].(*ast.EnumValue); ok && ev.Def != nil {
+			if ev, ok := evaledParams[0].(*ast.EnumValue); ok && ev.Def != nil {
 				if m, exists := ev.Def.Methods[ref.Name]; exists && m.Fn != nil {
-					return callFnOrBounce(m.Fn, evaledParams.Value, callTok, env, tc, tail)
+					return callFnOrBounce(m.Fn, evaledParams, callTok, env, tc, tail)
 				}
 			}
 		}
 		if host := resolveNominalHostForRef(ref, env); host != nil {
 			if m, exists := host.GetMethods()[ref.Name]; exists && m.Fn != nil {
-				return callFnOrBounce(m.Fn, evaledParams.Value, callTok, env, tc, tail)
+				return callFnOrBounce(m.Fn, evaledParams, callTok, env, tc, tail)
 			}
 		}
 		return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.OwnerName, ref.Name)}
@@ -387,7 +389,7 @@ func applyResolvedRef(ref *ast.ResolvedRef, params *ast.List, env *ast.Environme
 		if err != nil {
 			return nil, err
 		}
-		return invokeProtocolWithHint(pf, ref.ExactKey, ref.DispatchKey, evaledParams.Value, callTok, env, tc, tail)
+		return invokeProtocolWithHint(pf, ref.ExactKey, ref.DispatchKey, evaledParams, callTok, env, tc, tail)
 
 	default:
 		return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("invalid resolved reference %s", ref.String())}

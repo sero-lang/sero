@@ -295,29 +295,35 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 // matching clause body in a child environment wrapped in `(do ...)`.
 // Invariant: panics (rather than returning an error) if fewer than 2 arguments are
 // supplied or if no clause matches at runtime.
-func evalMatch(l *ast.List, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
-	if len(l.Value) < 2 {
+func evalMatch(args []ast.Node, env *ast.Environment, tc *TaskCtx, tail bool) (ast.Node, error) {
+	if len(args) < 2 {
 		panic("match requires at least 2 arguments")
 	}
 
-	toMatch, err := evalRuntime(ast.Car(l), env, nil, tc, false)
+	toMatch, err := evalRuntime(args[0], env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
 
-	clauses := ast.Cdr(l)
-	for _, clause := range clauses.Value {
+	for _, clause := range args[1:] {
 		clauseList, ok := clause.(*ast.List)
-		if !ok {
+		if !ok || len(clauseList.Value) == 0 {
 			continue
 		}
-		pattern := ast.Car(clauseList)
-		body := ast.Cdr(clauseList)
+		pattern := clauseList.Value[0]
+		body := clauseList.Value[1:]
 
 		if bindings, ok := matchPattern(toMatch, pattern, env); ok {
-			newEnv := ast.ExtendEnvironment(env)
+			immutable := !exprSliceMutatesEnv(body)
+			if len(bindings) == 0 && immutable {
+				return evalDo(body, env, nil, tc, tail)
+			}
+			newEnv := ast.ExtendEnvironmentWithCap(env, len(bindings))
 			for k, v := range bindings {
-				newEnv.Set(k, v)
+				newEnv.SetUnshared(k, v)
+			}
+			if immutable {
+				newEnv.FreezeUnshared()
 			}
 			return evalDo(body, newEnv, nil, tc, tail)
 		}

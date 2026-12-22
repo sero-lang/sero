@@ -13,13 +13,33 @@ import (
 	"github.com/sero-lang/sero/pkgmgr"
 )
 
-// RunCLI implements the `sero run [<file.sr>] [args...]` subcommand and returns the process exit code.
+func parseFlagValue(args []string, i int, flagName string) (val string, nextIdx int, ok bool, err error) {
+	arg := args[i]
+	single := "-" + flagName
+	double := "--" + flagName
+	if arg == single || arg == double {
+		if i+1 >= len(args) {
+			return "", i, true, fmt.Errorf("flag %s requires a value", arg)
+		}
+		return args[i+1], i + 2, true, nil
+	}
+	if strings.HasPrefix(arg, single+"=") {
+		return strings.TrimPrefix(arg, single+"="), i + 1, true, nil
+	}
+	if strings.HasPrefix(arg, double+"=") {
+		return strings.TrimPrefix(arg, double+"="), i + 1, true, nil
+	}
+	return "", i, false, nil
+}
+
+// RunCLI implements the `sero run [flags] [<file.sr>] [args...]` subcommand and returns the process exit code.
 // When no file is passed (or `sero run -- [args...]`), runs the `main` entrypoint declared in pkg.xdn.
 // Runner flag parsing stops at the first positional <file.sr> argument so all subsequent
 // arguments (including --help, -p, and --) are passed verbatim to the script via core/os.args.
 func RunCLI(args []string, stdout, stderr io.Writer) int {
 	var filePath string
 	var scriptArgs []string
+	var profCfg profileConfig
 
 	i := 0
 	for i < len(args) {
@@ -39,6 +59,36 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 				}
 			}
 			break
+		}
+		if val, next, matched, err := parseFlagValue(args, i, "cpuprofile"); matched {
+			if err != nil {
+				fmt.Fprintf(stderr, "%v\n\n", err)
+				printUsage(stderr)
+				return 2
+			}
+			profCfg.cpuProfile = val
+			i = next
+			continue
+		}
+		if val, next, matched, err := parseFlagValue(args, i, "memprofile"); matched {
+			if err != nil {
+				fmt.Fprintf(stderr, "%v\n\n", err)
+				printUsage(stderr)
+				return 2
+			}
+			profCfg.memProfile = val
+			i = next
+			continue
+		}
+		if val, next, matched, err := parseFlagValue(args, i, "pprof-addr"); matched {
+			if err != nil {
+				fmt.Fprintf(stderr, "%v\n\n", err)
+				printUsage(stderr)
+				return 2
+			}
+			profCfg.pprofAddr = val
+			i = next
+			continue
 		}
 		if strings.HasPrefix(arg, "-") {
 			fmt.Fprintf(stderr, "Unknown flag: %s\n\n", arg)
@@ -73,6 +123,13 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 		}
 		filePath = filepath.Join(pkgRoot, filepath.FromSlash(manifest.Main))
 	}
+
+	stopProf, err := startProfiling(profCfg, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "%v\n", err)
+		return 1
+	}
+	defer stopProf()
 
 	return RunFile(filePath, scriptArgs, stdout, stderr)
 }
@@ -144,7 +201,7 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 				}
 			}()
 
-			if _, err := evaluator.Eval(p.Program, env, nil); err != nil {
+			if _, err := evaluator.EvalScript(p.Program, env); err != nil {
 				writeLine(stderr, err.Error())
 				exitCode = 1
 				return
@@ -175,8 +232,14 @@ func writeLine(w io.Writer, msg string) {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
-	fmt.Fprintln(w, "  sero run <file.sr> [args...]  Execute a sero source file")
-	fmt.Fprintln(w, "  sero run [-- args...]         Execute the `main` entrypoint declared in pkg.xdn")
+	fmt.Fprintln(w, "  sero run <file.sr> [args...]         Execute a sero source file")
+	fmt.Fprintln(w, "  sero run [flags] <file.sr> [args...] Execute with profiling flags")
+	fmt.Fprintln(w, "  sero run [-- args...]                Execute the `main` entrypoint declared in pkg.xdn")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "Flags (must appear before <file.sr> or --):")
+	fmt.Fprintln(w, "  --cpuprofile <file>   Write CPU profile to file")
+	fmt.Fprintln(w, "  --memprofile <file>   Write memory heap profile to file")
+	fmt.Fprintln(w, "  --pprof-addr <addr>   Serve live net/http/pprof on addr (e.g. 127.0.0.1:6060)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "All arguments after <file.sr> (or --) are passed verbatim to the script via core/os.args.")
 }

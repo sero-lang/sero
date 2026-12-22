@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/sero-lang/sero/tokens"
 )
@@ -93,6 +94,8 @@ type PendingDoc struct {
 
 type Environment struct {
 	mu               sync.RWMutex
+	frozen           atomic.Bool
+	builtinsFrozen   atomic.Bool
 	store            map[string]Node
 	annotations      map[string]TypeAsserter
 	pendingDoc       *PendingDoc
@@ -105,6 +108,44 @@ type Environment struct {
 	outer            *Environment
 }
 
+// Freeze permanently marks this environment frame as read-only so concurrent
+// lookups skip RWMutex locking without cache-line contention.
+func (e *Environment) Freeze() {
+	if e == nil || e.frozen.Load() {
+		return
+	}
+	e.mu.Lock()
+	e.frozen.Store(true)
+	e.builtinsFrozen.Store(true)
+	e.mu.Unlock()
+}
+
+// FreezeUnshared marks a newly created, not-yet-shared environment frame as
+// permanently read-only without acquiring its mutex.
+func (e *Environment) FreezeUnshared() {
+	if e == nil {
+		return
+	}
+	e.frozen.Store(true)
+	e.builtinsFrozen.Store(true)
+}
+
+// FreezeBuiltins permanently marks this frame's builtinMethods table as read-only
+// without freezing store (safe for REPL root frames whose store remains mutable).
+func (e *Environment) FreezeBuiltins() {
+	if e == nil || e.builtinsFrozen.Load() {
+		return
+	}
+	e.mu.Lock()
+	e.builtinsFrozen.Store(true)
+	e.mu.Unlock()
+}
+
+// IsFrozen reports whether Freeze has been called on this frame.
+func (e *Environment) IsFrozen() bool {
+	return e != nil && e.frozen.Load()
+}
+
 // RegisterBuiltinMethods attaches built-in type functions (e.g. `Vec.count`) onto
 // this environment frame under typeTag without polluting the flat function namespace.
 func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]*TypeFn) {
@@ -113,6 +154,9 @@ func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.builtinsFrozen.Load() || e.frozen.Load() {
+		panic(fmt.Sprintf("cannot register builtin methods for %s on frozen environment frame", typeTag))
+	}
 	if e.builtinMethods == nil {
 		e.builtinMethods = make(map[string]map[string]*TypeFn)
 	}
@@ -137,6 +181,13 @@ func (e *Environment) GetBuiltinMethod(typeTag, name string) (*TypeFn, bool) {
 		return nil, false
 	}
 	if r := e.root; r != nil && !e.hasLocalBuiltins {
+		if r.builtinsFrozen.Load() || r.frozen.Load() {
+			if tbl, ok := r.builtinMethods[typeTag]; ok {
+				m, exists := tbl[name]
+				return m, exists
+			}
+			return nil, false
+		}
 		r.mu.RLock()
 		var m *TypeFn
 		var exists bool
@@ -147,6 +198,15 @@ func (e *Environment) GetBuiltinMethod(typeTag, name string) (*TypeFn, bool) {
 		return m, exists
 	}
 	for cur := e; cur != nil; {
+		if cur.builtinsFrozen.Load() || cur.frozen.Load() {
+			if tbl, ok := cur.builtinMethods[typeTag]; ok {
+				if m, exists := tbl[name]; exists {
+					return m, true
+				}
+			}
+			cur = cur.outer
+			continue
+		}
 		cur.mu.RLock()
 		var m *TypeFn
 		var exists bool
@@ -166,8 +226,10 @@ func (e *Environment) GetBuiltinMethod(typeTag, name string) (*TypeFn, bool) {
 // LocalBuiltinMethods returns a shallow snapshot of built-in type function tables registered
 // directly on this frame.
 func (e *Environment) LocalBuiltinMethods() map[string]map[string]*TypeFn {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
+	if !e.builtinsFrozen.Load() && !e.frozen.Load() {
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+	}
 	if len(e.builtinMethods) == 0 {
 		return nil
 	}
@@ -190,6 +252,9 @@ func (e *Environment) RegisterProtocol(p *Protocol) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.frozen.Load() {
+		panic("cannot register protocol on frozen environment frame")
+	}
 	for _, existing := range e.protocols {
 		if existing == p {
 			return
@@ -205,6 +270,9 @@ func (e *Environment) UnregisterProtocol(p *Protocol) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.frozen.Load() {
+		panic("cannot unregister protocol on frozen environment frame")
+	}
 	if len(e.protocols) == 0 {
 		return
 	}
@@ -225,6 +293,9 @@ func (e *Environment) HideProtocol(p *Protocol) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.frozen.Load() {
+		panic("cannot hide protocol on frozen environment frame")
+	}
 	if e.hiddenProtos == nil {
 		e.hiddenProtos = make(map[*Protocol]bool)
 	}
@@ -233,8 +304,10 @@ func (e *Environment) HideProtocol(p *Protocol) {
 
 // LocalHiddenProtocols returns a shallow snapshot of protocols suppressed on this frame.
 func (e *Environment) LocalHiddenProtocols() map[*Protocol]bool {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
+	if !e.frozen.Load() {
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+	}
 	if len(e.hiddenProtos) == 0 {
 		return nil
 	}
@@ -247,8 +320,10 @@ func (e *Environment) LocalHiddenProtocols() map[*Protocol]bool {
 
 // LocalProtocols returns a snapshot slice of protocols registered directly on this frame.
 func (e *Environment) LocalProtocols() []*Protocol {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
+	if !e.frozen.Load() {
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+	}
 	if len(e.protocols) == 0 {
 		return nil
 	}
@@ -278,7 +353,10 @@ func (e *Environment) AllProtocols() []*Protocol {
 		out = append(out, p)
 	}
 	for cur := e; cur != nil; {
-		cur.mu.RLock()
+		locked := !cur.frozen.Load()
+		if locked {
+			cur.mu.RLock()
+		}
 		for p := range cur.hiddenProtos {
 			hidden[p] = true
 		}
@@ -298,7 +376,9 @@ func (e *Environment) AllProtocols() []*Protocol {
 			}
 		}
 		next := cur.outer
-		cur.mu.RUnlock()
+		if locked {
+			cur.mu.RUnlock()
+		}
 		cur = next
 	}
 	return out
@@ -307,6 +387,13 @@ func (e *Environment) AllProtocols() []*Protocol {
 // Get looks up name walking outward from the current frame to the root Environment.
 func (e *Environment) Get(name string) (Node, bool) {
 	for cur := e; cur != nil; {
+		if cur.frozen.Load() {
+			if obj, ok := cur.store[name]; ok {
+				return obj, true
+			}
+			cur = cur.outer
+			continue
+		}
 		cur.mu.RLock()
 		obj, ok := cur.store[name]
 		next := cur.outer
@@ -320,6 +407,10 @@ func (e *Environment) Get(name string) (Node, bool) {
 }
 
 func (e *Environment) GetLocal(name string) (Node, bool) {
+	if e.frozen.Load() {
+		obj, ok := e.store[name]
+		return obj, ok
+	}
 	e.mu.RLock()
 	obj, ok := e.store[name]
 	e.mu.RUnlock()
@@ -332,6 +423,25 @@ func (e *Environment) GetLocal(name string) (Node, bool) {
 func (e *Environment) Set(name string, val Node) (Node, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.frozen.Load() {
+		return nil, fmt.Errorf("cannot modify frozen environment frame (binding '%s')", name)
+	}
+	if _, exists := e.store[name]; exists {
+		return nil, fmt.Errorf("redefinition of '%s'", name)
+	}
+	e.store[name] = val
+	return val, nil
+}
+
+// SetUnshared binds name to val on a newly created, not-yet-shared environment frame
+// without acquiring its mutex.
+func (e *Environment) SetUnshared(name string, val Node) (Node, error) {
+	if e.frozen.Load() {
+		return nil, fmt.Errorf("cannot modify frozen environment frame (binding '%s')", name)
+	}
+	if e.store == nil {
+		e.store = make(map[string]Node, 4)
+	}
 	if _, exists := e.store[name]; exists {
 		return nil, fmt.Errorf("redefinition of '%s'", name)
 	}
@@ -341,6 +451,10 @@ func (e *Environment) Set(name string, val Node) (Node, error) {
 
 func (e *Environment) Unset(name string) {
 	e.mu.Lock()
+	if e.frozen.Load() {
+		e.mu.Unlock()
+		panic(fmt.Sprintf("cannot unset '%s' on frozen environment frame", name))
+	}
 	delete(e.store, name)
 	delete(e.bindingDocs, name)
 	e.mu.Unlock()
@@ -466,6 +580,10 @@ func (e *Environment) Frames() []*Environment {
 	var rev []*Environment
 	for cur := e; cur != nil; {
 		rev = append(rev, cur)
+		if cur.frozen.Load() {
+			cur = cur.outer
+			continue
+		}
 		cur.mu.RLock()
 		next := cur.outer
 		cur.mu.RUnlock()
@@ -479,8 +597,10 @@ func (e *Environment) Frames() []*Environment {
 
 // LocalStore returns a shallow snapshot of the current frame's binding map.
 func (e *Environment) LocalStore() map[string]Node {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
+	if !e.frozen.Load() {
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+	}
 	out := make(map[string]Node, len(e.store))
 	for k, v := range e.store {
 		out[k] = v
@@ -490,8 +610,10 @@ func (e *Environment) LocalStore() map[string]Node {
 
 // LocalAnnos returns a shallow snapshot of the current frame's pending annotations map (may be nil).
 func (e *Environment) LocalAnnos() map[string]TypeAsserter {
-	e.mu.RLock()
-	defer e.mu.RUnlock()
+	if !e.frozen.Load() {
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+	}
 	if len(e.annotations) == 0 {
 		return nil
 	}
@@ -570,6 +692,11 @@ func NewEnvironment() *Environment {
 }
 
 func ExtendEnvironment(env *Environment) *Environment {
+	return ExtendEnvironmentWithCap(env, 0)
+}
+
+// ExtendEnvironmentWithCap creates a child Environment pre-sized for capHint bindings.
+func ExtendEnvironmentWithCap(env *Environment, capHint int) *Environment {
 	var root *Environment
 	var hasLocalBuiltins bool
 	if env != nil {
@@ -579,8 +706,14 @@ func ExtendEnvironment(env *Environment) *Environment {
 		}
 		hasLocalBuiltins = env.hasLocalBuiltins
 	}
+	var store map[string]Node
+	if capHint > 0 {
+		store = make(map[string]Node, capHint)
+	} else {
+		store = make(map[string]Node)
+	}
 	return &Environment{
-		store:            make(map[string]Node),
+		store:            store,
 		hasLocalBuiltins: hasLocalBuiltins,
 		root:             root,
 		outer:            env,

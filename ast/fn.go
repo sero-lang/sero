@@ -16,6 +16,11 @@ type Fn struct {
 	ParamPats []Node
 	NormArgs  []string
 	HasSpread bool
+	// BodyImmutableEnv is true when Body contains no forms that mutate its
+	// call environment frame (no local def/defn/import/struct/type/enum/alias/
+	// protocol/impl/defmacro/anno/doc/syntax-quote in unscoped paths), so applyFn
+	// can freeze callEnv immediately after binding arguments.
+	BodyImmutableEnv bool
 }
 
 // ResolveParams returns the function's parsed parameter metadata without mutating f,

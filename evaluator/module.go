@@ -280,6 +280,10 @@ func loadModuleUncached(target *resolvedModuleTarget, caller ModuleContext, prel
 		attachCoreConcExports(module)
 	}
 
+	// Module loading is finished: freeze modEnv so concurrent lookups across
+	// goroutines skip RWMutex locking completely.
+	modEnv.Freeze()
+
 	return module, nil
 }
 

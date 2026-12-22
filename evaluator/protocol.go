@@ -191,16 +191,18 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 					ErrorMsg: fmt.Sprintf("protocol %s.%s: %v", nameSym.Value, methodSym.Value, err),
 				}
 			}
+			defaultBody := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest)))
 			spec.DefaultFn = &ast.Fn{
-				Token:     clauseList.GetToken(),
-				Name:      methodSym.Value,
-				Doc:       spec.Doc,
-				Args:      argsNode,
-				Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
-				Env:       env,
-				ParamPats: paramPats,
-				NormArgs:  normArgs,
-				HasSpread: hasSpread,
+				Token:            clauseList.GetToken(),
+				Name:             methodSym.Value,
+				Doc:              spec.Doc,
+				Args:             argsNode,
+				Body:             defaultBody,
+				Env:              env,
+				ParamPats:        paramPats,
+				NormArgs:         normArgs,
+				HasSpread:        hasSpread,
+				BodyImmutableEnv: !exprMutatesEnv(defaultBody),
 			}
 
 		default:
@@ -427,17 +429,19 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			pendingFnDoc = ""
 			hasPendingFnDoc = false
 		}
+		fnBody := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest)))
 		fnNode := &ast.Fn{
-			Token:     clauseList.GetToken(),
-			Name:      methodSym.Value,
-			Doc:       fnDoc,
-			Args:      argsNode,
-			Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(fnRest))),
-			Env:       env,
-			Type:      sig,
-			ParamPats: paramPats,
-			NormArgs:  normArgs,
-			HasSpread: hasSpread,
+			Token:            clauseList.GetToken(),
+			Name:             methodSym.Value,
+			Doc:              fnDoc,
+			Args:             argsNode,
+			Body:             fnBody,
+			Env:              env,
+			Type:             sig,
+			ParamPats:        paramPats,
+			NormArgs:         normArgs,
+			HasSpread:        hasSpread,
+			BodyImmutableEnv: !exprMutatesEnv(fnBody),
 		}
 		pf := proto.Fns[methodSym.Value]
 		impl := pf.BuildProtocolImplForTargets(fnNode, sig, hdr.ArgTypes)

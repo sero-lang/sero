@@ -212,5 +212,9 @@ func EvalExpandedWithTaskCtx(node ast.Node, env *ast.Environment, module *ast.Mo
 
 // ApplyWithTaskCtx invokes fn with unevaluated params under tc.
 func ApplyWithTaskCtx(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
-	return applyForm(fn, params, env, module, false, tc, false)
+	var args []ast.Node
+	if params != nil {
+		args = params.Value
+	}
+	return applyForm(fn, args, env, module, false, tc, false)
 }

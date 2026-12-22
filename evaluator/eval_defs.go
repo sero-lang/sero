@@ -8,13 +8,13 @@ import (
 	"github.com/sero-lang/sero/typechecker"
 )
 
-func evalDoc(first ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, error) {
-	if len(rest.Value) != 1 {
+func evalDoc(first ast.Node, args []ast.Node, env *ast.Environment) (ast.Node, error) {
+	if len(args) != 1 {
 		return nil, &EvalError{Token: first.GetToken(), ErrorMsg: "doc requires exactly 1 string literal argument"}
 	}
-	strNode, ok := rest.Value[0].(*ast.String)
+	strNode, ok := args[0].(*ast.String)
 	if !ok {
-		return nil, &EvalError{Token: rest.Value[0].GetToken(), ErrorMsg: "doc argument must be a string literal"}
+		return nil, &EvalError{Token: args[0].GetToken(), ErrorMsg: "doc argument must be a string literal"}
 	}
 	env.SetPendingDoc(strNode.Value, first.GetToken())
 	return ast.NilValue(), nil
@@ -35,11 +35,11 @@ func evalAnno(node ast.Node, rest *ast.List, env *ast.Environment) (ast.Node, er
 	return fnType, nil
 }
 
-func evalUnwrap(node ast.Node, rest *ast.List, env *ast.Environment, tc *TaskCtx) (ast.Node, error) {
-	if len(rest.Value) != 1 {
+func evalUnwrap(node ast.Node, args []ast.Node, env *ast.Environment, tc *TaskCtx) (ast.Node, error) {
+	if len(args) != 1 {
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: "unwrap requires 1 argument"}
 	}
-	val, err := evalRuntime(rest.Value[0], env, nil, tc, false)
+	val, err := evalRuntime(args[0], env, nil, tc, false)
 	if err != nil {
 		return nil, err
 	}
@@ -63,16 +63,18 @@ func evalFn(form *ast.List, node ast.Node, l *ast.List, env *ast.Environment) (a
 	if ft, ok := form.GetType().(*ast.FnType); ok {
 		fnType = rebindRuntimeNominalTypes(ft, env)
 	}
+	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l))
 	return &ast.Fn{
-		Token:     node.GetToken(),
-		Name:      "",
-		Args:      argsNode,
-		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(l)),
-		Env:       env,
-		Type:      fnType,
-		ParamPats: paramPats,
-		NormArgs:  normArgs,
-		HasSpread: hasSpread,
+		Token:            node.GetToken(),
+		Name:             "",
+		Args:             argsNode,
+		Body:             body,
+		Env:              env,
+		Type:             fnType,
+		ParamPats:        paramPats,
+		NormArgs:         normArgs,
+		HasSpread:        hasSpread,
+		BodyImmutableEnv: !exprMutatesEnv(body),
 	}, nil
 }
 
@@ -100,17 +102,19 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 	if hasDoc {
 		doc = pd.Text
 	}
+	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l)))
 	fnDef := &ast.Fn{
-		Token:     node.GetToken(),
-		Name:      name,
-		Doc:       doc,
-		Args:      argsNode,
-		Body:      ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l))),
-		Env:       env,
-		Type:      typeAsserter,
-		ParamPats: paramPats,
-		NormArgs:  normArgs,
-		HasSpread: hasSpread,
+		Token:            node.GetToken(),
+		Name:             name,
+		Doc:              doc,
+		Args:             argsNode,
+		Body:             body,
+		Env:              env,
+		Type:             typeAsserter,
+		ParamPats:        paramPats,
+		NormArgs:         normArgs,
+		HasSpread:        hasSpread,
+		BodyImmutableEnv: !exprMutatesEnv(body),
 	}
 	if _, err := env.Set(name, fnDef); err != nil {
 		return nil, &EvalError{Token: node.GetToken(), ErrorMsg: err.Error()}

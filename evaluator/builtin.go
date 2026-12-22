@@ -106,5 +106,6 @@ func LoadBuiltins(env *ast.Environment) (*ast.Environment, error) {
 			ReturnType: ast.AIntType,
 		},
 	})
+	env.FreezeBuiltins()
 	return env, nil
 }

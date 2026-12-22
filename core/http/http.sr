@@ -64,95 +64,71 @@ defn __io_to_http_error [e]
         other
             Io other
 
-;; Case-insensitive multi-valued HTTP headers backed by an immutable (Map Str (Vec Str)).
+;; Case-insensitive multi-valued immutable HTTP headers.
 ;; Keys are normalized to lowercase (RFC 9110 / HTTP/2 convention).
-derive [Eq ToStr]
-    type Headers (Map Str (Vec Str))
+type Headers __Handle
 
 impl Empty Headers
     defn empty? [h]
-        (unwrap h).empty?
+        __http_headers_empty? (unwrap h)
 
-anno __headers_add_raw [(Map Str (Vec Str)) Str Str] (Map Str (Vec Str))
-defn __headers_add_raw [m name val]
-    def key (name.lower_case)
-    def cur ((m.get key).unwrap_or [])
-    m.assoc key (cur.conj val)
+impl Eq Headers
+    defn = [a b]
+        __http_headers_eq (unwrap a) (unwrap b)
 
-anno __headers_add_pairs [(Map Str (Vec Str)) (Vec [Str Str]) Int] (Map Str (Vec Str))
-defn __headers_add_pairs [m pairs i]
-    match (pairs.nth i)
-        None
-            m
-        (Some [k v])
-            __headers_add_pairs (__headers_add_raw m k v) pairs (i.+ 1)
+impl ToStr Headers
+    defn to_str [h]
+        __http_headers_to_str (unwrap h)
 
-anno __append_header_vals [Str (Vec Str) Int (Vec [Str Str])] (Vec [Str Str])
-defn __append_header_vals [k vals i acc]
-    match (vals.nth i)
-        None
-            acc
-        (Some v)
-            __append_header_vals k vals (i.+ 1) (acc.conj [k v])
-
-anno __headers_flatten [(Vec [Str (Vec Str)]) Int (Vec [Str Str])] (Vec [Str Str])
-defn __headers_flatten [entries i acc]
-    match (entries.nth i)
-        None
-            acc
-        (Some [k vals])
-            __headers_flatten entries (i.+ 1) (__append_header_vals k vals 0 acc)
+def __empty_headers (Headers (__http_headers_empty))
 
 impl Headers
-    ;; Returns an empty Headers map.
+    ;; Returns an empty Headers collection.
     anno empty [] Headers
     defn empty []
-        Headers ((Map Str (Vec Str)).empty)
+        __empty_headers
 
     ;; Builds Headers from a vector of [name value] pairs, preserving multiple values per header.
     anno from [(Vec [Str Str])] Headers
     defn from [pairs]
-        Headers (__headers_add_pairs ((Map Str (Vec Str)).empty) pairs 0)
+        Headers (__http_headers_from pairs)
 
     ;; Returns the first value for name (case-insensitive), or None if absent.
     anno get [Headers Str] (Option Str)
     defn get [h name]
-        ((unwrap h).get (name.lower_case)).and_then (fn [vs] (vs.first))
+        __http_headers_get (unwrap h) name
 
     ;; Returns all values for name (case-insensitive), or [] if absent.
     anno get_all [Headers Str] (Vec Str)
     defn get_all [h name]
-        ((unwrap h).get (name.lower_case)).unwrap_or []
+        __http_headers_get_all (unwrap h) name
 
     ;; Reports whether name is present (case-insensitive).
     anno has? [Headers Str] Bool
     defn has? [h name]
-        (unwrap h).has? (name.lower_case)
+        __http_headers_has? (unwrap h) name
 
     ;; Replaces all values for name (case-insensitive) with a single value.
     anno set [Headers Str Str] Headers
     defn set [h name val]
-        Headers ((unwrap h).assoc (name.lower_case) [val])
+        Headers (__http_headers_set (unwrap h) name val)
 
     ;; Appends val to any existing values for name (case-insensitive).
     anno add [Headers Str Str] Headers
     defn add [h name val]
-        Headers (__headers_add_raw (unwrap h) name val)
+        Headers (__http_headers_add (unwrap h) name val)
 
     ;; Removes all values for name (case-insensitive).
     anno remove [Headers Str] Headers
     defn remove [h name]
-        Headers ((unwrap h).dissoc (name.lower_case))
+        Headers (__http_headers_remove (unwrap h) name)
 
     ;; Returns all [name values] entries sorted lexicographically by lowercase header name.
     anno entries [Headers] (Vec [Str (Vec Str)])
     defn entries [h]
-        ((unwrap h).entries).sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2))
+        __http_headers_entries (unwrap h)
 
-    ;; Internal helper flattening Headers into ordered [name value] pairs for the Go HTTP bridge.
-    anno __to_pairs [Headers] (Vec [Str Str])
-    defn __to_pairs [h]
-        __headers_flatten (h.entries) 0 []
+def __text_plain_headers (__empty_headers.set "content-type" "text/plain; charset=utf-8")
 
 ;; Opaque handle to a streaming HTTP request or response body implementing Reader and Closer.
 type HttpBody __Handle
@@ -218,7 +194,7 @@ impl Response
     defn text [status text]
         Response {
             :status status
-            :headers ((Headers.empty).set "content-type" "text/plain; charset=utf-8")
+            :headers __text_plain_headers
             :body (BytesBody (text.to_bytes))
         }
 
@@ -227,7 +203,7 @@ impl Response
     defn bytes [status content_type data]
         Response {
             :status status
-            :headers ((Headers.empty).set "content-type" content_type)
+            :headers (__empty_headers.set "content-type" content_type)
             :body (BytesBody data)
         }
 
@@ -236,7 +212,7 @@ impl Response
     defn stream [status content_type reader]
         Response {
             :status status
-            :headers ((Headers.empty).set "content-type" content_type)
+            :headers (__empty_headers.set "content-type" content_type)
             :body (StreamBody reader)
         }
 
@@ -311,7 +287,7 @@ impl ClientRequest
     ;; Constructs a GET request with empty headers and body.
     anno get [Str] ClientRequest
     defn get [url]
-        ClientRequest {:method "GET" :url url :headers (Headers.empty) :body EmptyBody}
+        ClientRequest {:method "GET" :url url :headers __empty_headers :body EmptyBody}
 
     ;; Constructs a POST request with content-type and Bytes payload.
     anno post [Str Str Bytes] ClientRequest
@@ -319,7 +295,7 @@ impl ClientRequest
         ClientRequest {
             :method "POST"
             :url url
-            :headers ((Headers.empty).set "content-type" content_type)
+            :headers (__empty_headers.set "content-type" content_type)
             :body (BytesBody data)
         }
 

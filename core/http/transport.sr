@@ -5,42 +5,44 @@ import core/io [IoError Reader]
 import core/net [TcpListener]
 import core/time [Duration]
 
+def __empty_bytes ("".to_bytes)
+
 anno __opt_dur_ns [(Option Duration)] (Option Int)
 defn __opt_dur_ns [opt]
     opt.map (fn [d] (d.as_nanos))
 
 anno __empty_stream_reader [Int] (Result Bytes Str)
 defn __empty_stream_reader [_]
-    Ok ("".to_bytes)
+    Ok __empty_bytes
 
 anno __reader_adapter [Reader] (Fn [Int] (Result Bytes Str))
 defn __reader_adapter [r]
     fn [n]
         (r.read n).map_err IoError.message
 
-anno __adapt_handler [(Fn [Request] Response)] (Fn [Str Str Str Str (Vec [Str Str]) __Handle Str] [Int (Vec [Str Str]) Str Bytes (Fn [Int] (Result Bytes Str))])
+anno __adapt_handler [(Fn [Request] Response)] (Fn [Str Str Str Str __Handle __Handle Str] [Int __Handle Str Bytes (Fn [Int] (Result Bytes Str))])
 defn __adapt_handler [handler]
-    fn [method url path raw_query hdr_pairs body_handle remote_addr]
+    fn [method url path raw_query hdr_handle body_handle remote_addr]
         def req
             Request {
                 :method method
                 :url url
                 :path path
                 :raw_query raw_query
-                :headers (Headers.from hdr_pairs)
+                :headers (Headers hdr_handle)
                 :body (HttpBody body_handle)
                 :remote_addr remote_addr
             }
         def resp (handler req)
         def status (resp :status)
-        def pairs ((resp :headers).__to_pairs)
+        def resp_hdrs (unwrap (resp :headers))
         match (resp :body)
             EmptyBody
-                [status pairs "empty" ("".to_bytes) __empty_stream_reader]
+                [status resp_hdrs "empty" __empty_bytes __empty_stream_reader]
             (BytesBody bs)
-                [status pairs "bytes" bs __empty_stream_reader]
+                [status resp_hdrs "bytes" bs __empty_stream_reader]
             (StreamBody r)
-                [status pairs "stream" ("".to_bytes) (__reader_adapter r)]
+                [status resp_hdrs "stream" __empty_bytes (__reader_adapter r)]
 
 ;; Starts an HTTP (or HTTPS if cfg.:tls is Some) server bound to (cfg :addr).
 ;; Links each request context to its handler's TaskCtx, isolates panics/EvalErrors as HTTP 500,
@@ -118,21 +120,21 @@ impl Client
     ;; Sends req over the pooled client, honoring enclosing TaskCtx cancellation and client timeouts.
     anno send [Client ClientRequest] (Result ClientResponse HttpError)
     defn send [client req]
-        def pairs ((req :headers).__to_pairs)
+        def req_hdrs (unwrap (req :headers))
         def [kind data read_fn]
             match (req :body)
                 EmptyBody
-                    ["empty" ("".to_bytes) __empty_stream_reader]
+                    ["empty" __empty_bytes __empty_stream_reader]
                 (BytesBody bs)
                     ["bytes" bs __empty_stream_reader]
                 (StreamBody r)
-                    ["stream" ("".to_bytes) (__reader_adapter r)]
-        match (__http_client_send (unwrap client) (req :method) (req :url) pairs kind data read_fn)
+                    ["stream" __empty_bytes (__reader_adapter r)]
+        match (__http_client_send (unwrap client) (req :method) (req :url) req_hdrs kind data read_fn)
             (Error err_pair)
                 Error (__to_http_error err_pair)
-            (Ok [status resp_pairs body_handle])
+            (Ok [status resp_hdrs body_handle])
                 Ok (ClientResponse {
                     :status status
-                    :headers (Headers.from resp_pairs)
+                    :headers (Headers resp_hdrs)
                     :body (HttpBody body_handle)
                 })
