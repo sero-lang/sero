@@ -255,7 +255,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 | `core/net` | `listen`, `dial`, `TcpListener` (`.accept`/`.addr`/`Closer`), `TcpConn` (`Reader`/`Writer`/`Closer`, `.remote_addr`/`.local_addr`, `.set_*_deadline`) |
 | `core/tls` | `TlsClientConfig` (`default`), `TlsServerConfig`, `dial`, `wrap_client`, `listen`, `TlsListener`, `TlsConn` |
 | `core/http` | `Headers`, `Body` (`EmptyBody`/`BytesBody`/`StreamBody`), `HttpError`, `Request`, `Response` (`text`/`bytes`/`stream`), `ServerConfig`, `serve`, `serve_listener`, `Client` (`default`/`new`/`.send`), `ClientConfig`, `ClientRequest`, `ClientResponse` |
-| `core/json` | `JsonNull`/`Null`, untagged `alias Json`, `ToJson` (`.to_json`, `derive [json/ToJson]`), `ParseError`, `parse`, `parse_bytes`, `stringify`, `stringify_pretty` |
+| `core/json` | `JsonNull`/`Null`, untagged `alias Json`, `ToJson`/`FromJson` (`.to_json`, `Type.from_json`, `derive [json/ToJson json/FromJson]`), `ParseError`/`DecodeError`, `parse`/`parse_bytes`, `decode`/`decode_bytes`, `stringify`/`stringify_pretty` |
 | `core/cli` | `parse_args`, `args`, `flags`, `kwargs`, `Flags` (`.has?`, `.count`, `.all`), `Kwargs` (`.get`, `.get_all`, `.keys`, `.entries`) |
 | `core/cmd` | `$` (live stream), `$!` (capture `Result Output ExecError`), `command`, `run`, `exec`, `Command`, `Stdin`, `Output`, `ExecError` |
 | `core/testing` | `describe`, `test`, `all`, `label`, `eq`, `neq`, `ok`, `is_false`, `is_none`, `pass`, `fail`, `run`, `report` |

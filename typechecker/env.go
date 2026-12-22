@@ -77,6 +77,12 @@ type nominalMethodTable struct {
 	protoMethods map[string][]*ast.ProtocolFn
 }
 
+type dictBinding struct {
+	Constraint *ast.TypeConstraint
+	Proto      *ast.Protocol
+	VarName    string
+}
+
 type typeEnvState struct {
 	clonedProtos  map[*ast.Protocol]*ast.Protocol // nil in read-only FromEnvDirect views
 	cloneToOrig   map[*ast.Protocol]*ast.Protocol // reverse map: Phase-2 clone -> live runtime *ast.Protocol
@@ -90,6 +96,7 @@ type TypeEnv struct {
 	annotations    map[string]ast.TypeAsserter
 	pendingDoc     *ast.PendingDoc
 	constraints    []*ast.TypeConstraint
+	dictBindings   []dictBinding
 	protocols      []*ast.Protocol
 	hiddenProtos   map[*ast.Protocol]bool
 	builtinMethods map[string]map[string]*ast.TypeFn
@@ -686,6 +693,28 @@ func (e *TypeEnv) Constraints() []*ast.TypeConstraint {
 	var out []*ast.TypeConstraint
 	for cur := e; cur != nil; cur = cur.outer {
 		out = append(out, cur.constraints...)
+	}
+	return out
+}
+
+// BindDict records that varName (e.g. "$__dict_0") holds the runtime witness
+// dictionary for constraint cs (whose resolved protocol is proto) in this scope.
+func (e *TypeEnv) BindDict(cs *ast.TypeConstraint, proto *ast.Protocol, varName string) {
+	if e == nil || cs == nil || proto == nil || varName == "" {
+		return
+	}
+	e.dictBindings = append(e.dictBindings, dictBinding{
+		Constraint: cs,
+		Proto:      proto,
+		VarName:    varName,
+	})
+}
+
+// AllDictBindings returns all witness dictionary bindings visible from this scope outward.
+func (e *TypeEnv) AllDictBindings() []dictBinding {
+	var out []dictBinding
+	for cur := e; cur != nil; cur = cur.outer {
+		out = append(out, cur.dictBindings...)
 	}
 	return out
 }

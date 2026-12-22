@@ -46,6 +46,7 @@
 //	coherence.go         impl header parsing and overlap (coherence) checks
 //	protocol.go          protocol block checking, method anno parsing, and default protocol method checking
 //	impl.go              impl Protocol checking, default method inheritance/override, and rollback
+//	dict.go              Phase 2→3 witness dictionary lowering (associated protocol methods, DictExpr/DictMethodExpr/BoundArgsExpr synthesis)
 //	protocol_call.go     protocol method call resolution, cross-variant Eq/Ord, union dispatch expansion
 //	selector.go          dot selectors (value, Type.fn, parameterized (Type Args...).fn, associated fns), module members, partials, struct access
 //	builtin_methods.go   built-in type function tag resolution, receiver & associated method instantiation

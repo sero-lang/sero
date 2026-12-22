@@ -235,6 +235,8 @@ func applyCallable(callee ast.Node, evaledArgs []ast.Node, callTok *tokens.Token
 		return applyProtocolFn(c, evaledArgs, callTok, env, tc, false)
 	case *ast.PartialFn:
 		return applyPartialFn(c, evaledArgs, callTok, env, tc, false)
+	case *ast.BoundArgsFn:
+		return applyBoundArgsFn(c, evaledArgs, callTok, env, tc, false)
 	case *ast.EnumConstructor:
 		if len(evaledArgs) != len(c.Variant.Payloads) {
 			return nil, &EvalError{

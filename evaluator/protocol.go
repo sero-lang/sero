@@ -137,7 +137,7 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 		}
 		switch ast.Car(clauseList).TokenLiteral() {
 		case "anno":
-			spec, err := parseRuntimeProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet)
+			spec, err := parseRuntimeProtocolMethodAnno(clauseList, nameSym.Value, typeParamSet, placeholderEnv)
 			if err != nil {
 				return nil, err
 			}
@@ -226,7 +226,7 @@ func evalProtocol(first ast.Node, rest *ast.List, env *ast.Environment, module *
 	return proto, nil
 }
 
-func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet map[string]bool) (*ast.ProtocolMethodSpec, error) {
+func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet map[string]bool, placeholderEnv *ast.Environment) (*ast.ProtocolMethodSpec, error) {
 	sigParts := ast.Cdr(clause).Value
 	var rawWhere *ast.List
 	if len(sigParts) >= 3 {
@@ -287,18 +287,28 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 			ErrorMsg: fmt.Sprintf("protocol %s method %s: %v", protoName, methodSym.Value, err),
 		}
 	}
-	if len(dispatchIndices) == 0 || dispatchIndices[0] != 0 {
+	if len(dispatchIndices) == 0 {
+		if len(typeParamSet) != 1 {
+			return nil, &EvalError{
+				Token:    rawArgs.GetToken(),
+				ErrorMsg: fmt.Sprintf("protocol %s method %s: associated (receiver-less) protocol methods are only supported on 1-parameter protocols", protoName, methodSym.Value),
+			}
+		}
+	} else if dispatchIndices[0] != 0 {
 		return nil, &EvalError{
 			Token:    rawArgs.GetToken(),
 			ErrorMsg: fmt.Sprintf("protocol %s method %s must reference a protocol type parameter in its first argument (receiver) position", protoName, methodSym.Value),
 		}
 	}
 
+	templateSig, _ := typechecker.EvalGenericFnType(clause.GetToken(), methodSym, rawArgs, rawReturn, rawWhere, typechecker.FromEnvDirect(placeholderEnv), typeParamSet)
+
 	return &ast.ProtocolMethodSpec{
 		Name:            methodSym.Value,
 		RawArgs:         rawArgs,
 		RawReturn:       rawReturn,
 		RawWhere:        rawWhere,
+		TemplateSig:     templateSig,
 		DispatchIndices: dispatchIndices,
 		MinArity:        minArity,
 		IsVariadic:      isVariadic,
@@ -402,7 +412,8 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 
 		sig := hdr.CallSigs[methodSym.Value]
 		argsNode := fnRest.Value[1]
-		paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, sig)
+		dictCount := ast.CountDictConstraints(sig.Constraints)
+		paramPats, normArgs, hasSpread, err := ast.ParseLoweredParamPatterns(argsNode, sig, dictCount)
 		if err != nil {
 			return nil, &EvalError{
 				Token:    argsNode.GetToken(),
@@ -429,7 +440,8 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 			HasSpread: hasSpread,
 		}
 		pf := proto.Fns[methodSym.Value]
-		impl := pf.BuildProtocolImpl(fnNode, sig)
+		impl := pf.BuildProtocolImplForTargets(fnNode, sig, hdr.ArgTypes)
+		impl.DictConstraints = ast.FilterDictConstraints(hdr.ImplConstraints)
 		if pf.HasDispatchKey(impl.DispatchKey) {
 			return nil, &EvalError{
 				Token:    clauseList.GetToken(),
@@ -450,7 +462,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 		}
 		sig := hdr.CallSigs[spec.Name]
 		pf := proto.Fns[spec.Name]
-		impl := pf.BuildProtocolImpl(spec.DefaultFn, sig)
+		impl := pf.BuildProtocolImplForTargets(spec.DefaultFn, sig, hdr.ArgTypes)
 		impl.NativeFn = spec.DefaultNativeFn
 		if pf.HasDispatchKey(impl.DispatchKey) {
 			return nil, &EvalError{

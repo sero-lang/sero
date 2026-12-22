@@ -13,12 +13,13 @@ type ProtocolNativeFn func(pf *ProtocolFn, args []Node, env *Environment) (Node,
 
 // ProtocolImpl holds one concrete method implementation registered onto a ProtocolFn.
 type ProtocolImpl struct {
-	Fn            *Fn
-	NativeFn      ProtocolNativeFn
-	Sig           *FnType
-	DispatchTypes []TypeAsserter
-	DispatchKey   string
-	ExactKey      string
+	Fn              *Fn
+	NativeFn        ProtocolNativeFn
+	Sig             *FnType
+	DispatchTypes   []TypeAsserter
+	DispatchKey     string
+	ExactKey        string
+	DictConstraints []*TypeConstraint // leading witness dict constraints expected by Fn
 }
 
 // ProtocolFn is the callable runtime node bound for each method of a Protocol.
@@ -88,12 +89,25 @@ func (pf *ProtocolFn) GetType() TypeAsserter {
 
 // BuildProtocolImpl constructs a ProtocolImpl from a concrete signature and optional Fn.
 func (pf *ProtocolFn) BuildProtocolImpl(fn *Fn, sig *FnType) *ProtocolImpl {
-	dispatchTypes := make([]TypeAsserter, len(pf.Spec.DispatchIndices))
-	exactParts := make([]string, len(pf.Spec.DispatchIndices))
-	allExact := true
-	for i, argIdx := range pf.Spec.DispatchIndices {
-		dt := sig.Args[argIdx]
-		dispatchTypes[i] = dt
+	return pf.BuildProtocolImplForTargets(fn, sig, nil)
+}
+
+// BuildProtocolImplForTargets constructs a ProtocolImpl from a signature, optional Fn,
+// and impl head targetTypes (used as DispatchTypes for receiver-less associated methods).
+func (pf *ProtocolFn) BuildProtocolImplForTargets(fn *Fn, sig *FnType, targetTypes []TypeAsserter) *ProtocolImpl {
+	var dispatchTypes []TypeAsserter
+	if len(pf.Spec.DispatchIndices) == 0 && len(targetTypes) > 0 {
+		dispatchTypes = make([]TypeAsserter, len(targetTypes))
+		copy(dispatchTypes, targetTypes)
+	} else {
+		dispatchTypes = make([]TypeAsserter, len(pf.Spec.DispatchIndices))
+		for i, argIdx := range pf.Spec.DispatchIndices {
+			dispatchTypes[i] = sig.Args[argIdx]
+		}
+	}
+	exactParts := make([]string, len(dispatchTypes))
+	allExact := len(dispatchTypes) > 0
+	for i, dt := range dispatchTypes {
 		if tag, ok := ExactTagForType(dt); ok {
 			exactParts[i] = tag
 		} else {
@@ -235,14 +249,19 @@ func (pf *ProtocolFn) Dispatch(args []Node) (*ProtocolImpl, error) {
 }
 
 // ResolveStatic resolves the concrete ProtocolImpl statically from concrete dispatch
-// argument types using Option P1 (strict nominal).
+// argument types (or target impl head types for associated methods) using Option P1.
 func (pf *ProtocolFn) ResolveStatic(dispatchArgTypes []TypeAsserter) (*ProtocolImpl, error) {
-	if len(dispatchArgTypes) != len(pf.Spec.DispatchIndices) {
+	expectedLen := len(pf.Spec.DispatchIndices)
+	isAssoc := pf.Spec.IsAssociated()
+	if isAssoc {
+		expectedLen = len(pf.Protocol.TypeParams)
+	}
+	if len(dispatchArgTypes) != expectedLen {
 		return nil, fmt.Errorf("%s: internal dispatch arity mismatch", pf.Name)
 	}
 
 	// Fast path: O(1) ExactImpls lookup.
-	allExact := true
+	allExact := len(dispatchArgTypes) > 0
 	parts := make([]string, len(dispatchArgTypes))
 	for i, dt := range dispatchArgTypes {
 		tag, exact := ExactTagForType(dt)
@@ -262,12 +281,27 @@ func (pf *ProtocolFn) ResolveStatic(dispatchArgTypes []TypeAsserter) (*ProtocolI
 		}
 	}
 
+	// Exact structural dispatch key match (handles concrete Union targets like `impl FromJson Json`).
+	if impl, ok := pf.ByDispatchKey[TupleTypeKey(dispatchArgTypes)]; ok {
+		return impl, nil
+	}
+
 	// Fallback path: scan FallbackImpls with strictNominal=true.
 	var matches []*ProtocolImpl
 	for _, impl := range pf.FallbackImpls {
 		matched := true
 		for i, argType := range dispatchArgTypes {
-			if !MatchesDispatchPattern(argType, impl.DispatchTypes[i]) {
+			pat := impl.DispatchTypes[i]
+			if isAssoc {
+				if _, isUnion := pat.(*Union); isUnion {
+					if TypeKey(argType) != TypeKey(pat) {
+						matched = false
+						break
+					}
+					continue
+				}
+			}
+			if !MatchesDispatchPattern(argType, pat) {
 				matched = false
 				break
 			}

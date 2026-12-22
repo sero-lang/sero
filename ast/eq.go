@@ -220,6 +220,9 @@ func MergeBuiltinProtocolImpls(dst, src *Protocol) {
 				cpSig.Constraints = remapConstraints(impl.Sig.Constraints)
 				cpImpl.Sig = &cpSig
 			}
+			if len(impl.DictConstraints) > 0 {
+				cpImpl.DictConstraints = remapConstraints(impl.DictConstraints)
+			}
 			_ = dstPF.AddImpl(&cpImpl)
 		}
 	}

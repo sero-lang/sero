@@ -21,6 +21,17 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		if p.Value == "_" {
 			return map[string]ast.Node{}, true
 		}
+		switch p.Value {
+		case "Vec":
+			_, ok := value.(*ast.Vector)
+			return map[string]ast.Node{}, ok
+		case "List":
+			_, ok := value.(*ast.List)
+			return map[string]ast.Node{}, ok
+		case "Map":
+			_, ok := value.(*ast.Map)
+			return map[string]ast.Node{}, ok
+		}
 		if raw, isMod, err := resolveRuntimeModuleMember(p, env); isMod {
 			if err != nil {
 				return nil, false
@@ -98,8 +109,35 @@ func matchPattern(value ast.Node, pattern ast.Node, env *ast.Environment) (map[s
 		if isRuntimeQuotePatternHead(p.Value[0]) {
 			return matchQuotePattern(value, p)
 		}
-		if sym, ok := p.Value[0].(*ast.Symbol); ok && sym.Value == "list" {
-			return matchListPattern(value, p, env)
+		if sym, ok := p.Value[0].(*ast.Symbol); ok {
+			switch sym.Value {
+			case "list":
+				return matchListPattern(value, p, env)
+			case "Vec":
+				if _, isVec := value.(*ast.Vector); !isVec {
+					return nil, false
+				}
+				if len(p.Value) < 2 {
+					return map[string]ast.Node{}, true
+				}
+				return matchPattern(value, p.Value[1], env)
+			case "List":
+				if _, isList := value.(*ast.List); !isList {
+					return nil, false
+				}
+				if len(p.Value) < 2 {
+					return map[string]ast.Node{}, true
+				}
+				return matchPattern(value, p.Value[1], env)
+			case "Map":
+				if _, isMap := value.(*ast.Map); !isMap {
+					return nil, false
+				}
+				if len(p.Value) < 2 {
+					return map[string]ast.Node{}, true
+				}
+				return matchPattern(value, p.Value[1], env)
+			}
 		}
 		if def, variant, ok := resolveRuntimeEnumVariantPattern(p.Value[0], env); ok {
 			ev, isEV := value.(*ast.EnumValue)

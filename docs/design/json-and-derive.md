@@ -1,6 +1,6 @@
 # Sero JSON Redesign & Extensible `derive` (`alias Json`, `ToJson`, Go Shims, & Planned `FromJson`)
 
-**Status:** Phase 1 Implemented (2026-12-22); Phase 2 (`FromJson` via associated protocol methods & dictionary passing) planned next.
+**Status:** Implemented (Phase 1 & Phase 2 completed 2026-12-22).
 
 This document records the redesign of `core/json` — replacing the tagged `enum Json` (`JsonObject`, `JsonStr`, ...) with an untagged recursive `alias Json`, adding direct-to-`Str` `protocol ToJson`, introducing an open Rust-style `derive` dispatcher in `core/macros.sr`, backing `core/json` with native Go shims per [performance.md](performance.md), and laying out Phase 2 (`FromJson` via associated protocol methods and dictionary passing).
 
@@ -214,7 +214,7 @@ try [raw (json/parse body)]
    - [x] Migrated `core/json/json_test.sr`, `core/http/http_test.sr`, `evaluator/eval_json_test.go`, `docs/std/web.md`, `docs/cheatsheet.md`, `docs/lang/06-structs.md`, `readme.md`, and `llms.txt`.
    - [x] Verified full `lake check` (`gofmt`, `go vet`, `go test ./...`, `sero test`) and `go test . -run TestDocExamples`.
 
-### Phase 2 — Associated Protocol Methods, Dictionary Passing, & `FromJson` *(Dedicated Core Milestone)*
-- [ ] Relax `ast.FindDispatchIndices` / `typechecker/protocol.go` to allow associated (receiver-less) protocol methods (`len(dispatchIndices) == 0`, rejected on existential protocols) and resolve them on `Type.fn` / `(Type Args...).fn` in `typechecker/selector.go`.
-- [ ] Implement Phase 2→3 witness dictionary passing for `where (Proto a)` generic functions and blanket `impl`s (aligned with [performance.md](performance.md) Stage 2 `ir/`).
-- [ ] Add `DecodeError`, `protocol FromJson [a]` (`anno from_json [Json] (Result a DecodeError)`), built-in `core/json` impls (`JsonNull`, `Bool`, `Int`, `Float`, `Str`, `(Vec a)`, `(Option a)`, `(Map Str v)`, `Json`), `json/__derive_FromJson` (for nominal `struct` & `type`), and convenience `decode` / `decode_bytes` helpers.
+### Phase 2 — Associated Protocol Methods, Dictionary Passing, & `FromJson` *(Completed)*
+- [x] Relaxed `typechecker/protocol.go` & `evaluator/protocol.go` to allow associated (receiver-less) protocol methods on 1-parameter protocols (`len(dispatchIndices) == 0`, disallowed on existential protocols and value receivers), resolved via `Type.fn` / `(Type Args...).fn` / `a.fn` in `typechecker/selector.go` & `typechecker/dict.go`, and preserved defining-module types across qualified imports via `ProtocolMethodSpec.TemplateSig`.
+- [x] Implemented Phase 2→3 witness dictionary passing (`ast/dict.go`, `typechecker/dict.go`, `evaluator/dict.go`) for `where (Proto a)` generic functions, blanket `impl`s, super-constraints, and higher-order uses (`BoundArgsExpr`/`BoundArgsFn`, `DictExpr`, `DictMethodExpr`).
+- [x] Added `DecodeError` (`.message`, `.at_field`, `.at_index`), `protocol FromJson [a]` (`anno from_json [Json] (Result a DecodeError)`), built-in `core/json` impls (`JsonNull`, `Bool`, `Int`, `Float`, `Str`, `Json`, `(Vec a)`, `(Option a)`, `(Map Str v)`), `json/__derive_FromJson` (for nominal `struct` & `type`, with missing `(Option t)` defaulting to `None`), and convenience `decode` / `decode_bytes` helpers in `core/json/json_from.sr`.

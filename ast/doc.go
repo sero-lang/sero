@@ -49,6 +49,7 @@
 //	protocol_fn_type.go      ProtocolFnType, FindDispatchIndices
 //	type_fn_def.go           TypeFn (`impl Type` + `defn`, receiver or associated), PartialFn (`x.fn` partial values)
 //	resolved_ref.go          ResolvedRef, PartialExpr, RemapResolvedProtocols (Phase 2→3 lowered AST nodes)
+//	dict.go                  ProtocolDict, BoundArgsFn, DictExpr, DictMethodExpr, BoundArgsExpr (witness dictionary passing)
 //	eq.go                    built-in Eq protocol signatures and impl rules
 //	ord.go                   built-in Ord protocol signatures (`cmp` + defaulted `<`/`<=`/`>`/`>=`/`min`/`max`) and impl rules
 //	hash.go                  built-in Hash protocol signatures (`hash`) and impl rules

@@ -14,6 +14,7 @@ type ProtocolMethodSpec struct {
 	RawArgs           *Vector
 	RawReturn         Node
 	RawWhere          *List
+	TemplateSig       *FnType // pre-evaluated signature in defining module env (proto params as TypeVars)
 	DispatchIndices   []int
 	MinArity          int
 	IsVariadic        bool
@@ -26,6 +27,12 @@ type ProtocolMethodSpec struct {
 // that `impl` blocks inherit automatically if omitted.
 func (s *ProtocolMethodSpec) HasDefault() bool {
 	return s != nil && (s.DefaultFn != nil || s.DefaultNativeFn != nil)
+}
+
+// IsAssociated reports whether this protocol method takes no protocol type parameter
+// in its argument list and is therefore invoked via `Type.method` rather than `val.method`.
+func (s *ProtocolMethodSpec) IsAssociated() bool {
+	return s != nil && len(s.DispatchIndices) == 0
 }
 
 // ProtocolImplRule records one `impl` block's head types and optional `where`
@@ -121,6 +128,42 @@ func (p *Protocol) IsSingleDispatch() bool {
 		}
 	}
 	return true
+}
+
+// HasAssociatedMethod reports whether p declares at least one receiver-less
+// associated protocol method (`len(spec.DispatchIndices) == 0`).
+func (p *Protocol) HasAssociatedMethod() bool {
+	if p == nil {
+		return false
+	}
+	for _, spec := range p.MethodList {
+		if spec.IsAssociated() {
+			return true
+		}
+	}
+	return false
+}
+
+// NeedsDict reports whether constraints on p require Phase 2→3 witness dictionary
+// passing (true when p or any transitive super-protocol declares an associated method).
+func (p *Protocol) NeedsDict() bool {
+	return p.needsDictRec(make(map[*Protocol]bool))
+}
+
+func (p *Protocol) needsDictRec(seen map[*Protocol]bool) bool {
+	if p == nil || seen[p] {
+		return false
+	}
+	seen[p] = true
+	if p.HasAssociatedMethod() {
+		return true
+	}
+	for _, sc := range p.SuperConstraints {
+		if sc != nil && sc.Protocol != nil && sc.Protocol.needsDictRec(seen) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsBuiltin reports whether p is a built-in prelude protocol (`Eq`, `ToStr`, `Ord`, `Hash`) with

@@ -1,0 +1,271 @@
+; Type-directed JSON decoding (DecodeError, protocol FromJson, __derive_FromJson, decode).
+
+import core [cond derive format]
+
+;; Error returned when decoding a Json value into a typed Sero value via FromJson.
+derive [Eq ToStr]
+    struct DecodeError {
+        ;; Dot/bracket JSON path where decoding failed (e.g. "", ".age", ".items[1].name").
+        :path Str
+        ;; Human-readable reason for the decode failure.
+        :message Str
+    }
+
+impl DecodeError
+    ;; Formats the decode error with its JSON path (when non-empty).
+    anno message [DecodeError] Str
+    defn message [err]
+        if ((err :path).= "")
+            format "JSON decode error: {}" (err :message)
+            format "JSON decode error at {}: {}" (err :path) (err :message)
+
+    ;; Prepends an object field segment (e.g. "user") to the error path.
+    anno at_field [DecodeError Str] DecodeError
+    defn at_field [err field]
+        def seg (".".concat field)
+        err :path (seg.concat (err :path))
+
+    ;; Prepends an array index segment (e.g. 2 -> "[2]") to the error path.
+    anno at_index [DecodeError Int] DecodeError
+    defn at_index [err idx]
+        def seg (format "[{}]" idx)
+        err :path (seg.concat (err :path))
+
+;; Associated protocol for type-directed decoding of RFC 8259 Json values into Sero types.
+protocol FromJson [a]
+    ;; Decodes a Json value into type `a`, returning a structured DecodeError on mismatch.
+    anno from_json [Json] (Result a DecodeError)
+
+impl FromJson JsonNull
+    defn from_json [j]
+        match j
+            Null
+                Ok Null
+            _
+                Error (DecodeError {:path "" :message "expected null"})
+
+impl FromJson Bool
+    defn from_json [j]
+        match j
+            (Bool b)
+                Ok b
+            _
+                Error (DecodeError {:path "" :message "expected Bool"})
+
+impl FromJson Int
+    defn from_json [j]
+        match j
+            (Int n)
+                Ok n
+            _
+                Error (DecodeError {:path "" :message "expected Int"})
+
+impl FromJson Float
+    defn from_json [j]
+        match j
+            (Float f)
+                Ok f
+            (Int n)
+                Ok (n.to_float)
+            _
+                Error (DecodeError {:path "" :message "expected Float"})
+
+impl FromJson Str
+    defn from_json [j]
+        match j
+            (Str s)
+                Ok s
+            _
+                Error (DecodeError {:path "" :message "expected Str"})
+
+impl FromJson Json
+    defn from_json [j]
+        Ok j
+
+impl FromJson (Vec a)
+    where (FromJson a)
+    defn from_json [j]
+        match j
+            (Vec xs)
+                anno loop [Int (Vec a)] (Result (Vec a) DecodeError)
+                defn loop [i acc]
+                    match (xs.nth i)
+                        None
+                            Ok acc
+                        (Some elem)
+                            match (a.from_json elem)
+                                (Ok v)
+                                    loop (i.+ 1) (acc.conj v)
+                                (Error e)
+                                    Error (e.at_index i)
+                loop 0 []
+            _
+                Error (DecodeError {:path "" :message "expected JSON array"})
+
+impl FromJson (Option a)
+    where (FromJson a)
+    defn from_json [j]
+        match j
+            Null
+                Ok None
+            _
+                (a.from_json j).map Some
+
+impl FromJson (Map Str v)
+    where (FromJson v)
+    defn from_json [j]
+        match j
+            (Map m)
+                def entries (m.entries)
+                anno loop [Int (Map Str v)] (Result (Map Str v) DecodeError)
+                defn loop [i acc]
+                    match (entries.nth i)
+                        None
+                            Ok acc
+                        (Some [k raw])
+                            match (v.from_json raw)
+                                (Ok val)
+                                    loop (i.+ 1) (acc.assoc k val)
+                                (Error e)
+                                    Error (e.at_field k)
+                loop 0 ((Map Str v).empty)
+            _
+                Error (DecodeError {:path "" :message "expected JSON object"})
+
+;; Parses UTF-8 JSON bytes and decodes them into the expected target type `a`.
+anno decode_bytes [Bytes] (Result a DecodeError)
+    where (FromJson a)
+defn decode_bytes [bs]
+    match (parse_bytes bs)
+        (Error pe)
+            Error (DecodeError {:path "" :message (pe.message)})
+        (Ok raw)
+            a.from_json raw
+
+;; Parses a JSON string and decodes it into the expected target type `a`.
+anno decode [Str] (Result a DecodeError)
+    where (FromJson a)
+defn decode [s]
+    decode_bytes (s.to_bytes)
+
+;; Companion derive macro invoked by `derive [json/FromJson]` (or `derive [FromJson]`).
+;; Supports concrete and parameterized nominal `struct` (missing `(Option t)` keys default to `None`;
+;; missing required keys return a path-annotated `DecodeError`) and nominal `type` (transparent
+;; delegation to the wrapped type). User `enum` types are rejected so callers define explicit wire formats.
+defmacro __derive_FromJson [proto_sym def_form]
+    anno map_constraints [Expr (List Expr)] (List Expr)
+    defn map_constraints [proto params]
+        match params
+            (list)
+                '()
+            (list p ..rest)
+                (map_constraints proto rest).conj `(~proto ~p)
+
+    anno sibling_sym [Expr Str] Expr
+    defn sibling_sym [base_sym target_name]
+        match base_sym
+            (Symbol sym)
+                let [raw (sym.name)
+                       parts (raw.split "/")
+                       n (parts.count)]
+                    if (n.= 1)
+                        Symbol target_name
+                        let [mod_prefix ("/".join (parts.take (n.- 1)))]
+                            Symbol ("".join [mod_prefix "/" target_name])
+            _
+                Symbol target_name
+
+    anno parse_def_form [Expr] [Expr Expr (Vec Expr) (List Expr)]
+    defn parse_def_form [form]
+        match form
+            (list k n (Vec params) ..rest)
+                [k n params rest]
+            (list k n ..rest)
+                [k n [] rest]
+            (list k)
+                [k 'Invalid [] '()]
+            _
+                ['invalid 'Invalid [] '()]
+
+    anno is_option_type? [Expr] Bool
+    defn is_option_type? [t]
+        match t
+            (list 'Option _)
+                true
+            (list 'core/Option _)
+                true
+            _
+                false
+
+    def [kind name type_params body_forms] (parse_def_form def_form)
+    def param_list (type_params.to_list)
+    def target
+        if ((type_params.count).= 0)
+            name
+            param_list.conj name
+    def decode_err_sym (sibling_sym proto_sym "DecodeError")
+
+    anno build_field_chain [Expr (List [Keyword Expr]) (List [Keyword Expr])] Expr
+    defn build_field_chain [map_sym remaining acc_pairs]
+        match remaining
+            (list)
+                let [struct_lit (Struct acc_pairs)]
+                    `(Ok (~name ~struct_lit))
+            (list [kw ftype] ..rest)
+                let [fname (kw.name)
+                       raw_sym (gensym "raw")
+                       val_sym (gensym "val")
+                       err_sym (gensym "err")
+                       e_sym (gensym "e")
+                       cont (build_field_chain map_sym rest (acc_pairs.conj [kw val_sym]))
+                       decode_expr
+                           (if (is_option_type? ftype)
+                               `(match ((. ~map_sym get) ~fname)
+                                    (None (Ok None))
+                                    ((Some ~raw_sym) ((. ((. ~ftype from_json) ~raw_sym) map_err) (fn [~e_sym] ((. ~e_sym at_field) ~fname)))))
+                               `(match ((. ~map_sym get) ~fname)
+                                    (None (Error (~decode_err_sym {:path ~(".".concat fname) :message "missing required field"})))
+                                    ((Some ~raw_sym) ((. ((. ~ftype from_json) ~raw_sym) map_err) (fn [~e_sym] ((. ~e_sym at_field) ~fname))))))]
+                    `(match ~decode_expr
+                         ((Error ~err_sym) (Error ~err_sym))
+                         ((Ok ~val_sym) ~cont))
+
+    anno build_impl_form [Expr Expr] Expr
+    defn build_impl_form [j body]
+        def fn_form `(defn from_json [~j] ~body)
+        if ((type_params.count).= 0)
+            `(impl ~proto_sym ~target ~fn_form)
+            let [where_form ((map_constraints proto_sym param_list).conj 'where)]
+                `(impl ~proto_sym ~target ~where_form ~fn_form)
+
+    cond
+        (kind.= 'struct)
+            let [j (gensym "j")
+                   m (gensym "m")]
+                match (body_forms.first)
+                    (Some (Struct fields_ast))
+                        let [entries (fields_ast.entries)
+                               ok_body (if ((entries.count).= 0)
+                                           `(Ok (~name {}))
+                                           (build_field_chain m entries '()))]
+                            build_impl_form j
+                                `(match ~j
+                                     ((Map ~m) ~ok_body)
+                                     (_ (Error (~decode_err_sym {:path "" :message "expected JSON object"}))))
+                    _
+                        build_impl_form j
+                            `(match ~j
+                                 ((Map _) (Ok (~name {})))
+                                 (_ (Error (~decode_err_sym {:path "" :message "expected JSON object"}))))
+        (kind.= 'type)
+            let [j (gensym "j")
+                   v (gensym "v")]
+                match (body_forms.first)
+                    (Some inner_type)
+                        build_impl_form j `((. ((. ~inner_type from_json) ~j) map) (fn [~v] (~name ~v)))
+                    _
+                        __json_macro_error "derive [FromJson]: nominal type definition missing wrapped type"
+        (kind.= 'enum)
+            __json_macro_error ("".join ["derive [FromJson]: cannot auto-derive FromJson for enum " (name.to_str) "; write an explicit `impl json/FromJson` to define its JSON wire format"])
+        else
+            __json_macro_error "derive [FromJson]: expected nominal struct or type definition"

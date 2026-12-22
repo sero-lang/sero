@@ -322,7 +322,8 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 	}
 
 	// Validate all type references, method-local lowercase type vars, and optional where clauses eagerly.
-	if _, err := EvalGenericFnType(clause.GetToken(), methodSym, rawArgs, rawReturn, rawWhere, placeholderEnv, typeParamSet); err != nil {
+	templateSig, err := EvalGenericFnType(clause.GetToken(), methodSym, rawArgs, rawReturn, rawWhere, placeholderEnv, typeParamSet)
+	if err != nil {
 		return nil, err
 	}
 
@@ -330,7 +331,11 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 	if err != nil {
 		return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s: %v", protoName, methodSym.Value, err)
 	}
-	if len(dispatchIndices) == 0 || dispatchIndices[0] != 0 {
+	if len(dispatchIndices) == 0 {
+		if len(typeParamSet) != 1 {
+			return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s: associated (receiver-less) protocol methods are only supported on 1-parameter protocols", protoName, methodSym.Value)
+		}
+	} else if dispatchIndices[0] != 0 {
 		return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s must reference a protocol type parameter in its first argument (receiver) position", protoName, methodSym.Value)
 	}
 
@@ -339,6 +344,7 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 		RawArgs:         rawArgs,
 		RawReturn:       rawReturn,
 		RawWhere:        rawWhere,
+		TemplateSig:     templateSig,
 		DispatchIndices: dispatchIndices,
 		MinArity:        minArity,
 		IsVariadic:      isVariadic,

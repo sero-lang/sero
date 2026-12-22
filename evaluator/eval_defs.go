@@ -88,7 +88,11 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 	}
 	fnType, _ := typeAsserter.(*ast.FnType)
 	argsNode := ast.Car(ast.Cdr(l))
-	paramPats, normArgs, hasSpread, err := ast.ParseParamPatterns(argsNode, fnType)
+	dictCount := 0
+	if fnType != nil {
+		dictCount = ast.CountDictConstraints(fnType.Constraints)
+	}
+	paramPats, normArgs, hasSpread, err := ast.ParseLoweredParamPatterns(argsNode, fnType, dictCount)
 	if err != nil {
 		return nil, &EvalError{Token: argsNode.GetToken(), ErrorMsg: fmt.Sprintf("defn %s: %v", name, err)}
 	}

@@ -165,7 +165,8 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 			NormArgs:  normArgs,
 			HasSpread: hasSpread,
 		}
-		impl := pf.BuildProtocolImpl(fnNode, callSig)
+		impl := pf.BuildProtocolImplForTargets(fnNode, callSig, hdr.ArgTypes)
+		impl.DictConstraints = ast.FilterDictConstraints(hdr.ImplConstraints)
 		if len(impl.DispatchTypes) > 0 {
 			if host := methodHostOfType(impl.DispatchTypes[0]); host != nil {
 				if err := checkNominalMemberCollision(methodSym.GetToken(), host, methodSym.Value, env, false); err != nil {
@@ -184,7 +185,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 				proto.Name.Value, methodSym.Value, formatTypeNames(impl.DispatchTypes))
 		}
 		for _, existing := range pf.AllImpls {
-			if dispatchTuplesOverlap(impl.DispatchTypes, existing.DispatchTypes) {
+			if dispatchTuplesOverlapForSpec(impl.DispatchTypes, existing.DispatchTypes, spec.IsAssociated()) {
 				return nil, nil, typeErr(clauseTok, "overlapping implementation of protocol %s method %s for [%s] conflicts with existing implementation for [%s]",
 					proto.Name.Value, methodSym.Value, formatTypeNames(impl.DispatchTypes), formatTypeNames(existing.DispatchTypes))
 			}
@@ -224,7 +225,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		}
 		pf := proto.Fns[spec.Name]
 		callSig := hdr.CallSigs[spec.Name]
-		impl := pf.BuildProtocolImpl(spec.DefaultFn, callSig)
+		impl := pf.BuildProtocolImplForTargets(spec.DefaultFn, callSig, hdr.ArgTypes)
 		impl.NativeFn = spec.DefaultNativeFn
 		if len(impl.DispatchTypes) > 0 {
 			if host := methodHostOfType(impl.DispatchTypes[0]); host != nil {
@@ -244,7 +245,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 				proto.Name.Value, spec.Name, formatTypeNames(impl.DispatchTypes))
 		}
 		for _, existing := range pf.AllImpls {
-			if dispatchTuplesOverlap(impl.DispatchTypes, existing.DispatchTypes) {
+			if dispatchTuplesOverlapForSpec(impl.DispatchTypes, existing.DispatchTypes, spec.IsAssociated()) {
 				return nil, nil, typeErr(first.GetToken(), "overlapping implementation of protocol %s method %s for [%s] conflicts with existing implementation for [%s]",
 					proto.Name.Value, spec.Name, formatTypeNames(impl.DispatchTypes), formatTypeNames(existing.DispatchTypes))
 			}
@@ -298,8 +299,21 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		if pm.isDefault {
 			continue
 		}
-		bodyEnv := env.Extend()
-		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, env); err != nil {
+		parentEnv := env
+		if len(hdr.ImplTypeParams) > 0 || len(pm.bodySig.TypeParams) > 0 {
+			typeParamEnv := env.Extend()
+			for _, tp := range hdr.ImplTypeParams {
+				tv := &ast.TypeVar{Token: pm.tok, Name: tp}
+				typeParamEnv.SetReplace(tp, Binding{Kind: BindType, Type: tv, Def: tv})
+			}
+			for _, tp := range pm.bodySig.TypeParams {
+				tv := &ast.TypeVar{Token: pm.tok, Name: tp}
+				typeParamEnv.SetReplace(tp, Binding{Kind: BindType, Type: tv, Def: tv})
+			}
+			parentEnv = typeParamEnv
+		}
+		bodyEnv := parentEnv.Extend()
+		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, parentEnv); err != nil {
 			rollbackAll()
 			return nil, nil, err
 		}
@@ -309,6 +323,11 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		if len(pm.bodySig.Constraints) > 0 {
 			bodyEnv.AddConstraints(pm.bodySig.Constraints...)
 		}
+		allDictConstraints := append(
+			append([]*ast.TypeConstraint(nil), hdr.ImplConstraints...),
+			pm.bodySig.Constraints...,
+		)
+		dictCount := bindDictConstraintsInEnv(bodyEnv, allDictConstraints)
 		loweredBody, bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
 		if err != nil {
 			rollbackAll()
@@ -326,7 +345,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		loweredExprs := unwrapDoBody(loweredBody, pm.bodyExprs)
 		fnTail := make([]ast.Node, 2+len(loweredExprs))
 		fnTail[0] = pm.methodSym
-		fnTail[1] = pm.argsNode
+		fnTail[1] = prependDictParams(pm.argsNode, dictCount)
 		copy(fnTail[2:], loweredExprs)
 		loweredRest[pm.clauseIdx] = rebuildListWithHead(pm.clauseList, pm.clauseList.Value[0], fnTail)
 	}

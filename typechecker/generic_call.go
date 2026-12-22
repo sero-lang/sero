@@ -12,14 +12,19 @@ func (c *Checker) checkGenericCall(callTok *tokens.Token, fnName string, fnType 
 }
 
 func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, expectedRet ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, error) {
+	retType, _, err := c.checkGenericCallWithExpectedDicts(callTok, fnName, fnType, argNodes, argTypes, expectedRet, env)
+	return retType, err
+}
+
+func (c *Checker) checkGenericCallWithExpectedDicts(callTok *tokens.Token, fnName string, fnType *ast.FnType, argNodes []ast.Node, argTypes []ast.TypeAsserter, expectedRet ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, []ast.Node, error) {
 	minArity, isVariadic := ast.FnArity(fnType)
 	if isVariadic {
 		if len(argTypes) < minArity {
-			return nil, typeErr(callTok, "%s: expected at least %d arguments, got %d", fnName, minArity, len(argTypes))
+			return nil, nil, typeErr(callTok, "%s: expected at least %d arguments, got %d", fnName, minArity, len(argTypes))
 		}
 	} else {
 		if len(argTypes) != minArity {
-			return nil, typeErr(callTok, "%s: expected %d arguments, got %d", fnName, minArity, len(argTypes))
+			return nil, nil, typeErr(callTok, "%s: expected %d arguments, got %d", fnName, minArity, len(argTypes))
 		}
 	}
 
@@ -56,7 +61,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 		}
 		expected := paramForArg(i)
 		if err := c.unify(expected, argType, subst, freshVars, emptyContainerVars, env); err != nil {
-			return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
+			return nil, nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 		}
 	}
 
@@ -93,11 +98,11 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 		if argType == nil {
 			fnForm, ok := isAnonymousFnNode(argNodes[i])
 			if !ok {
-				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: internal error: expected anonymous fn", fnName, i+1)
+				return nil, nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: internal error: expected anonymous fn", fnName, i+1)
 			}
 			expFn := extractExpectedFnType(expected)
 			if expFn == nil {
-				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got anonymous fn", fnName, i+1, ast.TypeName(expected))
+				return nil, nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: expected %s, got anonymous fn", fnName, i+1, ast.TypeName(expected))
 			}
 			pushedAmbient := false
 			if hasWrappedFreshFnParam(expFn, freshVars) {
@@ -109,12 +114,12 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 				c.popAmbientUnify()
 			}
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			argNodes[i] = loweredFn
 			resolveSubstTransitive(subst)
 			if err := c.unify(paramForArg(i), inferredFn, subst, freshVars, emptyContainerVars, env); err != nil {
-				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
+				return nil, nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
 			continue
 		}
@@ -122,7 +127,7 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 		switch at := argType.(type) {
 		case *ast.ProtocolFnType:
 			if err := c.unifyProtocolMethodArg(expected, at, subst, freshVars, env); err != nil {
-				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
+				return nil, nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
 		case *ast.FnType:
 			// Alpha-rename the generic function argument so its own type vars unify cleanly.
@@ -135,12 +140,25 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 				mergedFresh[k] = true
 			}
 			if err := c.unify(expected, argInst, subst, mergedFresh, emptyContainerVars, env); err != nil {
-				return nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
+				return nil, nil, typeErr(argToken(argNodes, i, callTok), "%s: argument %d: %v", fnName, i+1, err)
 			}
 			// Verify any constraints carried by the passed generic function argument.
 			if len(argInst.Constraints) > 0 {
 				if err := c.verifyConstraints(callTok, fnName, argInst.Constraints, subst, mergedFresh, emptyContainerVars, env); err != nil {
-					return nil, err
+					return nil, nil, err
+				}
+				resolveSubstTransitive(subst)
+				argDicts, err := synthesizeDictArgsForConstraints(argToken(argNodes, i, callTok), argInst.Constraints, subst, env)
+				if err != nil {
+					return nil, nil, err
+				}
+				if len(argDicts) > 0 {
+					argNodes[i] = &ast.BoundArgsExpr{
+						Token:      argToken(argNodes, i, callTok),
+						Callee:     argNodes[i],
+						PrefixArgs: argDicts,
+						Type:       ast.SubstituteType(argInst, subst),
+					}
 				}
 			}
 		}
@@ -150,11 +168,17 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 	resolveSubstTransitive(subst)
 
 	// Pass 3: verify all `where` constraints and propagate multi-param output type vars.
+	var dictArgs []ast.Node
 	if len(inst.Constraints) > 0 {
 		if err := c.verifyConstraints(callTok, fnName, inst.Constraints, subst, freshVars, emptyContainerVars, env); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		resolveSubstTransitive(subst)
+		var dErr error
+		dictArgs, dErr = synthesizeDictArgsForConstraints(callTok, inst.Constraints, subst, env)
+		if dErr != nil {
+			return nil, nil, dErr
+		}
 	}
 
 	// Instantiate return type.
@@ -164,11 +188,11 @@ func (c *Checker) checkGenericCallWithExpected(callTok *tokens.Token, fnName str
 	if containsAnyFreshVar(retType, freshVars) {
 		retType = resolveUnboundEmptyReturn(retType, freshVars, emptyContainerVars, isVariadic && len(argTypes) == minArity)
 		if containsAnyFreshVar(retType, freshVars) {
-			return nil, typeErr(callTok, "%s: cannot infer return type %s from arguments", fnName, ast.TypeName(retType))
+			return nil, nil, typeErr(callTok, "%s: cannot infer return type %s from arguments", fnName, ast.TypeName(retType))
 		}
 	}
 
-	return retType, nil
+	return retType, dictArgs, nil
 }
 
 // hasWrappedFreshFnParam reports whether any parameter of expFn is a structured

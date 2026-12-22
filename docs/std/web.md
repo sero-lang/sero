@@ -99,28 +99,24 @@ res ; => (Ok [ 200 "GET /hi" ])
 
 ---
 
-## `core/json` — RFC 8259 JSON & `ToJson`
+## `core/json` — RFC 8259 JSON, `ToJson`, & `FromJson`
 
-Backed by native Go RFC 8259 scanning and string escaping behind a pure-Sero API (`alias Json`, `protocol ToJson`, and `derive [json/ToJson]`). Supports full RFC 8259 string escapes (including UTF-16 surrogate pairs), strict UTF-8 validation, exact `Int` (`int64`) vs `Float` fidelity, max nesting depth 512, and deterministic sorted-key serialization (`NaN`/`Inf` serialize as `null`).
+Backed by native Go RFC 8259 scanning and string escaping behind a pure-Sero API (`alias Json`, `protocol ToJson`, `protocol FromJson`, and `derive [json/ToJson json/FromJson]`). Supports full RFC 8259 string escapes (including UTF-16 surrogate pairs), strict UTF-8 validation, exact `Int` (`int64`) vs `Float` fidelity, max nesting depth 512, and deterministic sorted-key serialization (`NaN`/`Inf` serialize as `null`).
 
 ```clojure
 import core/json
-import core/json [Json Null parse stringify stringify_pretty]
+import core/json [Json Null DecodeError parse decode]
 
-derive [Eq ToStr json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
     struct Info {:stage Int :name Str :note (Option Str)}
 
 def info (Info {:stage 3 :name "sero" :note None})
 def encoded (info.to_json)
-def decoded (parse encoded)
-def parsed_name
-    match decoded
-        (Ok (Map m))
-            [(m.get "name") (m.get "note") (m.get "missing")]
-        _
-            []
+anno decode_info [Str] (Result Info DecodeError)
+defn decode_info [s]
+    decode s
 
-[ encoded parsed_name ] ; => [ "{\"name\":\"sero\",\"note\":null,\"stage\":3}" [ (Some "sero") (Some Null) None ] ]
+[ encoded ((decode_info encoded).= (Ok info)) ] ; => [ "{\"name\":\"sero\",\"note\":null,\"stage\":3}" true ]
 ```
 
 | Export | Signature / Behavior |
@@ -128,7 +124,9 @@ def parsed_name
 | `JsonNull` / `Null` | Dedicated unit `enum JsonNull` (`Eq`, `Hash`, `Ord`, `ToStr`) with variant `Null` representing JSON `null` (preserving `Nil`-is-void) |
 | `Json` | Transparent recursive `alias Json (Union JsonNull Bool Int Float Str (Vec Json) (Map Str Json))` — no `JsonObject`/`JsonStr` wrappers |
 | `ToJson` | `protocol ToJson [a]` (`anno to_json [a] Str`): direct-to-`Str` impls for `JsonNull`, `Bool`, `Int`, `Float`, `Str`, `(Vec a)`, `(Option a)`, `(Map Str v)`, and `Json` |
-| `derive [json/ToJson]` | Companion derive macro (`__derive_ToJson`) for concrete/generic nominal `struct` (compile-time sorted keys into a flat `"".join`) and nominal `type` (transparent `unwrap`). User `enum`s use manual `impl json/ToJson` |
-| `ParseError` | `struct {:message Str :offset Int :line Int :col Int}` (`Eq`, `ToStr`, `.message`) |
+| `FromJson` | Associated `protocol FromJson [a]` (`anno from_json [Json] (Result a DecodeError)`): type-directed decoding for `JsonNull`, `Bool`, `Int`, `Float` (widens `Int`), `Str`, `Json`, `(Vec a)`, `(Option a)`, and `(Map Str v)` |
+| `derive [json/ToJson json/FromJson]` | Companion derive macros (`__derive_ToJson` / `__derive_FromJson`) for concrete/generic nominal `struct` (missing `(Option t)` keys default to `None`; missing required keys report `.field` paths) and nominal `type`. User `enum`s use manual `impl` |
+| `ParseError` / `DecodeError` | `ParseError {:message :offset :line :col}` (`.message`) and `DecodeError {:path :message}` (`.message`, `.at_field`, `.at_index`) |
 | `parse` / `parse_bytes` | `[Str] (Result Json ParseError)` / `[Bytes] (Result Json ParseError)` |
+| `decode` / `decode_bytes` | `[Str] (Result a DecodeError) where (FromJson a)` / `[Bytes] (Result a DecodeError) where (FromJson a)` |
 | `stringify` / `stringify_pretty` | `[Json] Str` / `[Json Int] Str` (sorted keys, infallible) |

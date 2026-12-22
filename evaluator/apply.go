@@ -60,6 +60,11 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 			if pfVal, isPF := resolved.(*ast.PartialFn); isPF && pfVal.Type != nil && len(pfVal.Type.Args) == 0 {
 				return applyPartialFn(pfVal, nil, el.GetToken(), env, tc, tail)
 			}
+			if baVal, isBA := resolved.(*ast.BoundArgsFn); isBA {
+				if ft, isFT := baVal.Type.(*ast.FnType); isFT && len(ft.Args) == 0 {
+					return applyBoundArgsFn(baVal, nil, el.GetToken(), env, tc, tail)
+				}
+			}
 			if bi, isBI := resolved.(*ast.BuiltIn); isBI {
 				if ft, isFT := bi.Type.(*ast.FnType); isFT && len(ft.Args) == 0 {
 					return applyBuiltIn(bi, nil, el.GetToken(), env, tc)
@@ -131,6 +136,20 @@ func applyForm(fn ast.Node, params *ast.List, env *ast.Environment, module *ast.
 			}
 			return applyResolved(callee, pe.GetToken(), params, env, module, tc, tail)
 		}
+		if dm, isDM := fn.(*ast.DictMethodExpr); isDM {
+			callee, err := evalDictMethodExpr(dm, env, tc)
+			if err != nil {
+				return nil, err
+			}
+			return applyResolved(callee, dm.GetToken(), params, env, module, tc, tail)
+		}
+		if be, isBE := fn.(*ast.BoundArgsExpr); isBE {
+			callee, err := evalBoundArgsExpr(be, env, module, tc)
+			if err != nil {
+				return nil, err
+			}
+			return applyResolved(callee, be.GetToken(), params, env, module, tc, tail)
+		}
 		return applyResolved(fn, fn.GetToken(), params, env, module, tc, tail)
 	}
 }
@@ -164,6 +183,12 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params *ast.List, env
 			return nil, err
 		}
 		return applyPartialFn(el, evaledParams.Value, callTok, env, tc, tail)
+	case *ast.BoundArgsFn:
+		evaledParams, err := evalParams(params, env, tc)
+		if err != nil {
+			return nil, err
+		}
+		return applyBoundArgsFn(el, evaledParams.Value, callTok, env, tc, tail)
 	case *ast.EnumConstructor:
 		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {

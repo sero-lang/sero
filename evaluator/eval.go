@@ -55,6 +55,12 @@ func evalRuntime(node ast.Node, env *ast.Environment, module *ast.Module, tc *Ta
 			return evalResolvedRef(n, env)
 		case *ast.PartialExpr:
 			return evalPartialExpr(n, env, module, tc)
+		case *ast.DictExpr:
+			return evalDictExpr(n, env, tc)
+		case *ast.DictMethodExpr:
+			return evalDictMethodExpr(n, env, tc)
+		case *ast.BoundArgsExpr:
+			return evalBoundArgsExpr(n, env, module, tc)
 		case *ast.Vector:
 			return evalVector(n, env, tc)
 		case *ast.Struct:

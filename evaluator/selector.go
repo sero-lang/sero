@@ -311,6 +311,18 @@ func evalResolvedRef(ref *ast.ResolvedRef, env *ast.Environment) (ast.Node, erro
 		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.BuiltinTag, ref.Name)}
 	case ast.ResolvedProtocolFn:
 		if pf := resolveRuntimeProtocolForRef(ref, env); pf != nil {
+			if ref.IsAssociated {
+				if impl := lookupProtocolImplByKey(pf, ref.ExactKey, ref.DispatchKey); impl != nil && impl.Fn != nil {
+					return impl.Fn, nil
+				}
+				for _, p := range env.AllProtocols() {
+					if p != nil && p.SameIdentity(pf.Protocol) {
+						if impl := lookupProtocolImplByKey(p.Fns[ref.Name], ref.ExactKey, ref.DispatchKey); impl != nil && impl.Fn != nil {
+							return impl.Fn, nil
+						}
+					}
+				}
+			}
 			return pf, nil
 		}
 		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("protocol %s has no function '%s'", ref.OwnerName, ref.Name)}
@@ -523,6 +535,19 @@ func invokeProtocolWithHint(pf *ast.ProtocolFn, exactKey, dispatchKey string, al
 	} else if dispatchKey != "" {
 		if impl, ok := pf.ByDispatchKey[dispatchKey]; ok {
 			return invokeProtocolImpl(pf, impl, allArgs, callTok, env, tc, tail)
+		}
+	}
+	if pf.Spec.IsAssociated() {
+		for _, p := range env.AllProtocols() {
+			if p != nil && p.SameIdentity(pf.Protocol) {
+				if impl := lookupProtocolImplByKey(p.Fns[pf.Name], exactKey, dispatchKey); impl != nil {
+					return invokeProtocolImpl(p.Fns[pf.Name], impl, allArgs, callTok, env, tc, tail)
+				}
+			}
+		}
+		return nil, &EvalError{
+			Token:    callTok,
+			ErrorMsg: fmt.Sprintf("%s: no implementation of associated protocol %s.%s for key %q", pf.Name, pf.Protocol.Name.Value, pf.Name, dispatchKey),
 		}
 	}
 	return applyProtocolFn(pf, allArgs, callTok, env, tc, tail)

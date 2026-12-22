@@ -39,6 +39,7 @@
 //	dispatch.go      applyFn (TCO trampoline) / applyBuiltIn / applyProtocolFn / applyCallable
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
+//	dict.go          runtime witness dictionary evaluation (DictExpr, DictMethodExpr, BoundArgsExpr, BoundArgsFn)
 //	selector.go      type function impls, *ast.ResolvedRef / *ast.PartialExpr O(1) dispatch, partial functions
 //	builtin.go       LoadBuiltins: Eq Ord Hash ToStr hash_combine source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator

@@ -142,6 +142,25 @@ func remapResolvedProtocolsRec(node Node, remap map[*Protocol]*Protocol, seen ma
 	case *PartialExpr:
 		remapResolvedProtocolsRec(n.Ref, remap, seen)
 		remapResolvedProtocolsRec(n.Receiver, remap, seen)
+	case *DictExpr:
+		if n.LiveProto != nil {
+			if orig, ok := remap[n.LiveProto]; ok {
+				n.LiveProto = orig
+			}
+		}
+		for _, sub := range n.SubDicts {
+			remapResolvedProtocolsRec(sub, remap, seen)
+		}
+		for _, sup := range n.SuperDicts {
+			remapResolvedProtocolsRec(sup, remap, seen)
+		}
+	case *DictMethodExpr:
+		remapResolvedProtocolsRec(n.Dict, remap, seen)
+	case *BoundArgsExpr:
+		remapResolvedProtocolsRec(n.Callee, remap, seen)
+		for _, arg := range n.PrefixArgs {
+			remapResolvedProtocolsRec(arg, remap, seen)
+		}
 	case *List:
 		for _, el := range n.Value {
 			remapResolvedProtocolsRec(el, remap, seen)

@@ -79,7 +79,7 @@ See [Getting Started](docs/getting-started.md) for standalone builds, cross-comp
 |---|---|
 | [Built-ins & Prelude](docs/std/builtins.md) | Prelude types/protocols (`Option`, `Result`, `Ordering`, `Eq`, `Ord`, `Hash`, `ToStr`, `Empty`), core macros, primitive & collection methods |
 | [System, Time, Crypto & Parsing](docs/std/system.md) | `core/io` (stdio + streams), `core/os`, `core/fs`, `core/time`, `core/crypto`, `core/cli`, `core/parser` |
-| [Networking, HTTP & JSON](docs/std/web.md) | `core/net`, `core/tls`, `core/http` (server + pooled client), `core/json` (`alias Json`, `ToJson`, `derive [json/ToJson]`) |
+| [Networking, HTTP & JSON](docs/std/web.md) | `core/net`, `core/tls`, `core/http` (server + pooled client), `core/json` (`alias Json`, `ToJson`/`FromJson`, `derive [json/ToJson json/FromJson]`) |
 | [External Commands](docs/std/cmd.md) | `core/cmd`: `$`, `$!`, concurrent OS pipes, `Command`, `Output`, `ExecError` |
 | [Testing](docs/std/testing.md) | `core/testing` assertions, suites, and `sero test` |
 | [Concurrency](docs/std/conc.md) | `core/conc`: `scope`/`spawn`, timeouts, `ensure`, `(Chan a)`, `(Atom a)`, `select`, actors, combinators |

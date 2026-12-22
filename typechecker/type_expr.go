@@ -210,14 +210,31 @@ func validateTypeVarsGrounded(tok *tokens.Token, fnName string, fnType *ast.FnTy
 		}
 	}
 
-	// Propagate groundedness across multi-parameter protocol constraints whose input/dispatch
-	// positions are all grounded (e.g. `Merge a b out` grounds `out` once `a` and `b` are grounded).
+	retVars := make(map[string]bool)
+	for _, tv := range ast.CollectTypeVars(fnType.ReturnType) {
+		retVars[tv] = true
+	}
+
+	// Propagate groundedness across protocol constraints:
+	// - Multi-parameter protocols whose input/dispatch positions are grounded ground their output positions.
+	// - Dictionary-passing protocols (associated methods or super-protocols with associated methods)
+	//   can infer return-position type variables bidirectionally from the call site's expected return type.
 	for pass := 0; pass < len(fnType.Constraints); pass++ {
 		changed := false
 		for _, cs := range fnType.Constraints {
 			proto := resolveProtocolInEnv(cs, env)
 			if proto == nil {
 				continue
+			}
+			if proto.NeedsDict() {
+				for _, arg := range cs.Args {
+					for _, tv := range ast.CollectTypeVars(arg) {
+						if retVars[tv] && !grounded[tv] {
+							grounded[tv] = true
+							changed = true
+						}
+					}
+				}
 			}
 			inputIdx := protocolInputParamIndices(proto)
 			allInputsGrounded := true

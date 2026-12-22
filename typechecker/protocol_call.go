@@ -396,9 +396,15 @@ func (c *Checker) resolveProtocolSigFromConstraintsPartial(pf *ast.ProtocolFn, d
 				outerSet[tvName] = true
 			}
 		}
-		sig, err := EvalGenericFnType(pf.GetToken(), &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, outerSet)
-		if err != nil {
-			return nil, false, err
+		var sig *ast.FnType
+		if pf.Spec.TemplateSig != nil {
+			sig = instantiateMethodTemplateSig(pf.Spec, pf.Protocol.TypeParams, cs.Args, outerSet)
+		} else {
+			var err error
+			sig, err = EvalGenericFnType(pf.GetToken(), &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, outerSet)
+			if err != nil {
+				return nil, false, err
+			}
 		}
 		// Instantiate ONLY method-local type variables (sig.TypeParams); rigid type
 		// variables from the active constraint (outerSet) remain rigid and must match

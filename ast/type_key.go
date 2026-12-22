@@ -645,6 +645,12 @@ func ParseDefnParams(argsNode Node, fnType *FnType) (normArgs []string, hasSprea
 // When every parameter is a plain non-`_` symbol, normArgs is populated for the fast
 // O(1) argument-binding path; otherwise normArgs is nil and callers bind via ParamPats.
 func ParseParamPatterns(argsNode Node, fnType *FnType) (pats []Node, normArgs []string, hasSpread bool, err error) {
+	return ParseLoweredParamPatterns(argsNode, fnType, 0)
+}
+
+// ParseLoweredParamPatterns parses a parameter vector like ParseParamPatterns while
+// accounting for dictCount leading hidden `$__dict_i` witness parameters prepended by Phase 2.
+func ParseLoweredParamPatterns(argsNode Node, fnType *FnType, dictCount int) (pats []Node, normArgs []string, hasSpread bool, err error) {
 	vec, ok := argsNode.(*Vector)
 	if !ok {
 		return nil, nil, false, fmt.Errorf("expected a parameter vector, got %T", argsNode)
@@ -710,9 +716,9 @@ func ParseParamPatterns(argsNode Node, fnType *FnType) (pats []Node, normArgs []
 			}
 			return nil, nil, false, fmt.Errorf("defn declares variadic parameter '..' but annotation does not")
 		}
-		expectedParams := len(fnType.Args)
+		expectedParams := len(fnType.Args) + dictCount
 		if len(pats) != expectedParams {
-			return nil, nil, false, fmt.Errorf("parameter count mismatch: annotation expects %d parameters (min %d), defn has %d", expectedParams, minArity, len(pats))
+			return nil, nil, false, fmt.Errorf("parameter count mismatch: annotation expects %d parameters (min %d), defn has %d", len(fnType.Args), minArity, len(pats)-dictCount)
 		}
 	}
 

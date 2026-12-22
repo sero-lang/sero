@@ -102,10 +102,16 @@ func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, en
 	if p, ok := recvType.(*ast.Protocol); ok && p.SameIdentity(pf.Protocol) {
 		return true
 	}
-	// Active constraint on a rigid TypeVar (`where (Printable a)`).
+	// Active constraint on a rigid TypeVar (`where (Printable a)` or `where (FromJson a)`).
 	if ast.ContainsTypeVar(recvType) {
 		for _, cs := range expandAllActiveConstraints(env) {
 			if !constraintMatchesProtocol(cs, pf.Protocol) || len(cs.Args) != len(pf.Protocol.TypeParams) {
+				continue
+			}
+			if pf.Spec.IsAssociated() {
+				if len(cs.Args) == 1 && ast.TypeKey(cs.Args[0]) == ast.TypeKey(recvType) {
+					return true
+				}
 				continue
 			}
 			// Check whether substituting cs.Args into Spec.RawArgs[0] matches recvType.
@@ -120,8 +126,17 @@ func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, en
 					outerSet[tvName] = true
 				}
 			}
-			sig, err := EvalGenericFnType(pf.GetToken(), &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, outerSet)
-			if err != nil || len(sig.Args) == 0 {
+			var sig *ast.FnType
+			if pf.Spec.TemplateSig != nil {
+				sig = instantiateMethodTemplateSig(pf.Spec, pf.Protocol.TypeParams, cs.Args, outerSet)
+			} else {
+				var err error
+				sig, err = EvalGenericFnType(pf.GetToken(), &ast.Symbol{Value: pf.Name}, pf.Spec.RawArgs, pf.Spec.RawReturn, pf.Spec.RawWhere, typeEnv, outerSet)
+				if err != nil {
+					continue
+				}
+			}
+			if sig == nil || len(sig.Args) == 0 {
 				continue
 			}
 			tmp := &Checker{}
@@ -160,6 +175,24 @@ func protocolFnMatchesReceiver(pf *ast.ProtocolFn, recvType ast.TypeAsserter, en
 
 func implMatchesArg0(pf *ast.ProtocolFn, t ast.TypeAsserter) bool {
 	if len(pf.Spec.DispatchIndices) == 0 {
+		if !pf.Spec.IsAssociated() {
+			return false
+		}
+		for _, impl := range pf.AllImpls {
+			if len(impl.DispatchTypes) == 0 {
+				continue
+			}
+			pat := impl.DispatchTypes[0]
+			if _, isUnion := pat.(*ast.Union); isUnion {
+				if ast.TypeKey(t) == ast.TypeKey(pat) {
+					return true
+				}
+				continue
+			}
+			if ast.MatchesDispatchPattern(t, pat) {
+				return true
+			}
+		}
 		return false
 	}
 	for _, impl := range pf.AllImpls {

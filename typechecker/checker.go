@@ -555,8 +555,10 @@ func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env 
 		env.Unset(name)
 		return nil, nil, err
 	}
+	var dictCount int
 	if len(fnType.Constraints) > 0 {
 		bodyEnv.AddConstraints(fnType.Constraints...)
+		dictCount = bindDictConstraintsInEnv(bodyEnv, fnType.Constraints)
 	}
 
 	bodyExprs := ast.Cdr(ast.Cdr(rest))
@@ -582,7 +584,7 @@ func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env 
 	loweredExprs := unwrapDoBody(loweredBody, bodyExprs)
 	tail := make([]ast.Node, 2+len(loweredExprs))
 	tail[0] = nameSym
-	tail[1] = argsNode
+	tail[1] = prependDictParams(argsNode, dictCount)
 	copy(tail[2:], loweredExprs)
 	return rebuildListWithHead(form, first, tail), fnType, nil
 }

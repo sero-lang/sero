@@ -215,6 +215,10 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	}
 
 	pf := matched[0]
+	if pf.Spec.IsAssociated() {
+		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated protocol function; call %s.%s instead of on a value",
+			ast.TypeName(recvType), memberSym.Value, ast.TypeName(recvType), memberSym.Value)
+	}
 	sig, impl, err := c.resolveBoundProtocolSig(dotTok, pf, recvType, env)
 	if err != nil {
 		return nil, nil, err
@@ -224,7 +228,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	return &ast.PartialExpr{Token: dotTok, Ref: ref, Receiver: loweredTarget, Type: boundSig}, boundSig, nil
 }
 
-func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Binding, memberSym *ast.Symbol, env *TypeEnv) (ast.TypeAsserter, *ast.ResolvedRef, error) {
+func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Binding, memberSym *ast.Symbol, env *TypeEnv) (ast.TypeAsserter, ast.Node, error) {
 	switch b.Kind {
 	case BindProtocol:
 		proto := env.CloneProtocol(b.Def.(*ast.Protocol))
@@ -234,6 +238,10 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		pf, exists := proto.Fns[memberSym.Value]
 		if !exists {
 			return nil, nil, typeErr(memberSym.GetToken(), "protocol %s has no function '%s'", proto.Name.Value, memberSym.Value)
+		}
+		if pf.Spec.IsAssociated() {
+			return nil, nil, typeErr(memberSym.GetToken(), "associated protocol function %s.%s requires a target type, e.g. Type.%s",
+				proto.Name.Value, memberSym.Value, memberSym.Value)
 		}
 		pft := &ast.ProtocolFnType{Fn: pf}
 		ref := buildProtocolResolvedRef(dotTok, pf, pft, nil, false, env)
@@ -290,6 +298,10 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				memberSym.Value, hostName, formatProtoNames(pfs), memberSym.Value)
 		}
 		pf := pfs[0]
+		if pf.Spec.IsAssociated() {
+			return nil, nil, typeErr(memberSym.GetToken(), "parameterized type %s requires type arguments to call associated protocol function '%s', e.g. (%s ...).%s",
+				hostName, memberSym.Value, hostName, memberSym.Value)
+		}
 		if len(pf.Protocol.TypeParams) == 1 {
 			var matching []*ast.ProtocolImpl
 			for _, impl := range pf.AllImpls {
@@ -308,7 +320,21 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 	case BindType:
 		targetType := b.Type
 		if tv, isTV := targetType.(*ast.TypeVar); isTV {
-			return nil, nil, typeErr(nodeToken(target, dotTok), "Undeclared symbol %s", tv.Name)
+			matched, _ := collectProtocolFnsForType(tv, memberSym.Value, env)
+			var assocMatched []*ast.ProtocolFn
+			for _, pf := range matched {
+				if pf.Spec.IsAssociated() {
+					assocMatched = append(assocMatched, pf)
+				}
+			}
+			if len(assocMatched) == 0 {
+				return nil, nil, typeErr(nodeToken(target, dotTok), "Undeclared symbol %s", tv.Name)
+			}
+			if len(assocMatched) > 1 {
+				return nil, nil, typeErr(memberSym.GetToken(), "ambiguous function '%s' on type variable %s (protocols %s)",
+					memberSym.Value, tv.Name, formatProtoNames(assocMatched))
+			}
+			return c.resolveAssociatedProtocolOnConstraint(dotTok, assocMatched[0], tv, env)
 		}
 		if et, ok := targetType.(*ast.EnumType); ok {
 			if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
@@ -353,6 +379,9 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				memberSym.Value, ast.TypeName(targetType), formatProtoNames(matched), memberSym.Value)
 		}
 		pf := matched[0]
+		if pf.Spec.IsAssociated() {
+			return c.resolveAssociatedProtocolFnExpr(dotTok, pf, targetType, env)
+		}
 		if len(pf.Spec.DispatchIndices) == 1 {
 			if isBuiltinUnaryProtoFn(pf) && isUnionOrConcreteStruct(targetType) {
 				if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{targetType}, env); err != nil {
@@ -616,7 +645,7 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 	} else if found && b.Kind == BindModule {
 		return nil, nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
 	} else if found {
-		calleeType, ref, err := c.resolveTypeFnExpr(dotTok, target, b, memberSym, env)
+		calleeType, refNode, err := c.resolveTypeFnExpr(dotTok, target, b, memberSym, env)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -629,17 +658,23 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 			if err != nil {
 				return nil, nil, err
 			}
-			if ref != nil && impl != nil {
+			if ref, isRef := refNode.(*ast.ResolvedRef); isRef && ref != nil && impl != nil {
 				ref.ExactKey = impl.ExactKey
 				ref.DispatchKey = impl.DispatchKey
 			}
-			return makeCallList(outTok, ref, loweredArgs), retType, nil
+			return makeCallList(outTok, refNode, loweredArgs), retType, nil
 		}
 		loweredArgs, retType, err := c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", target.String(), memberSym.Value), calleeType, rest, expected, env)
 		if err != nil {
 			return nil, nil, err
 		}
-		return makeCallList(outTok, ref, loweredArgs), retType, nil
+		if be, isBound := refNode.(*ast.BoundArgsExpr); isBound {
+			allArgs := make([]ast.Node, 0, len(be.PrefixArgs)+len(loweredArgs))
+			allArgs = append(allArgs, be.PrefixArgs...)
+			allArgs = append(allArgs, loweredArgs...)
+			return makeCallList(outTok, be.Callee, allArgs), retType, nil
+		}
+		return makeCallList(outTok, refNode, loweredArgs), retType, nil
 	}
 
 	// 3. Value receiver call (`u.greet "hi"`, `u.describe "tag"`, `xs.reduce 0 (fn [acc x] ...)`).
@@ -745,6 +780,10 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 	}
 
 	pf := matched[0]
+	if pf.Spec.IsAssociated() {
+		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated protocol function; call %s.%s instead of on a value",
+			ast.TypeName(recvType), memberSym.Value, ast.TypeName(recvType), memberSym.Value)
+	}
 	loweredRest, restArgTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
 	if err != nil {
 		return nil, nil, err
@@ -773,9 +812,15 @@ func (c *Checker) checkCallableTypeWithExpected(callTok *tokens.Token, callName 
 			if err != nil {
 				return nil, nil, err
 			}
-			retType, err := c.checkGenericCallWithExpected(callTok, callName, ct, loweredArgs, argTypes, expected, env)
+			retType, dictArgs, err := c.checkGenericCallWithExpectedDicts(callTok, callName, ct, loweredArgs, argTypes, expected, env)
 			if err != nil {
 				return nil, nil, err
+			}
+			if len(dictArgs) > 0 {
+				all := make([]ast.Node, 0, len(dictArgs)+len(loweredArgs))
+				all = append(all, dictArgs...)
+				all = append(all, loweredArgs...)
+				return all, retType, nil
 			}
 			return loweredArgs, retType, nil
 		}

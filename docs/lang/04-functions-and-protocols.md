@@ -180,3 +180,26 @@ protocol Sortable [a]
 
 [ (id 42) (double_val "ha") ] ; => [ 42 "haha" ]
 ```
+
+### Associated (Receiver-Less) Protocol Methods
+
+1-parameter protocols can also declare receiver-less **associated methods** whose argument list does not mention the protocol type parameter `a` (for example `Default` or `core/json.FromJson`). Invoke them via `Type.fn`, `(Container Arg).fn`, or `a.fn` inside `where`-constrained generics and blanket `impl`s (Phase 2 automatically passes witness dictionaries to Phase 3):
+
+```clojure
+derive [Eq ToStr]
+    struct Box [a] {:val a}
+
+protocol Default [a]
+    anno zero [] a
+
+impl Default Int
+    defn zero []
+        0
+
+impl Default (Box a)
+    where (Default a)
+    defn zero []
+        Box {:val (a.zero)}
+
+[ (Int.zero) (((Box Int).zero).to_str) ] ; => [ 0 "(Box {:val 0})" ]
+```

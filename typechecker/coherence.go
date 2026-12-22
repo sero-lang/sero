@@ -114,9 +114,15 @@ func ParseImplHeader(first ast.Node, rest *ast.List, proto *ast.Protocol, env *T
 	bodySigs := make(map[string]*ast.FnType, len(proto.MethodList))
 	callSigs := make(map[string]*ast.FnType, len(proto.MethodList))
 	for _, spec := range proto.MethodList {
-		bodySig, err := EvalGenericFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, spec.RawWhere, typeEnv, outerParamSet)
-		if err != nil {
-			return nil, err
+		var bodySig *ast.FnType
+		if spec.TemplateSig != nil {
+			bodySig = instantiateMethodTemplateSig(spec, proto.TypeParams, argTypes, outerParamSet)
+		} else {
+			var err error
+			bodySig, err = EvalGenericFnType(first.GetToken(), &ast.Symbol{Value: spec.Name}, spec.RawArgs, spec.RawReturn, spec.RawWhere, typeEnv, outerParamSet)
+			if err != nil {
+				return nil, err
+			}
 		}
 		bodySigs[spec.Name] = bodySig
 
@@ -160,9 +166,65 @@ func ParseImplHeader(first ast.Node, rest *ast.List, proto *ast.Protocol, env *T
 	}, nil
 }
 
+// instantiateMethodTemplateSig substitutes protoParams -> argTypes into a
+// protocol method's pre-evaluated TemplateSig (which preserves defining-module
+// types such as core/json.Json and core/json.DecodeError even when callers only
+// imported the module qualified). Any method-local type parameter colliding with
+// outerParamSet is alpha-renamed first to avoid variable capture.
+func instantiateMethodTemplateSig(spec *ast.ProtocolMethodSpec, protoParams []*ast.Symbol, argTypes []ast.TypeAsserter, outerParamSet map[string]bool) *ast.FnType {
+	tpl := spec.TemplateSig
+	subst := make(map[string]ast.TypeAsserter, len(protoParams)+len(tpl.TypeParams))
+	localParams := make([]string, len(tpl.TypeParams))
+	for i, tp := range tpl.TypeParams {
+		name := tp
+		if outerParamSet[name] {
+			// Avoid capture by impl-level or outer rigid type variables.
+			for suffix := 1; ; suffix++ {
+				cand := fmt.Sprintf("%s_%d", tp, suffix)
+				if !outerParamSet[cand] {
+					name = cand
+					break
+				}
+			}
+			subst[tp] = &ast.TypeVar{Token: tpl.Token, Name: name}
+		}
+		localParams[i] = name
+	}
+	for i, pp := range protoParams {
+		if i < len(argTypes) {
+			subst[pp.Value] = argTypes[i]
+		}
+	}
+	args := make([]ast.TypeAsserter, len(tpl.Args))
+	for i, a := range tpl.Args {
+		args[i] = ast.SubstituteType(a, subst)
+	}
+	var constraints []*ast.TypeConstraint
+	if len(tpl.Constraints) > 0 {
+		constraints = make([]*ast.TypeConstraint, len(tpl.Constraints))
+		for i, cs := range tpl.Constraints {
+			constraints[i] = ast.SubstituteConstraint(cs, subst)
+		}
+	}
+	return &ast.FnType{
+		Token:       tpl.Token,
+		TypeParams:  localParams,
+		Constraints: constraints,
+		Args:        args,
+		ReturnType:  ast.SubstituteType(tpl.ReturnType, subst),
+	}
+}
+
 // dispatchTuplesOverlap reports whether two protocol dispatch type tuples can unify
 // (i.e. both could match the same concrete type tuple), enforcing strict non-overlap coherence.
 func dispatchTuplesOverlap(aTypes, bTypes []ast.TypeAsserter) bool {
+	return dispatchTuplesOverlapForSpec(aTypes, bTypes, false)
+}
+
+// dispatchTuplesOverlapForSpec is like dispatchTuplesOverlap, but when isAssoc is true
+// (receiver-less associated protocol methods dispatched strictly on explicit target types),
+// Union targets only overlap identical Union types rather than their member variants.
+func dispatchTuplesOverlapForSpec(aTypes, bTypes []ast.TypeAsserter, isAssoc bool) bool {
 	if len(aTypes) != len(bTypes) {
 		return false
 	}
@@ -170,7 +232,7 @@ func dispatchTuplesOverlap(aTypes, bTypes []ast.TypeAsserter) bool {
 	bNorm := renameVarsSlice(bTypes, "$R#")
 	subst := make(map[string]ast.TypeAsserter)
 	for i := range aNorm {
-		if !unifyCoherence(aNorm[i], bNorm[i], subst) {
+		if !unifyCoherence(aNorm[i], bNorm[i], subst, isAssoc) {
 			return false
 		}
 	}
@@ -220,7 +282,7 @@ func occursInCoherence(varName string, t ast.TypeAsserter, subst map[string]ast.
 	return false
 }
 
-func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bool {
+func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter, exactUnion bool) bool {
 	a = derefCoherence(a, subst)
 	b = derefCoherence(b, subst)
 	if a == nil || b == nil {
@@ -244,9 +306,13 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		return true
 	}
 	if ua, ok := a.(*ast.Union); ok {
+		if exactUnion {
+			_, bIsUnion := b.(*ast.Union)
+			return bIsUnion && ast.TypeKey(a) == ast.TypeKey(b)
+		}
 		for _, va := range ua.Variants {
 			trial := copySubst(subst)
-			if unifyCoherence(va, b, trial) {
+			if unifyCoherence(va, b, trial, exactUnion) {
 				for k, v := range trial {
 					subst[k] = v
 				}
@@ -256,9 +322,12 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		return false
 	}
 	if ub, ok := b.(*ast.Union); ok {
+		if exactUnion {
+			return false
+		}
 		for _, vb := range ub.Variants {
 			trial := copySubst(subst)
-			if unifyCoherence(a, vb, trial) {
+			if unifyCoherence(a, vb, trial, exactUnion) {
 				for k, v := range trial {
 					subst[k] = v
 				}
@@ -296,7 +365,7 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 			return false
 		}
 		for i := range va.TypeArgs {
-			if !unifyCoherence(va.TypeArgs[i], vb.TypeArgs[i], subst) {
+			if !unifyCoherence(va.TypeArgs[i], vb.TypeArgs[i], subst, exactUnion) {
 				return false
 			}
 		}
@@ -310,7 +379,7 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 			if va.TypeArgs[i] == nil || vb.TypeArgs[i] == nil {
 				continue
 			}
-			if !unifyCoherence(va.TypeArgs[i], vb.TypeArgs[i], subst) {
+			if !unifyCoherence(va.TypeArgs[i], vb.TypeArgs[i], subst, exactUnion) {
 				return false
 			}
 		}
@@ -323,20 +392,20 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		if va.ElementType == nil || vb.ElementType == nil {
 			return true
 		}
-		return unifyCoherence(va.ElementType, vb.ElementType, subst)
+		return unifyCoherence(va.ElementType, vb.ElementType, subst, exactUnion)
 	case *ast.VecType:
 		switch vb := b.(type) {
 		case *ast.VecType:
 			if va.ElementType == nil || vb.ElementType == nil {
 				return true
 			}
-			return unifyCoherence(va.ElementType, vb.ElementType, subst)
+			return unifyCoherence(va.ElementType, vb.ElementType, subst, exactUnion)
 		case *ast.VecLiteralType:
 			if va.ElementType == nil {
 				return true
 			}
 			for _, el := range vb.ElementType {
-				if !unifyCoherence(va.ElementType, el, subst) {
+				if !unifyCoherence(va.ElementType, el, subst, exactUnion) {
 					return false
 				}
 			}
@@ -351,13 +420,13 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 				return false
 			}
 			for i := range va.ElementType {
-				if !unifyCoherence(va.ElementType[i], vb.ElementType[i], subst) {
+				if !unifyCoherence(va.ElementType[i], vb.ElementType[i], subst, exactUnion) {
 					return false
 				}
 			}
 			return true
 		case *ast.VecType:
-			return unifyCoherence(vb, va, subst)
+			return unifyCoherence(vb, va, subst, exactUnion)
 		default:
 			return false
 		}
@@ -366,8 +435,8 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		if !ok {
 			return false
 		}
-		keyOK := va.KeyType == nil || vb.KeyType == nil || unifyCoherence(va.KeyType, vb.KeyType, subst)
-		valOK := va.ValueType == nil || vb.ValueType == nil || unifyCoherence(va.ValueType, vb.ValueType, subst)
+		keyOK := va.KeyType == nil || vb.KeyType == nil || unifyCoherence(va.KeyType, vb.KeyType, subst, exactUnion)
+		valOK := va.ValueType == nil || vb.ValueType == nil || unifyCoherence(va.ValueType, vb.ValueType, subst, exactUnion)
 		return keyOK && valOK
 	case *ast.StructType:
 		vb, ok := b.(*ast.StructType)
@@ -382,7 +451,7 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 		}
 		for k, fa := range va.Entries {
 			fb, exists := vb.Entries[k]
-			if !exists || !unifyCoherence(fa.Type, fb.Type, subst) {
+			if !exists || !unifyCoherence(fa.Type, fb.Type, subst, exactUnion) {
 				return false
 			}
 		}
@@ -393,17 +462,17 @@ func unifyCoherence(a, b ast.TypeAsserter, subst map[string]ast.TypeAsserter) bo
 			return false
 		}
 		for i := range va.Args {
-			if !unifyCoherence(va.Args[i], vb.Args[i], subst) {
+			if !unifyCoherence(va.Args[i], vb.Args[i], subst, exactUnion) {
 				return false
 			}
 		}
-		return unifyCoherence(va.ReturnType, vb.ReturnType, subst)
+		return unifyCoherence(va.ReturnType, vb.ReturnType, subst, exactUnion)
 	case *ast.VariadicType:
 		vb, ok := b.(*ast.VariadicType)
 		if !ok {
 			return false
 		}
-		return unifyCoherence(va.ElementType, vb.ElementType, subst)
+		return unifyCoherence(va.ElementType, vb.ElementType, subst, exactUnion)
 	case *ast.Protocol:
 		vb, ok := b.(*ast.Protocol)
 		return ok && va.Name.Value == vb.Name.Value

@@ -31,6 +31,13 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 						loweredSym = buildModuleMemberResolvedRef(sym.GetToken(), mod, memberName, exported, b.Type)
 					}
 					if fnType, ok := b.Type.(*ast.FnType); ok && len(fnType.Args) == 0 {
+						if fnType.IsGeneric() {
+							retType, dictArgs, err := c.checkGenericCallWithExpectedDicts(sym.GetToken(), sym.Value, fnType, nil, nil, expected, env)
+							if err != nil {
+								return nil, nil, err
+							}
+							return makeCallList(makeExplicitCallToken(form.Token), loweredSym, dictArgs), retType, nil
+						}
 						return makeCallList(makeExplicitCallToken(form.Token), loweredSym, nil), fnType.ReturnType, nil
 					}
 					return loweredSym, b.Type, nil
@@ -49,6 +56,16 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 			if b.Kind == BindValue {
 				// 0-arg non-variadic function on a bare line calls it (e.g. `answer` -> 42).
 				if fnType, ok := b.Type.(*ast.FnType); ok && len(fnType.Args) == 0 {
+					if fnType.IsGeneric() {
+						retType, dictArgs, err := c.checkGenericCallWithExpectedDicts(sym.GetToken(), sym.Value, fnType, nil, nil, expected, env)
+						if err != nil {
+							return nil, nil, err
+						}
+						if len(dictArgs) > 0 {
+							return makeCallList(makeExplicitCallToken(form.Token), sym, dictArgs), retType, nil
+						}
+						return form, retType, nil
+					}
 					return form, fnType.ReturnType, nil
 				}
 				// Otherwise a single value / non-0-arg function evaluates to itself.

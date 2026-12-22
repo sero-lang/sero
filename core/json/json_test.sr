@@ -1,17 +1,17 @@
 import core/json
-import core/json [Json JsonNull Null ParseError ToJson parse parse_bytes stringify stringify_pretty]
+import core/json [Json JsonNull Null ParseError DecodeError ToJson FromJson parse parse_bytes decode decode_bytes stringify stringify_pretty]
 import core/testing [describe test all eq ok]
 
-derive [Eq ToStr json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
     type UserId Int
 
-derive [Eq ToStr json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
     type Boxed [a] a
 
-derive [Eq ToStr json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
     struct EmptyObj {}
 
-derive [Eq ToStr json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
     struct User {
         :tags (Vec Str)
         :name Str
@@ -20,10 +20,16 @@ derive [Eq ToStr json/ToJson]
         :age Int
     }
 
-derive [Eq ToStr json/ToJson]
+derive [Eq ToStr json/ToJson json/FromJson]
     struct Page [a] {
         :total Int
         :items (Vec a)
+    }
+
+derive [Eq ToStr json/ToJson json/FromJson]
+    struct Event {
+        :kind Str
+        :payload Json
     }
 
 derive [Eq ToStr]
@@ -38,6 +44,20 @@ impl json/ToJson Role
                 "\"admin\""
             (Member team)
                 "".join ["{\"member\":" (team.to_json) "}"]
+
+impl json/FromJson Role
+    defn from_json [j]
+        match j
+            "admin"
+                Ok Admin
+            (Map m)
+                match (m.get "member")
+                    (Some (Str team))
+                        Ok (Member team)
+                    _
+                        Error (DecodeError {:path "" :message "expected member string"})
+            _
+                Error (DecodeError {:path "" :message "expected Role"})
 
 describe "core/json"
     test "parses primitives, numbers, arrays, nested objects, and whitespace into untagged Json"
@@ -232,3 +252,108 @@ describe "core/json"
             eq (by_group.to_json) "{\"team\":{\"items\":[{\"age\":30,\"email\":null,\"id\":7,\"name\":\"alice\",\"tags\":[\"admin\",\"eng\"]},{\"age\":25,\"email\":\"bob@example.com\",\"id\":8,\"name\":\"bob\",\"tags\":[]}],\"total\":2}}"
             eq (Admin.to_json) "\"admin\""
             eq ((Member "core").to_json) "{\"member\":\"core\"}"
+
+    test "FromJson and derive [json/FromJson] decode primitives, nested generic structs, Maps, Options, and dynamic Json"
+        def alice
+            User {
+                :tags ["admin" "eng"]
+                :name "alice"
+                :email None
+                :id (UserId 7)
+                :age 30
+            }
+        def bob
+            User {
+                :tags []
+                :name "bob"
+                :email (Some "bob@example.com")
+                :id (UserId 8)
+                :age 25
+            }
+        def page (Page {:total 2 :items [alice bob]})
+        def by_group (Map.from [["team" page]])
+
+        anno decode_groups [Str] (Result (Map Str (Page User)) DecodeError)
+        defn decode_groups [s]
+            decode s
+
+        anno decode_user_bytes [Bytes] (Result User DecodeError)
+        defn decode_user_bytes [bs]
+            decode_bytes bs
+
+        ; Missing Option field defaults to None, explicit null also decodes to None
+        def missing_opt_json "{\"id\":7,\"name\":\"alice\",\"age\":30,\"tags\":[\"admin\",\"eng\"]}"
+        def decoded_missing
+            try [raw ((parse missing_opt_json).map_err (fn [pe] (DecodeError {:path "" :message (pe.message)})))]
+                User.from_json raw
+
+        def evt (Event {:kind "click" :payload ((Map Str Json).from [["x" 10] ["ok" true]])})
+        def decoded_evt
+            try [raw ((parse (evt.to_json)).map_err (fn [pe] (DecodeError {:path "" :message (pe.message)})))]
+                Event.from_json raw
+
+        def decoded_wrapped
+            try [raw ((parse "99").map_err (fn [pe] (DecodeError {:path "" :message (pe.message)})))]
+                (Boxed (Option UserId)).from_json raw
+
+        def decoded_role_admin
+            try [raw ((parse "\"admin\"").map_err (fn [pe] (DecodeError {:path "" :message (pe.message)})))]
+                Role.from_json raw
+
+        def decoded_role_member
+            try [raw ((parse "{\"member\":\"core\"}").map_err (fn [pe] (DecodeError {:path "" :message (pe.message)})))]
+                Role.from_json raw
+
+        all
+            eq (JsonNull.from_json Null) (Ok Null)
+            eq (Bool.from_json true) (Ok true)
+            eq (Int.from_json 42) (Ok 42)
+            eq (Float.from_json 3.5) (Ok 3.5)
+            eq (Float.from_json 7) (Ok 7.0)
+            eq (Str.from_json "hi") (Ok "hi")
+            eq (Json.from_json 123) (Ok 123)
+            eq ((Option Str).from_json Null) (Ok None)
+            eq ((Option Str).from_json "x") (Ok (Some "x"))
+            eq (EmptyObj.from_json ((Map Str Json).empty)) (Ok (EmptyObj {}))
+            eq (decode_groups (by_group.to_json)) (Ok by_group)
+            eq (decode_user_bytes ((bob.to_json).to_bytes)) (Ok bob)
+            eq decoded_missing (Ok alice)
+            eq decoded_evt (Ok evt)
+            eq decoded_wrapped (Ok (Boxed (Some (UserId 99))))
+            eq decoded_role_admin (Ok Admin)
+            eq decoded_role_member (Ok (Member "core"))
+
+    test "FromJson reports precise nested JSON paths in DecodeError"
+        anno decode_groups [Str] (Result (Map Str (Page User)) DecodeError)
+        defn decode_groups [s]
+            decode s
+
+        def bad_nested "{\"team\":{\"total\":2,\"items\":[{\"id\":1,\"name\":\"ok\",\"age\":20,\"tags\":[]},{\"id\":2,\"name\":\"bad\",\"age\":\"nope\",\"tags\":[]}]}}"
+        def missing_req "{\"team\":{\"total\":2,\"items\":[{\"id\":1,\"age\":20,\"tags\":[]}]}}"
+        def bad_syntax "{not-json}"
+
+        def nested_err
+            match (decode_groups bad_nested)
+                (Error e)
+                    [(e :path) (e :message) (e.message)]
+                (Ok _)
+                    ["" "" ""]
+
+        def missing_err
+            match (decode_groups missing_req)
+                (Error e)
+                    [(e :path) (e :message)]
+                (Ok _)
+                    ["" ""]
+
+        def syntax_err
+            match (decode_groups bad_syntax)
+                (Error e)
+                    [(e :path) ((e :message).includes? "JSON parse error")]
+                (Ok _)
+                    ["ok" false]
+
+        all
+            eq nested_err [".team.items[1].age" "expected Int" "JSON decode error at .team.items[1].age: expected Int"]
+            eq missing_err [".team.items[0].name" "missing required field"]
+            eq syntax_err ["" true]

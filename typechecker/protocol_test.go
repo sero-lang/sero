@@ -94,14 +94,22 @@ impl Printable Int
 		assert.Contains(t, err.Error(), "not declared in protocol Printable")
 	})
 
-	t.Run("protocol method with no receiver dispatch type param rejected", func(t *testing.T) {
-		code := `
-protocol Default [a]
-    anno zero [] a
+	t.Run("protocol method with non-first dispatch type param or multi-param associated method rejected", func(t *testing.T) {
+		nonFirst := `
+protocol BadPos [a]
+    anno f [Int a] a
 `
-		_, err := checkCode(t, code)
+		_, err := checkCode(t, nonFirst)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "must reference a protocol type parameter in its first argument (receiver) position")
+
+		multiAssoc := `
+protocol BadMulti [a b]
+    anno make [] a
+`
+		_, err = checkCode(t, multiAssoc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "associated (receiver-less) protocol methods are only supported on 1-parameter protocols")
 	})
 
 	t.Run("multi-param protocol Merge rejects conflicting return-only duplicate", func(t *testing.T) {

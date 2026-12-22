@@ -25,28 +25,34 @@ func TestCoreJson(t *testing.T) {
 			assert.False(t, exported, "private shim %s must not be exported", hidden)
 		}
 		for _, pub := range []string{
-			"JsonNull", "Null", "Json", "ParseError", "ToJson",
-			"parse", "parse_bytes", "stringify", "stringify_pretty", "__derive_ToJson",
+			"JsonNull", "Null", "Json", "ParseError", "DecodeError", "ToJson", "FromJson",
+			"parse", "parse_bytes", "decode", "decode_bytes", "stringify", "stringify_pretty",
+			"__derive_ToJson", "__derive_FromJson",
 		} {
 			_, exported := mod.Exports[pub]
 			assert.True(t, exported, "public export %s missing from core/json", pub)
 		}
 	})
 
-	t.Run("aliased import derive [j/ToJson] works", func(t *testing.T) {
+	t.Run("aliased import derive [j/ToJson j/FromJson] works without unqualified Json/DecodeError imports", func(t *testing.T) {
 		code := `
 import core [derive]
 import core/json j
 
-derive [j/ToJson]
+derive [Eq j/ToJson j/FromJson]
     struct Point {:y Int :x Int}
 
-(Point {:y 2 :x 1}).to_json
+def p (Point {:y 2 :x 1})
+def encoded (p.to_json)
+anno dec [Str] (Result Point j/DecodeError)
+defn dec [s]
+    j/decode s
+[ encoded ((dec encoded).= (Ok p)) ]
 `
 		env := setupTestEnv(t)
 		res, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, `{"x":1,"y":2}`, res.String())
+		assert.Equal(t, `[ {"x":1,"y":2} true ]`, res.String())
 	})
 
 	t.Run("preserves exact int64 boundaries, duplicate-key last-write-wins, and invalid UTF-8 errors", func(t *testing.T) {
@@ -90,6 +96,32 @@ derive [json/ToJson]
         Blue
 `,
 				wantSub: "cannot auto-derive ToJson for enum Color",
+			},
+			{
+				name: "derive [json/FromJson] rejects enum with clear guidance",
+				code: `
+import core [derive]
+import core/json
+
+derive [json/FromJson]
+    enum Color
+        Red
+        Blue
+`,
+				wantSub: "cannot auto-derive FromJson for enum Color",
+			},
+			{
+				name: "non-Str Map keys rejected statically for FromJson",
+				code: `
+import core/json
+
+match (json/parse "{}")
+    (Ok raw)
+        (Map Int Str).from_json raw
+    (Error _)
+        Error (json/DecodeError {:path "" :message "parse"})
+`,
+				wantSub: "from_json",
 			},
 			{
 				name: "non-Str Map keys rejected statically",
