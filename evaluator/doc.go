@@ -69,6 +69,8 @@
 //	http_server.go   Native module preloader and Go net/http server bridge (__http_serve, __http_serve_listener, panic isolation, graceful TaskCtx shutdown)
 //	io.go            Native module preloader for core/io (print, println, eprint, eprintln, __io_concat_bytes)
 //	io_errors.go     Shared Go I/O & network error classifier mapping OS/net errors to core/io.IoError tags
+//	json.go          Native module preloader for core/json (__json_parse_bytes, __json_quote_str, __json_stringify, __json_stringify_pretty, __json_macro_error)
+//	json_parse.go    RFC 8259 byte scanner constructing untagged Sero JSON AST values with exact line/col ParseError reporting
 //	net.go           Native module preloader for core/net (TcpListener, TcpConn, absolute deadlines, TaskCtx cancellation)
 //	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, on_signal, exit)
 //	parse.go         Native module preloader for core/parser (__parser_parse)

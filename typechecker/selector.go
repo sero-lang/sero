@@ -369,6 +369,13 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				ref := buildProtocolResolvedRef(dotTok, pf, impl.Sig, impl, isConcreteForStaticImplKey(targetType), env)
 				return impl.Sig, ref, nil
 			}
+			if variants := unwrapUnionVariants(targetType); len(variants) > 0 {
+				sig, err := c.resolveUnionProtocolSig(dotTok, pf, targetType, variants, env)
+				if err != nil {
+					return nil, nil, err
+				}
+				return sig, buildProtocolResolvedRef(dotTok, pf, sig, nil, false, env), nil
+			}
 		} else if len(pf.Protocol.TypeParams) == 1 {
 			if isBuiltinBinaryProtoFn(pf) && isUnionOrConcreteStruct(targetType) {
 				if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{targetType}, env); err != nil {
@@ -457,29 +464,13 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 			}
 			return sig, impl, nil
 		}
-		// Union receiver (e.g. `val : (Union Int Str)` -> `val.show`).
+		// Union receiver (e.g. `val : (Union Int Str)` -> `val.show`, or recursive `Json` -> `j.to_json`).
 		if variants := unwrapUnionVariants(recvType); len(variants) > 0 {
-			var retTypes []ast.TypeAsserter
-			var firstSig *ast.FnType
-			for _, v := range variants {
-				impl, err := pf.ResolveStatic([]ast.TypeAsserter{v})
-				if err != nil {
-					return nil, nil, typeErr(callTok, "%v", err)
-				}
-				sig, err := instantiateBlanketSigForReceiver(callTok, impl.Sig, v, env)
-				if err != nil {
-					return nil, nil, err
-				}
-				if firstSig == nil {
-					firstSig = sig
-				}
-				retTypes = append(retTypes, sig.ReturnType)
+			sig, err := c.resolveUnionProtocolSig(callTok, pf, recvType, variants, env)
+			if err != nil {
+				return nil, nil, err
 			}
-			if firstSig != nil {
-				cp := *firstSig
-				cp.ReturnType = ast.CombineTypes(retTypes...)
-				return &cp, nil, nil
-			}
+			return sig, nil, nil
 		}
 	}
 
@@ -516,6 +507,41 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 	}
 	return nil, nil, typeErr(callTok, "%s: ambiguous partial function for protocol %s on %s; call it with arguments directly",
 		pf.Name, pf.Protocol.Name.Value, ast.TypeName(recvType))
+}
+
+func (c *Checker) resolveUnionProtocolSig(callTok *tokens.Token, pf *ast.ProtocolFn, unionType ast.TypeAsserter, variants []ast.TypeAsserter, env *TypeEnv) (*ast.FnType, error) {
+	if len(pf.Protocol.TypeParams) == 1 {
+		if err := checkConcreteConstraint(pf.Protocol, []ast.TypeAsserter{unionType}, env); err != nil {
+			return nil, typeErr(callTok, "%s: %v", pf.Name, err)
+		}
+	}
+	var retTypes []ast.TypeAsserter
+	var firstSig *ast.FnType
+	for _, v := range variants {
+		impl, err := pf.ResolveStatic([]ast.TypeAsserter{v})
+		if err != nil {
+			return nil, typeErr(callTok, "%v", err)
+		}
+		sig, err := instantiateBlanketSigForReceiver(callTok, impl.Sig, v, env)
+		if err != nil {
+			return nil, err
+		}
+		if firstSig == nil {
+			firstSig = sig
+		}
+		retTypes = append(retTypes, sig.ReturnType)
+	}
+	if firstSig == nil {
+		return nil, typeErr(callTok, "%s: no implementation of protocol %s for %s", pf.Name, pf.Protocol.Name.Value, ast.TypeName(unionType))
+	}
+	cp := *firstSig
+	cp.Args = make([]ast.TypeAsserter, len(firstSig.Args))
+	copy(cp.Args, firstSig.Args)
+	if len(cp.Args) > 0 {
+		cp.Args[0] = unionType
+	}
+	cp.ReturnType = ast.CombineTypes(retTypes...)
+	return &cp, nil
 }
 
 // instantiateBlanketSigForReceiver specializes any impl-level TypeParams determined by recvType

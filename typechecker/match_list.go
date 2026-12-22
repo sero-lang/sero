@@ -299,5 +299,5 @@ func resolveListPatternTypes(tok *tokens.Token, targetType ast.TypeAsserter) (el
 }
 
 func resolveListMatchedType(targetType ast.TypeAsserter) ast.TypeAsserter {
-	return narrowContainerPattern(targetType, true)
+	return narrowContainerPattern(targetType, ast.AListType)
 }

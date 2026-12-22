@@ -596,7 +596,22 @@ func (c *Checker) unifyFnType(pat, act *ast.FnType, subst map[string]ast.TypeAss
 	return c.unify(pat.ReturnType, act.ReturnType, subst, freshVars, emptyContainerVars, env)
 }
 
+type unifyUnionPair struct {
+	pat *ast.Union
+	act ast.TypeAsserter
+}
+
 func (c *Checker) unifyUnion(pat *ast.Union, actual ast.TypeAsserter, subst map[string]ast.TypeAsserter, freshVars map[string]bool, emptyContainerVars map[string]bool, env *TypeEnv) error {
+	pair := unifyUnionPair{pat: pat, act: actual}
+	if c.unifySeen != nil && c.unifySeen[pair] {
+		return nil
+	}
+	if c.unifySeen == nil {
+		c.unifySeen = make(map[unifyUnionPair]bool)
+	}
+	c.unifySeen[pair] = true
+	defer delete(c.unifySeen, pair)
+
 	var concreteVariants []ast.TypeAsserter
 	var varVariants []ast.TypeAsserter
 	for _, v := range pat.Variants {

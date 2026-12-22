@@ -1,0 +1,128 @@
+; Direct-to-Str JSON serialization protocol and open derive companion macro.
+
+import core [cond or]
+
+;; Protocol for direct-to-Str RFC 8259 JSON serialization without intermediate Map/Json allocation.
+protocol ToJson [a]
+    ;; Encodes a value directly into a compact RFC 8259 JSON string.
+    anno to_json [a] Str
+
+impl ToJson JsonNull
+    defn to_json [_]
+        "null"
+
+impl ToJson Bool
+    defn to_json [b]
+        if b "true" "false"
+
+impl ToJson Int
+    defn to_json [n]
+        n.to_str
+
+impl ToJson Float
+    defn to_json [f]
+        if (or (f.nan?) (f.inf?))
+            "null"
+            f.to_str
+
+impl ToJson Str
+    defn to_json [s]
+        __json_quote_str s
+
+impl ToJson (Vec a)
+    where (ToJson a)
+    defn to_json [xs]
+        if ((xs.count).= 0)
+            "[]"
+            let [parts (xs.map (fn [x] (x.to_json)))]
+                "".join ["[" (",".join parts) "]"]
+
+impl ToJson (Option a)
+    where (ToJson a)
+    defn to_json [opt]
+        match opt
+            None
+                "null"
+            (Some x)
+                x.to_json
+
+impl ToJson (Map Str v)
+    where (ToJson v)
+    defn to_json [m]
+        if ((m.count).= 0)
+            "{}"
+            let [sorted ((m.entries).sort_by (fn [[k1 _] [k2 _]] (k1.cmp k2)))
+                   parts (sorted.map (fn [[k v]] ("".join [(__json_quote_str k) ":" (v.to_json)])))]
+                "".join ["{" (",".join parts) "}"]
+
+;; Companion derive macro invoked by `derive [json/ToJson]` (or `derive [ToJson]`).
+;; Supports concrete and parameterized nominal `struct` (compile-time sorted keys into a flat
+;; `"".join [...]`) and nominal `type` (transparent delegation to `(unwrap v)`).
+;; User `enum` types are rejected so callers choose an explicit wire format via manual `impl`.
+defmacro __derive_ToJson [proto_sym def_form]
+    anno map_constraints [Expr (List Expr)] (List Expr)
+    defn map_constraints [proto params]
+        match params
+            (list)
+                '()
+            (list p ..rest)
+                (map_constraints proto rest).conj `(~proto ~p)
+
+    anno parse_def_form [Expr] [Expr Expr (Vec Expr) (List Expr)]
+    defn parse_def_form [form]
+        match form
+            (list k n (Vec params) ..rest)
+                [k n params rest]
+            (list k n ..rest)
+                [k n [] rest]
+            (list k)
+                [k 'Invalid [] '()]
+            _
+                ['invalid 'Invalid [] '()]
+
+    def [kind name type_params body_forms] (parse_def_form def_form)
+    def param_list (type_params.to_list)
+    def target
+        if ((type_params.count).= 0)
+            name
+            param_list.conj name
+
+    anno build_struct_parts [Expr (Vec [Keyword Expr]) Int] (List Expr)
+    defn build_struct_parts [recv sorted idx]
+        match (sorted.nth idx)
+            None
+                list "}"
+            (Some [kw _])
+                let [prefix (if (idx.= 0)
+                                 ("".join ["{" (__json_quote_str (kw.name)) ":"])
+                                 ("".join ["," (__json_quote_str (kw.name)) ":"]))
+                       tail (build_struct_parts recv sorted (idx.+ 1))]
+                    (tail.conj `((. ~proto_sym to_json) (~recv ~kw))).conj prefix
+
+    anno build_impl_form [Expr Expr] Expr
+    defn build_impl_form [a body]
+        def fn_form `(defn to_json [~a] ~body)
+        if ((type_params.count).= 0)
+            `(impl ~proto_sym ~target ~fn_form)
+            let [where_form ((map_constraints proto_sym param_list).conj 'where)]
+                `(impl ~proto_sym ~target ~where_form ~fn_form)
+
+    cond
+        (kind.= 'struct)
+            let [a (gensym "a")]
+                match (body_forms.first)
+                    (Some (Struct fields_ast))
+                        let [sorted (((fields_ast.entries).to_vec).sort_by (fn [[k1 _] [k2 _]] ((k1.name).cmp (k2.name))))]
+                            if ((sorted.count).= 0)
+                                build_impl_form a "{}"
+                                let [parts (build_struct_parts a sorted 0)]
+                                    build_impl_form a `("".join [~..parts])
+                    _
+                        build_impl_form a "{}"
+        (kind.= 'type)
+            let [a (gensym "a")]
+                build_impl_form a `((. ~proto_sym to_json) (unwrap ~a))
+        (kind.= 'enum)
+            __json_macro_error ("".join ["derive [ToJson]: cannot auto-derive ToJson for enum " (name.to_str) "; write an explicit `impl json/ToJson` to define its JSON wire format"])
+        else
+            __json_macro_error "derive [ToJson]: expected nominal struct or type definition"

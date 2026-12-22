@@ -143,8 +143,9 @@ defmacro or [..forms]
         (list first ..rest)
             `(if ~first true (or ~..rest))
 
-;; Automatically generates protocol implementations (Eq, Hash, Ord, ToStr) for a nominal
-;; struct, type, or enum definition.
+;; Automatically generates protocol implementations for a nominal struct, type, or enum definition.
+;; Built-in protocols (Eq, Hash, Ord, ToStr) are handled directly; any other protocol `Proto` or
+;; `mod/Proto` dispatches to its companion derive macro `__derive_Proto` or `mod/__derive_Proto`.
 defmacro derive [protos def_form]
     anno map_constraints [Expr (List Expr)] (List Expr)
     defn map_constraints [proto params]
@@ -413,7 +414,20 @@ defmacro derive [protos def_form]
                         let [where_form ((map_constraints 'ToStr param_list).conj 'where)]
                             `(impl ToStr ~target ~where_form ~fn_form)
             else
-                __macro_error ("derive: unsupported protocol ".concat (proto.to_str))
+                match proto
+                    (Symbol sym)
+                        let [raw (sym.name)
+                               parts (raw.split "/")
+                               n (parts.count)]
+                            if (n.= 1)
+                                let [macro_sym (Symbol ("__derive_".concat raw))]
+                                    `(~macro_sym ~proto ~def_form)
+                                let [mod_prefix ("/".join (parts.take (n.- 1)))
+                                       proto_name ((parts.last).unwrap_or "")
+                                       macro_sym (Symbol ("".join [mod_prefix "/__derive_" proto_name]))]
+                                    `(~macro_sym ~proto ~def_form)
+                    _
+                        __macro_error ("derive: expected protocol symbol, got ".concat (proto.to_str))
 
     match protos
         (Vec proto_vec)

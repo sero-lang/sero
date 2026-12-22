@@ -396,13 +396,8 @@ func checkPatternRec(pattern ast.Node, targetType ast.TypeAsserter, env *TypeEnv
 		bindType := patType
 		if nt, ok := patType.(*ast.NominalType); ok && !nt.Def.IsStruct {
 			bindType = nt.InstantiatedBody()
-		} else if patType == ast.AListType {
-			if narrowed := narrowContainerPattern(targetType, true); narrowed != nil {
-				bindType = narrowed
-				patType = narrowed
-			}
-		} else if patType == ast.AVecType {
-			if narrowed := narrowContainerPattern(targetType, false); narrowed != nil {
+		} else if patType == ast.AListType || patType == ast.AVecType || patType == ast.AMapType {
+			if narrowed := narrowContainerPattern(targetType, patType); narrowed != nil {
 				bindType = narrowed
 				patType = narrowed
 			}
@@ -626,9 +621,10 @@ func resolveEnumDefMatchedType(def *ast.EnumDef, targetType ast.TypeAsserter) as
 	return ast.CombineTypes(matched...)
 }
 
-// narrowContainerPattern extracts concrete *ListType (when isList) or *VecType/*VecLiteralType
-// variants from targetType so `(List xs)` on `(Union Int (List (Tree Int)))` binds `xs : (List (Tree Int))`.
-func narrowContainerPattern(targetType ast.TypeAsserter, isList bool) ast.TypeAsserter {
+// narrowContainerPattern extracts concrete *ListType, *VecType/*VecLiteralType, or *MapType
+// variants from targetType so `(List xs)`, `(Vec xs)`, or `(Map m)` on a union such as
+// `(Union Int (Map Str Json))` binds `m : (Map Str Json)`.
+func narrowContainerPattern(targetType, patType ast.TypeAsserter) ast.TypeAsserter {
 	if targetType == nil || targetType == ast.ExpType {
 		return nil
 	}
@@ -637,11 +633,15 @@ func narrowContainerPattern(targetType ast.TypeAsserter, isList bool) ast.TypeAs
 	collect = func(t ast.TypeAsserter) {
 		switch v := t.(type) {
 		case *ast.ListType:
-			if isList {
+			if patType == ast.AListType {
 				matched = append(matched, v)
 			}
 		case *ast.VecType, *ast.VecLiteralType:
-			if !isList {
+			if patType == ast.AVecType {
+				matched = append(matched, v)
+			}
+		case *ast.MapType:
+			if patType == ast.AMapType {
 				matched = append(matched, v)
 			}
 		case *ast.Union:

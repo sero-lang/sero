@@ -1,17 +1,14 @@
-; Pure-sero RFC 8259 JSON ADT and ParseError definitions (zero Go shims).
+; RFC 8259 JSON representation, ParseError, and Go-backed parse/stringify API.
 
 import core [derive format]
 
-;; Closed algebraic data type representing any RFC 8259 JSON value.
-derive [Eq ToStr]
-    enum Json
-        JsonNull
-        JsonBool Bool
-        JsonInt Int
-        JsonFloat Float
-        JsonStr Str
-        JsonArray (Vec Json)
-        JsonObject (Map Str Json)
+;; Dedicated unit enum representing JSON `null` (preserving Sero's Nil-is-void invariant).
+derive [Eq Hash Ord ToStr]
+    enum JsonNull
+        Null
+
+;; Untagged recursive union representing any RFC 8259 JSON value.
+alias Json (Union JsonNull Bool Int Float Str (Vec Json) (Map Str Json))
 
 ;; Error returned by core/json.parse and core/json.parse_bytes with exact source location.
 derive [Eq ToStr]
@@ -31,3 +28,29 @@ impl ParseError
     anno message [ParseError] Str
     defn message [err]
         format "JSON parse error at {}:{}: {}" (err :line) (err :col) (err :message)
+
+;; Parses UTF-8 RFC 8259 JSON bytes into a Json value (max nesting depth 512).
+anno parse_bytes [Bytes] (Result Json ParseError)
+defn parse_bytes [bs]
+    match (__json_parse_bytes bs Null)
+        (Ok v)
+            Ok v
+        (Error [msg offset line col])
+            Error (ParseError {:message msg :offset offset :line line :col col})
+
+;; Parses an RFC 8259 JSON string into a Json value (max nesting depth 512).
+anno parse [Str] (Result Json ParseError)
+defn parse [s]
+    parse_bytes (s.to_bytes)
+
+;; Serializes a Json value into compact RFC 8259 JSON with sorted object keys.
+;; Non-finite Float values (NaN, +/-Inf) serialize as "null".
+anno stringify [Json] Str
+defn stringify [val]
+    __json_stringify Null val
+
+;; Serializes a Json value into pretty-printed RFC 8259 JSON using indent spaces per level
+;; (values <= 0 produce compact output), with sorted object keys.
+anno stringify_pretty [Json Int] Str
+defn stringify_pretty [val indent]
+    __json_stringify_pretty Null val indent

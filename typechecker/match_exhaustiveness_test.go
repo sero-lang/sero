@@ -3,6 +3,7 @@ package typechecker
 import (
 	"testing"
 
+	"github.com/sero-lang/sero/ast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -349,5 +350,52 @@ match (Ok 1)
 				assert.Contains(t, err.Error(), tc.wantErr)
 			})
 		}
+	})
+
+	t.Run("Map container narrowing on recursive union and exhaustiveness", func(t *testing.T) {
+		okCode := `
+enum JsonNull
+    Null
+
+alias J (Union JsonNull Bool Int Str (Vec J) (Map Str J))
+
+anno describe [J] Str
+defn describe [j]
+    match j
+        Null
+            "null"
+        (Bool b)
+            b.to_str
+        (Int n)
+            n.to_str
+        (Str s)
+            s
+        (Vec xs)
+            (xs.count).to_str
+        (Map m)
+            match (m.get "k")
+                (Some v)
+                    describe v
+                None
+                    "missing"
+
+describe Null
+`
+		typ, err := checkCode(t, okCode)
+		require.NoError(t, err)
+		assert.Equal(t, "Str", ast.TypeName(typ))
+
+		missingMap := `
+alias J (Union Int (Map Str J))
+
+anno bad [J] Int
+defn bad [j]
+    match j
+        (Int n)
+            n
+`
+		_, err = checkCode(t, missingMap)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "non-exhaustive match")
 	})
 }

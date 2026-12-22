@@ -1,31 +1,80 @@
-import core/json [
-    Json JsonNull JsonBool JsonInt JsonFloat JsonStr JsonArray JsonObject
-    ParseError parse parse_bytes stringify stringify_pretty
-]
+import core/json
+import core/json [Json JsonNull Null ParseError ToJson parse parse_bytes stringify stringify_pretty]
 import core/testing [describe test all eq ok]
 
+derive [Eq ToStr json/ToJson]
+    type UserId Int
+
+derive [Eq ToStr json/ToJson]
+    type Boxed [a] a
+
+derive [Eq ToStr json/ToJson]
+    struct EmptyObj {}
+
+derive [Eq ToStr json/ToJson]
+    struct User {
+        :tags (Vec Str)
+        :name Str
+        :email (Option Str)
+        :id UserId
+        :age Int
+    }
+
+derive [Eq ToStr json/ToJson]
+    struct Page [a] {
+        :total Int
+        :items (Vec a)
+    }
+
+derive [Eq ToStr]
+    enum Role
+        Admin
+        Member Str
+
+impl json/ToJson Role
+    defn to_json [r]
+        match r
+            Admin
+                "\"admin\""
+            (Member team)
+                "".join ["{\"member\":" (team.to_json) "}"]
+
 describe "core/json"
-    test "parses primitives, numbers, arrays, nested objects, and whitespace"
+    test "parses primitives, numbers, arrays, nested objects, and whitespace into untagged Json"
         def doc "{\"b\": [1, -42, 3.5, 1e-2, true, false, null], \"a\": {\"nested\": \"ok\"}}"
+        def inner_obj ((Map Str Json).from [["nested" "ok"]])
         def expected
-            JsonObject
-                Map.from [
-                    ["a" (JsonObject (Map.from [["nested" (JsonStr "ok")]]))]
-                    ["b" (JsonArray [(JsonInt 1) (JsonInt -42) (JsonFloat 3.5) (JsonFloat 0.01) (JsonBool true) (JsonBool false) JsonNull])]
-                ]
+            (Map Str Json).from [
+                ["a" inner_obj]
+                ["b" [1 -42 3.5 0.01 true false Null]]
+            ]
+        anno empty_json_arr [] (Vec Json)
+        defn empty_json_arr []
+            []
         all
-            eq (parse "null") (Ok JsonNull)
-            eq (parse "  true\n\t ") (Ok (JsonBool true))
-            eq (parse "false") (Ok (JsonBool false))
-            eq (parse "0") (Ok (JsonInt 0))
-            eq (parse "-0") (Ok (JsonInt 0))
-            eq (parse "12345") (Ok (JsonInt 12345))
-            eq (parse "-3.14") (Ok (JsonFloat -3.14))
-            eq (parse "1e5") (Ok (JsonFloat 100000.0))
-            eq (parse "[]") (Ok (JsonArray []))
-            eq (parse "{}") (Ok (JsonObject ((Map Str Json).empty)))
+            eq (parse "null") (Ok Null)
+            eq (parse "  true\n\t ") (Ok true)
+            eq (parse "false") (Ok false)
+            eq (parse "0") (Ok 0)
+            eq (parse "-0") (Ok 0)
+            eq (parse "12345") (Ok 12345)
+            eq (parse "-3.14") (Ok -3.14)
+            eq (parse "1e5") (Ok 100000.0)
+            eq (parse "[]") (Ok (empty_json_arr))
+            eq (parse "{}") (Ok ((Map Str Json).empty))
             eq (parse doc) (Ok expected)
             eq (parse_bytes (doc.to_bytes)) (Ok expected)
+
+    test "distinguishes missing object key from explicit null via (Map m) narrowing"
+        def parsed (parse "{\"name\":\"alice\",\"email\":null}")
+        def lookup
+            match parsed
+                (Ok (Map m))
+                    [(m.get "name") (m.get "email") (m.get "phone")]
+                _
+                    []
+        all
+            eq lookup [(Some "alice") (Some Null) None]
 
     test "decodes string escapes, UTF-8, and UTF-16 surrogate pairs"
         def s_escapes (parse "\"a\\\"b\\\\c\\/d\\ne\\rf\\tg\"")
@@ -33,9 +82,9 @@ describe "core/json"
         def s_emoji (parse "\"hi \\uD83D\\uDE00!\"")
         def s_ctrl (parse "\"\\u0008\\u000c\\u0001\"")
         all
-            eq s_escapes (Ok (JsonStr "a\"b\\c/d\ne\rf\tg"))
-            eq s_bmp (Ok (JsonStr "café"))
-            eq s_emoji (Ok (JsonStr "hi 😀!"))
+            eq s_escapes (Ok "a\"b\\c/d\ne\rf\tg")
+            eq s_bmp (Ok "café")
+            eq s_emoji (Ok "hi 😀!")
             ok (s_ctrl.ok?)
 
     test "rejects malformed RFC 8259 inputs with line/col ParseError"
@@ -80,22 +129,20 @@ describe "core/json"
 
     test "stringify and stringify_pretty emit deterministic sorted JSON and round-trip"
         def val
-            JsonObject
-                Map.from [
-                    ["z" (JsonStr "line1\n\"quoted\"\\end")]
-                    ["a" (JsonArray [(JsonInt 1) (JsonFloat (0.0./ 0.0)) (JsonFloat (1.0./ 0.0)) (JsonBool false) JsonNull])]
-                    ["m" (JsonObject (Map.from [["k" (JsonFloat 2.5)]]))]
-                ]
+            (Map Str Json).from [
+                ["z" "line1\n\"quoted\"\\end"]
+                ["a" [1 (0.0./ 0.0) (1.0./ 0.0) false Null]]
+                ["m" ((Map Str Json).from [["k" 2.5]])]
+            ]
         def compact (stringify val)
         def pretty (stringify_pretty val 2)
         def roundtrip (parse compact)
         def expected_rt
-            JsonObject
-                Map.from [
-                    ["z" (JsonStr "line1\n\"quoted\"\\end")]
-                    ["a" (JsonArray [(JsonInt 1) JsonNull JsonNull (JsonBool false) JsonNull])]
-                    ["m" (JsonObject (Map.from [["k" (JsonFloat 2.5)]]))]
-                ]
+            (Map Str Json).from [
+                ["z" "line1\n\"quoted\"\\end"]
+                ["a" [1 Null Null false Null]]
+                ["m" ((Map Str Json).from [["k" 2.5]])]
+            ]
         all
             eq compact "{\"a\":[1,null,null,false,null],\"m\":{\"k\":2.5},\"z\":\"line1\\n\\\"quoted\\\"\\\\end\"}"
             eq roundtrip (Ok expected_rt)
@@ -116,3 +163,72 @@ describe "core/json"
                 (Ok _)
                     false
         ok too_deep
+
+    test "ToJson encodes primitives, Vec, Option, Map Str v, and dynamic Json directly to Str"
+        anno none_str [] (Option Str)
+        defn none_str []
+            None
+        anno empty_ints [] (Vec Int)
+        defn empty_ints []
+            []
+        def empty_map ((Map Str Int).empty)
+        def dynamic_val
+            (Map Str Json).from [
+                ["b" [1 true Null]]
+                ["a" "hi"]
+            ]
+        anno encode_json [Json] Str
+        defn encode_json [j]
+            j.to_json
+        anno json_vec [(Vec Json)] (Vec Str)
+        defn json_vec [xs]
+            xs.map Json.to_json
+        def encoded_vec (json_vec [1 "x" Null])
+        all
+            eq (Null.to_json) "null"
+            eq (true.to_json) "true"
+            eq (false.to_json) "false"
+            eq (42.to_json) "42"
+            eq (-7.to_json) "-7"
+            eq (2.5.to_json) "2.5"
+            eq ((0.0./ 0.0).to_json) "null"
+            eq ((1.0./ 0.0).to_json) "null"
+            eq ("a\"b\nc".to_json) "\"a\\\"b\\nc\""
+            eq ((empty_ints).to_json) "[]"
+            eq ([1 2 3].to_json) "[1,2,3]"
+            eq ((none_str).to_json) "null"
+            eq ((Some "ok").to_json) "\"ok\""
+            eq (empty_map.to_json) "{}"
+            eq ((Map.from [["z" 1] ["a" 2]]).to_json) "{\"a\":2,\"z\":1}"
+            eq (encode_json dynamic_val) "{\"a\":\"hi\",\"b\":[1,true,null]}"
+            eq encoded_vec ["1" "\"x\"" "null"]
+
+    test "derive [json/ToJson] works on concrete/generic structs, nominal types, and manual enum impls"
+        def alice
+            User {
+                :tags ["admin" "eng"]
+                :name "alice"
+                :email None
+                :id (UserId 7)
+                :age 30
+            }
+        def bob
+            User {
+                :tags []
+                :name "bob"
+                :email (Some "bob@example.com")
+                :id (UserId 8)
+                :age 25
+            }
+        def page (Page {:total 2 :items [alice bob]})
+        def by_group (Map.from [["team" page]])
+        def wrapped (Boxed (Some (UserId 99)))
+        all
+            eq ((EmptyObj {}).to_json) "{}"
+            eq ((UserId 42).to_json) "42"
+            eq (wrapped.to_json) "99"
+            eq (alice.to_json) "{\"age\":30,\"email\":null,\"id\":7,\"name\":\"alice\",\"tags\":[\"admin\",\"eng\"]}"
+            eq (bob.to_json) "{\"age\":25,\"email\":\"bob@example.com\",\"id\":8,\"name\":\"bob\",\"tags\":[]}"
+            eq (by_group.to_json) "{\"team\":{\"items\":[{\"age\":30,\"email\":null,\"id\":7,\"name\":\"alice\",\"tags\":[\"admin\",\"eng\"]},{\"age\":25,\"email\":\"bob@example.com\",\"id\":8,\"name\":\"bob\",\"tags\":[]}],\"total\":2}}"
+            eq (Admin.to_json) "\"admin\""
+            eq ((Member "core").to_json) "{\"member\":\"core\"}"

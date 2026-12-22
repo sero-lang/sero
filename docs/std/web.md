@@ -99,28 +99,36 @@ res ; => (Ok [ 200 "GET /hi" ])
 
 ---
 
-## `core/json` — Pure-Sero RFC 8259 JSON
+## `core/json` — RFC 8259 JSON & `ToJson`
 
-Implemented in 100% pure Sero over O(1) `Bytes` indexing (zero Go shims). Supports full RFC 8259 string escapes (including UTF-16 surrogate pairs), strict validation, max nesting depth 512, and deterministic sorted-key serialization (`NaN`/`Inf` serialize as `null`).
+Backed by native Go RFC 8259 scanning and string escaping behind a pure-Sero API (`alias Json`, `protocol ToJson`, and `derive [json/ToJson]`). Supports full RFC 8259 string escapes (including UTF-16 surrogate pairs), strict UTF-8 validation, exact `Int` (`int64`) vs `Float` fidelity, max nesting depth 512, and deterministic sorted-key serialization (`NaN`/`Inf` serialize as `null`).
 
 ```clojure
-import core/json [Json JsonObject JsonStr JsonInt parse stringify stringify_pretty]
+import core/json
+import core/json [Json Null parse stringify stringify_pretty]
 
-def obj
-    JsonObject
-        Map.from [
-            ["name" (JsonStr "sero")]
-            ["stage" (JsonInt 3)]
-        ]
-def encoded (stringify obj)
+derive [Eq ToStr json/ToJson]
+    struct Info {:stage Int :name Str :note (Option Str)}
+
+def info (Info {:stage 3 :name "sero" :note None})
+def encoded (info.to_json)
 def decoded (parse encoded)
+def parsed_name
+    match decoded
+        (Ok (Map m))
+            [(m.get "name") (m.get "note") (m.get "missing")]
+        _
+            []
 
-[ encoded (decoded.= (Ok obj)) ] ; => [ "{\"name\":\"sero\",\"stage\":3}" true ]
+[ encoded parsed_name ] ; => [ "{\"name\":\"sero\",\"note\":null,\"stage\":3}" [ (Some "sero") (Some Null) None ] ]
 ```
 
 | Export | Signature / Behavior |
 |---|---|
-| `Json` | `enum Json` (`Eq`, `ToStr`): `JsonNull`, `JsonBool Bool`, `JsonInt Int`, `JsonFloat Float`, `JsonStr Str`, `JsonArray (Vec Json)`, `JsonObject (Map Str Json)` |
+| `JsonNull` / `Null` | Dedicated unit `enum JsonNull` (`Eq`, `Hash`, `Ord`, `ToStr`) with variant `Null` representing JSON `null` (preserving `Nil`-is-void) |
+| `Json` | Transparent recursive `alias Json (Union JsonNull Bool Int Float Str (Vec Json) (Map Str Json))` — no `JsonObject`/`JsonStr` wrappers |
+| `ToJson` | `protocol ToJson [a]` (`anno to_json [a] Str`): direct-to-`Str` impls for `JsonNull`, `Bool`, `Int`, `Float`, `Str`, `(Vec a)`, `(Option a)`, `(Map Str v)`, and `Json` |
+| `derive [json/ToJson]` | Companion derive macro (`__derive_ToJson`) for concrete/generic nominal `struct` (compile-time sorted keys into a flat `"".join`) and nominal `type` (transparent `unwrap`). User `enum`s use manual `impl json/ToJson` |
 | `ParseError` | `struct {:message Str :offset Int :line Int :col Int}` (`Eq`, `ToStr`, `.message`) |
 | `parse` / `parse_bytes` | `[Str] (Result Json ParseError)` / `[Bytes] (Result Json ParseError)` |
 | `stringify` / `stringify_pretty` | `[Json] Str` / `[Json Int] Str` (sorted keys, infallible) |

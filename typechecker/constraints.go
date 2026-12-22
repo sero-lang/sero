@@ -186,7 +186,11 @@ func checkConstraintRec(proto *ast.Protocol, args []ast.TypeAsserter, env *TypeE
 			coinductive[visitKey] = true
 			allMatch := true
 			for _, v := range u.Variants {
-				if err := checkConstraintRec(proto, []ast.TypeAsserter{v}, env, visited, coinductive, depth+1); err != nil {
+				// Crossing a recursive Union boundary makes any cycle back to an outer
+				// container (e.g. `(Vec Json)` -> `Json` -> `(Vec Json)`) coinductively
+				// guarded by `coinductive[visitKey]`, so start a fresh `visited` map
+				// for non-union cycle detection inside each variant.
+				if err := checkConstraintRec(proto, []ast.TypeAsserter{v}, env, make(map[string]bool), coinductive, depth+1); err != nil {
 					allMatch = false
 					break
 				}

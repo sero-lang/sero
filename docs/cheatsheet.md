@@ -228,7 +228,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 ### Always in Scope (Every `.sr` File & REPL)
 
 - **Globals:** `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
-- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr]`, `format`, `try`
+- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr ...]` (open dispatcher: unknown `Proto` / `mod/Proto` calls `__derive_Proto` / `mod/__derive_Proto`), `format`, `try`
 - **Protocols:** `Eq` (`=`), `Ord` (`cmp`, defaulted `<`/`<=`/`>`/`>=`/`min`/`max`), `Hash` (`hash`), `ToStr` (`to_str`), `Empty` (`empty?`)
 - **Prelude Enums:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Ordering` (`Less`, `Equal`, `Greater`), plus `Utf8Error` (`:offset`, `.message`)
 - **`Int`:** `.+`, `.-`, `.*`, `.quot`, `.rem`, `.mod` (`Option Int`), `.<`, `.<=`, `.>`, `.>=`, `.abs`, `.neg`, `.to_float`
@@ -255,7 +255,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 | `core/net` | `listen`, `dial`, `TcpListener` (`.accept`/`.addr`/`Closer`), `TcpConn` (`Reader`/`Writer`/`Closer`, `.remote_addr`/`.local_addr`, `.set_*_deadline`) |
 | `core/tls` | `TlsClientConfig` (`default`), `TlsServerConfig`, `dial`, `wrap_client`, `listen`, `TlsListener`, `TlsConn` |
 | `core/http` | `Headers`, `Body` (`EmptyBody`/`BytesBody`/`StreamBody`), `HttpError`, `Request`, `Response` (`text`/`bytes`/`stream`), `ServerConfig`, `serve`, `serve_listener`, `Client` (`default`/`new`/`.send`), `ClientConfig`, `ClientRequest`, `ClientResponse` |
-| `core/json` | `Json` (`JsonNull`/`JsonBool`/`JsonInt`/`JsonFloat`/`JsonStr`/`JsonArray`/`JsonObject`), `ParseError`, `parse`, `parse_bytes`, `stringify`, `stringify_pretty` |
+| `core/json` | `JsonNull`/`Null`, untagged `alias Json`, `ToJson` (`.to_json`, `derive [json/ToJson]`), `ParseError`, `parse`, `parse_bytes`, `stringify`, `stringify_pretty` |
 | `core/cli` | `parse_args`, `args`, `flags`, `kwargs`, `Flags` (`.has?`, `.count`, `.all`), `Kwargs` (`.get`, `.get_all`, `.keys`, `.entries`) |
 | `core/cmd` | `$` (live stream), `$!` (capture `Result Output ExecError`), `command`, `run`, `exec`, `Command`, `Stdin`, `Output`, `ExecError` |
 | `core/testing` | `describe`, `test`, `all`, `label`, `eq`, `neq`, `ok`, `is_false`, `is_none`, `pass`, `fail`, `run`, `report` |

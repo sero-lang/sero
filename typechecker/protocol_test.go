@@ -275,4 +275,94 @@ defn bad_eq [a b]
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "does not satisfy constraint (Eq Eq)")
 	})
+
+	t.Run("1-param protocol calls and selectors on recursive Union alias", func(t *testing.T) {
+		okCode := `
+enum JsonNull
+    Null
+
+impl Eq JsonNull
+    defn = [_ _]
+        true
+
+alias J (Union JsonNull Int Str (Vec J) (Map Str J))
+
+protocol Ser [a]
+    anno ser [a] Str
+
+impl Ser JsonNull
+    defn ser [_]
+        "null"
+
+impl Ser Int
+    defn ser [n]
+        n.to_str
+
+impl Ser Str
+    defn ser [s]
+        s
+
+impl Ser (Vec a)
+    where (Ser a)
+    defn ser [xs]
+        ",".join (xs.map (fn [x] (x.ser)))
+
+impl Ser (Map Str v)
+    where (Ser v)
+    defn ser [m]
+        ",".join ((m.values).map (fn [v] (v.ser)))
+
+anno render [J] Str
+defn render [j]
+    def bound j.ser
+    bound
+
+anno render_all [(Vec J)] (Vec Str)
+defn render_all [xs]
+    xs.map J.ser
+
+anno direct [J] Str
+defn direct [j]
+    j.ser
+
+anno direct_vec [(Vec J)] Str
+defn direct_vec [xs]
+    xs.ser
+
+anno direct_map [(Map Str J)] Str
+defn direct_map [m]
+    m.ser
+
+anno eq_vec [(Vec J) (Vec J)] Bool
+defn eq_vec [a b]
+    a.= b
+
+anno eq_map [(Map Str J) (Map Str J)] Bool
+defn eq_map [a b]
+    a.= b
+
+direct Null
+`
+		typ, err := checkCode(t, okCode)
+		require.NoError(t, err)
+		assert.Equal(t, "Str", ast.TypeName(typ))
+
+		badCode := `
+alias Bad (Union Int Bool)
+
+protocol Ser [a]
+    anno ser [a] Str
+
+impl Ser Int
+    defn ser [n]
+        n.to_str
+
+anno f [Bad] Str
+defn f [x]
+    x.ser
+`
+		_, err = checkCode(t, badCode)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "does not implement function 'ser'")
+	})
 }

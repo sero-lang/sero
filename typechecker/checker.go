@@ -17,6 +17,7 @@ type Checker struct {
 	nextVarID        int
 	checkDepth       int
 	ambientFrames    []ambientUnifyFrame
+	unifySeen        map[unifyUnionPair]bool
 }
 
 func (c *Checker) freshVarID() int {

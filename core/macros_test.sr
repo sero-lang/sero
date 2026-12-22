@@ -32,6 +32,20 @@ impl User
 protocol Printable [a]
     anno show [a] Str
 
+protocol TypeName [a]
+    anno type_name [a] Str
+
+defmacro __derive_TypeName [proto_sym def_form]
+    match def_form
+        (list _ name .._)
+            let [label (name.to_str)]
+                `(impl ~proto_sym ~name (defn type_name [_] ~label))
+        _
+            `(impl ~proto_sym Invalid (defn type_name [_] "Invalid"))
+
+derive [Eq ToStr TypeName]
+    struct CustomDerived {:id Int}
+
 impl Printable Int
     defn show [n]
         "#".concat (n.to_str)
@@ -348,6 +362,13 @@ describe "core/macros"
                 eq (Point.to_str) "Point"
                 eq ((Circle 5).to_str) "(Circle 5)"
                 eq ((Rect 3 4).to_str) "(Rect 3 4)"
+
+        test "extensible derive dispatches custom protocols to __derive_<Proto>"
+            def c (CustomDerived {:id 7})
+            all
+                eq (c.type_name) "CustomDerived"
+                eq c (CustomDerived {:id 7})
+                eq (c.to_str) "(CustomDerived {:id 7})"
 
         test "format interpolates heterogeneous ToStr values and literal brace escapes"
             def u (User {:name "ada" :age 36 :profile (Profile {:city "London"})})

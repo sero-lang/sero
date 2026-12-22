@@ -70,3 +70,5 @@ def a (Box {:val (Output {:code 0 :stdout "ok"})})
 def b (Box {:val (Output {:code 0 :stdout "ok"})})
 [ (a.= b) (a.to_str) ] ; => [ true "(Box {:val (Output {:code 0 :stdout ok})})" ]
 ```
+
+`derive` is also extensible: any protocol entry outside the four built-ins dispatches to a companion derive macro by convention (`mod/Proto` → `mod/__derive_Proto`, `Proto` → `__derive_Proto`), e.g. `derive [Eq ToStr json/ToJson]`.

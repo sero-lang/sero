@@ -213,9 +213,14 @@ def s6 (format "日本語: {}" 99)
 				wantSub: "ToStr",
 			},
 			{
-				name:    "derive unsupported protocol reports clean Phase 1 EvalError",
+				name:    "derive unknown protocol dispatches to __derive_UnknownProto",
 				code:    "import core [derive]\nderive [UnknownProto]\n    struct Foo {:x Int}",
-				wantSub: "derive: unsupported protocol UnknownProto",
+				wantSub: "__derive_UnknownProto",
+			},
+			{
+				name:    "derive non-symbol entry reports clean Phase 1 EvalError",
+				code:    "import core [derive]\nderive [123]\n    struct Foo {:x Int}",
+				wantSub: "derive: expected protocol symbol, got 123",
 			},
 		}
 
