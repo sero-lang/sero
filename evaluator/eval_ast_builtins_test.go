@@ -155,7 +155,7 @@ defrecord_with_adder Size [:w Int] [:h Int]
 
 def p (Point {:x 3 :y 4})
 def s (Size {:w 10 :h 20})
-((p :x).+ (p :y)).+ ((s :w).+ (s :h))
+((:x p).+ (:y p)).+ ((:w s).+ (:h s))
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

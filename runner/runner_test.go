@@ -317,7 +317,7 @@ defmacro defcmd [cmd_name ..clauses]
                 def rest_expr (build_step_if rest tok_sym next_sym acc_sym idx_sym loop_sym)
                 if (flag_type.= 'Bool)
                     ` + "`" + `(if ~match_flag
-                        (~loop_sym (~acc_sym ~kw true) ((. ~idx_sym +) 1))
+                        (~loop_sym (~kw ~acc_sym true) ((. ~idx_sym +) 1))
                         ~rest_expr)
                     do
                         def eq_branch
@@ -327,7 +327,7 @@ defmacro defcmd [cmd_name ..clauses]
                                     ((Some [k v])
                                         (match ((. v parse_int))
                                             (None (Error ("".join ["invalid int for " ~flag_name ": " v])))
-                                            ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 1))))))
+                                            ((Some parsed) (~loop_sym (~kw ~acc_sym parsed) ((. ~idx_sym +) 1))))))
                                 ~rest_expr)
                         ` + "`" + `(if ~match_flag
                             (match ~next_sym
@@ -335,7 +335,7 @@ defmacro defcmd [cmd_name ..clauses]
                                 ((Some raw)
                                     (match ((. raw parse_int))
                                         (None (Error ("".join ["invalid int for " ~flag_name ": " raw])))
-                                        ((Some parsed) (~loop_sym (~acc_sym ~kw parsed) ((. ~idx_sym +) 2))))))
+                                        ((Some parsed) (~loop_sym (~kw ~acc_sym parsed) ((. ~idx_sym +) 2))))))
                             ~eq_branch)
             (list _ ..rest)
                 build_step_if rest tok_sym next_sym acc_sym idx_sym loop_sym
@@ -381,7 +381,7 @@ defcmd deploy
     flag --port Int {:short -p :default 8080 :doc "Port to listen on"}
     flag --dry-run Bool {:default false :doc "Print actions without executing"}
     run [opts]
-        println (format "port={} dry_run={}" (opts :port) (opts :dry_run))
+        println (format "port={} dry_run={}" (:port opts) (:dry_run opts))
 
 run_deploy (args)
 `
@@ -434,7 +434,7 @@ run_deploy (args)
 	})
 
 	t.Run("Phase 2 statically rejects invalid field access on generated DeployOpts", func(t *testing.T) {
-		badScript := script + "\nanno check_bad [DeployOpts] Int\ndefn check_bad [o]\n    o :nonexistent\n"
+		badScript := script + "\nanno check_bad [DeployOpts] Int\ndefn check_bad [o]\n    :nonexistent o\n"
 		badPath := writeTempScript(t, "deploy_bad.sr", badScript)
 		var stdout, stderr bytes.Buffer
 		code := RunCLI([]string{badPath}, &stdout, &stderr)
@@ -511,12 +511,12 @@ anno describe_item [Item] Str
 defn describe_item [it]
     def status
         cond
-            (and ((it :qty).= 0) (((it :name).empty?).not)) "out"
-            (or ((it :qty).> 0) false) "in"
+            (and ((:qty it).= 0) (((:name it).empty?).not)) "out"
+            (or ((:qty it).> 0) false) "in"
             else "empty"
     -> it
         :name
-        (fn [n] (format "{}:{}({})" n (it :qty) status))
+        (fn [n] (format "{}:{}({})" n (:qty it) status))
 `
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "helper", "helper.sr"), []byte(modSrc), 0o644))
 

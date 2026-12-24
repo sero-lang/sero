@@ -62,7 +62,7 @@ def bare_empty
     empty_vec.empty?
 def bare_bound_empty
     empty_orig
-def piped (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
+def piped (-> [1 2] (Vec.conj 3) (Vec.conj 4) (Vec.count))
 def piped2 (-> [1 2] (Vec.conj 3) (Vec.empty?))
 
 " || ".join [immut checks (":".join [((conj_orig 50).to_str) (bare_count.to_str) (bare_bound_count.to_str) (bare_empty.to_str) (bare_bound_empty.to_str) (piped.to_str) (piped2.to_str)])]
@@ -134,7 +134,7 @@ defn is_empty_any [x]
 struct Box {:items (Vec Int)}
 impl Empty Box
     defn empty? [b]
-        (b :items).empty?
+        (:items b).empty?
 
 alias Ints (Vec Int)
 

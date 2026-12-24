@@ -103,6 +103,11 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 		return c.checkDirectDotCallWithExpected(form, callTok, first.(*ast.List), rest, expected, env)
 	}
 
+	// Keyword-first struct field access: `(:field s)` (get) and `(:field s val)` (immutable set).
+	if kw, ok := first.(*ast.Keyword); ok {
+		return c.checkFieldAccess(form, callTok, kw, rest.Value, env)
+	}
+
 	// Check if callee is a type, generic nominal def, alias, or protocol symbol (plain or `mod/Name`).
 	if sym, ok := first.(*ast.Symbol); ok {
 		b, found, err := resolveNamedBinding(sym, env)

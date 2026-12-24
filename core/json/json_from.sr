@@ -15,21 +15,21 @@ impl DecodeError
     ;; Formats the decode error with its JSON path (when non-empty).
     anno message [DecodeError] Str
     defn message [err]
-        if ((err :path).= "")
-            format "JSON decode error: {}" (err :message)
-            format "JSON decode error at {}: {}" (err :path) (err :message)
+        if ((:path err).= "")
+            format "JSON decode error: {}" (:message err)
+            format "JSON decode error at {}: {}" (:path err) (:message err)
 
     ;; Prepends an object field segment (e.g. "user") to the error path.
     anno at_field [DecodeError Str] DecodeError
     defn at_field [err field]
         def seg (".".concat field)
-        err :path (seg.concat (err :path))
+        :path err (seg.concat (:path err))
 
     ;; Prepends an array index segment (e.g. 2 -> "[2]") to the error path.
     anno at_index [DecodeError Int] DecodeError
     defn at_index [err idx]
         def seg (format "[{}]" idx)
-        err :path (seg.concat (err :path))
+        :path err (seg.concat (:path err))
 
 ;; Associated protocol for type-directed decoding of RFC 8259 Json values into Sero types.
 protocol FromJson [a]

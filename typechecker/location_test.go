@@ -133,10 +133,10 @@ impl Printable Int
 		},
 		{
 			name:      "struct missing field points to field name",
-			code:      "def u {:name \"alice\"}\nu :age",
+			code:      "def u {:name \"alice\"}\n:age u",
 			startLine: 1,
 			wantLine:  2,
-			wantCol:   3,
+			wantCol:   1,
 			wantSub:   "field :age does not exist",
 		},
 	}

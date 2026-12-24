@@ -17,7 +17,7 @@ struct Box [t] {
 
 anno unbox [(Box a)] a
 defn unbox [b]
-    b :value
+    :value b
 
 def b1 (Box {:value 42})
 def b2 ((Box Int) {})
@@ -35,7 +35,7 @@ struct Pair [a] {
     :second a
 }
 def p (Pair {:first 10})
-p :second
+:second p
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
@@ -47,7 +47,7 @@ struct Pair [a] {
     :second a
 }
 def p ((Pair Int) {:first 10})
-(p :first).+ (p :second)
+(:first p).+ (:second p)
 `
 		typ, err := checkGenericsCode(t, explicit)
 		require.NoError(t, err)
@@ -63,7 +63,7 @@ struct Node [a] {
 
 def n1 (Node {:val 1 :next None})
 def n2 (Node {:val 2 :next (Some n1)})
-n2 :val
+:val n2
 `
 		typ, err := checkGenericsCode(t, good)
 		require.NoError(t, err)
@@ -128,7 +128,7 @@ alias Opts {:dir Str :verbose Bool}
 
 anno run [Opts] Bool
 defn run [o]
-    o :verbose
+    :verbose o
 
 run {:dir "/tmp" :verbose true}
 `
@@ -140,7 +140,7 @@ run {:dir "/tmp" :verbose true}
 alias Opts {:dir Str :verbose Bool}
 anno run [Opts] Bool
 defn run [o]
-    o :verbose
+    :verbose o
 run {:dir "/tmp"}
 `
 		_, err = checkGenericsCode(t, missingField)
@@ -153,7 +153,7 @@ protocol Printable [a]
 
 impl Printable {:name Str}
     defn show [u]
-        u :name
+        :name u
 `
 		_, err = checkGenericsCode(t, implUnnamed)
 		require.Error(t, err)
@@ -266,7 +266,7 @@ defn map_ok [f res]
 
 anno get_name [User] Str
 defn get_name [u]
-    u :name
+    :name u
 
 anno make_user [Bool] (Result User Str)
 defn make_user [ok]
@@ -336,7 +336,7 @@ def num
                 (IoErr _)
                     0
                 (ParseErr pe)
-                    pe :line
+                    :line pe
         (Ok n)
             n
 (from_ok.+ from_err).+ num

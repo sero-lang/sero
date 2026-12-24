@@ -59,7 +59,7 @@ describe "Bytes primitive"
                 (Ok _)
                     [(1.neg) ""]
                 (Error e)
-                    [(e :offset) (e.message)]
+                    [(:offset e) (e.message)]
         def mapped (res.map_err Utf8Error.message)
         all
             eq err_info [2 "invalid UTF-8 at byte 2"]

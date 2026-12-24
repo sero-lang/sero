@@ -1,5 +1,15 @@
 import core [Empty]
-import core/testing [describe test all eq ok is_false]
+import core/conc [atom]
+import core/testing [describe test all eq neq ok is_false]
+
+derive [Eq ToStr]
+    struct Geo {:lat Int :lng Int}
+
+derive [Eq ToStr]
+    struct Address {:city Str :geo Geo}
+
+derive [Eq ToStr]
+    struct Person {:name Str :age Int :address Address}
 
 anno check_empty [a] Bool
     where (Empty a)
@@ -15,7 +25,7 @@ describe "core/struct"
             eq (empty_s.count) 0
             eq (one.count) 1
             eq (two.count) 2
-            eq (two :count) 42
+            eq (:count two) 42
             eq (Struct.count two) 2
 
     test "Empty.empty? works on unnamed Struct directly and generically"
@@ -28,3 +38,64 @@ describe "core/struct"
             is_false (check_empty {:k "v"})
             ok (Empty.empty? empty_s)
             is_false (Struct.empty? full_s)
+
+    test "get_in reads single and deeply nested nominal and unnamed struct fields"
+        def p (Person {:name "alice" :age 30 :address (Address {:city "Sydney" :geo (Geo {:lat -33 :lng 151})})})
+        def raw {:a {:b {:c 99}}}
+        all
+            eq (get_in p [:name]) "alice"
+            eq (get_in p [:address :city]) "Sydney"
+            eq (get_in p [:address :geo :lng]) 151
+            eq (get_in raw [:a :b :c]) 99
+
+    test "assoc_in updates single and deeply nested fields immutably and evaluates target once"
+        def p (Person {:name "alice" :age 30 :address (Address {:city "Sydney" :geo (Geo {:lat -33 :lng 151})})})
+        def calls (atom 0)
+        anno fetch_person [] Person
+        defn fetch_person []
+            calls.swap (fn [n] (n.+ 1))
+            p
+        def p1 (assoc_in p [:name] "alicia")
+        def p2 (assoc_in (fetch_person) [:address :city] "Melbourne")
+        def p3 (assoc_in p [:address :geo :lat] -37)
+        def raw {:a {:b 1}}
+        def raw2 (assoc_in raw [:a :b] 42)
+        all
+            eq (calls.deref) 1
+            eq (:name p) "alice"
+            eq (:name p1) "alicia"
+            eq (get_in p [:address :city]) "Sydney"
+            eq (get_in p2 [:address :city]) "Melbourne"
+            eq (get_in p [:address :geo :lat]) -33
+            eq (get_in p3 [:address :geo :lat]) -37
+            eq (get_in p3 [:address :geo :lng]) 151
+            eq (get_in raw [:a :b]) 1
+            eq (get_in raw2 [:a :b]) 42
+
+    test "update and update_in transform fields with 1-arg fn, partial, or Type.fn and compose in ->"
+        def p (Person {:name "alice" :age 30 :address (Address {:city "sydney" :geo (Geo {:lat -33 :lng 151})})})
+        def calls (atom 0)
+        anno fetch_person [] Person
+        defn fetch_person []
+            calls.swap (fn [n] (n.+ 1))
+            p
+        def p_inc (update (fetch_person) :age 1.+)
+        def p_piped
+            -> p
+                :name "bob"
+                update :age (fn [a] (a.+ 5))
+                update_in [:address :city] Str.upper_case
+                update_in [:address :geo :lng] (fn [x] (x.+ 1))
+                assoc_in [:address :geo :lat] -34
+        all
+            eq (calls.deref) 1
+            eq (:age p) 30
+            eq (:age p_inc) 31
+            eq (:name p_piped) "bob"
+            eq (:age p_piped) 35
+            eq (get_in p_piped [:address :city]) "SYDNEY"
+            eq (get_in p_piped [:address :geo :lat]) -34
+            eq (get_in p_piped [:address :geo :lng]) 152
+            ; Original p is completely unchanged
+            eq (get_in p [:address :city]) "sydney"
+            eq (get_in p [:address :geo :lng]) 151

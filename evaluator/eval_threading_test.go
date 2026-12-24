@@ -21,10 +21,10 @@ struct User {:name Str :age Int :profile Profile}
 impl User
     anno label [User] Str
     defn label [u]
-        ":".join [(u :name) ((u :age).to_str)]
+        ":".join [(:name u) ((:age u).to_str)]
     anno greet [User Str] Str
     defn greet [u prefix]
-        " ".join [prefix (u :name)]
+        " ".join [prefix (:name u)]
 
 anno shout [Str] Str
 defn shout [s]
@@ -49,8 +49,8 @@ def s2
         User.label
         (fn [s] ("label=".concat s))
 
-def s3 (-> u User.label (fn [s] ("inline=".concat s)))
-def city1 (-> u :profile :city)
+def s3 (-> u (User.label) (fn [s] ("inline=".concat s)))
+def city1 (-> u (:profile) (:city))
 def city2
     -> u
         :profile
@@ -160,10 +160,10 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     defn label [u]
-        ":".join [(u :name) ((u :age).to_str)]
+        ":".join [(:name u) ((:age u).to_str)]
     anno greet [User Str] Str
     defn greet [u prefix]
-        " ".join [prefix (u :name)]
+        " ".join [prefix (:name u)]
 
 protocol Printable [a]
     anno show [a] Str
@@ -182,7 +182,7 @@ def s1
         .greet "hello"
         shout
 
-def s2 (-> u .label shout)
+def s2 (-> u (.label) (shout))
 def s3
     -> u
         .label
@@ -193,8 +193,8 @@ def n1
         .conj 4
         .count
 
-def n2 (-> [10 20] (.conj 30) .count)
-def p1 (-> 7 .show)
+def n2 (-> [10 20] (.conj 30) (.count))
+def p1 (-> 7 (.show))
 def p2
     -> 8
         .show
@@ -209,9 +209,7 @@ def p2
 	t.Run("leading .msg outside -> is rejected statically in Phase 2", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := `
-struct User {:name Str}
-def u (User {:name "alice"})
-u .name
+def f .name
 `
 		_, err := evalTestCode(t, env, nil, code)
 		require.Error(t, err)
@@ -228,16 +226,16 @@ struct Joiner {:sep Str}
 impl Joiner
     anno pair [Joiner Str Str] Str
     defn pair [j a b]
-        (j :sep).join [a b]
+        (:sep j).join [a b]
 
 def j (Joiner {:sep ":"})
 
-def s_type_inline (->> "  hi  " Str.trim Str.upper_case)
+def s_type_inline (->> "  hi  " (Str.trim) (Str.upper_case))
 def s_type_ml
     ->> "  hello  "
         Str.trim
         Str.upper_case
-def bound_inline (->> "world" "hello ".concat)
+def bound_inline (->> "world" ("hello ".concat))
 def bound_args_inline (->> "right" (j.pair "left"))
 def bound_args_ml
     ->> "right"
@@ -246,12 +244,16 @@ def ml_fn
     ->> 5
         fn [n]
             n.* 2
+def kw_read_inline (->> j (:sep))
+def kw_read_ml
+    ->> j
+        :sep
 
-"|".join [s_type_inline s_type_ml bound_inline bound_args_inline bound_args_ml (ml_fn.to_str)]
+"|".join [s_type_inline s_type_ml bound_inline bound_args_inline bound_args_ml (ml_fn.to_str) kw_read_inline kw_read_ml]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
-		assert.Equal(t, "HI|HELLO|hello world|left:right|left:right|10", val.String())
+		assert.Equal(t, "HI|HELLO|hello world|left:right|left:right|10|:|:", val.String())
 	})
 
 	t.Run("-> and ->> reject invalid steps with clear macro errors", func(t *testing.T) {
@@ -306,24 +308,44 @@ def ml_fn
 				wantErr: "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')",
 			},
 			{
-				name:    "->> inline keyword read",
-				code:    "import core [->>]\nstruct User {:name Str}\ndef u (User {:name \"a\"})\n(->> u :name)",
-				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+				name:    "-> inline bare keyword step rejected",
+				code:    "import core [->]\nstruct User {:name Str}\ndef u (User {:name \"a\"})\n(-> u :name)",
+				wantErr: "->: each pipeline step must be a call form",
 			},
 			{
-				name:    "->> multiline keyword read",
-				code:    "import core [->>]\nstruct User {:name Str}\ndef u (User {:name \"a\"})\n->> u\n    :name",
-				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+				name:    "-> inline bare function symbol rejected",
+				code:    "import core [->]\nanno f [Int] Int\ndefn f [n]\n    n\n(-> 1 f)",
+				wantErr: "->: each pipeline step must be a call form",
+			},
+			{
+				name:    "-> inline bare leading dot rejected",
+				code:    `import core [->]` + "\n" + `(-> [1 2] .count)`,
+				wantErr: "->: each pipeline step must be a call form",
+			},
+			{
+				name:    "-> inline bare Type.fn rejected",
+				code:    `import core [->]` + "\n" + `(-> 10 Int.to_str)`,
+				wantErr: "->: each pipeline step must be a call form",
+			},
+			{
+				name:    "->> inline bare keyword step rejected",
+				code:    "import core [->>]\nstruct User {:name Str}\ndef u (User {:name \"a\"})\n(->> u :name)",
+				wantErr: "->>: each pipeline step must be a call form",
+			},
+			{
+				name:    "->> inline bare Type.fn rejected",
+				code:    `import core [->>]` + "\n" + `(->> "hi" Str.upper_case)`,
+				wantErr: "->>: each pipeline step must be a call form",
 			},
 			{
 				name:    "->> inline keyword update",
 				code:    "import core [->>]\nstruct User {:age Int}\ndef u (User {:age 1})\n(->> u (:age 2))",
-				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+				wantErr: "->>: ':keyword' struct update requires '->' (receiver must be first)",
 			},
 			{
 				name:    "->> multiline keyword update",
 				code:    "import core [->>]\nstruct User {:age Int}\ndef u (User {:age 1})\n->> u\n    :age 2",
-				wantErr: "->>: ':keyword' struct access is only supported in '->'",
+				wantErr: "->>: ':keyword' struct update requires '->' (receiver must be first)",
 			},
 			{
 				name:    "-> empty list step",
@@ -350,10 +372,10 @@ def ml_fn
 	t.Run("-> and ->> preserve original user token locations for LSP diagnostics and hover", func(t *testing.T) {
 		env := setupTestEnv(t)
 		code := "import core [-> ->>]\n" +
-			"def a (-> 10 Int.to_str)\n" +
+			"def a (-> 10 (Int.to_str))\n" +
 			"def b (-> 10 (fn [n] (n.+ 1)))\n" +
-			"def c (-> 10 .to_str)\n" +
-			"def d (->> 10 Int.to_str)\n" +
+			"def c (-> 10 (.to_str))\n" +
+			"def d (->> 10 (Int.to_str))\n" +
 			"def e (->> 10 (fn [n] (n.+ 1)))\n"
 
 		p := parser.NewParserWithFile(code, "user.sr")

@@ -18,7 +18,7 @@ struct Box {:items (Vec Int)}
 
 impl Empty Box
     defn empty? [b]
-        (b :items).empty?
+        (:items b).empty?
 
 alias Ints (Vec Int)
 alias FnVec (Vec (Fn [Int] Int))
@@ -157,8 +157,8 @@ describe "core/vec"
                 eq ([].to_list) '()
                 eq v [1 2 3 4]
         test "chains cleanly in -> pipelines and through type aliases"
-            def piped_count (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
-            def piped_empty (-> [1 2] (Vec.conj 3) Vec.empty?)
+            def piped_count (-> [1 2] (Vec.conj 3) (Vec.conj 4) (Vec.count))
+            def piped_empty (-> [1 2] (Vec.conj 3) (Vec.empty?))
             def xs (Ints [5 6])
             def xs2 (Ints.conj xs 7)
             all

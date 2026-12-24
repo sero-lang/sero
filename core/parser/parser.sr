@@ -6,6 +6,6 @@
 anno parse [Str] (Result (List Expr) Str)
 defn parse [src]
     def res (__parser_parse src)
-    if (res :ok)
-        Ok (res :ast)
-        Error (res :err)
+    if (:ok res)
+        Ok (:ast res)
+        Error (:err res)

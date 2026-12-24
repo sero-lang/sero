@@ -1,3 +1,91 @@
 impl Empty Struct
     defn empty? [s]
         (s.count).= 0
+
+;; Reads a nested struct field along a non-empty literal `:keyword` path vector.
+;; Usage: `(get_in user [:address :city])`
+defmacro get_in [record path]
+    anno expand_get [Expr (List Expr)] Expr
+    defn expand_get [acc keys]
+        match keys
+            (list)
+                acc
+            (list (Keyword kw) ..rest)
+                expand_get `(~kw ~acc) rest
+            _
+                __macro_error "get_in: path elements must be :keyword literals"
+
+    match path
+        (Vec elems)
+            let [ks (elems.to_list)]
+                match ks
+                    (list)
+                        __macro_error "get_in: path must be a non-empty vector of :keyword literals"
+                    _
+                        expand_get record ks
+        _
+            __macro_error "get_in: path must be a vector of :keyword literals (e.g. [:a :b])"
+
+;; Returns an updated copy of `record` with the nested field at `path` set to `value`.
+;; Evaluates `record` and each intermediate struct once.
+;; Usage: `(assoc_in user [:address :city] "Melbourne")`
+defmacro assoc_in [record path value]
+    anno expand_assoc [Expr (List Expr)] Expr
+    defn expand_assoc [cur keys]
+        match keys
+            (list (Keyword kw))
+                `(~kw ~cur ~value)
+            (list (Keyword kw) ..rest)
+                let [s (gensym "__assoc_in")]
+                    `(let [~s ~cur] (~kw ~s ~(expand_assoc `(~kw ~s) rest)))
+            _
+                __macro_error "assoc_in: path elements must be :keyword literals"
+
+    match path
+        (Vec elems)
+            let [ks (elems.to_list)]
+                match ks
+                    (list)
+                        __macro_error "assoc_in: path must be a non-empty vector of :keyword literals"
+                    _
+                        expand_assoc record ks
+        _
+            __macro_error "assoc_in: path must be a vector of :keyword literals (e.g. [:a :b])"
+
+;; Returns an updated copy of `record` with `field` transformed by 1-arg function `f`.
+;; Evaluates `record` once.
+;; Usage: `(update user :age (fn [a] (a.+ 1)))`
+defmacro update [record field f]
+    match field
+        (Keyword kw)
+            let [s (gensym "__update")]
+                `(let [~s ~record] (~kw ~s (~f (~kw ~s))))
+        _
+            __macro_error "update: field key must be a :keyword literal"
+
+;; Returns an updated copy of `record` with the nested field at `path` transformed by 1-arg function `f`.
+;; Evaluates `record` and each intermediate struct once.
+;; Usage: `(update_in user [:address :city] (fn [c] (c.concat "!")))`
+defmacro update_in [record path f]
+    anno expand_update [Expr (List Expr)] Expr
+    defn expand_update [cur keys]
+        match keys
+            (list (Keyword kw))
+                let [s (gensym "__update_in")]
+                    `(let [~s ~cur] (~kw ~s (~f (~kw ~s))))
+            (list (Keyword kw) ..rest)
+                let [s (gensym "__update_in")]
+                    `(let [~s ~cur] (~kw ~s ~(expand_update `(~kw ~s) rest)))
+            _
+                __macro_error "update_in: path elements must be :keyword literals"
+
+    match path
+        (Vec elems)
+            let [ks (elems.to_list)]
+                match ks
+                    (list)
+                        __macro_error "update_in: path must be a non-empty vector of :keyword literals"
+                    _
+                        expand_update record ks
+        _
+            __macro_error "update_in: path must be a vector of :keyword literals (e.g. [:a :b])"

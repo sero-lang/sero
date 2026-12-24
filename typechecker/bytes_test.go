@@ -67,7 +67,7 @@ defn render [x]
 def a ("hi".to_bytes)
 def b ("hi".to_bytes)
 def err (Utf8Error {:offset 2})
-[(same a b) (render a) (a.to_str) (err.= err) (render err) (err :offset)]
+[(same a b) (render a) (a.to_str) (err.= err) (render err) (:offset err)]
 `
 		got, err := checkCode(t, code)
 		require.NoError(t, err)

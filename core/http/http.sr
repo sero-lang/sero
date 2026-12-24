@@ -165,7 +165,7 @@ impl Request
     ;; Reads the entire request body up to max_bytes, returning BodyTooLarge if exceeded.
     anno body_bytes [Request Int] (Result Bytes HttpError)
     defn body_bytes [req max_bytes]
-        (read_all (req :body) max_bytes).map_err __io_to_http_error
+        (read_all (:body req) max_bytes).map_err __io_to_http_error
 
     ;; Reads the entire request body up to max_bytes and validates it as UTF-8.
     anno body_str [Request Int] (Result Str HttpError)
@@ -311,13 +311,13 @@ impl ClientResponse
     ;; Closes the underlying response body stream.
     anno close [ClientResponse] (Result Nil IoError)
     defn close [resp]
-        (resp :body).close
+        (:body resp).close
 
     ;; Reads the entire response body up to max_bytes and closes the body stream automatically.
     anno body_bytes [ClientResponse Int] (Result Bytes HttpError)
     defn body_bytes [resp max_bytes]
-        def res ((read_all (resp :body) max_bytes).map_err __io_to_http_error)
-        (resp :body).close
+        def res ((read_all (:body resp) max_bytes).map_err __io_to_http_error)
+        (:body resp).close
         res
 
     ;; Reads the entire response body up to max_bytes as valid UTF-8 and closes the body stream automatically.

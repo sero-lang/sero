@@ -845,55 +845,18 @@ func (c *Checker) checkCallableTypeWithExpected(callTok *tokens.Token, callName 
 		return loweredArgs, retType, nil
 
 	case *ast.StructType:
-		return c.checkStructAccess(callTok, calleeType, ct, rest.Value, env)
+		return nil, nil, typeErr(callTok, "%s is not callable; use (:field s) for field access", callName)
 
 	case *ast.NominalType:
 		if ct.Def.IsStruct {
-			if st, ok := ct.InstantiatedBody().(*ast.StructType); ok {
-				return c.checkStructAccess(callTok, calleeType, st, rest.Value, env)
-			}
+			return nil, nil, typeErr(callTok, "%s is not callable; use (:field s) for field access", callName)
 		}
 		return nil, nil, typeErr(callTok, "%s is not callable", callName)
+
+	case *ast.KeywordType:
+		return nil, nil, typeErr(callTok, "struct field access requires a keyword literal (e.g. (:field s))")
 
 	default:
 		return nil, nil, typeErr(callTok, "%s is not callable", callName)
 	}
-}
-
-// checkStructAccess validates `s :field` (get) and `s :field val` (immutable shallow copy-on-update).
-// Dynamic keyword keys and untyped Struct field access are rejected statically.
-func (c *Checker) checkStructAccess(callTok *tokens.Token, structOwnerType ast.TypeAsserter, st *ast.StructType, argNodes []ast.Node, env *TypeEnv) ([]ast.Node, ast.TypeAsserter, error) {
-	if len(argNodes) != 1 && len(argNodes) != 2 {
-		return nil, nil, typeErr(callTok, "A struct takes 1 or 2 arguments.")
-	}
-	loweredKey, keyType, err := c.Check(argNodes[0], env)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !isAssignableInEnv(keyType, ast.AKeywordType, env) {
-		return nil, nil, typeErr(nodeToken(argNodes[0], callTok), "struct field key must be a Keyword, got %s", ast.TypeName(keyType))
-	}
-	kw, ok := argNodes[0].(*ast.Keyword)
-	if !ok {
-		return nil, nil, typeErr(nodeToken(argNodes[0], callTok), "struct %s field access requires a keyword literal (e.g. :field)", ast.TypeName(structOwnerType))
-	}
-	if st.Entries == nil {
-		return nil, nil, typeErr(callTok, "cannot access fields on untyped Struct; use a concrete struct type")
-	}
-	field, exists := st.Entries[kw.String()]
-	if !exists {
-		return nil, nil, typeErr(kw.GetToken(), "field %s does not exist on %s", kw.String(), ast.TypeName(structOwnerType))
-	}
-	if len(argNodes) == 1 {
-		return []ast.Node{loweredKey}, field.Type, nil
-	}
-	loweredVal, valType, err := c.checkExprWithExpected(argNodes[1], field.Type, env)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !isAssignableInEnv(valType, field.Type, env) {
-		return nil, nil, typeErr(nodeToken(argNodes[1], callTok), "field %s: expected %s, got %s",
-			kw.String(), ast.TypeName(field.Type), ast.TypeName(valType))
-	}
-	return []ast.Node{loweredKey, loweredVal}, structOwnerType, nil
 }

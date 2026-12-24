@@ -38,13 +38,13 @@ def r_struct ("".join [(ToStr.to_str ({:a 1 :b "x"}.= {:b "x" :a 1})) (ToStr.to_
 struct User {:id Int :name Str}
 impl Eq User
     defn = [a b]
-        (a :id).= (b :id)
+        (:id a).= (:id b)
 
 struct Box [t] {:val t}
 impl Eq (Box a)
     where (Eq a)
     defn = [x y]
-        (x :val).= (y :val)
+        (:val x).= (:val y)
 
 def u1 (User {:id 7 :name "alice"})
 def u2 (User {:id 7 :name "ALICE-RENAMED"})
@@ -146,7 +146,7 @@ defn zip_with [f xs ys]
 struct User {:id Int :name Str}
 impl Eq User
     defn = [a b]
-        (a :id).= (b :id)
+        (:id a).= (:id b)
 
 anno as_ok [Int] (Result Int Str)
 defn as_ok [n]
@@ -186,7 +186,7 @@ type Secret Int
 struct User {:id Int}
 impl Eq User
     defn = [a b]
-        (a :id).= (b :id)
+        (:id a).= (:id b)
 
 alias EqProbe (Union Int (List Int) {:a Int} User Secret (Fn [Int] Int) {:f (Fn [Int] Int)} {:s Secret})
 
@@ -219,7 +219,7 @@ func TestBuiltinEqCrossModule(t *testing.T) {
 
 impl Eq RemoteUser
     defn = [a b]
-        (a :id).= (b :id)
+        (:id a).= (:id b)
 
 anno all_eq [(List a) (List a)] Bool
     where (Eq a)
@@ -243,7 +243,7 @@ import ` + modName + ` [RemoteUser all_eq same_dot]
 struct LocalItem {:code Int :label Str}
 impl Eq LocalItem
     defn = [a b]
-        (a :code).= (b :code)
+        (:code a).= (:code b)
 
 def r1 (RemoteUser {:id 1 :name "a"})
 def r2 (RemoteUser {:id 1 :name "b"})

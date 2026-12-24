@@ -87,7 +87,7 @@ list (true.not) (false.not) (inv true) piped
 		mustLoadBuiltins(t, env)
 		code := `
 def s {:entries 42 :name "ok"}
-list (s :entries) (s.entries)
+list (:entries s) (s.entries)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -187,7 +187,7 @@ list (sym.name) (Symbol.name dyn_sym) (:port.name) (kw.name) (Keyword.name dyn_k
 import core [Empty]
 def empty_s {}
 def full_s {:count 99 :name "ok"}
-list (empty_s.count) (full_s.count) (full_s :count) (empty_s.empty?) (full_s.empty?) (Struct.count full_s)
+list (empty_s.count) (full_s.count) (:count full_s) (empty_s.empty?) (full_s.empty?) (Struct.count full_s)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

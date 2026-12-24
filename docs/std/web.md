@@ -75,14 +75,14 @@ def res
             def addr (ln.addr)
             anno handler [Request] Response
             defn handler [req]
-                Response.text 200 (format "{} {}" (req :method) (req :path))
+                Response.text 200 (format "{} {}" (:method req) (:path req))
             spawn
                 (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
             def client (Client.default)
             try [resp ((client.send (ClientRequest.get (format "http://{}/hi" addr))).map_err (fn [e] (e.message)))
                  body ((resp.body_str 4096).map_err (fn [e] (e.message)))]
                 s.cancel
-                Ok [(resp :status) body]
+                Ok [(:status resp) body]
 
 res ; => (Ok [ 200 "GET /hi" ])
 ```

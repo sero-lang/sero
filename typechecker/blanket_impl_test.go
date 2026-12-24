@@ -36,7 +36,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        "".join ["Box(" ((b :value).show) ")"]
+        "".join ["Box(" ((:value b).show) ")"]
 
 anno show_nested [(Box (List a))] Str
     where (Printable a)
@@ -89,7 +89,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        (b :value).show
+        (:value b).show
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -208,11 +208,11 @@ impl Printable (List Int)
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        (b :value).show
+        (:value b).show
 
 impl Printable (Box Int)
     defn show [b]
-        (b :value).to_str
+        (:value b).to_str
 `,
 				want: "overlapping implementation",
 			},
@@ -283,12 +283,12 @@ impl Orderable Int
 impl Equatable (Box a)
     where (Equatable a)
     defn eq [x y]
-        (x :value).eq (y :value)
+        (:value x).eq (:value y)
 
 impl Orderable (Box a)
     where (Orderable a)
     defn lt [x y]
-        (x :value).lt (y :value)
+        (:value x).lt (:value y)
 
 protocol Size [a]
     anno size [a] Int
@@ -324,7 +324,7 @@ protocol Orderable [a]
 impl Orderable (Box a)
     where (Orderable a)
     defn lt [x y]
-        (x :value).lt (y :value)
+        (:value x).lt (:value y)
 `
 		_, err = checkGenericsCode(t, badSuper)
 		require.Error(t, err)

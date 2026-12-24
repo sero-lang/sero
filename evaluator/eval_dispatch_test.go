@@ -183,7 +183,7 @@ defn make_box [v]
 
 def b1 (make_box 1)
 def b2 (make_box 2)
-((sum.+ (expect_myint num)).+ (b1 :val)).+ (b2 :val)
+((sum.+ (expect_myint num)).+ (:val b1)).+ (:val b2)
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

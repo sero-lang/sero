@@ -79,10 +79,10 @@ struct Counter {:n Int :acc Int}
 impl Counter
     anno drain [Counter] Int
     defn drain [c]
-        if ((c :n).= 0)
-            c :acc
-            let [next (c :n ((c :n).- 1))]
-                (next :acc ((next :acc).+ 1)).drain
+        if ((:n c).= 0)
+            :acc c
+            let [next (:n c ((:n c).- 1))]
+                (:acc next ((:acc next).+ 1)).drain
 
 protocol Stepper [a]
     anno run_steps [a Int Int] Int

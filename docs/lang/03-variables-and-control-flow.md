@@ -70,8 +70,9 @@ classify 5 ; => "small"
 
 ## Pipelines (`->` and `->>`)
 
-- **`->` (thread-first)** inserts the previous value as the first argument (or receiver for `.fn` and `:field` reads/updates).
-- **`->>` (thread-last)** inserts the previous value as the last argument (works with regular functions, `Type.fn`, `Protocol.fn`, `val.fn`, and `fn`).
+- **`->` (thread-first)** inserts the previous value as the first argument (or receiver for `.fn` steps).
+- **`->>` (thread-last)** inserts the previous value as the last argument (works with regular functions, `Type.fn`, `Protocol.fn`, `val.fn`, `fn`, and 1-arg `:field` reads).
+- Every pipeline step must be a call list: indented multiline steps (like `:age 31`, `.count`, `Str.upper_case`) automatically parse as lists; inline steps must be wrapped in parentheses (`(-> u (:profile) (:city))`, `(-> xs (.count))`, `(->> s (Str.upper_case))`).
 
 ```clojure
 struct User {:name Str :age Int}
@@ -79,7 +80,7 @@ struct User {:name Str :age Int}
 impl User
     anno greet [User Str] Str
     defn greet [u prefix]
-        format "{}, {}!" prefix (u :name)
+        format "{}, {}!" prefix (:name u)
 
 def u (User {:name "alice" :age 30})
 
@@ -107,7 +108,7 @@ def tagged
 [tagged doubled_count] ; => [ "[INFO] HELLO, ALICIA!" 4 ]
 ```
 
-> **Note:** Leading `.fn` and `:field` steps work only inside `->` (since methods and struct field access are receiver-first). Chained `.a.b` is rejected — write separate `.a` and `.b` steps. Outside `->`, always attach `.fn` to a target (`x.fn`, `Type.fn`, or `Protocol.fn`).
+> **Note:** Leading `.fn` steps and `:field val` updates work only inside `->` (since methods and struct updates are receiver-first). Chained `.a.b` is rejected — write separate `.a` and `.b` steps. Outside `->`, always attach `.fn` to a target (`x.fn`, `Type.fn`, or `Protocol.fn`).
 
 ## `try` (Short-Circuiting `Result` Bindings)
 

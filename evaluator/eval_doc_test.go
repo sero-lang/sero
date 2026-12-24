@@ -64,17 +64,17 @@ impl User
     ;; Greet the user with a prefix.
     anno greet [User Str] Str
     defn greet [u prefix]
-        prefix.concat (u :name)
+        prefix.concat (:name u)
 
     anno raw_name [User] Str
     ;; Return the user's raw name.
     defn raw_name [u]
-        u :name
+        :name u
 
 impl Show User
     ;; Custom User formatting.
     defn show [u]
-        u :name
+        :name u
 
 impl Show Light
     defn show [l]

@@ -166,7 +166,7 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Printable Int\n    defn show [n]\n        n.to_str"))
 
 	// Define blanket impl on (Box a) with `where (Printable a)`, plus a closure caching its DispatchKey.
-	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    defn show [b]\n        \"\".join [\"B1(\" ((b :value).show) \")\"]"
+	boxImpl1 := "impl Printable (Box a)\n    where (Printable a)\n    defn show [b]\n        \"\".join [\"B1(\" ((:value b).show) \")\"]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, boxImpl1))
 	assert.Equal(t, "(Fn [(Box Int)] Str)", evalSession(session, `anno show_int_box [(Box Int)] Str`))
 	assert.Equal(t, "<fn show_int_box> : (Fn [(Box Int)] Str)", evalSession(session, "defn show_int_box [b]\n    b.show"))
@@ -180,7 +180,7 @@ func TestREPLRedefineBlanketImplAndCoherence(t *testing.T) {
 
 	// Replacing the blanket impl itself (even with alpha-renamed type variable `x`) succeeds cleanly
 	// and updates committed closures whose lowered *ast.ResolvedRef cached the old DispatchKey.
-	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    defn show [b]\n        \"\".join [\"B2(\" ((b :value).show) \")\"]"
+	boxImpl2 := "impl Printable (Box x)\n    where (Printable x)\n    defn show [b]\n        \"\".join [\"B2(\" ((:value b).show) \")\"]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, boxImpl2))
 	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `(Box {:value 42}).show`))
 	assert.Equal(t, `"B2(42)" : Str`, evalSession(session, `show_int_box (Box {:value 42})`))
@@ -201,7 +201,7 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `(User {:age 30 :name "alice"}) : User`, evalSession(session, `def u (User {:name "alice" :age 30})`))
 
 	// Define inherent messages on User.
-	impl1 := "impl User\n    anno greet [User Str] Str\n    defn greet [u prefix]\n        \", \".join [prefix (u :name)]\n    anno label [User] Str\n    defn label [u]\n        u :name"
+	impl1 := "impl User\n    anno greet [User Str] Str\n    defn greet [u prefix]\n        \", \".join [prefix (:name u)]\n    anno label [User] Str\n    defn label [u]\n        :name u"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl1))
 	assert.Equal(t, `"hi, alice" : Str`, evalSession(session, `u.greet "hi"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
@@ -213,20 +213,20 @@ func TestREPLRedefineInherentImplAndRollback(t *testing.T) {
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
 	// Redefining a single inherent message updates it while preserving untouched sibling methods.
-	impl2 := "impl User\n    anno greet [User Str] Str\n    defn greet [u prefix]\n        \"! \".join [prefix (u :name)]"
+	impl2 := "impl User\n    anno greet [User Str] Str\n    defn greet [u prefix]\n        \"! \".join [prefix (:name u)]"
 	assert.Equal(t, "Nil : Nil", evalSession(session, impl2))
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"alice" : Str`, evalSession(session, `u.label`))
 
 	// Updating a struct field via keyword set returns a shallow copy without mutating the original.
-	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `def u2 (u :name "bob")`))
+	assert.Equal(t, `(User {:age 30 :name "bob"}) : User`, evalSession(session, `def u2 (:name u "bob")`))
 	assert.Equal(t, `"yo! alice" : Str`, evalSession(session, `u.greet "yo"`))
 	assert.Equal(t, `"yo! bob" : Str`, evalSession(session, `u2.greet "yo"`))
 
 	// Unwrapping a generic nominal struct preserves its concrete unnamed StructType across REPL lines.
 	assert.Equal(t, `<struct Box>`, evalSession(session, `struct Box [a] {:val a}`))
 	assert.Equal(t, `{:val 42} : {:val Int}`, evalSession(session, `def raw (unwrap (Box {:val 42}))`))
-	assert.Equal(t, `42 : Int`, evalSession(session, `raw :val`))
+	assert.Equal(t, `42 : Int`, evalSession(session, `:val raw`))
 }
 
 func TestREPLEnumDefinitionAndImplRedefinition(t *testing.T) {

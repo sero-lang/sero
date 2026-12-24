@@ -66,7 +66,7 @@ def stream_after_close_closed
 def stat_size
     match (stat "` + streamPath + `")
         (Ok info)
-            info :size
+            :size info
         (Error _)
             -1
 

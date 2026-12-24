@@ -26,23 +26,23 @@ describe "core/cmd"
             def p_left (((command "a" []).pipe (command "b" [])).pipe (command "c" []))
             def p_right ((command "a" []).pipe ((command "b" []).pipe (command "c" [])))
             all
-                eq (base :args) ["status"]
-                is_none (base :dir)
-                eq (base :env) []
-                eq (base :stdin) Default
-                eq (base :allow_nonzero) false
-                eq (c1 :args) ["status" "--short"]
-                eq (c1 :dir) (Some ".")
-                eq (c1 :env) [["GIT_PAGER" "cat"]]
-                eq (c1 :timeout_ms) (Some 5000)
-                eq (c2 :args) ["status" "-s" "-b"]
-                eq (c2 :clear_env) true
-                eq (c2 :stdin) (FromBytes ("input".to_bytes))
-                eq (c2 :allow_nonzero) true
-                is_none (c3 :dir)
-                is_none (c3 :timeout_ms)
-                eq (c1 :dir) (Some ".")
-                eq (c1 :timeout_ms) (Some 5000)
+                eq (:args base) ["status"]
+                is_none (:dir base)
+                eq (:env base) []
+                eq (:stdin base) Default
+                eq (:allow_nonzero base) false
+                eq (:args c1) ["status" "--short"]
+                eq (:dir c1) (Some ".")
+                eq (:env c1) [["GIT_PAGER" "cat"]]
+                eq (:timeout_ms c1) (Some 5000)
+                eq (:args c2) ["status" "-s" "-b"]
+                eq (:clear_env c2) true
+                eq (:stdin c2) (FromBytes ("input".to_bytes))
+                eq (:allow_nonzero c2) true
+                is_none (:dir c3)
+                is_none (:timeout_ms c3)
+                eq (:dir c1) (Some ".")
+                eq (:timeout_ms c1) (Some 5000)
                 eq p_left p_right
 
         test "supports Eq and message formatting on Command, Output, and ExecError"
@@ -66,7 +66,7 @@ describe "core/cmd"
         test "runs direct argv commands and classifies Invalid, NotFound, and Exit errors"
             def out_str
                 -> (run "printf" ["%s" "hello"])
-                    .map (fn [out] ((out :stdout).to_utf8_lossy))
+                    .map (fn [out] ((:stdout out).to_utf8_lossy))
                     .map_err ExecError.message
             def empty_kind
                 match (run "" [])
@@ -90,7 +90,7 @@ describe "core/cmd"
                 -> (command "false" [])
                     :allow_nonzero true
                     .run
-                    .map (fn [out] (out :code))
+                    .map (fn [out] (:code out))
             all
                 eq out_str (Ok "hello")
                 eq empty_kind :invalid
@@ -105,20 +105,20 @@ describe "core/cmd"
             def res ($! printf "%s|%s|%s|%s|%s|%s|%s" hello ~msg ~(1.+ 2) main.go .gitignore ~..flags)
             def out_str
                 -> res
-                    .map (fn [out] ((out :stdout).to_utf8_lossy))
+                    .map (fn [out] ((:stdout out).to_utf8_lossy))
                     .map_err ExecError.message
             eq out_str (Ok "hello|world|3|main.go|.gitignore|a|b")
 
         test "$! supports inline bare | OS pipes and composes with try"
             def piped
                 try [out (($! printf "alpha\nbeta\ngamma\n" | grep "b" | tr "a-z" "A-Z").map_err ExecError.message)
-                    ,txt (((out :stdout).to_utf8).map_err Utf8Error.message)]
+                    ,txt (((:stdout out).to_utf8).map_err Utf8Error.message)]
                     Ok (txt.trim)
             def prog_piped
                 -> (command "printf" ["one\ntwo\nthree\n"])
                     .pipe (command "wc" ["-l"])
                     .run
-                    .map (fn [out] (((out :stdout).to_utf8_lossy).trim))
+                    .map (fn [out] (((:stdout out).to_utf8_lossy).trim))
                     .map_err ExecError.message
             all
                 eq piped (Ok "BETA")

@@ -44,13 +44,13 @@ describe "core/fs"
         def stat_file_ok
             match (stat "core/fs/fs.sr")
                 (Ok info)
-                    and ((info :size).> 0) (and (((info :mtime).unix_secs).> 0) ((info :is_dir?).not))
+                    and ((:size info).> 0) (and (((:mtime info).unix_secs).> 0) ((:is_dir? info).not))
                 (Error _)
                     false
         def stat_dir_ok
             match (stat "core/fs")
                 (Ok info)
-                    info :is_dir?
+                    :is_dir? info
                 (Error _)
                     false
         all

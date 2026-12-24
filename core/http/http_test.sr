@@ -55,18 +55,18 @@ describe "core/http"
                     def base (format "http://{}" addr)
                     anno handler [Request] Response
                     defn handler [req]
-                        match (req :path)
+                        match (:path req)
                             "/hello"
                                 def hdrs
                                     -> (Headers.empty)
                                         .set "content-type" "text/plain"
                                         .add "X-Multi" "one"
                                         .add "x-multi" "two"
-                                Response.new 200 hdrs (BytesBody ((format "hi:{}?" (req :raw_query)).to_bytes))
+                                Response.new 200 hdrs (BytesBody ((format "hi:{}?" (:raw_query req)).to_bytes))
                             "/echo"
                                 match (req.body_str 1024)
                                     (Ok body)
-                                        Response.text 200 (format "{}:{}" (req :method) body)
+                                        Response.text 200 (format "{}:{}" (:method req) body)
                                     (Error e)
                                         Response.text 413 (e.message)
                             "/stream"
@@ -79,7 +79,7 @@ describe "core/http"
                         (serve_listener ln (ServerConfig.new addr) handler).map_err (fn [e] (e.message))
 
                     def client (Client.default)
-                    def no_redir_cfg ((ClientConfig.default) :follow_redirects false)
+                    def no_redir_cfg (:follow_redirects (ClientConfig.default) false)
                     try [no_redir_client ((Client.new no_redir_cfg).map_err (fn [e] (e.message)))
                          r1 ((client.send (ClientRequest.get (format "{}/hello?x=1" base))).map_err (fn [e] (e.message)))
                          b1 ((r1.body_str 1024).map_err (fn [e] (e.message)))
@@ -93,16 +93,16 @@ describe "core/http"
                         def too_big (r4.body_bytes 4)
                         s.cancel
                         Ok [
-                            (r1 :status)
+                            (:status r1)
                             b1
-                            ((r1 :headers).get_all "x-multi")
-                            (r2 :status)
+                            ((:headers r1).get_all "x-multi")
+                            (:status r2)
                             b2
-                            (r3 :status)
+                            (:status r3)
                             b3
                             (too_big.= (Error (BodyTooLarge 4)))
-                            (r5 :status)
-                            ((r5 :headers).get "location")
+                            (:status r5)
+                            ((:headers r5).get "location")
                         ]
         eq res (Ok [200 "hi:x=1?" ["one" "two"] 200 "POST:ping" 200 "streamed-payload" true 302 (Some "/hello")])
 
@@ -139,6 +139,6 @@ describe "core/http"
                          body ((resp.body_bytes 4096).map_err (fn [e] (e.message)))
                          parsed ((decode_resp body).map_err (fn [e] (e.message)))]
                         s.cancel
-                        Ok [(resp :status) ((resp :headers).get "content-type") parsed]
+                        Ok [(:status resp) ((:headers resp).get "content-type") parsed]
         def expected_resp (GreetResp {:greeting "hello, sero" :status 200})
         eq res (Ok [200 (Some "application/json") expected_resp])

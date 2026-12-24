@@ -44,6 +44,11 @@ func applyForm(fn ast.Node, params []ast.Node, env *ast.Environment, module *ast
 			return resolved, nil
 		}
 		return applyResolvedRef(el, params, env, module, tc, tail)
+	case *ast.Keyword:
+		if isBareIndent {
+			return el, nil
+		}
+		return applyFieldAccess(el, el.GetToken(), params, env, module, tc)
 	case *ast.Symbol:
 		resolved, ok, err := resolveRuntimeNamed(el, env)
 		if err != nil {
@@ -159,7 +164,7 @@ func applyForm(fn ast.Node, params []ast.Node, env *ast.Environment, module *ast
 }
 
 // applyResolved dispatches an already-resolved callee (Fn, BuiltIn, ProtocolFn,
-// PartialFn, EnumConstructor, Struct/NominalValue field access, or TypeAsserter/NominalDef
+// PartialFn, EnumConstructor, Keyword struct field access, or TypeAsserter/NominalDef
 // construction) with unevaluated params. Phase 3 assumes Phase 2 validated types.
 func applyResolved(callee ast.Node, callTok *tokens.Token, params []ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx, tail bool) (ast.Node, error) {
 	switch el := callee.(type) {
@@ -210,24 +215,11 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params []ast.Node, en
 			Variant: el.Variant.Name,
 			Args:    evaledParams,
 		}, nil
+	case *ast.Keyword:
+		return applyFieldAccess(el, callTok, params, env, module, tc)
 	// values evaluates to themselves
 	case *ast.Vector:
 		return evalRuntime(el, env, nil, tc, false)
-	case *ast.NominalValue:
-		if el.Def.IsStruct {
-			if innerStruct, ok := el.Value.(*ast.Struct); ok {
-				return applyStructAccess(el, innerStruct, callTok, params, env, module, tc)
-			}
-		}
-		if len(params) != 0 {
-			return nil, &EvalError{
-				Token:    callTok,
-				ErrorMsg: fmt.Sprintf("%s is not callable", el.String()),
-			}
-		}
-		return el, nil
-	case *ast.Struct:
-		return applyStructAccess(el, el, callTok, params, env, module, tc)
 	case *ast.NominalDef:
 		if len(params) == 0 {
 			return el, nil
@@ -268,64 +260,6 @@ func applyResolved(callee ast.Node, callTok *tokens.Token, params []ast.Node, en
 		}
 		return el, nil
 	}
-}
-
-// applyStructAccess evaluates `:keyword` field reads (`s :k`) and immutable
-// shallow copy-on-update writes (`s :k v`, returning a new struct or nominal
-// wrapper without mutating the original).
-func applyStructAccess(owner ast.Node, s *ast.Struct, callTok *tokens.Token, params []ast.Node, env *ast.Environment, module *ast.Module, tc *TaskCtx) (ast.Node, error) {
-	numberOfArgs := len(params)
-	if numberOfArgs != 1 && numberOfArgs != 2 {
-		return nil, &EvalError{Token: callTok, ErrorMsg: "A struct takes 1 or 2 arguments."}
-	}
-	arg1, err := evalRuntime(params[0], env, module, tc, false)
-	if err != nil {
-		return nil, err
-	}
-	kw, isKW := arg1.(*ast.Keyword)
-	if !isKW {
-		return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("struct field key must be a Keyword, got %s", ast.DescribeValueType(arg1))}
-	}
-	fieldName := kw.String()
-	keyVal, ok := s.Entries[fieldName]
-	if !ok {
-		fieldTok := arg1.GetToken()
-		if fieldTok == nil || (fieldTok.Line == 0 && fieldTok.Col == 0) {
-			fieldTok = callTok
-		}
-		return nil, &EvalError{Token: fieldTok, ErrorMsg: fmt.Sprintf("field %s does not exist", fieldName)}
-	}
-	// get
-	if numberOfArgs == 1 {
-		return keyVal.Value, nil
-	}
-	// set (immutable shallow copy-on-update returning a new struct/nominal value)
-	val, err := evalRuntime(params[1], env, module, tc, false)
-	if err != nil {
-		return nil, err
-	}
-	copiedEntries := make(map[string]*ast.StructField, len(s.Entries))
-	for k, entry := range s.Entries {
-		if k == fieldName {
-			copiedEntries[k] = &ast.StructField{Key: entry.Key, Value: val}
-		} else {
-			copiedEntries[k] = entry
-		}
-	}
-	updatedStruct := &ast.Struct{
-		Token:   s.Token,
-		Entries: copiedEntries,
-		Type:    s.Type,
-	}
-	if nv, isNominal := owner.(*ast.NominalValue); isNominal {
-		return &ast.NominalValue{
-			Token: nv.Token,
-			Def:   nv.Def,
-			Value: updatedStruct,
-			Type:  nv.Type,
-		}, nil
-	}
-	return updatedStruct, nil
 }
 
 // applyTypeConstructor constructs a runtime value for a concrete or instantiated

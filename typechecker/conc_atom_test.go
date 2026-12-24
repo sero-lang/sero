@@ -21,7 +21,7 @@ def a (atom 10)
 def s (State {:counter a})
 def v1 (a.deref)
 a.reset 20
-def v2 (bump (s :counter))
+def v2 (bump (:counter s))
 [v1 v2]
 `)
 		require.NoError(t, err)

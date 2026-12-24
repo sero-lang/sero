@@ -20,7 +20,7 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     defn label [u]
-        "".join [(u :name) "(" ((u :age).to_str) ")"]
+        "".join [(:name u) "(" ((:age u).to_str) ")"]
     anno greet [User Str] Str
     defn greet [u prefix]
         "".join [prefix sep (u.label)]
@@ -64,10 +64,10 @@ struct User {:id Int :username Str}
 impl User
     anno username [User] Str
     defn username [u]
-        "@".concat (u :username)
+        "@".concat (:username u)
 
 def u (User {:id 1 :username "blah"})
-"|".join [((u :id).to_str) (u :username) (u.username)]
+"|".join [((:id u).to_str) (:username u) (u.username)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -82,10 +82,10 @@ struct Box [t] {:val t}
 impl (Box t)
     anno get [(Box t)] t
     defn get [b]
-        b :val
+        :val b
     anno map_box [(Box t) (Fn [t] u)] (Box u)
     defn map_box [b f]
-        Box {:val (f (b :val))}
+        Box {:val (f (:val b))}
 
 def b1 (Box {:val 20})
 def b2 (b1.map_box (fn [x] (x.+ 22)))
@@ -107,10 +107,10 @@ struct Button {:label Str :on_click (Fn [Str] Str)}
 def u1 (User {:name "alice" :profile (Profile {:city "Paris"})})
 def u2 (User {:name "carol" :profile (Profile {:city "Rome"})})
 
-def u1_updated ((u1 :name "bob") :profile ((u1 :profile) :city "Tokyo"))
+def u1_updated (:profile (:name u1 "bob") (:city (:profile u1) "Tokyo"))
 
 def btn (Button {:label "Save" :on_click (fn [arg] ("saved:".concat arg))})
-"".join [(u1 :name) "@" ((u1 :profile) :city) "|" (u1_updated :name) "@" ((u1_updated :profile) :city) "|" (u2 :name) "@" ((u2 :profile) :city) "|" ((btn :on_click) (btn :label))]
+"".join [(:name u1) "@" (:city (:profile u1)) "|" (:name u1_updated) "@" (:city (:profile u1_updated)) "|" (:name u2) "@" (:city (:profile u2)) "|" ((:on_click btn) (:label btn))]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -158,11 +158,11 @@ impl Debug Str
 
 impl Display User
     defn fmt [u]
-        u :name
+        :name u
 
 impl Debug User
     defn fmt [u]
-        "".join ["User(" (u :name) ")"]
+        "".join ["User(" (:name u) ")"]
 
 def u (User {:name "alice"})
 "|".join [(42.fmt) ("hi".fmt) (Display.fmt u) (Debug.fmt u)]
@@ -199,18 +199,18 @@ struct User {:name Str}
 impl User
     anno greet [User Str] Str
     defn greet [u prefix]
-        " ".join [prefix (u :name)]
+        " ".join [prefix (:name u)]
 
 impl Printable User
     defn show [u]
-        "User:".concat (u :name)
+        "User:".concat (:name u)
 
 struct Box [t] {:val t}
 
 impl (Box t)
     anno get [(Box t)] t
     defn get [b]
-        b :val
+        :val b
 
 enum Shape
     Point
@@ -258,7 +258,7 @@ anno read_user [m/User] Str
 defn read_user [u]
     match u
         (m/User inner)
-            inner :name
+            :name inner
 
 anno describe_shape [m/Shape] Str
 defn describe_shape [s]
@@ -271,7 +271,7 @@ defn describe_shape [s]
 def u (m/make_user "alice")
 def b (m/Box {:val u})
 def piped (c/-> 10 (.+ 5))
-"|".join [(read_user u) ((b :val).show) ((b.get).show) (m/User.greet u "yo") (42.show) (p/Printable.show 7) (describe_shape m/Point) (describe_shape (m/Circle 9)) (piped.to_str)]
+"|".join [(read_user u) ((:val b).show) ((b.get).show) (m/User.greet u "yo") (42.show) (p/Printable.show 7) (describe_shape m/Point) (describe_shape (m/Circle 9)) (piped.to_str)]
 `
 				val, err := evalTestCode(t, env, nil, code)
 				require.NoError(t, err)
@@ -293,7 +293,7 @@ impl User
         User {:name name}
     anno label [User] Str
     defn label [u]
-        u :name
+        :name u
 
 struct Box [a] {:val a}
 impl (Box a)
@@ -302,7 +302,7 @@ impl (Box a)
         Box {:val x}
     anno get [(Box a)] a
     defn get [b]
-        b :val
+        :val b
 
 anno make_guest [] User
 defn make_guest []

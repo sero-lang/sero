@@ -191,7 +191,7 @@
     },
     "prelude-macros": {
       "name": "support.function.macro.sero",
-      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:cond|->>|->|and|or|derive|format|try)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:cond|->>|->|and|or|derive|format|try|get_in|assoc_in|update_in|update)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
     },
     "builtin-types": {
       "name": "support.type.builtin.sero",

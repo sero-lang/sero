@@ -18,11 +18,11 @@ struct User {
 
 anno get-username [User] Str
 defn get-username [user]
-    user :username
+    :username user
 
 def auser (User {:id 1 :username "blah"})
-def updated ((auser :id 2) :username "alicia")
-"".join [((auser :id).to_str) ":" (get-username auser) "|" ((updated :id).to_str) ":" (get-username updated)]
+def updated (:username (:id auser 2) "alicia")
+"".join [((:id auser).to_str) ":" (get-username auser) "|" ((:id updated).to_str) ":" (get-username updated)]
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -43,9 +43,9 @@ def updated ((auser :id 2) :username "alicia")
 	t.Run("unnamed struct copy-on-update does not mutate original or siblings", func(t *testing.T) {
 		code := `
 def base {:x 1 :y "orig"}
-def b1 (base :x 10)
-def b2 (base :y "changed")
-"".join [((base :x).to_str) ":" (base :y) "|" ((b1 :x).to_str) ":" (b1 :y) "|" ((b2 :x).to_str) ":" (b2 :y)]
+def b1 (:x base 10)
+def b2 (:y base "changed")
+"".join [((:x base).to_str) ":" (:y base) "|" ((:x b1).to_str) ":" (:y b1) "|" ((:x b2).to_str) ":" (:y b2)]
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -74,10 +74,10 @@ impl (Box t)
     anno show [(Box t)] Str
         where (ToStr t)
     defn show [b]
-        "=".join [(b :label) ((b :value).to_str)]
+        "=".join [(:label b) ((:value b).to_str)]
 
 def b1 (Box {:value 1 :label "a"})
-def b2 ((b1 :value 42) :label "b")
+def b2 (:label (:value b1 42) "b")
 "|".join [(b1.show) (b2.show)]
     `
 		env := ast.NewEnvironment()
@@ -107,7 +107,7 @@ struct Config {
 }
 
 def config (Config {:name "test"})
-config :count
+:count config
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -135,7 +135,7 @@ struct Config {
 }
 
 def config (Config {:name "test"})
-config :items
+:items config
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -163,7 +163,7 @@ struct Config {
 }
 
 def config (Config {:name "test"})
-config :active
+:active config
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {
@@ -192,7 +192,7 @@ struct Point {
 }
 
 def p (Point {:x 10 :y 20})
-(p :x).+ (p :y)
+(:x p).+ (:y p)
     `
 		env := ast.NewEnvironment()
 		if _, err := LoadBuiltins(env); err != nil {

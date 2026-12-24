@@ -17,7 +17,7 @@ defn result_names [xs]
         None
             '()
         (Some head)
-            (result_names (xs.rest)).conj (head :name)
+            (result_names (xs.rest)).conj (:name head)
 
 anno result_statuses [(List CaseResult)] (List Bool)
 defn result_statuses [xs]
@@ -129,16 +129,16 @@ describe "core/testing"
             def f2 (((second_bad.failures).first).unwrap_or empty_fail)
             def f3 (((piped_bad.failures).first).unwrap_or empty_fail)
             all
-                eq (f1 :msg) "expected 2, got 1"
-                neq (f1 :line) 0
-                eq (f1 :col) 17
-                eq (f2 :msg) "ctx: expected true, got false"
-                eq (f2 :line) ((f1 :line).+ 1)
-                eq (f2 :col) 41
-                eq (f3 :msg) "expected 99, got 15"
-                eq (f3 :line) ((f1 :line).+ 5)
-                eq (f3 :col) 21
-                eq f1 (Failure {:msg "expected 2, got 1" :line (f1 :line) :col 17})
+                eq (:msg f1) "expected 2, got 1"
+                neq (:line f1) 0
+                eq (:col f1) 17
+                eq (:msg f2) "ctx: expected true, got false"
+                eq (:line f2) ((:line f1).+ 1)
+                eq (:col f2) 41
+                eq (:msg f3) "expected 99, got 15"
+                eq (:line f3) ((:line f1).+ 5)
+                eq (:col f3) 21
+                eq f1 (Failure {:msg "expected 2, got 1" :line (:line f1) :col 17})
 
     describe "suite runner"
         test "run executes nested suites, test_case, and computes Summary"
@@ -155,10 +155,10 @@ describe "core/testing"
             def summary (run inner)
             all
                 is_false (summary.ok?)
-                eq (summary :passed) 2
-                eq (summary :failed) 1
-                eq (result_names (summary :results)) (list "outer/inner/passes" "outer/inner/plain fn fails" "outer/top leaf")
-                eq (result_statuses (summary :results)) (list true false true)
+                eq (:passed summary) 2
+                eq (:failed summary) 1
+                eq (result_names (:results summary)) (list "outer/inner/passes" "outer/inner/plain fn fails" "outer/top leaf")
+                eq (result_statuses (:results summary)) (list true false true)
         test "Summary.ok? is true when all cases pass"
             def summary
                 run
@@ -169,5 +169,5 @@ describe "core/testing"
                             eq "x" "x"
             all
                 ok (summary.ok?)
-                eq (summary :passed) 2
-                eq (summary :failed) 0
+                eq (:passed summary) 2
+                eq (:failed summary) 0

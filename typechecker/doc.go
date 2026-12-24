@@ -48,7 +48,8 @@
 //	impl.go              impl Protocol checking, default method inheritance/override, and rollback
 //	dict.go              Phase 2→3 witness dictionary lowering (associated protocol methods, DictExpr/DictMethodExpr/BoundArgsExpr synthesis)
 //	protocol_call.go     protocol method call resolution, cross-variant Eq/Ord, union dispatch expansion
-//	selector.go          dot selectors (value, Type.fn, parameterized (Type Args...).fn, associated fns), module members, partials, struct access
+//	selector.go          dot selectors (value, Type.fn, parameterized (Type Args...).fn, associated fns), module members, partials
+//	field_access.go      keyword-first struct field access (`(:field s)` get and `(:field s val)` immutable copy-on-update)
 //	builtin_methods.go   built-in type function tag resolution, receiver & associated method instantiation
 //	inherent_impl.go     inherent impl Type checking (`anno` + `defn`, receiver & associated functions) and signature instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type

@@ -134,13 +134,13 @@ describe "core/json"
                 fn [acc src]
                     match (parse src)
                         (Error e)
-                            and acc (and ((e :line).>= 1) ((e :col).>= 1))
+                            and acc (and ((:line e).>= 1) ((:col e).>= 1))
                         (Ok _)
                             false
         def multiline_err
             match (parse "{\n  \"a\": [1,\n  @]}")
                 (Error e)
-                    [(e :line) (e :col) ((e.message).includes? "3:3")]
+                    [(:line e) (:col e) ((e.message).includes? "3:3")]
                 (Ok _)
                     [0 0 false]
         all
@@ -179,7 +179,7 @@ describe "core/json"
         def too_deep
             match (parse deep)
                 (Error e)
-                    (e :message).includes? "nesting depth"
+                    (:message e).includes? "nesting depth"
                 (Ok _)
                     false
         ok too_deep
@@ -335,21 +335,21 @@ describe "core/json"
         def nested_err
             match (decode_groups bad_nested)
                 (Error e)
-                    [(e :path) (e :message) (e.message)]
+                    [(:path e) (:message e) (e.message)]
                 (Ok _)
                     ["" "" ""]
 
         def missing_err
             match (decode_groups missing_req)
                 (Error e)
-                    [(e :path) (e :message)]
+                    [(:path e) (:message e)]
                 (Ok _)
                     ["" ""]
 
         def syntax_err
             match (decode_groups bad_syntax)
                 (Error e)
-                    [(e :path) ((e :message).includes? "JSON parse error")]
+                    [(:path e) ((:message e).includes? "JSON parse error")]
                 (Ok _)
                     ["ok" false]
 

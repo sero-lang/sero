@@ -56,7 +56,7 @@ func TestBuiltinToStrPrimitivesAndContainers(t *testing.T) {
 struct User {:name Str :age Int}
 impl ToStr User
     defn to_str [u]
-        "".join [(u :name) "(" ((u :age).to_str) ")"]
+        "".join [(:name u) "(" ((:age u).to_str) ")"]
 
 def u (User {:name "alice" :age 30})
 def l (list u)

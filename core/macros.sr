@@ -19,8 +19,9 @@ defmacro cond [..body]
             __macro_error "cond: each clause must be a (test expr...) list"
 
 ;; Thread-first pipeline macro.
-;; Inserts x as the first argument (or receiver for `.fn` / `:key` steps)
-;; into each subsequent form in sequence.
+;; Inserts x as the first argument (or receiver for `.fn` steps) into each
+;; subsequent call form in sequence. Each step must be a call list (an indented
+;; multiline step or a parenthesized inline step, e.g. `(f)`, `(:field)`, `(.fn)`).
 defmacro -> [x ..forms]
     anno starts_with_prefix_dot? [Expr] Bool
     defn starts_with_prefix_dot? [expr]
@@ -35,23 +36,19 @@ defmacro -> [x ..forms]
     anno step_first [Expr Expr] Expr
     defn step_first [acc step]
         match step
-            (Keyword kw)
-                list acc kw
             (list)
                 __macro_error "->: empty () is not a valid pipeline step"
-            (list (Keyword kw) ..args)
-                (args.conj kw).conj acc
             (list 'fn .._)
                 list step acc
             (list head ..args)
                 if (head.= '.)
-                    match args
-                        (list msg_name)
-                            list (list head acc msg_name)
-                        _
-                            if (starts_with_prefix_dot? step)
+                    if (starts_with_prefix_dot? step)
+                        match args
+                            (list _)
+                                __macro_error "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(.fn)')"
+                            _
                                 __macro_error "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps"
-                                list step acc
+                        __macro_error "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(Type.fn)')"
                     match head
                         (list dot_sym msg_name)
                             if (dot_sym.= '.)
@@ -62,7 +59,7 @@ defmacro -> [x ..forms]
                                 __macro_error "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps"
                                 (args.conj acc).conj head
             _
-                list step acc
+                __macro_error "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(f)' or '(:field)')"
 
     anno thread [Expr (List Expr)] Expr
     defn thread [acc rest]
@@ -75,7 +72,8 @@ defmacro -> [x ..forms]
     thread x forms
 
 ;; Thread-last pipeline macro.
-;; Inserts x as the last argument into each subsequent form in sequence.
+;; Inserts x as the last argument into each subsequent call form in sequence.
+;; Each step must be a call list (an indented multiline step or a parenthesized inline step).
 defmacro ->> [x ..forms]
     anno starts_with_prefix_dot? [Expr] Bool
     defn starts_with_prefix_dot? [expr]
@@ -90,24 +88,22 @@ defmacro ->> [x ..forms]
     anno step_last [Expr Expr] Expr
     defn step_last [acc step]
         match step
-            (Keyword _)
-                __macro_error "->>: ':keyword' struct access is only supported in '->'"
             (list)
                 __macro_error "->>: empty () is not a valid pipeline step"
-            (list (Keyword _) .._)
-                __macro_error "->>: ':keyword' struct access is only supported in '->'"
+            (list (Keyword _) _ .._)
+                __macro_error "->>: ':keyword' struct update requires '->' (receiver must be first)"
             (list 'fn .._)
                 list step acc
             (list head ..args)
                 if (head.= '.)
                     if (starts_with_prefix_dot? step)
                         __macro_error "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')"
-                        list step acc
+                        __macro_error "->>: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(Type.fn)')"
                     if (starts_with_prefix_dot? head)
                         __macro_error "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')"
                         (args.concat (list acc)).conj head
             _
-                list step acc
+                __macro_error "->>: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(f)' or '(:field)')"
 
     anno thread [Expr (List Expr)] Expr
     defn thread [acc rest]
@@ -251,7 +247,7 @@ defmacro derive [protos def_form]
             (list [kw _] ..rest)
                 let [prefix (if is_first ("".join ["{" (kw.to_str) " "]) ("".join [" " (kw.to_str) " "]))
                        tail (build_tostr_struct_fields recv rest false)]
-                    (tail.conj `((. ToStr to_str) (~recv ~kw))).conj prefix
+                    (tail.conj `((. ToStr to_str) (~kw ~recv))).conj prefix
             (list _ ..rest)
                 build_tostr_struct_fields recv rest is_first
 

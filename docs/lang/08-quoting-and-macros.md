@@ -57,8 +57,8 @@ defmacro with_loc [expr]
     def loc (source_loc &form)
     def tmp (gensym "val")
     `(let [~tmp ~expr]
-        {:val ~tmp :line ~(loc :line) :col ~(loc :col)})
+        {:val ~tmp :line ~(:line loc) :col ~(:col loc)})
 
 def r (with_loc (20.+ 22))
-r :val ; => 42
+:val r ; => 42
 ```

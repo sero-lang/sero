@@ -256,7 +256,7 @@ def u (User {:name "ada" :age 36})
 def raw (unwrap u)
 def raw_box (unwrap (Box {:val 42}))
 def rebuilt (User raw)
-((raw :age).+ (raw_box :val)).+ (rebuilt :age)
+((:age raw).+ (:val raw_box)).+ (:age rebuilt)
 `
 		typ, err := checkCode(t, code)
 		require.NoError(t, err)
@@ -371,7 +371,7 @@ struct S {:v Int}
 impl S
     anno get [S Int] Int
     defn get [s (Int x)]
-        (s :v).+ x
+        (:v s).+ x
 `
 		_, err = checkCode(t, inlineMsgAnnot)
 		require.Error(t, err)

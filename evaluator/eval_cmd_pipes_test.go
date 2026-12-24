@@ -23,14 +23,14 @@ import core/cmd [$! command]
 
 def r1
     -> ($! %q -test.run=^TestHelperProcess$ -- echo hello world | %q -test.run=^TestHelperProcess$ -- upper)
-        .map (fn [out] ((out :stdout).to_utf8_lossy))
+        .map (fn [out] ((:stdout out).to_utf8_lossy))
 
 def r2
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "echo" "pipe-me"])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "cat"])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "upper"])
         .run
-        .map (fn [out] ((out :stdout).to_utf8_lossy))
+        .map (fn [out] ((:stdout out).to_utf8_lossy))
 
 [r1 r2]
 `, helperBin, helperBin, helperBin, helperBin, helperBin)
@@ -49,7 +49,7 @@ import core/cmd [$!]
 def expected ((Bytes.from_vec [0 255 254 128 111 107]).unwrap_or ("".to_bytes))
 match ($! %q -test.run=^TestHelperProcess$ -- binary | %q -test.run=^TestHelperProcess$ -- cat)
     (Ok out)
-        [((out :stdout).= expected) (((out :stdout).to_utf8).error?)]
+        [((:stdout out).= expected) (((:stdout out).to_utf8).error?)]
     (Error _)
         [false false]
 `, helperBin, helperBin)
@@ -69,11 +69,11 @@ import core/cmd [$!]
 
 def r2
     -> ($! %q -test.run=^TestHelperProcess$ -- spam | %q -test.run=^TestHelperProcess$ -- head1)
-        .map (fn [out] (((out :stdout).to_utf8_lossy).trim))
+        .map (fn [out] (((:stdout out).to_utf8_lossy).trim))
 
 def r3
     -> ($! %q -test.run=^TestHelperProcess$ -- spam | %q -test.run=^TestHelperProcess$ -- cat | %q -test.run=^TestHelperProcess$ -- head1)
-        .map (fn [out] (((out :stdout).to_utf8_lossy).trim))
+        .map (fn [out] (((:stdout out).to_utf8_lossy).trim))
 
 [r2 r3]
 `, helperBin, helperBin, helperBin, helperBin, helperBin)
@@ -97,13 +97,13 @@ def ordered_stderr
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "E2:" "0" "1" ""])
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "E3" "0" "1" "!"])
         .run
-        .map (fn [out] [((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)])
+        .map (fn [out] [((:stdout out).to_utf8_lossy) ((:stderr out).to_utf8_lossy)])
 
 ;; Stage 0 exits 2, stage 1 exits 3: leftmost root-cause (stage 0, code 2) wins, both stderrs preserved
 def leftmost_fail
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "S0ERR;" "2" "0" ""])
               (.pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "S1ERR" "3" "1" ""]))
-              .run)
+              (.run))
         (Error (Exit _ {:code code :stderr stderr}))
             [code (stderr.to_utf8_lossy)]
         _
@@ -113,7 +113,7 @@ def leftmost_fail
 def downstream_fail
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "spam"])
               (.pipe (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "down-err" "5" "0" ""]))
-              .run)
+              (.run))
         (Error (Exit _ {:code code :stderr stderr}))
             [code (stderr.to_utf8_lossy)]
         _
@@ -121,10 +121,10 @@ def downstream_fail
 
 ;; allow_nonzero on failing upstream stage lets pipeline succeed
 def allowed_upstream
-    -> ((command %q ["-test.run=^TestHelperProcess$" "--" "stage" "" "1" "0" "kept"]) :allow_nonzero true)
+    -> (:allow_nonzero (command %q ["-test.run=^TestHelperProcess$" "--" "stage" "" "1" "0" "kept"]) true)
         .pipe (command %q ["-test.run=^TestHelperProcess$" "--" "upper"])
         .run
-        .map (fn [out] ((out :stdout).to_utf8_lossy))
+        .map (fn [out] ((:stdout out).to_utf8_lossy))
 
 [ordered_stderr leftmost_fail downstream_fail allowed_upstream]
 `, helperBin, helperBin, helperBin, helperBin, helperBin, helperBin, helperBin, helperBin, helperBin)
@@ -146,7 +146,7 @@ def timed
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "p1" "e1"])
               (.pipe (command %q ["-test.run=^TestHelperProcess$" "--" "cat"]))
               (:timeout_ms (Some 120))
-              .run)
+              (.run))
         (Error (Timeout _))
             "timeout"
         _
@@ -155,7 +155,7 @@ def timed
 def missing_stage
     match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "sleep" "5000" "" ""])
               (.pipe (command "lm_nonexistent_stage_bin_xyz_987" []))
-              .run)
+              (.run))
         (Error (NotFound _))
             "not_found"
         _

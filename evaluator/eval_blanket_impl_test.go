@@ -46,7 +46,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        "".join ["Box(" ((b :value).show) ")"]
+        "".join ["Box(" ((:value b).show) ")"]
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -120,7 +120,7 @@ impl Printable (List a)
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        "".join ["Box(" ((b :value).show) ")"]
+        "".join ["Box(" ((:value b).show) ")"]
 
 alias Sample (Union (Box Int) (Box (List Int)) (Box SecretId) (List SecretId))
 

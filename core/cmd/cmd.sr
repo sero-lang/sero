@@ -96,36 +96,36 @@ impl Command
     ;; Returns a new Command with argument a appended to :args.
     anno push_arg [Command Str] Command
     defn push_arg [c a]
-        c :args ((c :args).conj a)
+        :args c ((:args c).conj a)
 
     ;; Returns a new Command with all arguments in extra appended to :args.
     anno push_args [Command (Vec Str)] Command
     defn push_args [c extra]
-        c :args ((c :args).concat extra)
+        :args c ((:args c).concat extra)
 
     ;; Returns a new Command with environment variable k=v appended to :env.
     anno push_env [Command Str Str] Command
     defn push_env [c k v]
-        c :env ((c :env).conj [k v])
+        :env c ((:env c).conj [k v])
 
     ;; Returns a new Command piping upstream's stdout into downstream's leftmost stage stdin.
     anno pipe [Command Command] Command
     defn pipe [upstream downstream]
-        match (downstream :stdin)
+        match (:stdin downstream)
             (FromPipe prev)
-                downstream :stdin (FromPipe (upstream.pipe prev))
+                :stdin downstream (FromPipe (upstream.pipe prev))
             _
-                downstream :stdin (FromPipe upstream)
+                :stdin downstream (FromPipe upstream)
 
     ;; Returns a new Command whose stdin is fed from raw Bytes.
     anno stdin_bytes [Command Bytes] Command
     defn stdin_bytes [c b]
-        c :stdin (FromBytes b)
+        :stdin c (FromBytes b)
 
     ;; Returns a new Command whose stdin is fed from UTF-8 string bytes.
     anno stdin_str [Command Str] Command
     defn stdin_str [c s]
-        c :stdin (FromBytes (s.to_bytes))
+        :stdin c (FromBytes (s.to_bytes))
 
     ;; Executes the command or pipeline and captures stdout and stage-ordered stderr as Bytes.
     anno run [Command] (Result Output ExecError)
@@ -133,13 +133,13 @@ impl Command
         anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
         defn flatten [stage]
             def prev
-                match (stage :stdin)
+                match (:stdin stage)
                     (FromPipe up)
                         flatten up
                     _
                         []
             def [mode data]
-                match (stage :stdin)
+                match (:stdin stage)
                     Inherit
                         [:inherit ("".to_bytes)]
                     Null
@@ -149,45 +149,45 @@ impl Command
                     _
                         [:default ("".to_bytes)]
             prev.conj {
-                :program (stage :program)
-                :args (stage :args)
-                :dir (stage :dir)
-                :env (stage :env)
-                :clear_env (stage :clear_env)
+                :program (:program stage)
+                :args (:args stage)
+                :dir (:dir stage)
+                :env (:env stage)
+                :clear_env (:clear_env stage)
                 :stdin_mode mode
                 :stdin_bytes data
-                :timeout_ms (stage :timeout_ms)
-                :allow_nonzero (stage :allow_nonzero)
+                :timeout_ms (:timeout_ms stage)
+                :allow_nonzero (:allow_nonzero stage)
             }
 
         def res (__cmd_exec (flatten c))
-        if (res :ok)
+        if (:ok res)
             Ok (Output {
-                :code (res :code)
-                :stdout (res :stdout)
-                :stderr (res :stderr)
+                :code (:code res)
+                :stdout (:stdout res)
+                :stderr (:stderr res)
             })
-            match (res :err_kind)
+            match (:err_kind res)
                 :exit
-                    Error (Exit (res :err_prog) (Output {
-                        :code (res :code)
-                        :stdout (res :stdout)
-                        :stderr (res :stderr)
+                    Error (Exit (:err_prog res) (Output {
+                        :code (:code res)
+                        :stdout (:stdout res)
+                        :stderr (:stderr res)
                     }))
                 :not_found
-                    Error (NotFound (res :err_msg))
+                    Error (NotFound (:err_msg res))
                 :permission_denied
-                    Error (PermissionDenied (res :err_msg))
+                    Error (PermissionDenied (:err_msg res))
                 :timeout
                     Error (Timeout (Output {
-                        :code (res :code)
-                        :stdout (res :stdout)
-                        :stderr (res :stderr)
+                        :code (:code res)
+                        :stdout (:stdout res)
+                        :stderr (:stderr res)
                     }))
                 :invalid
-                    Error (Invalid (res :err_msg))
+                    Error (Invalid (:err_msg res))
                 _
-                    Error (OsError (res :err_msg))
+                    Error (OsError (:err_msg res))
 
     ;; Executes the command or pipeline streaming stdout and stderr live.
     anno exec [Command] (Result Nil ExecError)
@@ -195,13 +195,13 @@ impl Command
         anno flatten [Command] (Vec {:program Str :args (Vec Str) :dir (Option Str) :env (Vec [Str Str]) :clear_env Bool :stdin_mode Keyword :stdin_bytes Bytes :timeout_ms (Option Int) :allow_nonzero Bool})
         defn flatten [stage]
             def prev
-                match (stage :stdin)
+                match (:stdin stage)
                     (FromPipe up)
                         flatten up
                     _
                         []
             def [mode data]
-                match (stage :stdin)
+                match (:stdin stage)
                     Inherit
                         [:inherit ("".to_bytes)]
                     Null
@@ -211,41 +211,41 @@ impl Command
                     _
                         [:default ("".to_bytes)]
             prev.conj {
-                :program (stage :program)
-                :args (stage :args)
-                :dir (stage :dir)
-                :env (stage :env)
-                :clear_env (stage :clear_env)
+                :program (:program stage)
+                :args (:args stage)
+                :dir (:dir stage)
+                :env (:env stage)
+                :clear_env (:clear_env stage)
                 :stdin_mode mode
                 :stdin_bytes data
-                :timeout_ms (stage :timeout_ms)
-                :allow_nonzero (stage :allow_nonzero)
+                :timeout_ms (:timeout_ms stage)
+                :allow_nonzero (:allow_nonzero stage)
             }
 
         def res (__cmd_exec_stream (flatten c))
-        if (res :ok)
+        if (:ok res)
             Ok Nil
-            match (res :err_kind)
+            match (:err_kind res)
                 :exit
-                    Error (Exit (res :err_prog) (Output {
-                        :code (res :code)
-                        :stdout (res :stdout)
-                        :stderr (res :stderr)
+                    Error (Exit (:err_prog res) (Output {
+                        :code (:code res)
+                        :stdout (:stdout res)
+                        :stderr (:stderr res)
                     }))
                 :not_found
-                    Error (NotFound (res :err_msg))
+                    Error (NotFound (:err_msg res))
                 :permission_denied
-                    Error (PermissionDenied (res :err_msg))
+                    Error (PermissionDenied (:err_msg res))
                 :timeout
                     Error (Timeout (Output {
-                        :code (res :code)
-                        :stdout (res :stdout)
-                        :stderr (res :stderr)
+                        :code (:code res)
+                        :stdout (:stdout res)
+                        :stderr (:stderr res)
                     }))
                 :invalid
-                    Error (Invalid (res :err_msg))
+                    Error (Invalid (:err_msg res))
                 _
-                    Error (OsError (res :err_msg))
+                    Error (OsError (:err_msg res))
 
 ;; Builds a Command for program with the given argument vector and default options.
 anno command [Str (Vec Str)] Command

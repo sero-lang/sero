@@ -23,11 +23,11 @@ derive [Eq ToStr]
 impl User
     anno label [User] Str
     defn label [u]
-        ":".join [(u :name) ((u :age).to_str)]
+        ":".join [(:name u) ((:age u).to_str)]
 
     anno greet [User Str] Str
     defn greet [u prefix]
-        " ".join [prefix (u :name)]
+        " ".join [prefix (:name u)]
 
 protocol Printable [a]
     anno show [a] Str
@@ -166,8 +166,8 @@ describe "core/macros"
                     .label
                     fn [s]
                         "ind=".concat s
-            def inline (-> u User.label (fn [s] ("inline=".concat s)))
-            def bound_partial (-> 5 10.-)
+            def inline (-> u (User.label) (fn [s] ("inline=".concat s)))
+            def bound_partial (-> 5 (10.-))
             all
                 eq multiline "label=alice:30"
                 eq indented_fn "ind=alice:30"
@@ -175,7 +175,7 @@ describe "core/macros"
                 eq bound_partial 5
         test "threads through keyword struct reads and immutable chained writes"
             def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-            def city_inline (-> u :profile :city)
+            def city_inline (-> u (:profile) (:city))
             def city_multiline
                 -> u
                     :profile
@@ -190,7 +190,7 @@ describe "core/macros"
                 eq (u.label) "alice:30"
                 eq (updated.label) "bob:31"
         test "threads through Vec messages"
-            def n (-> [1 2] (Vec.conj 3) (Vec.conj 4) Vec.count)
+            def n (-> [1 2] (Vec.conj 3) (Vec.conj 4) (Vec.count))
             eq n 4
         test "threads through leading .fn partial type function calls"
             def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
@@ -198,13 +198,13 @@ describe "core/macros"
                 -> u
                     .greet "hi"
                     shout
-            def inl (-> u .label shout)
+            def inl (-> u (.label) (shout))
             def v_ml
                 -> [1 2]
                     .conj 3
                     .conj 4
                     .count
-            def v_inl (-> [1 2] (.conj 3) .count)
+            def v_inl (-> [1 2] (.conj 3) (.count))
             def proto_res
                 -> 9
                     .show
@@ -248,12 +248,19 @@ describe "core/macros"
                 ->> "  hello  "
                     Str.trim
                     Str.upper_case
-            def str_inline (->> "  hi  " Str.trim Str.upper_case)
-            def bound_val (->> "world" "hello ".concat)
+            def str_inline (->> "  hi  " (Str.trim) (Str.upper_case))
+            def bound_val (->> "world" ("hello ".concat))
+            def kw_read_ml
+                ->> (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
+                    :profile
+                    :city
+            def kw_read_inline (->> (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})}) (:profile) (:city))
             all
                 eq str_ml "HELLO"
                 eq str_inline "HI"
                 eq bound_val "hello world"
+                eq kw_read_ml "Paris"
+                eq kw_read_inline "Paris"
 
     describe "and / or"
         test "handles 0, 1, and multiple operands"
@@ -322,9 +329,9 @@ describe "core/macros"
             def raw (unwrap u)
             def raw_box (unwrap (Box {:val 42}))
             all
-                eq (raw :name) "alice"
-                eq (raw :age) 30
-                eq (raw_box :val) 42
+                eq (:name raw) "alice"
+                eq (:age raw) 30
+                eq (:val raw_box) 42
                 eq (User raw) u
 
         test "parameter destructuring works uniformly in defn, impl defn, and anonymous fn"
@@ -376,7 +383,7 @@ describe "core/macros"
                 eq (format "") ""
                 eq (format "hello") "hello"
                 eq (format "{}" 42) "42"
-                eq (format "user {} age {} active={}" (u :name) (u :age) true) "user ada age 36 active=true"
+                eq (format "user {} age {} active={}" (:name u) (:age u) true) "user ada age 36 active=true"
                 eq (format "{{}} = {{{}}}" 7) "{} = {7}"
                 eq (format "shape={}" (Rect 2 5)) "shape=(Rect 2 5)"
                 eq (format "nums={}" ([1 2 3].map ToStr.to_str)) "nums=[ 1 2 3 ]"

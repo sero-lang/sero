@@ -38,7 +38,7 @@ type TlsListener __Handle
 
 anno __opt_instant_pair [(Option Instant)] (Option [Int Int])
 defn __opt_instant_pair [opt]
-    opt.map (fn [t] [(t :sec) (t :nsec)])
+    opt.map (fn [t] [(:sec t) (:nsec t)])
 
 impl Reader TlsConn
     defn read [c max_bytes]
@@ -96,14 +96,14 @@ impl TlsListener
 ;; Dials addr over TCP and performs a TLS client handshake, honoring TaskCtx cancellation.
 anno dial [Str TlsClientConfig] (Result TlsConn IoError)
 defn dial [addr cfg]
-    ((__tls_dial addr (cfg :server_name) (cfg :ca_pem) (cfg :insecure_skip_verify)).map (fn [h] (TlsConn h))).map_err __to_io_error
+    ((__tls_dial addr (:server_name cfg) (:ca_pem cfg) (:insecure_skip_verify cfg)).map (fn [h] (TlsConn h))).map_err __to_io_error
 
 ;; Upgrades an existing TcpConn to TLS by running a client handshake (e.g. STARTTLS / Postgres SSL).
 anno wrap_client [TcpConn TlsClientConfig] (Result TlsConn IoError)
 defn wrap_client [conn cfg]
-    ((__tls_wrap_client (unwrap conn) (cfg :server_name) (cfg :ca_pem) (cfg :insecure_skip_verify)).map (fn [h] (TlsConn h))).map_err __to_io_error
+    ((__tls_wrap_client (unwrap conn) (:server_name cfg) (:ca_pem cfg) (:insecure_skip_verify cfg)).map (fn [h] (TlsConn h))).map_err __to_io_error
 
 ;; Binds a TLS listener on addr using the PEM certificate and private key in cfg.
 anno listen [Str TlsServerConfig] (Result TlsListener IoError)
 defn listen [addr cfg]
-    ((__tls_listen addr (cfg :cert_pem) (cfg :key_pem)).map (fn [h] (TlsListener h))).map_err __to_io_error
+    ((__tls_listen addr (:cert_pem cfg) (:key_pem cfg)).map (fn [h] (TlsListener h))).map_err __to_io_error

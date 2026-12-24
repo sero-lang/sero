@@ -220,14 +220,14 @@ defn parse_args [raw]
 ;; Returns the parsed positional arguments from process argv (`core/os/args`).
 anno args [] (Vec Str)
 defn args []
-    (parse_args (os/args)) :args
+    :args (parse_args (os/args))
 
 ;; Returns the parsed bare boolean flags from process argv (`core/os/args`).
 anno flags [] Flags
 defn flags []
-    (parse_args (os/args)) :flags
+    :flags (parse_args (os/args))
 
 ;; Returns the parsed key-value options from process argv (`core/os/args`).
 anno kwargs [] Kwargs
 defn kwargs []
-    (parse_args (os/args)) :kwargs
+    :kwargs (parse_args (os/args))

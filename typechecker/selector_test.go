@@ -28,7 +28,7 @@ struct User {:name Str :age Int}
 impl User
     anno label [User] Str
     defn label [u]
-        u :name
+        :name u
     anno greet [User Str] Str
     defn greet [u prefix]
         ", ".join [prefix (u.label)]
@@ -49,10 +49,10 @@ struct Box [t] {:val t}
 impl (Box t)
     anno get [(Box t)] t
     defn get [b]
-        b :val
+        :val b
     anno map_box [(Box t) (Fn [t] u)] (Box u)
     defn map_box [b f]
-        Box {:val (f (b :val))}
+        Box {:val (f (:val b))}
 
 def b (Box {:val 41})
 def b2 (b.map_box (fn [n] (n.+ 1)))
@@ -75,7 +75,7 @@ b2.get
 struct User {:name Str}
 impl User
     defn label [u]
-        u :name
+        :name u
 `,
 				wantErr: "Undeclared function User.label",
 			},
@@ -86,7 +86,7 @@ struct User {:name Str}
 impl User
     anno label [User] Str
     msg label [u]
-        u :name
+        :name u
 `,
 				wantErr: "clauses must be (anno ...) and (defn name [args...] body...)",
 			},
@@ -129,7 +129,7 @@ struct User {:name Str}
 impl User
     anno label [User] Str
     defn label [u]
-        u :name
+        :name u
     anno label [User] Str
     defn label [u]
         "dup"
@@ -154,7 +154,7 @@ alias Account User
 impl Account
     anno label [Account] Str
     defn label [u]
-        u :name
+        :name u
 `,
 				wantErr: "cannot define inherent impl on alias 'Account'",
 			},
@@ -189,9 +189,9 @@ struct User {:name Str}
 impl User
     anno name [User] Str
     defn name [u]
-        "@".concat (u :name)
+        "@".concat (:name u)
 def u (User {:name "alice"})
-":".join [(u :name) (u.name)]
+":".join [(:name u) (u.name)]
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, codeInherent)
 		require.NoError(t, err)
@@ -203,9 +203,9 @@ protocol Named [a]
     anno name [a] Str
 impl Named User
     defn name [u]
-        "#".concat (u :name)
+        "#".concat (:name u)
 def u (User {:name "alice"})
-":".join [(u :name) (u.name)]
+":".join [(:name u) (u.name)]
 `
 		got, err = checkSelectorCode(t, newTestTypeEnv(), nil, codeProto)
 		require.NoError(t, err)
@@ -220,10 +220,10 @@ protocol Show [a]
 impl User
     anno show [User] Str
     defn show [u]
-        u :name
+        :name u
 impl Show User
     defn show [u]
-        u :name
+        :name u
 `
 		_, err := checkSelectorCode(t, newTestTypeEnv(), nil, code1)
 		require.Error(t, err)
@@ -235,11 +235,11 @@ protocol Show [a]
     anno show [a] Str
 impl Show User
     defn show [u]
-        u :name
+        :name u
 impl User
     anno show [User] Str
     defn show [u]
-        u :name
+        :name u
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, code2)
 		require.Error(t, err)
@@ -264,11 +264,11 @@ impl Debug Str
 
 impl Display User
     defn fmt [u]
-        u :name
+        :name u
 
 impl Debug User
     defn fmt [u]
-        "".join ["User(" (u :name) ")"]
+        "".join ["User(" (:name u) ")"]
 
 def u (User {:name "alice"})
 "|".join [(42.fmt) ("hi".fmt) (Display.fmt u) (Debug.fmt u)]
@@ -286,11 +286,11 @@ protocol Debug [a]
 
 impl Display User
     defn fmt [u]
-        u :name
+        :name u
 
 impl Debug User
     defn fmt [u]
-        "".join ["User(" (u :name) ")"]
+        "".join ["User(" (:name u) ")"]
 
 def u (User {:name "alice"})
 u.fmt
@@ -307,8 +307,8 @@ func TestStructAccessAndFirstClassSelectorsTypeChecking(t *testing.T) {
 struct Profile {:city Str}
 struct User {:name Str :age Int :profile Profile}
 def u (User {:name "alice" :age 30 :profile (Profile {:city "Paris"})})
-def u2 ((u :name "bob") :age 31)
-((u2 :profile) :city "Tokyo") :city
+def u2 (:age (:name u "bob") 31)
+:city (:city (:profile u2) "Tokyo")
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, okCode)
 		require.NoError(t, err)
@@ -324,7 +324,7 @@ def u2 ((u :name "bob") :age 31)
 				code: `
 struct User {:age Int}
 def u (User {:age 1})
-u :age "wrong"
+:age u "wrong"
 `,
 				wantErr: "field :age: expected Int, got Str",
 			},
@@ -333,7 +333,7 @@ u :age "wrong"
 				code: `
 struct User {:age Int}
 def u (User {:age 1})
-u :missing 1
+:missing u 1
 `,
 				wantErr: "field :missing does not exist on User",
 			},
@@ -343,16 +343,16 @@ u :missing 1
 struct User {:age Int}
 def u (User {:age 1})
 def k :age
-u k
+k u
 `,
-				wantErr: "field access requires a keyword literal",
+				wantErr: "struct field access requires a keyword literal",
 			},
 			{
 				name: "untyped Struct field access rejected",
 				code: `
 anno take_struct [Struct] Expr
 defn take_struct [s]
-    s :id
+    :id s
 `,
 				wantErr: "cannot access fields on untyped Struct",
 			},
@@ -375,13 +375,13 @@ set u :age 2
 				wantErr: "Undeclared function set",
 			},
 			{
-				name: "non-keyword key rejected",
+				name: "receiver-first struct access rejected with hint",
 				code: `
 struct User {:age Int}
 def u (User {:age 1})
-u "age"
+u :age
 `,
-				wantErr: "struct field key must be a Keyword, got Str",
+				wantErr: "u is not callable; use (:field s) for field access",
 			},
 		}
 		for _, tc := range badCases {
@@ -401,10 +401,10 @@ struct Button {:on_click (Fn [Str] Str)}
 impl User
     anno label [User] Str
     defn label [u]
-        u :name
+        :name u
     anno greet [User Str] Str
     defn greet [u prefix]
-        prefix.concat (u :name)
+        prefix.concat (:name u)
 
 protocol Show [a]
     anno show [a] Str
@@ -431,12 +431,12 @@ defn take_int_show [f]
 
 def u (User {:name "alice"})
 def btn (Button {:on_click (fn [s] ("clicked:".concat s))})
-def btn2 (btn :on_click (fn [s] ("updated:".concat s)))
+def btn2 (:on_click btn (fn [s] ("updated:".concat s)))
 def f0 u.label
 def f1 u.greet
 def u_greet User.greet
 def i_show Int.show
-"".join [(take_bound_0 f0) (take_bound_1 f1) (take_unbound u_greet u) (take_int_show i_show) ((btn2 :on_click) "ok")]
+"".join [(take_bound_0 f0) (take_bound_1 f1) (take_unbound u_greet u) (take_int_show i_show) ((:on_click btn2) "ok")]
 `
 		got, err := checkSelectorCode(t, newTestTypeEnv(), nil, code)
 		require.NoError(t, err)
@@ -491,11 +491,11 @@ import m
 
 anno get_name [m/User] Str
 defn get_name [u]
-    u :name
+    :name u
 
 anno get_box [(m/Box Int)] Int
 defn get_box [b]
-    b :val
+    :val b
 
 def u (m/User {:name "alice"})
 def b (m/Box {:val (m/add 20 22)})

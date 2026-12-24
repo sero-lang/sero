@@ -11,15 +11,34 @@ struct User {
 struct Box [t] {:value t}
 
 def u (User {:name "alice" :age 30})
-def u2 (u :name "alicia")    ; immutable shallow copy; u :name is still "alice"
+def u2 (:name u "alicia")    ; immutable shallow copy; (:name u) is still "alice"
 def b (Box {:value 42})
 
-[ (u :name) (u2 :name) (b :value) ] ; => [ "alice" "alicia" 42 ]
+[ (:name u) (:name u2) (:value b) ] ; => [ "alice" "alicia" 42 ]
 ```
 
-- **Read a field:** `u :name` (chains naturally in `->` pipelines: `(-> u :profile :city)`).
-- **Update a field:** `u :name "alicia"` returns an updated shallow copy without mutating `u`.
-- **Static keys only:** Field keys must be compile-time `:keyword` literals on concrete structs.
+- **Read a field:** `:name u` / `(:name u)` (chains naturally in `->` pipelines: `(-> u (:profile) (:city))`).
+- **Update a field:** `:name u "alicia"` / `(:name u "alicia")` returns an updated shallow copy without mutating `u` (unlike Clojure, the second argument sets the field rather than providing a fallback).
+- **Static keys only:** Field keys must be compile-time `:keyword` literals on concrete structs (call-head position only).
+
+## Nested Access & Updates (`get_in`, `assoc_in`, `update`, `update_in`)
+
+Four prelude macros make nested reads and immutable transforms concise while staying fully type-checked and evaluating each intermediate struct once:
+
+```clojure
+struct Address {:city Str}
+struct Profile {:name Str :age Int :address Address}
+
+def p (Profile {:name "alice" :age 30 :address (Address {:city "sydney"})})
+def p2
+    -> p
+        update :age (fn [a] (a.+ 1))
+        assoc_in [:address :city] "melbourne"
+        update_in [:address :city] Str.upper_case
+
+[ (get_in p [:address :city]) (get_in p2 [:address :city]) (:age p2) ]
+; => [ "sydney" "MELBOURNE" 31 ]
+```
 
 ## Zero-Value Defaults & Required `enum` / Protocol Fields
 
@@ -35,7 +54,7 @@ struct Config {
 }
 
 def cfg (Config {:name "app" :env None})
-[ (cfg :port) (cfg :tags) (cfg :debug) ] ; => [ 0 [] false ]
+[ (:port cfg) (:tags cfg) (:debug cfg) ] ; => [ 0 [] false ]
 ```
 
 ## Unnamed Structs & `unwrap`
@@ -49,7 +68,7 @@ struct User {:name Str :age Int}
 def u (User {:name "alice" :age 30})
 def raw (unwrap u)           ; {:age 30 :name "alice"}
 def rebuilt (User raw)       ; User
-[ (raw.count) (rebuilt :name) ] ; => [ 2 "alice" ]
+[ (raw.count) (:name rebuilt) ] ; => [ 2 "alice" ]
 ```
 
 ## Opt-In `derive [Eq Hash Ord ToStr]`

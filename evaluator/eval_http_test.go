@@ -55,11 +55,11 @@ def res
             def addr (ln.addr)
             def base (format "https://{}" addr)
             def cfg
-                (((ServerConfig.new addr) :tls (Some srv_tls))
-                    :on_error (Some (fn [msg] (do (errs.swap (fn [xs] (xs.conj msg))) Nil))))
+                (:on_error (:tls (ServerConfig.new addr) (Some srv_tls))
+                    (Some (fn [msg] (do (errs.swap (fn [xs] (xs.conj msg))) Nil))))
             anno handler [Request] Response
             defn handler [req]
-                match (req :path)
+                match (:path req)
                     "/panic"
                         (crash_now)
                         Response.text 200 "unreachable"
@@ -68,7 +68,7 @@ def res
             spawn
                 (serve_listener ln cfg handler).map_err (fn [e] (e.message))
 
-            def cli_cfg ((ClientConfig.default) :tls (Some cli_tls))
+            def cli_cfg (:tls (ClientConfig.default) (Some cli_tls))
             try [client ((Client.new cli_cfg).map_err (fn [e] (e.message)))
                  r_panic ((client.send (ClientRequest.get (format "{}/panic" base))).map_err (fn [e] (e.message)))
                  _       ((r_panic.close).map_err (fn [e] (e.message)))
@@ -77,7 +77,7 @@ def res
                 s.cancel
                 def logged (errs.deref)
                 def first_err ((logged.first).unwrap_or "")
-                Ok [(r_panic :status) (r_ok :status) b_ok (logged.count) (first_err.includes? "synthetic handler crash")]
+                Ok [(:status r_panic) (:status r_ok) b_ok (logged.count) (first_err.includes? "synthetic handler crash")]
 res
 `
 		val, err := evalTestCode(t, env, nil, code)

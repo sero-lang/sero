@@ -170,7 +170,7 @@ func TestMacroFormAndSourceLoc(t *testing.T) {
 defmacro loc_str [x]
     def fl (source_loc &form)
     def xl (source_loc x)
-    ` + "`" + `("".join [((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str)) "|" ((. ~(xl :line) to_str)) ":" ((. ~(xl :col) to_str))])
+    ` + "`" + `("".join [((. ~(:line fl) to_str)) ":" ((. ~(:col fl) to_str)) "|" ((. ~(:line xl) to_str)) ":" ((. ~(:col xl) to_str))])
 
 def a
     loc_str 42
@@ -190,7 +190,7 @@ import core [->]
 
 defmacro step_loc [x expected]
     def fl (source_loc &form)
-    ` + "`" + `("".join [((. ~x to_str)) "@" ((. ~(fl :line) to_str)) ":" ((. ~(fl :col) to_str))])
+    ` + "`" + `("".join [((. ~x to_str)) "@" ((. ~(:line fl) to_str)) ":" ((. ~(:col fl) to_str))])
 
 -> 10
     .+ 5
@@ -220,7 +220,7 @@ custom 41
 		mustLoadBuiltins(t, env)
 		code := `
 def loc (source_loc '(+ 1 2))
-":".join [((loc :line).to_str) ((loc :col).to_str)]
+":".join [((:line loc).to_str) ((:col loc).to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)

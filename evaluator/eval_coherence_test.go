@@ -31,15 +31,15 @@ struct User {:id Int}
 
 impl Eq User
     defn = [x y]
-        (x :id).= (y :id)
+        (:id x).= (:id y)
 
 impl ToStr User
     defn to_str [u]
-        "A:".concat ((u :id).to_str)
+        "A:".concat ((:id u).to_str)
 
 impl shared/Render User
     defn render [u]
-        "render-A:".concat ((u :id).to_str)
+        "render-A:".concat ((:id u).to_str)
 
 enum Status
     Ready
@@ -77,15 +77,15 @@ struct User {:name Str}
 
 impl Eq User
     defn = [x y]
-        (x :name).= (y :name)
+        (:name x).= (:name y)
 
 impl ToStr User
     defn to_str [u]
-        "B:".concat (u :name)
+        "B:".concat (:name u)
 
 impl shared/Render User
     defn render [u]
-        "render-B:".concat (u :name)
+        "render-B:".concat (:name u)
 
 enum Status
     Ready
@@ -187,7 +187,7 @@ import models
 impl models/Account
     anno id_num [models/Account] Int
     defn id_num [a]
-        a :id
+        :id a
 
 impl lib/Format models/Account
     defn fmt [a]
@@ -198,7 +198,7 @@ protocol LocalLabel [a]
 
 impl LocalLabel lib/Item
     defn label [it]
-        "item:".concat ((it :n).to_str)
+        "item:".concat ((:n it).to_str)
 
 def acc (models/Account {:id 42})
 def it (lib/Item {:n 9})
@@ -214,7 +214,7 @@ def it (lib/Item {:n 9})
 impl lib/Item
     anno doubled [lib/Item] Int
     defn doubled [it]
-        * (it :n) 2
+        * (:n it) 2
 `)
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "cannot define inherent impl on Item")

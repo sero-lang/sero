@@ -80,7 +80,7 @@ add3 1,000
 			{"vector digits glued by comma", "[1,2,3]", "[ 123 ]"},
 			{"vector separated by comma-space", "[1, 2, 3]", "[ 1 2 3 ]"},
 			{"vector of grouped ints", "[1,000, 2,000]", "[ 1000 2000 ]"},
-			{"struct with grouped int and comma separator", "def s {:a 1,000, :b 2,000}\n(s :a).+ (s :b)", "3000"},
+			{"struct with grouped int and comma separator", "def s {:a 1,000, :b 2,000}\n(:a s).+ (:b s)", "3000"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {

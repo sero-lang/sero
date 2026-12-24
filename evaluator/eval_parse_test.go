@@ -66,7 +66,7 @@ match (parse src)
         e
     (Ok prog)
         def h (Holder {:ast prog})
-        match ((h :ast).first)
+        match ((:ast h).first)
             None
                 ""
             (Some head)

@@ -97,7 +97,7 @@ defmacro __derive_ToJson [proto_sym def_form]
                                  ("".join ["{" (__json_quote_str (kw.name)) ":"])
                                  ("".join ["," (__json_quote_str (kw.name)) ":"]))
                        tail (build_struct_parts recv sorted (idx.+ 1))]
-                    (tail.conj `((. ~proto_sym to_json) (~recv ~kw))).conj prefix
+                    (tail.conj `((. ~proto_sym to_json) (~kw ~recv))).conj prefix
 
     anno build_impl_form [Expr Expr] Expr
     defn build_impl_form [a body]

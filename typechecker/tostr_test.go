@@ -107,13 +107,13 @@ r1
 struct User {:name Str :age Int}
 impl ToStr User
     defn to_str [u]
-        u :name
+        :name u
 
 struct Box [a] {:val a}
 impl ToStr (Box a)
     where (ToStr a)
     defn to_str [b]
-        (b :val).to_str
+        (:val b).to_str
 
 def u (User {:name "alice" :age 30})
 def s1 (u.to_str)
@@ -182,7 +182,7 @@ func TestBuiltinToStrRejectsInvalidTypesStatically(t *testing.T) {
 		},
 		{
 			name:    "impl ToStr with wrong return type rejected",
-			code:    "struct User {:id Int}\nimpl ToStr User\n    defn to_str [u]\n        u :id",
+			code:    "struct User {:id Int}\nimpl ToStr User\n    defn to_str [u]\n        :id u",
 			wantSub: "return type mismatch: expected Str, got Int",
 		},
 	}

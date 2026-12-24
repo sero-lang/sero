@@ -55,17 +55,17 @@ impl User
     ;; Greet the user.
     anno greet [User Str] Str
     defn greet [u prefix]
-        prefix.concat (u :name)
+        prefix.concat (:name u)
 
     anno label [User] Str
     ;; Label directly on msg.
     defn label [u]
-        u :name
+        :name u
 
 impl Show User
     ;; Show a user by name.
     defn show [u]
-        u :name
+        :name u
 
 impl Show Color
     defn show [c]

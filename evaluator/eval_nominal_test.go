@@ -18,10 +18,10 @@ struct Box [t] {
 
 anno unbox [(Box a)] a
 defn unbox [b]
-    b :value
+    :value b
 
 def b1 (Box {:value 41})
-def b1_updated (b1 :value ((b1 :value).+ 1))
+def b1_updated (:value b1 ((:value b1).+ 1))
 def b2 ((Box Int) {})
 
 anno inspect_box [(Option (Box Int))] Int
@@ -30,7 +30,7 @@ defn inspect_box [m]
         None
             0
         (Some (Box b))
-            b :value
+            :value b
 
 [ (unbox b1) (unbox b1_updated) (unbox b2) (inspect_box (Some b1_updated)) (inspect_box None) ].reduce 0 Int.+
 `
@@ -53,7 +53,7 @@ defn sum_nodes [n]
         None
             0
         (Some (Node node))
-            (node :val).+ (sum_nodes (node :next))
+            (:val node).+ (sum_nodes (:next node))
 
 def n3 (Node {:val 30 :next None})
 def n2 (Node {:val 10 :next (Some n3)})
@@ -97,7 +97,7 @@ def eq4 ((Error 1).= (Error 1))
 def name
     match err_user
         (Error usr)
-            usr :name
+            :name usr
         (Ok _)
             ""
 def num
@@ -107,7 +107,7 @@ def num
         (Ok _)
             0
 
-":".join [name ((u :age).to_str) (num.to_str) (eq1.to_str) (eq2.to_str) (eq3.to_str) (eq4.to_str)]
+":".join [name ((:age u).to_str) (num.to_str) (eq1.to_str) (eq2.to_str) (eq3.to_str) (eq4.to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -191,9 +191,9 @@ defn show_chain [r]
         (Error e)
             match e
                 (IoErr ie)
-                    "IO:".concat (ie :path)
+                    "IO:".concat (:path ie)
                 (ParseErr pe)
-                    "PARSE:".concat ((pe :line).to_str)
+                    "PARSE:".concat ((:line pe).to_str)
         (Ok n)
             "NUM:".concat (n.to_str)
 
@@ -215,7 +215,7 @@ match (get_cfg true)
     (Error msg)
         msg
     (Ok cfg)
-        ":".join [(cfg :host) ((cfg :port).to_str)]
+        ":".join [(:host cfg) ((:port cfg).to_str)]
 `
 		val, err := evalTestCode(t, env, nil, code)
 		require.NoError(t, err)
@@ -257,7 +257,7 @@ def tag_val (Tag "hi")
 `)
 		require.NoError(t, err)
 
-		val, err := evalTestCode(t, env, nil, `":".join [(unwrap tag_val) (((b :value).+ 1).to_str)]`)
+		val, err := evalTestCode(t, env, nil, `":".join [(unwrap tag_val) (((:value b).+ 1).to_str)]`)
 		require.NoError(t, err)
 		assert.Equal(t, "hi:42", val.String())
 	})

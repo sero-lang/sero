@@ -66,7 +66,7 @@ def first_line
 def readme_size
     match (stat "readme.md")
         (Ok info)
-            info :size
+            :size info
         (Error _)
             0
 

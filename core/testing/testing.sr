@@ -23,7 +23,7 @@ defn failure_messages [fs]
         None
             '()
         (Some head)
-            (failure_messages (fs.rest)).conj (head :msg)
+            (failure_messages (fs.rest)).conj (:msg head)
 
 ;; Outcome of one or more assertions (empty list means pass; non-empty holds Failures).
 type Check (List Failure)
@@ -113,7 +113,7 @@ defn fail_at [msg line col]
 ;; Unconditionally fails a test with msg, capturing the call-site line and column.
 defmacro fail [msg]
     def loc (source_loc &form)
-    `(~fail_at ~msg ~(loc :line) ~(loc :col))
+    `(~fail_at ~msg ~(:line loc) ~(:col loc))
 
 ;; Asserts that actual equals expected, recording failure at (line, col) if they differ.
 anno eq_at [a a Int Int] Check
@@ -126,7 +126,7 @@ defn eq_at [actual expected line col]
 ;; Asserts that actual equals expected, capturing call-site source coordinates on failure.
 defmacro eq [actual expected]
     def loc (source_loc &form)
-    `(~eq_at ~actual ~expected ~(loc :line) ~(loc :col))
+    `(~eq_at ~actual ~expected ~(:line loc) ~(:col loc))
 
 ;; Asserts that actual does not equal unexpected, recording failure at (line, col) if equal.
 anno neq_at [a a Int Int] Check
@@ -139,7 +139,7 @@ defn neq_at [actual unexpected line col]
 ;; Asserts that actual does not equal unexpected, capturing call-site source coordinates on failure.
 defmacro neq [actual unexpected]
     def loc (source_loc &form)
-    `(~neq_at ~actual ~unexpected ~(loc :line) ~(loc :col))
+    `(~neq_at ~actual ~unexpected ~(:line loc) ~(:col loc))
 
 ;; Asserts that cond is true, recording failure at (line, col) if false.
 anno ok_at [Bool Int Int] Check
@@ -151,7 +151,7 @@ defn ok_at [cond line col]
 ;; Asserts that cond is true, capturing call-site source coordinates on failure.
 defmacro ok [cond]
     def loc (source_loc &form)
-    `(~ok_at ~cond ~(loc :line) ~(loc :col))
+    `(~ok_at ~cond ~(:line loc) ~(:col loc))
 
 ;; Asserts that cond is false, recording failure at (line, col) if true.
 anno is_false_at [Bool Int Int] Check
@@ -163,7 +163,7 @@ defn is_false_at [cond line col]
 ;; Asserts that cond is false, capturing call-site source coordinates on failure.
 defmacro is_false [cond]
     def loc (source_loc &form)
-    `(~is_false_at ~cond ~(loc :line) ~(loc :col))
+    `(~is_false_at ~cond ~(:line loc) ~(:col loc))
 
 ;; Asserts that an Option value is None, recording failure at (line, col) if Some.
 anno is_none_at [(Option a) Int Int] Check
@@ -177,7 +177,7 @@ defn is_none_at [val line col]
 ;; Asserts that an Option value is None, capturing call-site source coordinates on failure.
 defmacro is_none [val]
     def loc (source_loc &form)
-    `(~is_none_at ~val ~(loc :line) ~(loc :col))
+    `(~is_none_at ~val ~(:line loc) ~(:col loc))
 
 anno collect_checks [(List Check)] (List Failure)
 defn collect_checks [checks]
@@ -198,7 +198,7 @@ defn prefix_all [prefix fs]
         None
             '()
         (Some head)
-            (prefix_all prefix (fs.rest)).conj (Failure {:msg (": ".join [prefix (head :msg)]) :line (head :line) :col (head :col)})
+            (prefix_all prefix (fs.rest)).conj (Failure {:msg (": ".join [prefix (:msg head)]) :line (:line head) :col (:col head)})
 
 ;; Prefixes every failure message in a Check with msg.
 anno label [Str Check] Check
@@ -290,16 +290,16 @@ defn print_results [results]
             Nil
         (Some head)
             if (head.passed?)
-                println (format "    PASS: {}" (head :name))
+                println (format "    PASS: {}" (:name head))
                 do
-                    println (format "    FAIL: {}" (head :name))
-                    print_failures (head :failures)
+                    println (format "    FAIL: {}" (:name head))
+                    print_failures (:failures head)
             print_results (results.rest)
 
 ;; Executes a Test tree, prints per-case results and totals to stdout, and returns the Summary.
 anno report [Test] Summary
 defn report [t]
     def summary (run t)
-    print_results (summary :results)
-    println (format "{} ({} passed, {} failed)" (if (summary.ok?) "PASS" "FAIL") (summary :passed) (summary :failed))
+    print_results (:results summary)
+    println (format "{} ({} passed, {} failed)" (if (summary.ok?) "PASS" "FAIL") (:passed summary) (:failed summary))
     summary

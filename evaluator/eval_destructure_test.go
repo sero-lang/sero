@@ -229,7 +229,7 @@ def first_entry
             "".join ["(Some [ " (k.to_str) " " (v.to_str) " ])"]
         _
             "none"
-":".join [(raw :name) ((raw :age).to_str) ((raw_box :val).to_str) ((raw.= (unwrap rebuilt)).to_str) first_entry]
+":".join [(:name raw) ((:age raw).to_str) ((:val raw_box).to_str) ((raw.= (unwrap rebuilt)).to_str) first_entry]
 `
 		got := mustEvalDestructure(t, code, env)
 		assert.Equal(t, `alice:30:42:true:(Some [ :age 30 ])`, got.String())
@@ -279,7 +279,7 @@ def from_proto (u.label)
 def from_inherent (fl.count_all)
 def from_hof (map_list (fn [(Tag s)] ("#".concat s)) (list (Tag "a") (Tag "b")))
 def from_iife (-> u (fn [{:name n}] ("hi:".concat n)))
-def from_handler ((h :on_user) u)
+def from_handler ((:on_user h) u)
 def from_var_iife ((fn [_ ..xs] (xs.to_str)) "ignored" 7 8)
 " / ".join [from_defn from_proto (from_inherent.to_str) (from_hof.to_str) from_iife from_handler from_var_iife]
 `

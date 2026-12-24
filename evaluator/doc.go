@@ -10,8 +10,8 @@
 // evalRuntime handles special forms (switch on the head symbol; keep it in sync
 // with typechecker/checker.go Check and macro_expand.go macroExpandRec) and
 // passes everything else to Apply/applyForm, which handles calls to Fn, BuiltIn,
-// ProtocolFn, PartialFn, struct getters/setters (user :name / user :name v),
-// and type construction (MyInt 1, User {...}).
+// ProtocolFn, PartialFn, keyword-first struct getters/setters ((:name user) /
+// (:name user v)), and type construction (MyInt 1, User {...}).
 //
 // Modules: LoadModule loads every non-test .sr file (skipping *_test.sr) into one
 // shared env (invoking any registered NativeModulePreloader first to inject
@@ -30,7 +30,8 @@
 //	eval.go          EvalError, Eval, EvalExpanded, evalRuntime dispatch, do/if/list/vector/struct
 //	env_freeze.go    EvalScript, EvalScriptWithTaskCtx, exprMutatesEnv (read-only frame freezing for modules, scripts, and pure call frames)
 //	destructure.go   def, let, irrefutable deep destructuring at runtime
-//	apply.go         Apply, applyForm, applyResolved, struct field access, type construction
+//	apply.go         Apply, applyForm, applyResolved, type construction
+//	field_access.go  keyword-first struct field access (`(:k s)` get and `(:k s v)` immutable shallow copy-on-update)
 //	eval_defs.go     anno, unwrap, fn, defn, defmacro, struct, type, enum, alias runtime definitions
 //	module.go        GetProjectRoot, LoadModule, LoadModuleWithContext, RegisterNativeModulePreloader, WithIsolatedModules, import
 //	module_resolve.go ModuleContext, LoadProjectGraph, MakeModuleLoader, caller-scoped / relative / internal/ module resolution

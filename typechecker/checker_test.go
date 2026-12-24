@@ -220,7 +220,7 @@ anno g [Str] Str
 		unknownField := `
 struct User {:name Str :age Int}
 def u (User {:name "Alice" :age 30})
-u :missing
+:missing u
 `
 		_, err := checkCode(t, unknownField)
 		require.Error(t, err)
@@ -229,7 +229,7 @@ u :missing
 		wrongSetterType := `
 struct User {:name Str :age Int}
 def u (User {:name "Alice" :age 30})
-u :age "thirty"
+:age u "thirty"
 `
 		_, err = checkCode(t, wrongSetterType)
 		require.Error(t, err)

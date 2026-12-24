@@ -39,12 +39,12 @@ func TestREPLVecMethodsAndCoreEmptyIsolation(t *testing.T) {
 	assert.Equal(t, `["hi"] : (Vec Str)`, evalSession(session, `econj "hi"`))
 
 	// Threading with Vec type functions
-	assert.Equal(t, "3 : Int", evalSession(session, `-> [1 2] (Vec.conj 3) Vec.count`))
+	assert.Equal(t, "3 : Int", evalSession(session, `-> [1 2] (Vec.conj 3) (Vec.count)`))
 
 	// Extending core's Empty protocol in REPL works with rollback and never mutates core module
 	assert.Equal(t, "Bag", evalSession(session, `struct Bag {:count Int}`))
 	assert.Contains(t, evalSession(session, "impl Empty Bag\n    defn empty? [b]\n        \"not-bool\""), "return type mismatch")
-	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Empty Bag\n    defn empty? [b]\n        (b :count).= 0"))
+	assert.Equal(t, "Nil : Nil", evalSession(session, "impl Empty Bag\n    defn empty? [b]\n        (:count b).= 0"))
 	assert.Equal(t, "true : Bool", evalSession(session, `(Bag {:count 0}).empty?`))
 	assert.Equal(t, "false : Bool", evalSession(session, `Empty.empty? (Bag {:count 2})`))
 

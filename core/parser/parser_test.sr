@@ -26,7 +26,7 @@ describe "core/parser"
                         ok false
                     (Some form)
                         def loc (source_loc form)
-                        eq (loc :line) 3
+                        eq (:line loc) 3
 
     test "parse returns Error on invalid syntax"
         match (parse "(+ 1 2")

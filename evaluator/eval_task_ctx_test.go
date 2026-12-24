@@ -269,7 +269,7 @@ def base (command %q ["-test.run=TestHelperProcess" "--" "echo" "cleaned"])
 def c (base.push_env "GO_WANT_HELPER_PROCESS" "1")
 match (c.run)
     (Ok out)
-        (out :stdout).to_utf8_lossy
+        (:stdout out).to_utf8_lossy
     (Error _)
         "failed"
 `, helperBin)
@@ -291,7 +291,7 @@ match (c.run)
 		code := fmt.Sprintf(`
 import core/cmd [command Timeout]
 def base (command %q ["-test.run=TestHelperProcess" "--" "sleep" "2000" "out" "err"])
-def c ((base.push_env "GO_WANT_HELPER_PROCESS" "1") :timeout_ms (Some 40))
+def c (:timeout_ms (base.push_env "GO_WANT_HELPER_PROCESS" "1") (Some 40))
 match (c.run)
     (Ok _)
         :ok

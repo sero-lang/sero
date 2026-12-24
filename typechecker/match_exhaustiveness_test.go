@@ -253,7 +253,7 @@ protocol Printable [a]
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        (b :v).show
+        (:v b).show
 
 impl Printable Int
     defn show [n]
@@ -263,7 +263,7 @@ anno inspect_box [Printable] Int
 defn inspect_box [p]
     match p
         ((Box Int) b)
-            b :v
+            :v b
         (Box _)
             99
         _

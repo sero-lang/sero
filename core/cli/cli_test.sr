@@ -7,16 +7,16 @@ describe "core/cli"
         test "empty argv produces empty args, flags, and kwargs"
             def p (parse_args [])
             all
-                eq (p :args) []
-                ok ((p :flags).empty?)
-                eq ((p :flags).all) []
-                is_false ((p :flags).has? "v")
-                eq ((p :flags).count "v") 0
-                ok ((p :kwargs).empty?)
-                is_none ((p :kwargs).get "port")
-                eq ((p :kwargs).get_all "port") []
-                eq ((p :kwargs).keys) []
-                eq ((p :kwargs).entries) []
+                eq (:args p) []
+                ok ((:flags p).empty?)
+                eq ((:flags p).all) []
+                is_false ((:flags p).has? "v")
+                eq ((:flags p).count "v") 0
+                ok ((:kwargs p).empty?)
+                is_none ((:kwargs p).get "port")
+                eq ((:kwargs p).get_all "port") []
+                eq ((:kwargs p).keys) []
+                eq ((:kwargs p).entries) []
 
         test "top-level args, flags, and kwargs default to empty in tests"
             all
@@ -28,23 +28,23 @@ describe "core/cli"
         test "plain words and bare key=val stay in args"
             def p (parse_args ["deploy" "prod" "env=staging" "https://example.com?a=1"])
             all
-                eq (p :args) ["deploy" "prod" "env=staging" "https://example.com?a=1"]
-                ok ((p :flags).empty?)
-                ok ((p :kwargs).empty?)
+                eq (:args p) ["deploy" "prod" "env=staging" "https://example.com?a=1"]
+                ok ((:flags p).empty?)
+                ok ((:kwargs p).empty?)
 
         test "single dash and negative numbers stay in args when standalone"
             def p (parse_args ["-" "-5" "-3.14" "-0" "item"])
             all
-                eq (p :args) ["-" "-5" "-3.14" "-0" "item"]
-                ok ((p :flags).empty?)
-                ok ((p :kwargs).empty?)
+                eq (:args p) ["-" "-5" "-3.14" "-0" "item"]
+                ok ((:flags p).empty?)
+                ok ((:kwargs p).empty?)
 
         test "empty-key flag tokens like --=foo and -=bar stay in args"
             def p (parse_args ["--=foo" "-=bar"])
             all
-                eq (p :args) ["--=foo" "-=bar"]
-                ok ((p :flags).empty?)
-                ok ((p :kwargs).empty?)
+                eq (:args p) ["--=foo" "-=bar"]
+                ok ((:flags p).empty?)
+                ok ((:kwargs p).empty?)
 
     describe "long and short kwargs"
         test "parses --key val, --key=val, -k val, and -k=val"
@@ -135,17 +135,17 @@ describe "core/cli"
         test "-- stops flag parsing and passes remaining tokens verbatim into args"
             def p (parse_args ["build" "--verbose" "--" "--not-a-flag" "-x" "--k=v" "--"])
             all
-                eq (p :args) ["build" "--not-a-flag" "-x" "--k=v" "--"]
-                ok ((p :flags).has? "verbose")
-                eq ((p :flags).all) ["verbose"]
-                ok ((p :kwargs).empty?)
+                eq (:args p) ["build" "--not-a-flag" "-x" "--k=v" "--"]
+                ok ((:flags p).has? "verbose")
+                eq ((:flags p).all) ["verbose"]
+                ok ((:kwargs p).empty?)
 
         test "flag immediately before -- becomes a bare flag, not a kwarg"
             def p (parse_args ["--flag" "--" "positional"])
             all
-                eq (p :args) ["positional"]
-                ok ((p :flags).has? "flag")
-                ok ((p :kwargs).empty?)
+                eq (:args p) ["positional"]
+                ok ((:flags p).has? "flag")
+                ok ((:kwargs p).empty?)
 
     describe "Eq protocol"
         test "ParsedArgs, Flags, and Kwargs support structural equality"
@@ -155,5 +155,5 @@ describe "core/cli"
             all
                 eq p1 p2
                 neq p1 p3
-                eq (p1 :flags) (Flags ["v" "v"])
-                eq (p1 :kwargs) (Kwargs [["env" "prod"]])
+                eq (:flags p1) (Flags ["v" "v"])
+                eq (:kwargs p1) (Kwargs [["env" "prod"]])

@@ -34,9 +34,9 @@ defn __adapt_handler [handler]
                 :remote_addr remote_addr
             }
         def resp (handler req)
-        def status (resp :status)
-        def resp_hdrs (unwrap (resp :headers))
-        match (resp :body)
+        def status (:status resp)
+        def resp_hdrs (unwrap (:headers resp))
+        match (:body resp)
             EmptyBody
                 [status resp_hdrs "empty" __empty_bytes __empty_stream_reader]
             (BytesBody bs)
@@ -44,51 +44,51 @@ defn __adapt_handler [handler]
             (StreamBody r)
                 [status resp_hdrs "stream" __empty_bytes (__reader_adapter r)]
 
-;; Starts an HTTP (or HTTPS if cfg.:tls is Some) server bound to (cfg :addr).
+;; Starts an HTTP (or HTTPS if (:tls cfg) is Some) server bound to (:addr cfg).
 ;; Links each request context to its handler's TaskCtx, isolates panics/EvalErrors as HTTP 500,
 ;; and gracefully drains active requests when the enclosing TaskCtx is cancelled.
 anno serve [ServerConfig (Fn [Request] Response)] (Result Nil HttpError)
 defn serve [cfg handler]
     def [has_tls cert_pem key_pem]
-        match (cfg :tls)
+        match (:tls cfg)
             None
                 [false ("".to_bytes) ("".to_bytes)]
             (Some tls_cfg)
-                [true (tls_cfg :cert_pem) (tls_cfg :key_pem)]
+                [true (:cert_pem tls_cfg) (:key_pem tls_cfg)]
     (__http_serve
-        (cfg :addr)
-        (__opt_dur_ns (cfg :read_header_timeout))
-        (__opt_dur_ns (cfg :read_timeout))
-        (__opt_dur_ns (cfg :write_timeout))
-        (__opt_dur_ns (cfg :idle_timeout))
-        (__opt_dur_ns (cfg :shutdown_timeout))
+        (:addr cfg)
+        (__opt_dur_ns (:read_header_timeout cfg))
+        (__opt_dur_ns (:read_timeout cfg))
+        (__opt_dur_ns (:write_timeout cfg))
+        (__opt_dur_ns (:idle_timeout cfg))
+        (__opt_dur_ns (:shutdown_timeout cfg))
         has_tls
         cert_pem
         key_pem
-        (cfg :on_error)
+        (:on_error cfg)
         (__adapt_handler handler)).map_err __to_http_error
 
-;; Serves HTTP (or HTTPS if cfg.:tls is Some) on an already-bound core/net TcpListener.
+;; Serves HTTP (or HTTPS if (:tls cfg) is Some) on an already-bound core/net TcpListener.
 ;; Useful with `net/listen "127.0.0.1:0"` when callers need the bound address before serving.
 anno serve_listener [TcpListener ServerConfig (Fn [Request] Response)] (Result Nil HttpError)
 defn serve_listener [ln cfg handler]
     def [has_tls cert_pem key_pem]
-        match (cfg :tls)
+        match (:tls cfg)
             None
                 [false ("".to_bytes) ("".to_bytes)]
             (Some tls_cfg)
-                [true (tls_cfg :cert_pem) (tls_cfg :key_pem)]
+                [true (:cert_pem tls_cfg) (:key_pem tls_cfg)]
     (__http_serve_listener
         (unwrap ln)
-        (__opt_dur_ns (cfg :read_header_timeout))
-        (__opt_dur_ns (cfg :read_timeout))
-        (__opt_dur_ns (cfg :write_timeout))
-        (__opt_dur_ns (cfg :idle_timeout))
-        (__opt_dur_ns (cfg :shutdown_timeout))
+        (__opt_dur_ns (:read_header_timeout cfg))
+        (__opt_dur_ns (:read_timeout cfg))
+        (__opt_dur_ns (:write_timeout cfg))
+        (__opt_dur_ns (:idle_timeout cfg))
+        (__opt_dur_ns (:shutdown_timeout cfg))
         has_tls
         cert_pem
         key_pem
-        (cfg :on_error)
+        (:on_error cfg)
         (__adapt_handler handler)).map_err __to_http_error
 
 anno __extract_client_tls [(Option TlsClientConfig)] [Bool Str (Option Bytes) Bool]
@@ -97,16 +97,16 @@ defn __extract_client_tls [opt]
         None
             [false "" None false]
         (Some tc)
-            [true (tc :server_name) (tc :ca_pem) (tc :insecure_skip_verify)]
+            [true (:server_name tc) (:ca_pem tc) (:insecure_skip_verify tc)]
 
 impl Client
     ;; Creates a pooled HTTP/1.1 + HTTP/2 client configured by cfg.
     anno new [ClientConfig] (Result Client HttpError)
     defn new [cfg]
-        def [has_tls server_name ca_pem insecure] (__extract_client_tls (cfg :tls))
+        def [has_tls server_name ca_pem insecure] (__extract_client_tls (:tls cfg))
         ((__http_client_new
-            (__opt_dur_ns (cfg :timeout))
-            (cfg :follow_redirects)
+            (__opt_dur_ns (:timeout cfg))
+            (:follow_redirects cfg)
             has_tls
             server_name
             ca_pem
@@ -120,16 +120,16 @@ impl Client
     ;; Sends req over the pooled client, honoring enclosing TaskCtx cancellation and client timeouts.
     anno send [Client ClientRequest] (Result ClientResponse HttpError)
     defn send [client req]
-        def req_hdrs (unwrap (req :headers))
+        def req_hdrs (unwrap (:headers req))
         def [kind data read_fn]
-            match (req :body)
+            match (:body req)
                 EmptyBody
                     ["empty" __empty_bytes __empty_stream_reader]
                 (BytesBody bs)
                     ["bytes" bs __empty_stream_reader]
                 (StreamBody r)
                     ["stream" __empty_bytes (__reader_adapter r)]
-        match (__http_client_send (unwrap client) (req :method) (req :url) req_hdrs kind data read_fn)
+        match (__http_client_send (unwrap client) (:method req) (:url req) req_hdrs kind data read_fn)
             (Error err_pair)
                 Error (__to_http_error err_pair)
             (Ok [status resp_hdrs body_handle])

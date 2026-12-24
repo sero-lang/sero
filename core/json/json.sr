@@ -27,7 +27,7 @@ impl ParseError
     ;; Formats the parse error with line and column coordinates.
     anno message [ParseError] Str
     defn message [err]
-        format "JSON parse error at {}:{}: {}" (err :line) (err :col) (err :message)
+        format "JSON parse error at {}:{}: {}" (:line err) (:col err) (:message err)
 
 ;; Parses UTF-8 RFC 8259 JSON bytes into a Json value (max nesting depth 512).
 anno parse_bytes [Bytes] (Result Json ParseError)

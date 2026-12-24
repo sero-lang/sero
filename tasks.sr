@@ -51,7 +51,7 @@ deftask vet
 deftask check
     :doc "Run formatting, vet, Go tests, and sero tests"
     try [out (($! gofmt -l ".").map_err ExecError.message)
-        ,raw (((out :stdout).to_utf8).map_err Utf8Error.message)
+        ,raw (((:stdout out).to_utf8).map_err Utf8Error.message)
         ,_   (if ((raw.trim).empty?)
                  (Ok Nil)
                  (do (eprintln (format "Unformatted files:\n{}" (raw.trim))) (Error "gofmt check failed")))

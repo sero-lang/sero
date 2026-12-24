@@ -44,9 +44,9 @@ impl Printable Str
 
 impl Printable User
     defn show [u]
-        u :name
+        :name u
     defn describe [u prefix]
-        "".join [prefix ": User(" (u :name) ")"]
+        "".join [prefix ": User(" (:name u) ")"]
 
 impl Printable UserId
     defn show [id]
@@ -114,7 +114,7 @@ protocol Printable [a]
 
 impl Printable User
     defn show [u]
-        u :name
+        :name u
 
 Printable.show {:name "Alice"}
 `
@@ -427,11 +427,11 @@ derive [Eq]
 
 impl Greet Person
     defn name [p]
-        p :name
+        :name p
 
 impl Greet Bot
     defn name [b]
-        format "bot-{}" (b :id)
+        format "bot-{}" (:id b)
     defn greet [b]
         format "BEEP {}" (b.name)
 

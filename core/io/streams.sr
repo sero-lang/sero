@@ -189,16 +189,16 @@ impl BytesReader
 
 impl Reader BytesReader
     defn read [r max_bytes]
-        if ((r :closed).deref)
+        if ((:closed r).deref)
             Error Closed
             if (max_bytes.< 0)
                 Error (InvalidInput "max_bytes must be >= 0")
                 if (max_bytes.= 0)
                     Ok ("".to_bytes)
                     do
-                        def data (r :data)
+                        def data (:data r)
                         def total (data.count)
-                        def start ((r :pos).deref)
+                        def start ((:pos r).deref)
                         if (start.>= total)
                             Ok ("".to_bytes)
                             do
@@ -206,12 +206,12 @@ impl Reader BytesReader
                                     if ((start.+ max_bytes).> total)
                                         total
                                         start.+ max_bytes
-                                (r :pos).reset end
+                                (:pos r).reset end
                                 Ok ((data.slice start end).unwrap_or ("".to_bytes))
 
 impl Closer BytesReader
     defn close [r]
-        (r :closed).reset true
+        (:closed r).reset true
         Ok Nil
 
 ;; Pure-sero in-memory Writer accumulating immutable Bytes chunks.
@@ -233,21 +233,21 @@ impl BytesWriter
     ;; Returns all bytes written so far concatenated into a single immutable Bytes value.
     anno to_bytes [BytesWriter] Bytes
     defn to_bytes [w]
-        __io_concat_bytes ((w :chunks).deref)
+        __io_concat_bytes ((:chunks w).deref)
 
 impl Writer BytesWriter
     defn write [w data]
-        if ((w :closed).deref)
+        if ((:closed w).deref)
             Error Closed
             do
                 def n (data.count)
                 if (n.> 0)
                     do
-                        (w :chunks).swap (fn [cs] (cs.conj data))
+                        (:chunks w).swap (fn [cs] (cs.conj data))
                         Nil
                 Ok n
 
 impl Closer BytesWriter
     defn close [w]
-        (w :closed).reset true
+        (:closed w).reset true
         Ok Nil

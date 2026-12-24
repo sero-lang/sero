@@ -287,6 +287,7 @@ func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 // non-`core` module.
 var CorePreludeNames = []string{
 	"cond", "->", "->>", "and", "or", "derive", "format", "try",
+	"get_in", "assoc_in", "update", "update_in",
 	"Option", "Result", "Error", "Utf8Error", "Empty",
 }
 

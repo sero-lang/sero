@@ -267,7 +267,7 @@ def sent (q1.send "hello")
 def got_opt (q2.recv)
 def closed_nil (q1.close)
 def arg_inf (accept_chan (chan 0))
-[q1 q2 (srv :jobs) sent got_opt closed_nil arg_inf]
+[q1 q2 (:jobs srv) sent got_opt closed_nil arg_inf]
 `)
 		require.NoError(t, err)
 		assert.Equal(t, "[(Chan Str) (Chan Str) (Chan Str) (Result Nil SendError) (Option Str) Nil (Option Int)]", ast.TypeName(got))

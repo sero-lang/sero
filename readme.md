@@ -33,7 +33,7 @@ def shapes [Point (Circle 5) (Rect 3 4)]
 
 - **Indentation = lists:** 4 spaces open a nested list; inline `(...)` is always allowed.
 - **Static types, no `Any`, no nulls:** `struct`, `enum`, nominal `type`, `alias`, `Option`/`Result`, strict `Bool` `if`, and exhaustive `match`.
-- **Clean namespaces:** struct fields use `:keyword` (`u :name`), type & protocol functions use `.` (`u.greet`), and modules use `/` (`os/args`).
+- **Clean namespaces:** struct fields use keyword-first `:keyword` (`(:name u)`), type & protocol functions use `.` (`u.greet`), and modules use `/` (`os/args`).
 - **Protocols & erased generics:** `protocol`/`impl` with blanket impls, coherence checking, and `where` constraints — zero OOP inheritance.
 - **Hygienic Lisp macros:** `defmacro` with quasiquote (`` ` `` / `~` / `~..`), expanded before static type checking.
 - **Batteries included:** single standalone Go binary with embedded `core/*` stdlib (`core/conc` structured concurrency, `core/cmd` OS pipes, `core/testing`, `core/cli`, `sero pkg` offline MVS packages).

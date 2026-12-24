@@ -66,8 +66,8 @@ describe "Runtime immutable (Map k v)"
             eq (merged.to_str) "Map{k1 1 k2 20 k3 3}"
             eq ((Map.empty).to_str) "Map{}"
             eq (format "m={}" (Map.from [["z" 2] ["a" 1]])) "m=Map{a 1 z 2}"
-            ok ((cfg :headers).empty?)
-            eq (cfg :headers) (Map.empty)
+            ok ((:headers cfg).empty?)
+            eq (:headers cfg) (Map.empty)
 
     test "nominal keys (derive [Eq Hash]), compound tuple/vec keys, and if-branch joining"
         def h_ct (HeaderName "content-type")

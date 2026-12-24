@@ -215,7 +215,7 @@ impl Reader Str
 
 struct Request {:path Str :body Reader}
 def r (Request {:path "/" :body "hello"})
-(r :body).read
+(:body r).read
 `
 		typ, err := checkCode(t, validInit)
 		require.NoError(t, err)

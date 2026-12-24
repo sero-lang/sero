@@ -87,17 +87,17 @@ struct Instant {
 
 impl Eq Instant
     defn = [a b]
-        and ((a :sec).= (b :sec)) ((a :nsec).= (b :nsec))
+        and ((:sec a).= (:sec b)) ((:nsec a).= (:nsec b))
 
 impl Hash Instant
     defn hash [t]
-        hash_combine ((t :sec).hash) ((t :nsec).hash)
+        hash_combine ((:sec t).hash) ((:nsec t).hash)
 
 impl Ord Instant
     defn cmp [a b]
-        match ((a :sec).cmp (b :sec))
+        match ((:sec a).cmp (:sec b))
             Equal
-                (a :nsec).cmp (b :nsec)
+                (:nsec a).cmp (:nsec b)
             ord
                 ord
 
@@ -134,42 +134,42 @@ impl Instant
     ;; Returns whole seconds since the Unix epoch.
     anno unix_secs [Instant] Int
     defn unix_secs [t]
-        t :sec
+        :sec t
 
     ;; Returns milliseconds since the Unix epoch.
     anno unix_millis [Instant] Int
     defn unix_millis [t]
-        __time_unix_millis (t :sec) (t :nsec)
+        __time_unix_millis (:sec t) (:nsec t)
 
     ;; Returns nanoseconds since the Unix epoch.
     anno unix_nanos [Instant] Int
     defn unix_nanos [t]
-        __time_unix_nanos (t :sec) (t :nsec)
+        __time_unix_nanos (:sec t) (:nsec t)
 
     ;; Returns a new Instant shifted forward by duration d.
     anno add [Instant Duration] Instant
     defn add [t d]
-        __pair_to_instant (__time_add (t :sec) (t :nsec) (unwrap d))
+        __pair_to_instant (__time_add (:sec t) (:nsec t) (unwrap d))
 
     ;; Returns a new Instant shifted backward by duration d.
     anno sub [Instant Duration] Instant
     defn sub [t d]
-        __pair_to_instant (__time_add (t :sec) (t :nsec) ((unwrap d).neg))
+        __pair_to_instant (__time_add (:sec t) (:nsec t) ((unwrap d).neg))
 
     ;; Returns the signed Duration elapsed from other to t (t - other).
     anno diff [Instant Instant] Duration
     defn diff [t other]
-        Duration (__time_diff (t :sec) (t :nsec) (other :sec) (other :nsec))
+        Duration (__time_diff (:sec t) (:nsec t) (:sec other) (:nsec other))
 
     ;; Formats the UTC Instant as RFC 3339 (omitting fractional seconds when nsec is 0).
     anno format_rfc3339 [Instant] Str
     defn format_rfc3339 [t]
-        __time_format_rfc3339 (t :sec) (t :nsec)
+        __time_format_rfc3339 (:sec t) (:nsec t)
 
     ;; Formats the UTC Instant as an RFC 9110 IMF-fixdate HTTP Date header value.
     anno format_http_date [Instant] Str
     defn format_http_date [t]
-        __time_format_http_date (t :sec) (t :nsec)
+        __time_format_http_date (:sec t) (:nsec t)
 
 impl ToStr Instant
     defn to_str [t]

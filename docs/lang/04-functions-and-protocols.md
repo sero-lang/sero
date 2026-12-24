@@ -74,7 +74,7 @@ impl User
 
     anno label [User] Str
     defn label [u]
-        format "{}({})" (u :name) (u :age)
+        format "{}({})" (:name u) (:age u)
 
     anno greet [User Str] Str
     defn greet [u prefix]

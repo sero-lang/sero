@@ -16,7 +16,9 @@ Everything on this page is **available automatically in every `.sr` file and the
 |---|---|
 | `cond` | Multi-way `Bool` conditional with optional `else` |
 | `and` / `or` | Variadic, short-circuiting logical ops over strict `Bool` |
-| `->` / `->>` | Thread-first (`.fn`, `:key`, fn) and thread-last pipelines |
+| `->` / `->>` | Thread-first (call lists, `.fn` steps) and thread-last pipelines |
+| `get_in` / `assoc_in` | Nested struct field read and immutable update along a literal `[:a :b]` path |
+| `update` / `update_in` | Immutable struct field transform via a 1-arg function (`update u :age f`, `update_in u [:a :b] f`) |
 | `derive` | Generate `Eq`, `Hash`, `Ord`, and/or `ToStr` impls (`derive [Eq Hash Ord ToStr]`) |
 | `format` | Compile-time `{}` string interpolation via `ToStr` (`{{`/`}}` escapes) |
 | `try` | Short-circuiting `Result` bindings (`try [x expr ...] body`) |

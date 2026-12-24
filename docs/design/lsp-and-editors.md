@@ -132,7 +132,7 @@ type Checker struct {
 - **When `CollectErrors == true`:**
   - `checkDo` continues checking subsequent top-level and block forms after recording a `*TypeError` (and clears dangling `pendingDoc` on recovery so one bad form doesn't cascade spurious doc errors).
   - `defn` / `impl` / `let` bodies record their error and still bind the declared `anno` signature (or a placeholder error type `ErrorType` sentinel that unifies silently without cascading secondary type errors!).
-  - Incomplete dot selectors (`val.` or `Type.`), pipeline steps (recovering bare `.` / `:` inside `->` into partial `PREFIX_DOT` / `:keyword` nodes so Phase 1 expands them cleanly to `(. prev "")` / `(prev :)`), and module prefixes (`mod/`) record a partial receiver/module observation for the `Observer` so auto-completion knows the exact receiver type or module exports right while the user is typing!
+  - Incomplete dot selectors (`val.` or `Type.`), pipeline steps (recovering bare `.` / `:` inside `->` into partial `PREFIX_DOT` / `:keyword` nodes so Phase 1 expands them cleanly to `(. prev "")` / `(: prev)`), and module prefixes (`mod/`) record a partial receiver/module observation for the `Observer` so auto-completion knows the exact receiver type or module exports right while the user is typing!
 - **`CheckObserver` callbacks** record into the LSP's `FileIndex`:
   - `OnDef(sym *ast.Symbol, info DefInfo)` — records every binding (`def`, `defn`, `anno`, `let`, `fn` params, `match` pattern bindings, `struct`, `struct` `:field`, `enum`, `enum` variant, `type`, `alias`, `protocol`, protocol method, `impl` method, `defmacro`, `import` alias) with its canonical `SymbolID`, `Kind`, resolved `TypeAsserter`, `Doc`, and source span.
   - `OnRef(tok *tokens.Token, target SymbolID, resolvedType ast.TypeAsserter)` — records every resolved identifier, type name, enum variant, protocol, module alias, dot-selector member (`val.fn`, `Type.fn`, `Proto.fn`), and struct `:keyword` field access/update/destructuring pattern.
@@ -241,12 +241,12 @@ Powered directly by `lexer` + `CheckObserver` index so every LSP editor accurate
    - Top-level `defn`/`def`/`struct`/`enum`/`type`/`alias`/`protocol`/`defmacro` → definition site (and from `anno` ↔ `defn`, or sibling file in directory module).
    - Module alias (`os` in `os/args`) or `import core/os` path → target module entry file.
    - Qualified member (`os/args`, `User.new`, `u.greet`, `Eq.=`) → exact `defn`/`protocol`/`impl` target (jumping into workspace file, cached git dep, or materialized read-only `core/` file).
-   - Struct `:keyword` field (`u :name`, `{:name ...}`) → `:name` field definition in `struct User`.
+   - Struct `:keyword` field (`(:name u)`, `{:name ...}`) → `:name` field definition in `struct User`.
 4. **Auto-Completion (`textDocument/completion`):**
    - Trigger characters: `.`, `/`, `:`.
-   - **After `.` (`val.` / `Type.` / `Proto.`):** Receiver inherent methods (`impl Type`), built-in methods (`ast/*_methods.go`), in-scope protocol methods satisfied by the receiver type, or associated functions (`Type.fn`) when target is a type/protocol. Includes signature detail + `;;` documentation.
+   - **After `.` (`val.` / `Type.` / `Proto.`):** Receiver inherent methods (`impl Type`), built-in methods (`ast/*_methods.go`), in-scope protocol methods satisfied by the receiver type, or associated functions (`Type.fn`) when target is a type/protocol (plus optional postfix field completions rewriting `val.` → `(:field val)`). Includes signature detail + `;;` documentation.
    - **After `/` (`mod/`):** All exported values, types, enums, variants, protocols, and macros of imported module `mod`.
-   - **After `:` (inside `{...}`, `user :`, or struct destructuring):** Known `:keyword` fields of the expected/receiver struct type with field types & field docs.
+   - **After `:` (inside `{...}`, `-> user`, `get_in`/`assoc_in`/`update`/`update_in`, or struct destructuring):** Known `:keyword` fields of the expected/receiver struct type with field types & field docs.
    - **Inside `import ...`:** Available `core/*` stdlib modules, local workspace directories, and `pkg.xdn` dependency aliases.
    - **General expression position:** Lexical scope bindings, module definitions, prelude types/macros, and special forms (ranked by locality: locals > module > prelude > keywords).
 5. **Document Symbols (`textDocument/documentSymbol`):**

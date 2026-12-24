@@ -55,7 +55,7 @@ func TestGenericsUnifiedTypeAndCapitalization(t *testing.T) {
 struct Box [t] {:value t}
 alias IntBox (Box Int)
 def b (IntBox {:value 42})
-b :value
+:value b
 `
 		typ, err := checkGenericsCode(t, code)
 		require.NoError(t, err)

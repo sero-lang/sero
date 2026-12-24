@@ -28,7 +28,7 @@ greet "alice" ; => "Yo, alice!"
 
 | Syntax | Meaning | Examples |
 |---|---|---|
-| `x :field` / `x :field val` | Struct field read / immutable update | `u :name`, `u :age 31` |
+| `:field x` / `:field x val` | Struct field read / immutable update (`get_in`, `assoc_in`, `update`, `update_in` for nested/transforms) | `(:name u)`, `(:age u 31)` |
 | `x.fn` / `Type.fn` / `Proto.fn` | Type, associated, or protocol function | `u.greet "hi"`, `(xs.count)`, `Map.empty`, `((Map Str Int).empty)`, `Int.- 10 3` |
 | `mod/member` | Module export | `os/args`, `m/User`, `m/User.greet` |
 
@@ -62,11 +62,11 @@ type UserId Int
 alias Tree [a] (Union a (List (Tree a)))
 
 def u (User {:name "alice" :age 30})
-def u2 (u :age 31)                   ; immutable copy; u :age is still 30
+def u2 (:age u 31)                   ; immutable copy; (:age u) is still 30
 def raw (unwrap u)                   ; {:age 30 :name "alice"} (unnamed struct)
 def id (UserId 7)
 def n (unwrap id)                    ; 7 : Int
-format "{} {}" (u2 :age) n
+format "{} {}" (:age u2) n
 ```
 
 - **Zero values:** Omitted primitive/collection fields default to `0`, `0.0`, `""`, `false`, `Nil`, `[]`, `()`, `Map{}`. **`enum` fields (including `Option`/`Result`/`Ordering`) and existential protocol fields have no zero value** and must be passed explicitly.
@@ -270,7 +270,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 |---|---|---|
 | `(1.+ 2)` at top level | `1.+ 2` | Top-level forms omit outer parens |
 | `defn add [x: Int] Int` | `anno add [Int] Int` then `defn add [x]` | Types go in `anno`, never inline on params |
-| `user.name` for a struct field | `user :name` | Fields use `:keyword`; `.` is for type/protocol fns |
+| `user.name` or `user :name` for a struct field | `:name user` / `(:name user)` | Fields use keyword-first `:keyword`; `.` is for type/protocol fns |
 | `if x ...` where `x : Option` | `match x` or `if (x.some?) ...` | `if`, `and`, `or` require strict `Bool` |
 | `map f xs`, `(+ a b)`, `(= a b)` | `xs.map f`, `a.+ b`, `a.= b` | Collection ops and `+`/`-`/`*`/`<`/`=` are type/protocol functions |
 | `format "{}" xs.count` | `format "{}" (xs.count)` | 0-arg dot calls in value position need parens |

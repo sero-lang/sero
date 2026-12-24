@@ -86,11 +86,12 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - `impl Type` (`anno` + `defn`) defines both receiver type functions (arg 0 is `Type`) and associated (receiver-less) constructors/factories (`Map.empty`, `Map.from`, `Str.from_codepoint`, `Bytes.from_vec`, user `Type.new`, callable only via `Type.fn` or `((Type Args...).fn)` and rejected on `val.fn`). `impl Protocol Type` (`defn`) defines protocol functions (the older `msg` keyword was removed).
   - Value-position `val.func` (e.g. `def f xs.count`, `def add10 10.+`) lowers to `*ast.PartialExpr` (evaluating the receiver once eagerly to build a `PartialFn`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, `Int.+ 3 2`, `Map.from [...]`, bare-indented 0-arg lines (`xs.count`), and immutable module exports (`os/args`) all lower to uniform plain calls `(<ResolvedRef> args...)` without closure allocation.
   - Phase 2 lowers dot selectors and `mod/fn` exports via single-pass copy-on-write into `*ast.ResolvedRef` nodes carrying canonical `ModuleKey`, `OwnerName`, `Name`, live target hosts / built-in tags / live `*ast.Protocol` pointers, and concrete `ExactKey`/`DispatchKey` impl hints (and `ast.RemapResolvedProtocols` keeps REPL staging safe). Because `defmacro` bodies are also statically typed (`Expr` / `(List Expr) -> Expr`) and lowered, Phase 3 needs zero dynamic `.` dispatch and zero runtime macro expansion.
+  - Struct field access uses keyword-first calls `(:field s)` (get) and `(:field s val)` (immutable copy-on-update; unlike Clojure where a 3rd arg is a fallback default) on concrete structs only (`Map` keeps `m.get k` / `m.assoc k v`). Because the struct is argument 0, `->` threads `:field` steps identically to ordinary functions with zero keyword special cases (and both `->` and `->>` require every step to be a call list — multiline indented steps or parenthesized inline steps — to avoid bare-step ambiguity). Prelude macros `get_in`, `assoc_in`, `update`, and `update_in` (strictly 1-arg `f`, struct-first, single-evaluation via `let` + `gensym`) handle nested reads and updates.
   ```lisp
   struct User {:name Str :age Int}
   def user (User {:name "alice" :age 30})
-  user :name          ; get -> "alice"
-  user :name "alicia" ; set -> returns an updated shallow copy without mutating user
+  :name user          ; get -> "alice"
+  :name user "alicia" ; set -> returns an updated shallow copy without mutating user
   ```
 - **Collections (`List`, `Vec`, `Map`, and planned fixed-size `Array`):**
   - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`first`, `rest`, `conj`, `concat`, `peek`, `pop`, `count`, `nth`, `last`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`, plus `Empty.empty?` in `core/list.sr`).
@@ -104,12 +105,12 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 
 ## Mutability, Value Semantics & Performance
 
-- **Decision — Immutable by default:** `sero` adopts Elm/Clojure-style immutable value semantics. Bindings (`def`, `let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`user :name "alicia"`, shallow copy-on-update) are all immutable.
+- **Decision — Immutable by default:** `sero` adopts Elm/Clojure-style immutable value semantics. Bindings (`def`, `let`), strings, lists (`conj`, `rest`, `concat`), vectors (`conj`, `assoc`), and struct field updates (`:name user "alicia"`, shallow copy-on-update) are all immutable.
 - **Why immutable by default fits `sero`:**
   - **AST-as-value & macro safety:** Because quoted AST nodes are runtime values, immutability guarantees user code can never accidentally corrupt quoted code.
   - **Type system simplicity & soundness:** Eliminates mutable-container variance bugs and aliasing hazards without needing borrow checking, lifetimes, or `mut`/`readonly` qualifiers.
   - **Concurrency & `Eq`:** Immutable values are automatically race-free across goroutines/threads and keep structural equality (`Eq`), future map keys, and REPL inspection predictable.
-  - **Syntax alignment:** `user :name "alicia"` and `->` pipelines already return the updated struct, so copy-on-update keeps chaining identical while removing aliasing surprises.
+  - **Syntax alignment:** `:name user "alicia"` and `->` pipelines already return the updated struct, so copy-on-update keeps chaining identical while removing aliasing surprises.
 - **Design models evaluated:**
 
   | Model | Examples | Mental model | Update cost | Concurrency safety | Language complexity |
@@ -168,8 +169,8 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - `import module/path` binds the **final path segment** (`path/name`)
   - `import module/path alias` (`alias/name`, `alias/Type.fn`, `alias/macro`)
   - `import module/path [add sub]`
-  - Using `/` for module members keeps `.` strictly for type and protocol functions (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`user :name`).
-- **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
+  - Using `/` for module members keeps `.` strictly for type and protocol functions (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`:name user`).
+- **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `get_in`, `assoc_in`, `update`, `update_in`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 
 ---
@@ -177,7 +178,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 ## Planned / Open TODOs
 
 - **Documentation tooling:** `sero doc` CLI / REPL doc inspection, module-level `;;!` doc comments, and `.sr` doc-tests in `sero test` (extracting and verifying fenced examples inside `;;` doc comments, complementing `docs_examples_test.go` for Markdown docs).
-- **Immutable update ergonomics:** Add nested update macros (`assoc-in` / `update`) (`(Atom a)` lock-free shared state in `core/conc`, shallow copy-on-update for `user :field val`, and tail-call optimization (TCO) for recursive loops are implemented; Clojure-style `loop`/`recur` remains deferred to keep core syntax minimal).
+- **Immutable update ergonomics:** `(Atom a)` lock-free shared state in `core/conc`, shallow copy-on-update for `(:field user val)`, prelude nested/transform macros (`get_in`, `assoc_in`, `update`, `update_in`), and tail-call optimization (TCO) for recursive loops are implemented; Clojure-style `loop`/`recur` remains deferred to keep core syntax minimal.
 - **Higher-level concurrency libraries:** Optional self-hosted `sero` actor/supervisor and reactive stream layers on top of `core/conc` (core structured concurrency `core/conc` — `(Scope e)`, `(Task a)`, `(Chan a)`, `(Atom a)`, `SelectCase`, `scope`/`spawn`/`try_spawn`/`spawn_ok`/`ensure`/`select`, panic isolation at task boundaries, and combinators `settle`/`all_or_errors`/`first_ok`/`race`/`timeout`/`retry`/`pmap` — is implemented; see [concurrency.md](concurrency.md)).
 - **Opt-in operator/numeric protocols** (e.g. `Add` / `Num`) (`derive [Eq Hash Ord ToStr]` is implemented for concrete & parameterized `struct`, `type`, and `enum`).
 - **Fixed-size `(Array T N)` type & `Vec.to_array` conversion** (see Collections design above).

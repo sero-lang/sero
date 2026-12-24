@@ -143,7 +143,7 @@ def ok_summary
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
-            "|".join [((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
+            "|".join [((out.ok?).to_str) ((:code out).to_str) ((:stdout out).to_utf8_lossy) ((:stderr out).to_utf8_lossy)]
 
 def fail_res
     -> (command %q ["-test.run=^TestHelperProcess$" "--"])
@@ -154,7 +154,7 @@ def fail_res
 def fail_summary
     match fail_res
         (Error (Exit _ out))
-            "|".join ["EXIT" ((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
+            "|".join ["EXIT" ((out.ok?).to_str) ((:code out).to_str) ((:stdout out).to_utf8_lossy) ((:stderr out).to_utf8_lossy)]
         (Error e)
             "OTHER:".concat (e.message)
         (Ok _)
@@ -170,7 +170,7 @@ def allowed_summary
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
-            "|".join ["ALLOW" ((out.ok?).to_str) ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
+            "|".join ["ALLOW" ((out.ok?).to_str) ((:code out).to_str) ((:stdout out).to_utf8_lossy) ((:stderr out).to_utf8_lossy)]
 
 " || ".join [ok_summary fail_summary allowed_summary]
 `, helperBin, helperBin, helperBin)
@@ -191,14 +191,14 @@ def r1
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "stdin"])
         .stdin_str "hello from sero"
         .run
-        .map (fn [out] ((out :stdout).to_utf8_lossy))
+        .map (fn [out] ((:stdout out).to_utf8_lossy))
 
 def raw ((Bytes.from_vec [0 255 254 128]).unwrap_or ("".to_bytes))
 def r2
     -> (command %q ["-test.run=^TestHelperProcess$" "--" "cat"])
         .stdin_bytes raw
         .run
-        .map (fn [out] ((out :stdout).= raw))
+        .map (fn [out] ((:stdout out).= raw))
 
 [r1 r2]
 `, helperBin, helperBin)
@@ -226,21 +226,21 @@ import core/cmd [command NotFound Invalid]
 def dir %q
 def push_arg "pwd"
 def ok_wd
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--"]) (.push_arg push_arg) (:dir (Some dir)) (.run))
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
-            (out :stdout).to_utf8_lossy
+            (:stdout out).to_utf8_lossy
 
 def missing_kind
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) (.run))
         (Error (NotFound _))
             "not_found"
         _
             "UNEXPECTED"
 
 def file_kind
-    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) .run)
+    match (-> (command %q ["-test.run=^TestHelperProcess$" "--" "pwd"]) (:dir (Some %q)) (.run))
         (Error (Invalid _))
             "invalid"
         _
@@ -281,14 +281,14 @@ def s1
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
-            (out :stdout).to_utf8_lossy
+            (:stdout out).to_utf8_lossy
 
 def s2
     match cleared
         (Error e)
             "ERR:".concat (e.message)
         (Ok out)
-            (out :stdout).to_utf8_lossy
+            (:stdout out).to_utf8_lossy
 
 " || ".join [s1 s2]
 `, helperBin, helperBin)
@@ -312,7 +312,7 @@ def res
 
 match res
     (Error (Timeout out))
-        "|".join ["timeout" ((out :code).to_str) ((out :stdout).to_utf8_lossy) ((out :stderr).to_utf8_lossy)]
+        "|".join ["timeout" ((:code out).to_str) ((:stdout out).to_utf8_lossy) ((:stderr out).to_utf8_lossy)]
     _
         "UNEXPECTED"
 `, helperBin)
@@ -339,10 +339,10 @@ defn tag_err [r]
             "other"
 
 def k_empty (tag_err (run "" []))
-def k_zero_timeout (tag_err (-> (command %q []) (:timeout_ms (Some 0)) .run))
-def k_empty_env_key (tag_err (-> (command %q []) (.push_env "" "v") .run))
-def k_eq_env_key (tag_err (-> (command %q []) (.push_env "A=B" "v") .run))
-def k_empty_dir (tag_err (-> (command %q []) (:dir (Some "")) .run))
+def k_zero_timeout (tag_err (-> (command %q []) (:timeout_ms (Some 0)) (.run)))
+def k_empty_env_key (tag_err (-> (command %q []) (.push_env "" "v") (.run)))
+def k_eq_env_key (tag_err (-> (command %q []) (.push_env "A=B" "v") (.run)))
+def k_empty_dir (tag_err (-> (command %q []) (:dir (Some "")) (.run)))
 def k_not_found (tag_err (run "lm_definitely_nonexistent_binary_9f8e7d6c" []))
 
 "|".join [k_empty k_zero_timeout k_empty_env_key k_eq_env_key k_empty_dir k_not_found]
@@ -395,7 +395,7 @@ match (run %q ["-test.run=^TestHelperProcess$" "--" "echo" "isolated"])
     (Error e)
         "ERR:".concat (e.message)
     (Ok out)
-        (out :stdout).to_utf8_lossy
+        (:stdout out).to_utf8_lossy
 `, helperBin))
 			require.NoError(t, isoErr)
 			assert.Equal(t, "isolated", val.String())
@@ -485,7 +485,7 @@ match res
     (Error e)
         "ERR:".concat (e.message)
     (Ok out)
-        (out :stdout).to_utf8_lossy
+        (:stdout out).to_utf8_lossy
 `, helperBin)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -507,12 +507,12 @@ def u (User {:name "alice"})
 def flags ["-n" "5" "--oneline"]
 def empty_flags []
 
-def res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(1.+ 2) ~(u :name) ~..flags ~..empty_flags end)
+def res ($! ~bin -test.run=^TestHelperProcess$ -- echo -m ~msg ~(1.+ 2) ~(:name u) ~..flags ~..empty_flags end)
 match res
     (Error e)
         "ERR:".concat (e.message)
     (Ok out)
-        (out :stdout).to_utf8_lossy
+        (:stdout out).to_utf8_lossy
 `, helperBin)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -593,7 +593,7 @@ match (run_helper %q hello-from-macro)
     (Error e)
         "ERR:".concat (e.message)
     (Ok out)
-        (out :stdout).to_utf8_lossy
+        (:stdout out).to_utf8_lossy
 `, helperBin)
 
 		val, err := evalTestCode(t, env, nil, code)
@@ -659,7 +659,7 @@ import core/cmd [command]
 				code: `
 import core/cmd [$!]
 def res ($! echo hi)
-res :stdout
+:stdout res
 `,
 				wantSub: "TypeError:",
 			},

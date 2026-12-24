@@ -72,7 +72,7 @@ import helper
 
 anno read_token [s2/Token] Str
 defn read_token [tok]
-    "|".join [(tok :val) helper/tag]
+    "|".join [(:val tok) helper/tag]
 `)
 
 		// Root app imports pkgA and pkgB.
@@ -131,7 +131,7 @@ import "./sub/maker"
 
 anno read [item/Item] Int
 defn read [x]
-    x :n
+    :n x
 
 read (maker/mk 99)
 `)

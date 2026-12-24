@@ -22,7 +22,7 @@ struct User {:name Str}
 impl User
     anno greet [User Str] Str
     defn greet [u prefix]
-        " ".join [prefix (u :name)]
+        " ".join [prefix (:name u)]
 
 struct Box [t] {:val t}
 
@@ -31,7 +31,7 @@ protocol Printable [a]
 
 impl Printable User
     defn show [u]
-        "User:".concat (u :name)
+        "User:".concat (:name u)
 
 impl Printable Int
     defn show [n]
@@ -40,7 +40,7 @@ impl Printable Int
 impl Printable (Box a)
     where (Printable a)
     defn show [b]
-        "".join ["Box(" ((b :val).show) ")"]
+        "".join ["Box(" ((:val b).show) ")"]
 `
 		_, err := evalTestCode(t, env, nil, setupCode)
 		require.NoError(t, err)
@@ -192,7 +192,7 @@ struct Counter {:n Int}
 impl Counter
     anno val [Counter] Int
     msg val [c]
-        c :n
+        :n c
 `)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "impl Counter clauses must be (anno ...) and (defn name [args...] body...)")
@@ -220,7 +220,7 @@ struct User {:name Str}
 impl User
     anno label [User] Str
     defn label [u]
-        "user:".concat (u :name)
+        "user:".concat (:name u)
 `), 0o644))
 			require.NoError(t, os.WriteFile(filepath.Join(modBDir, "factory.sr"), []byte(`
 import m_user [User]
