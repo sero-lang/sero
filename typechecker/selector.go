@@ -139,8 +139,13 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	if b, found, err := resolveTypeOrModuleTarget(target, env); err != nil {
 		return nil, nil, err
 	} else if found && b.Kind == BindModule {
+		c.observeTypeExpr(target, env)
 		return nil, nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
 	} else if found {
+		c.observeTypeExpr(target, env)
+		if b.Type != nil {
+			c.observeExpr(target, b.Type)
+		}
 		t, ref, err := c.resolveTypeFnExpr(dotTok, target, b, memberSym, env)
 		if err != nil {
 			return nil, nil, err
@@ -156,6 +161,9 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	if len(c.ambientFrames) > 0 {
 		recvType = c.resolveAmbientType(recvType)
 	}
+	if ast.IsErrorType(recvType) {
+		return form, ast.AErrorType, nil
+	}
 
 	// 3a. Type function on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
@@ -166,6 +174,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 			}
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
+			c.observeNominalMethodRef(memberSym, nt.Def, m, instSig)
 			ref := buildNominalResolvedRef(dotTok, nt.Def, memberSym.Value, false, instSig, env)
 			return &ast.PartialExpr{Token: dotTok, Ref: ref, Receiver: loweredTarget, Type: boundSig}, boundSig, nil
 		}
@@ -178,6 +187,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 			}
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
+			c.observeNominalMethodRef(memberSym, et.Def, m, instSig)
 			ref := buildNominalResolvedRef(dotTok, et.Def, memberSym.Value, false, instSig, env)
 			return &ast.PartialExpr{Token: dotTok, Ref: ref, Receiver: loweredTarget, Type: boundSig}, boundSig, nil
 		}
@@ -195,6 +205,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 				return nil, nil, err
 			}
 			boundSig := ast.StripReceiverFnType(sig)
+			c.observeBuiltinMethodRef(memberSym, tag, m, sig)
 			ref := buildBuiltinResolvedRef(dotTok, tag, memberSym.Value, false, sig)
 			return &ast.PartialExpr{Token: dotTok, Ref: ref, Receiver: loweredTarget, Type: boundSig}, boundSig, nil
 		}
@@ -223,6 +234,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	if err != nil {
 		return nil, nil, err
 	}
+	c.observeProtocolMethodRef(memberSym, pf.Protocol, memberSym.Value, sig)
 	boundSig := ast.StripReceiverFnType(sig)
 	ref := buildProtocolResolvedRef(dotTok, pf, sig, impl, isConcreteForStaticImplKey(recvType), env)
 	return &ast.PartialExpr{Token: dotTok, Ref: ref, Receiver: loweredTarget, Type: boundSig}, boundSig, nil
@@ -244,16 +256,19 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				proto.Name.Value, memberSym.Value, memberSym.Value)
 		}
 		pft := &ast.ProtocolFnType{Fn: pf}
+		c.observeProtocolMethodRef(memberSym, proto, memberSym.Value, pf.Spec.TemplateSig)
 		ref := buildProtocolResolvedRef(dotTok, pf, pft, nil, false, env)
 		return pft, ref, nil
 
 	case BindNominalDef, BindEnumDef:
 		host := b.Def.(ast.MethodHost)
 		if m, exists := env.GetNominalMethod(host, memberSym.Value); exists {
+			c.observeNominalMethodRef(memberSym, host, m, m.Sig)
 			return m.Sig, buildNominalResolvedRef(dotTok, host, memberSym.Value, m.IsAssociated, m.Sig, env), nil
 		}
 		if host == ast.OptionDef || host == ast.ResultDef {
 			if m, exists := env.GetBuiltinMethod(host.DefName().Value, memberSym.Value); exists {
+				c.observeBuiltinMethodRef(memberSym, host.DefName().Value, m, m.Sig)
 				return m.Sig, buildBuiltinResolvedRef(dotTok, host.DefName().Value, memberSym.Value, m.IsAssociated, m.Sig), nil
 			}
 		}
@@ -339,18 +354,21 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		if et, ok := targetType.(*ast.EnumType); ok {
 			if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
 				instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
+				c.observeNominalMethodRef(memberSym, et.Def, m, instSig)
 				return instSig, buildNominalResolvedRef(dotTok, et.Def, memberSym.Value, m.IsAssociated, instSig, env), nil
 			}
 		}
 		if nt, ok := targetType.(*ast.NominalType); ok {
 			if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 				instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
+				c.observeNominalMethodRef(memberSym, nt.Def, m, instSig)
 				return instSig, buildNominalResolvedRef(dotTok, nt.Def, memberSym.Value, m.IsAssociated, instSig, env), nil
 			}
 		}
 		if tag, ok := builtinMethodTypeTag(targetType); ok {
 			if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
 				if targetType == ast.AVecType || targetType == ast.AListType || targetType == ast.AMapType || isUninstantiatedBuiltinGeneric(targetType) {
+					c.observeBuiltinMethodRef(memberSym, tag, m, m.Sig)
 					return m.Sig, buildBuiltinResolvedRef(dotTok, tag, memberSym.Value, m.IsAssociated, m.Sig), nil
 				}
 				var sig *ast.FnType
@@ -363,6 +381,7 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				if err != nil {
 					return nil, nil, err
 				}
+				c.observeBuiltinMethodRef(memberSym, tag, m, sig)
 				return sig, buildBuiltinResolvedRef(dotTok, tag, memberSym.Value, m.IsAssociated, sig), nil
 			}
 		}
@@ -379,6 +398,7 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				memberSym.Value, ast.TypeName(targetType), formatProtoNames(matched), memberSym.Value)
 		}
 		pf := matched[0]
+		c.observeProtocolMethodRef(memberSym, pf.Protocol, memberSym.Value, pf.Spec.TemplateSig)
 		if pf.Spec.IsAssociated() {
 			return c.resolveAssociatedProtocolFnExpr(dotTok, pf, targetType, env)
 		}
@@ -643,11 +663,34 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 	if b, found, err := resolveTypeOrModuleTarget(target, env); err != nil {
 		return nil, nil, err
 	} else if found && b.Kind == BindModule {
+		c.observeTypeExpr(target, env)
 		return nil, nil, typeErr(dotTok, "cannot use '.' on module '%s'; use '%s/%s' instead", target.String(), target.String(), memberSym.Value)
 	} else if found {
+		c.observeTypeExpr(target, env)
+		if b.Type != nil {
+			c.observeExpr(target, b.Type)
+		}
 		calleeType, refNode, err := c.resolveTypeFnExpr(dotTok, target, b, memberSym, env)
 		if err != nil {
 			return nil, nil, err
+		}
+		if c.Observer != nil {
+			if fnT, ok := calleeType.(*ast.FnType); ok {
+				c.observeCall(CallEvent{
+					CallForm:   callForm,
+					CalleeName: fmt.Sprintf("%s.%s", target.String(), memberSym.Value),
+					FnType:     fnT,
+					Args:       rest.Value,
+				})
+			} else if pm, ok := calleeType.(*ast.ProtocolFnType); ok && pm.Fn != nil && pm.Fn.Spec != nil && pm.Fn.Spec.TemplateSig != nil {
+				c.observeCall(CallEvent{
+					CallForm:   callForm,
+					CalleeName: fmt.Sprintf("%s.%s", target.String(), memberSym.Value),
+					FnType:     pm.Fn.Spec.TemplateSig,
+					Doc:        pm.Fn.Spec.Doc,
+					Args:       rest.Value,
+				})
+			}
 		}
 		if pm, isPM := calleeType.(*ast.ProtocolFnType); isPM {
 			loweredArgs, argTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
@@ -685,6 +728,12 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 	if len(c.ambientFrames) > 0 {
 		recvType = c.resolveAmbientType(recvType)
 	}
+	if ast.IsErrorType(recvType) {
+		for _, arg := range rest.Value {
+			_, _, _ = c.Check(arg, env)
+		}
+		return callForm, ast.AErrorType, nil
+	}
 
 	// 3a. Type function on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
@@ -695,6 +744,15 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 			}
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
+			c.observeNominalMethodRef(memberSym, nt.Def, m, instSig)
+			c.observeCall(CallEvent{
+				CallForm:     callForm,
+				CalleeName:   fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value),
+				FnType:       boundSig,
+				Doc:          m.Doc,
+				Args:         rest.Value,
+				IsMethodCall: true,
+			})
 			loweredRest, retType, err := c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", nt.Def.Name.Value, memberSym.Value), boundSig, rest, expected, env)
 			if err != nil {
 				return nil, nil, err
@@ -714,6 +772,15 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 			}
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
 			boundSig := ast.StripReceiverFnType(instSig)
+			c.observeNominalMethodRef(memberSym, et.Def, m, instSig)
+			c.observeCall(CallEvent{
+				CallForm:     callForm,
+				CalleeName:   fmt.Sprintf("%s.%s", et.Def.Name.Value, memberSym.Value),
+				FnType:       boundSig,
+				Doc:          m.Doc,
+				Args:         rest.Value,
+				IsMethodCall: true,
+			})
 			loweredRest, retType, err := c.checkCallableTypeWithExpected(callTok, fmt.Sprintf("%s.%s", et.Def.Name.Value, memberSym.Value), boundSig, rest, expected, env)
 			if err != nil {
 				return nil, nil, err
@@ -732,6 +799,21 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 			if m.IsAssociated {
 				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
 					tag, memberSym.Value, tag, memberSym.Value)
+			}
+			c.observeBuiltinMethodRef(memberSym, tag, m, m.Sig)
+			if c.Observer != nil && m.Sig != nil {
+				doc := m.Doc
+				if doc == "" && m.BuiltIn != nil {
+					doc = m.BuiltIn.Doc
+				}
+				c.observeCall(CallEvent{
+					CallForm:     callForm,
+					CalleeName:   fmt.Sprintf("%s.%s", tag, memberSym.Value),
+					FnType:       ast.StripReceiverFnType(m.Sig),
+					Doc:          doc,
+					Args:         rest.Value,
+					IsMethodCall: true,
+				})
 			}
 			loweredRest, restArgTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
 			if err != nil {
@@ -783,6 +865,17 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 	if pf.Spec.IsAssociated() {
 		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated protocol function; call %s.%s instead of on a value",
 			ast.TypeName(recvType), memberSym.Value, ast.TypeName(recvType), memberSym.Value)
+	}
+	c.observeProtocolMethodRef(memberSym, pf.Protocol, memberSym.Value, pf.Spec.TemplateSig)
+	if c.Observer != nil && pf.Spec.TemplateSig != nil {
+		c.observeCall(CallEvent{
+			CallForm:     callForm,
+			CalleeName:   fmt.Sprintf("%s.%s", pf.Protocol.Name.Value, memberSym.Value),
+			FnType:       ast.StripReceiverFnType(pf.Spec.TemplateSig),
+			Doc:          pf.Spec.Doc,
+			Args:         rest.Value,
+			IsMethodCall: true,
+		})
 	}
 	loweredRest, restArgTypes, err := c.checkCallArgsDeferringUnannotatedFns(rest.Value, env)
 	if err != nil {
@@ -855,6 +948,9 @@ func (c *Checker) checkCallableTypeWithExpected(callTok *tokens.Token, callName 
 
 	case *ast.KeywordType:
 		return nil, nil, typeErr(callTok, "struct field access requires a keyword literal (e.g. (:field s))")
+
+	case *ast.ErrorType:
+		return rest.Value, ast.AErrorType, nil
 
 	default:
 		return nil, nil, typeErr(callTok, "%s is not callable", callName)

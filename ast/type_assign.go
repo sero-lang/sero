@@ -45,6 +45,9 @@ func isAssignableRec(actual, expected TypeAsserter, wildcardPatternVars bool, se
 	if actual == expected {
 		return true
 	}
+	if IsErrorType(actual) || IsErrorType(expected) {
+		return true
+	}
 	if wildcardPatternVars {
 		if _, ok := expected.(*TypeVar); ok {
 			return true
@@ -443,9 +446,14 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 	seen := make(map[string]bool)
 	var flat []TypeAsserter
 
+	sawError := false
 	var add func(t TypeAsserter)
 	add = func(t TypeAsserter) {
 		if t == nil {
+			return
+		}
+		if IsErrorType(t) {
+			sawError = true
 			return
 		}
 		if t == ExpType {
@@ -472,6 +480,9 @@ func CombineTypes(types ...TypeAsserter) TypeAsserter {
 		add(t)
 	}
 	if len(flat) == 0 {
+		if sawError {
+			return AErrorType
+		}
 		return ANilType
 	}
 	if len(flat) == 1 {

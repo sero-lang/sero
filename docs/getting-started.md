@@ -51,6 +51,7 @@ sero run [file.sr] [args...]      # execute a file, or pkg.xdn's `main` entrypoi
 sero run -- --port 8080           # pass flags directly to pkg.xdn's `main` entrypoint
 sero test [-v] [-run re] [paths]  # discover and run *_test.sr suites
 sero pkg <cmd> [args...]          # init | add | remove | sync | update | list
+sero lsp [--stdio] [--log <file>] # start the Language Server Protocol (LSP) server
 sero version                      # print version and build metadata
 ```
 
@@ -98,3 +99,13 @@ sero test -v
 ```
 
 See [9. Modules & Packages](lang/09-modules.md) for `pkg.xdn`, git dependencies, and offline lockfile verification.
+
+## Editor Support & LSP (`sero lsp`)
+
+Sero ships with a built-in LSP 3.17 language server (`sero lsp`) providing live diagnostics, semantic highlighting, hover (`;;` docs & inferred types), go-to-definition (including `core/*` stdlib), completion (`.`, `/`, `:`, `import`), signature help, document symbols, document highlight, inferred-type inlay hints, find references, and workspace-wide rename for `.sr` and `.xdn` files.
+
+- **VS Code / Cursor / VSCodium:** see [`editors/vscode/README.md`](../editors/vscode/README.md)
+- **Neovim:** see [`editors/neovim/README.md`](../editors/neovim/README.md)
+- **Helix:** see [`editors/helix/languages.toml`](../editors/helix/languages.toml)
+- **Zed:** see [`editors/zed/README.md`](../editors/zed/README.md)
+- **Emacs:** see [`editors/emacs/README.md`](../editors/emacs/README.md)

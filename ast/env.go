@@ -152,6 +152,7 @@ func (e *Environment) RegisterBuiltinMethods(typeTag string, methods map[string]
 	if e == nil || typeTag == "" || len(methods) == 0 {
 		return
 	}
+	ApplyBuiltinMethodDocs(typeTag, methods)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.builtinsFrozen.Load() || e.frozen.Load() {

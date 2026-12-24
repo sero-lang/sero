@@ -50,6 +50,7 @@ go run main.go script.sr arg1    # run a script directly
 go run main.go run               # run pkg.xdn's `main` entrypoint
 go run main.go test              # run *_test.sr suites
 go run main.go pkg sync          # sync dependencies in pkg.xdn / pkg.lock.xdn
+go run main.go lsp               # start the built-in LSP server (VS Code, Neovim, Helix, Zed, Emacs)
 ```
 
 See [Getting Started](docs/getting-started.md) for standalone builds, cross-compiling, shebang scripts, REPL tips, and package setup.

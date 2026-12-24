@@ -67,9 +67,13 @@ const (
 
 // Binding is a single entry in the unified static environment namespace.
 type Binding struct {
-	Kind BindingKind
-	Type ast.TypeAsserter // static type (for BindValue, BindType, 0-param BindAlias, BindProtocol)
-	Def  ast.Node         // underlying definition node (TypeAsserter, NominalDef, TypeAlias, Protocol, Module, ProtocolFn)
+	Kind    BindingKind
+	Type    ast.TypeAsserter // static type (for BindValue, BindType, 0-param BindAlias, BindProtocol)
+	Def     ast.Node         // underlying definition node (TypeAsserter, NominalDef, TypeAlias, Protocol, Module, ProtocolFn)
+	DefTok  *tokens.Token    // optional identifier token where bound (used by CheckObserver)
+	ScopeID int              // lexical scope ID (0 = module/top-level, >0 = child scope)
+	Doc     string           // optional attached doc comment
+	ModKey  string           // canonical ModuleKey owning this binding (empty for locals/builtins)
 }
 
 type nominalMethodTable struct {
@@ -101,7 +105,30 @@ type TypeEnv struct {
 	hiddenProtos   map[*ast.Protocol]bool
 	builtinMethods map[string]map[string]*ast.TypeFn
 	state          *typeEnvState
+	scopeID        int
 	outer          *TypeEnv
+}
+
+// ScopeID returns this lexical frame's scope identifier (0 = module/top-level).
+func (e *TypeEnv) ScopeID() int {
+	if e == nil {
+		return 0
+	}
+	return e.scopeID
+}
+
+// SetScopeID tags this frame with a unique lexical scope ID for CheckObserver.
+func (e *TypeEnv) SetScopeID(id int) {
+	if e != nil {
+		e.scopeID = id
+	}
+}
+
+// ClearPendingDoc drops any unconsumed pending doc comment on this frame (used during LSP error recovery).
+func (e *TypeEnv) ClearPendingDoc() {
+	if e != nil {
+		e.pendingDoc = nil
+	}
 }
 
 // NewTypeEnv creates a root static environment pre-populated with built-in types and protocols.
@@ -179,6 +206,7 @@ func (e *TypeEnv) RegisterBuiltinMethods(typeTag string, methods map[string]*ast
 	if e == nil || typeTag == "" || len(methods) == 0 {
 		return
 	}
+	ast.ApplyBuiltinMethodDocs(typeTag, methods)
 	if e.builtinMethods == nil {
 		e.builtinMethods = make(map[string]map[string]*ast.TypeFn)
 	}

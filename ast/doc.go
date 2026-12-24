@@ -42,6 +42,7 @@
 //	conc_methods.go          built-in Scope (`spawn`, `cancel`), Task (`await`), Chan (`send`, `recv`, `close`), and Atom (`deref`, `reset`, `swap`) inherent method signatures
 //	handle.go                module-private opaque native resource handle type (`__Handle`) backing File, TcpConn, TcpListener, TlsConn, TlsListener, HttpHeaders, HttpBody, and HttpClient
 //	generics.go              TypeVar, TypeConstraint (`where`), substitution, type-var collection
+//	error_type.go            internal ErrorType recovery sentinel (used only by LSP CollectErrors mode)
 //	type_assign.go           IsAssignableTo, MatchesDispatchPattern, CombineTypes, MatchesValue
 //	type_key.go              TypeName, TypeKey, runtime dispatch tags, specificity, ParseDefnParams
 //	protocol.go              Protocol, ProtocolMethodSpec (incl. default methods), ProtocolImplRule (incl. blanket impls)
@@ -62,6 +63,7 @@
 //	symbol_keyword_methods.go built-in Symbol and Keyword inherent method signatures (`name`)
 //	struct_methods.go        built-in unnamed Struct inherent method signatures (`entries`, `count`)
 //	builtin.go               BuiltIn (Go-implemented functions)
+//	builtin_docs.go          concise documentation strings for built-in types, protocols, and methods
 //	fn.go macro.go           Fn (closures from defn/fn), Macro
 //	env.go                   Environment, Module
 //	helpers.go               type singletons, ConnectCircularReferences

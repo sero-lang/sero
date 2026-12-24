@@ -103,8 +103,14 @@ func evalDefn(node ast.Node, l *ast.List, env *ast.Environment, module *ast.Modu
 		doc = pd.Text
 	}
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, ast.Cdr(ast.Cdr(l)))
+	var modKey string
+	if module != nil {
+		modKey = module.ModuleKey
+	}
 	fnDef := &ast.Fn{
 		Token:            node.GetToken(),
+		NameToken:        ast.Car(l).GetToken(),
+		ModuleKey:        modKey,
 		Name:             name,
 		Doc:              doc,
 		Args:             argsNode,
@@ -137,6 +143,9 @@ func evalDefMacro(form *ast.List, env *ast.Environment, module *ast.Module) (ast
 	macro.Lowered = true
 	if hasDoc {
 		macro.Doc = pd.Text
+	}
+	if module != nil {
+		macro.ModuleKey = module.ModuleKey
 	}
 	env.Unset(macro.Name.String())
 	env.Set(macro.Name.String(), macro)

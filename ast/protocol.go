@@ -10,6 +10,7 @@ import (
 // implementation) for one method declared in a protocol.
 type ProtocolMethodSpec struct {
 	Name              string
+	NameToken         *tokens.Token
 	Doc               string
 	RawArgs           *Vector
 	RawReturn         Node

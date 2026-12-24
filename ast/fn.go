@@ -5,11 +5,13 @@ import (
 )
 
 type Fn struct {
-	Token *tokens.Token
-	Name  string
-	Doc   string
-	Args  Node
-	Body  *List
+	Token     *tokens.Token
+	NameToken *tokens.Token // identifier token of `defn` name (when defined via defn)
+	ModuleKey string        // canonical module key where defined
+	Name      string
+	Doc       string
+	Args      Node
+	Body      *List
 	// Env is the lexical environment captured when this function was created.
 	Env       *Environment
 	Type      TypeAsserter

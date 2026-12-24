@@ -26,11 +26,19 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 					return nil, nil, err
 				}
 				if b.Kind == BindValue {
+					c.observeSymbolRef(sym, b, mod, memberName, env)
 					var loweredSym ast.Node = sym
 					if exported != nil {
 						loweredSym = buildModuleMemberResolvedRef(sym.GetToken(), mod, memberName, exported, b.Type)
 					}
 					if fnType, ok := b.Type.(*ast.FnType); ok && len(fnType.Args) == 0 {
+						c.observeCall(CallEvent{
+							CallForm:   form,
+							CalleeName: sym.Value,
+							FnType:     fnType,
+							Doc:        mod.Docs[memberName],
+							Args:       nil,
+						})
 						if fnType.IsGeneric() {
 							retType, dictArgs, err := c.checkGenericCallWithExpectedDicts(sym.GetToken(), sym.Value, fnType, nil, nil, expected, env)
 							if err != nil {
@@ -42,6 +50,7 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 					}
 					return loweredSym, b.Type, nil
 				}
+				c.observeSymbolRef(sym, b, mod, memberName, env)
 				if b.Kind == BindType {
 					if tv, isTV := b.Type.(*ast.TypeVar); isTV {
 						return nil, nil, typeErr(sym.GetToken(), "Undeclared symbol %s", tv.Name)
@@ -53,9 +62,17 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 			if !found {
 				return nil, nil, typeErr(sym.GetToken(), "Undeclared symbol %s", sym.Value)
 			}
+			c.observeSymbolRef(sym, b, nil, "", env)
 			if b.Kind == BindValue {
 				// 0-arg non-variadic function on a bare line calls it (e.g. `answer` -> 42).
 				if fnType, ok := b.Type.(*ast.FnType); ok && len(fnType.Args) == 0 {
+					c.observeCall(CallEvent{
+						CallForm:   form,
+						CalleeName: sym.Value,
+						FnType:     fnType,
+						Doc:        b.Doc,
+						Args:       nil,
+					})
 					if fnType.IsGeneric() {
 						retType, dictArgs, err := c.checkGenericCallWithExpectedDicts(sym.GetToken(), sym.Value, fnType, nil, nil, expected, env)
 						if err != nil {
@@ -110,6 +127,26 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 
 	// Check if callee is a type, generic nominal def, alias, or protocol symbol (plain or `mod/Name`).
 	if sym, ok := first.(*ast.Symbol); ok {
+		if b, mod, mem, _, isMod, err := resolveModuleMemberDetail(sym, env); isMod {
+			if err != nil {
+				if c.Observer != nil && mod != nil {
+					c.observeRef(RefEvent{
+						Kind:         RefModuleMember,
+						Token:        sym.GetToken(),
+						Name:         sym.Value,
+						TargetModKey: mod.ModuleKey,
+						TargetName:   mem,
+						TargetNode:   mod,
+					})
+				}
+				return nil, nil, err
+			}
+			if b.Kind != BindValue {
+				c.observeSymbolRef(sym, b, mod, mem, env)
+			}
+		} else if b, found := env.Get(sym.Value); found && b.Kind != BindValue {
+			c.observeSymbolRef(sym, b, nil, "", env)
+		}
 		b, found, err := resolveNamedBinding(sym, env)
 		if err != nil {
 			return nil, nil, err
@@ -218,6 +255,34 @@ func (c *Checker) checkCallWithExpected(form *ast.List, first ast.Node, rest *as
 	loweredFirst, calleeType, err := c.Check(first, env)
 	if err != nil {
 		return nil, nil, err
+	}
+	if ast.IsErrorType(calleeType) {
+		for _, arg := range rest.Value {
+			_, _, _ = c.Check(arg, env)
+		}
+		return form, ast.AErrorType, nil
+	}
+	if c.Observer != nil {
+		if fnT, ok := calleeType.(*ast.FnType); ok {
+			var doc string
+			if sym, isSym := first.(*ast.Symbol); isSym {
+				if b, mod, mem, _, isMod, rErr := resolveModuleMemberDetail(sym, env); isMod && rErr == nil {
+					_, _, _, doc, _ = targetMetadata(mem, b)
+					if doc == "" && mod != nil {
+						doc = mod.Docs[mem]
+					}
+				} else if b, ok := env.Get(sym.Value); ok {
+					_, _, _, doc, _ = targetMetadata(sym.Value, b)
+				}
+			}
+			c.observeCall(CallEvent{
+				CallForm:   form,
+				CalleeName: callName,
+				FnType:     fnT,
+				Doc:        doc,
+				Args:       rest.Value,
+			})
+		}
 	}
 
 	loweredArgs, retType, err := c.checkCallableTypeWithExpected(callTok, callName, calleeType, rest, expected, env)
@@ -339,6 +404,9 @@ func (c *Checker) checkTypeConstruction(tok *tokens.Token, name string, targetTy
 	}
 
 	if nt, ok := targetType.(*ast.NominalType); ok {
+		if sLit, isStruct := rest.Value[0].(*ast.Struct); isStruct {
+			c.observeStructLiteralFields(sLit, nt)
+		}
 		body := nt.InstantiatedBody()
 		if nt.Def.IsStruct {
 			st, ok := body.(*ast.StructType)

@@ -233,6 +233,10 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 		}
 	}
 
+	if c.Observer != nil {
+		c.observeTypeExpr(rest.Value[0], implScopeEnv)
+	}
+
 	type pendingAnno struct {
 		bodySig      *ast.FnType
 		callSig      *ast.FnType
@@ -285,6 +289,24 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 				pendingFnDoc = nil
 			}
 			annos[nameSym.Value] = pa
+			if c.Observer != nil {
+				c.observeDef(DefEvent{
+					Kind:         DefAnno,
+					Name:         nameSym.Value,
+					Token:        nameSym.GetToken(),
+					FormToken:    nodeToken(clauseList, first.GetToken()),
+					EndToken:     formLastToken(clauseList),
+					Type:         callSig,
+					Doc:          pa.doc,
+					OwnerKey:     def.DefModuleKey(),
+					OwnerName:    defName,
+					ScopeID:      env.ScopeID(),
+					IsAssociated: isAssociated,
+				})
+				for i := 2; i < len(clauseList.Value); i++ {
+					c.observeTypeExpr(clauseList.Value[i], implScopeEnv)
+				}
+			}
 
 		case "defn":
 			if len(clauseList.Value) < 4 {
@@ -335,6 +357,7 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 			}
 			method := &ast.TypeFn{
 				Token:        clauseTok,
+				NameToken:    nameSym.GetToken(),
 				Name:         nameSym.Value,
 				Doc:          fnDoc,
 				TypeParams:   append([]string(nil), typeParams...),
@@ -384,8 +407,29 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 	copy(loweredRest, rest.Value)
 
 	for _, pm := range pending {
+		if c.Observer != nil {
+			c.observeDef(DefEvent{
+				Kind:         DefInherentMethod,
+				Name:         pm.method.Name,
+				Token:        pm.nameSym.GetToken(),
+				FormToken:    pm.tok,
+				EndToken:     formLastToken(pm.clauseList),
+				Type:         pm.method.Sig,
+				Doc:          pm.method.Doc,
+				OwnerKey:     def.DefModuleKey(),
+				OwnerName:    defName,
+				ScopeID:      env.ScopeID(),
+				DefNode:      pm.method,
+				IsAssociated: pm.method.IsAssociated,
+			})
+		}
 		bodyEnv := implScopeEnv.Extend()
-		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, implScopeEnv); err != nil {
+		bodyEnv.SetScopeID(c.nextScopeID())
+		if err := c.bindParamPatternsObserved(bodyEnv, pm.paramPats, pm.bodySig, implScopeEnv, false); err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				continue
+			}
 			env.RestoreNominalTable(def, snap)
 			return nil, nil, err
 		}
@@ -393,18 +437,33 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 			bodyEnv.AddConstraints(pm.bodySig.Constraints...)
 		}
 		loweredBody, bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
+		c.observeScope(pm.tok, formLastToken(pm.clauseList), bodyEnv.ScopeID(), bodyEnv)
 		if err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				continue
+			}
 			env.RestoreNominalTable(def, snap)
 			return nil, nil, err
 		}
 		if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
-			env.RestoreNominalTable(def, snap)
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				bodyEnv.ClearPendingDoc()
+			} else {
+				env.RestoreNominalTable(def, snap)
+				return nil, nil, err
+			}
 		}
 		if !isAssignableInEnv(bodyType, pm.bodySig.ReturnType, bodyEnv) {
-			env.RestoreNominalTable(def, snap)
-			return nil, nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
+			err := typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
 				defName, pm.method.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
+			if c.CollectErrors {
+				c.recordError(err)
+				continue
+			}
+			env.RestoreNominalTable(def, snap)
+			return nil, nil, err
 		}
 		loweredExprs := unwrapDoBody(loweredBody, pm.bodyExprs)
 		fnTail := make([]ast.Node, 2+len(loweredExprs))

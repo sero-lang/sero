@@ -11,10 +11,14 @@ import (
 // and *ast.PartialExpr nodes via single-pass copy-on-write.
 type Checker struct {
 	LoadModule       ModuleLoader
-	AllowTrailingDoc bool   // REPL sets true so standalone `;; ...` persists across prompts
-	CurrentPackageID string // canonical package path owning the code being checked (e.g. "core", "github.com/org/pkg", or "")
-	CurrentModuleKey string // canonical module cache key when checking a module (empty for top-level scripts/REPL)
+	AllowTrailingDoc bool          // REPL sets true so standalone `;; ...` persists across prompts
+	CurrentPackageID string        // canonical package path owning the code being checked (e.g. "core", "github.com/org/pkg", or "")
+	CurrentModuleKey string        // canonical module cache key when checking a module (empty for top-level scripts/REPL)
+	CollectErrors    bool          // when true (LSP mode), record errors into Errors and recover instead of aborting on first TypeError
+	Errors           []*TypeError  // populated when CollectErrors == true
+	Observer         CheckObserver // optional LSP semantic recorder (nil in CLI/REPL/tests)
 	nextVarID        int
+	nextScope        int
 	checkDepth       int
 	ambientFrames    []ambientUnifyFrame
 	unifySeen        map[unifyUnionPair]bool
@@ -41,10 +45,18 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (lowered ast.Node, retType 
 		c.checkDepth--
 		if retErr == nil && isTop && !c.AllowTrailingDoc {
 			if err := checkNoDanglingDoc(env, ""); err != nil {
-				lowered = nil
-				retType = nil
-				retErr = err
+				if c.CollectErrors {
+					c.recordError(err)
+					env.ClearPendingDoc()
+				} else {
+					lowered = nil
+					retType = nil
+					retErr = err
+				}
 			}
+		}
+		if retErr == nil && c.Observer != nil && retType != nil {
+			c.observeExpr(node, retType)
 		}
 	}()
 
@@ -58,6 +70,9 @@ func (c *Checker) Check(node ast.Node, env *TypeEnv) (lowered ast.Node, retType 
 			return nil, nil, err
 		}
 		return c.checkAtom(node, env)
+	}
+	if form == nil {
+		return nil, ast.AErrorType, nil
 	}
 
 	if len(form.Value) == 0 {
@@ -207,8 +222,19 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.Node, ast.TypeAsse
 	case *ast.Symbol:
 		if b, mod, memberName, exported, isMod, err := resolveModuleMemberDetail(n, env); isMod {
 			if err != nil {
+				if c.Observer != nil && mod != nil {
+					c.observeRef(RefEvent{
+						Kind:         RefModuleMember,
+						Token:        n.GetToken(),
+						Name:         n.Value,
+						TargetModKey: mod.ModuleKey,
+						TargetName:   memberName,
+						TargetNode:   mod,
+					})
+				}
 				return nil, nil, err
 			}
+			c.observeSymbolRef(n, b, mod, memberName, env)
 			switch b.Kind {
 			case BindValue:
 				if exported != nil {
@@ -236,6 +262,7 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.Node, ast.TypeAsse
 		if !ok {
 			return nil, nil, typeErr(n.GetToken(), "Undeclared symbol %s", n.Value)
 		}
+		c.observeSymbolRef(n, b, nil, "", env)
 		switch b.Kind {
 		case BindValue, BindProtocol:
 			return node, b.Type, nil
@@ -255,6 +282,9 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.Node, ast.TypeAsse
 	case *ast.Unquote:
 		return nil, nil, typeErr(n.GetToken(), "unquote '~' can only be used inside quasiquote")
 	case *ast.Vector:
+		if n == nil {
+			return nil, ast.AErrorType, nil
+		}
 		elemTypes := make([]ast.TypeAsserter, len(n.Value))
 		loweredElems := make([]ast.Node, len(n.Value))
 		changed := false
@@ -275,6 +305,9 @@ func (c *Checker) checkAtom(node ast.Node, env *TypeEnv) (ast.Node, ast.TypeAsse
 		}
 		return outNode, &ast.VecLiteralType{Token: n.GetToken(), ElementType: elemTypes}, nil
 	case *ast.Struct:
+		if n == nil {
+			return nil, ast.AErrorType, nil
+		}
 		if err := rejectStructFieldDocs(n, "struct value literals"); err != nil {
 			return nil, nil, err
 		}
@@ -321,6 +354,13 @@ func (c *Checker) checkDo(form *ast.List, first ast.Node, rest *ast.List, env *T
 	for i, exp := range rest.Value {
 		le, t, err := c.Check(exp, env)
 		if err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				env.ClearPendingDoc()
+				loweredExprs[i] = exp
+				last = ast.AErrorType
+				continue
+			}
 			return nil, nil, err
 		}
 		loweredExprs[i] = le
@@ -345,6 +385,72 @@ func (c *Checker) checkStruct(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 	if err := bindNominalToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}
+	if c.Observer != nil {
+		var retType ast.TypeAsserter = def.ZeroType
+		if retType == nil {
+			retType = def.Body
+		}
+		c.observeDef(DefEvent{
+			Kind:      DefStruct,
+			Name:      def.Name.Value,
+			Token:     def.Name.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      retType,
+			Doc:       doc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+			DefNode:   def,
+		})
+		bodyEnv := env.Extend()
+		if len(rest.Value) >= 2 {
+			if vec, ok := rest.Value[1].(*ast.Vector); ok {
+				for _, tpNode := range vec.Value {
+					if tpSym, ok := tpNode.(*ast.Symbol); ok {
+						tv := &ast.TypeVar{Token: tpSym.GetToken(), Name: tpSym.Value}
+						bodyEnv.SetReplace(tpSym.Value, Binding{Kind: BindType, Type: tv, Def: tv, DefTok: tpSym.GetToken()})
+						c.observeDef(DefEvent{
+							Kind:      DefTypeParam,
+							Name:      tpSym.Value,
+							Token:     tpSym.GetToken(),
+							OwnerKey:  c.CurrentModuleKey,
+							OwnerName: def.Name.Value,
+							ScopeID:   env.ScopeID(),
+						})
+					}
+				}
+			}
+			bodyNode := rest.Value[len(rest.Value)-1]
+			if sNode, ok := bodyNode.(*ast.Struct); ok {
+				st, _ := def.Body.(*ast.StructType)
+				for _, k := range sortedStructKeys(sNode) {
+					sf := sNode.Entries[k]
+					var ftType ast.TypeAsserter
+					var ftDoc string
+					if st != nil {
+						if ft, ok := st.Entries[k]; ok {
+							ftType = ft.Type
+							ftDoc = ft.Doc
+						}
+					}
+					c.observeDef(DefEvent{
+						Kind:      DefStructField,
+						Name:      k,
+						Token:     sf.Key.GetToken(),
+						FormToken: sf.Key.GetToken(),
+						EndToken:  formLastToken(sf.Value),
+						Type:      ftType,
+						Doc:       ftDoc,
+						OwnerKey:  c.CurrentModuleKey,
+						OwnerName: def.Name.Value,
+						ScopeID:   env.ScopeID(),
+						DefNode:   def,
+					})
+					c.observeTypeExpr(sf.Value, bodyEnv)
+				}
+			}
+		}
+	}
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
@@ -367,6 +473,44 @@ func (c *Checker) checkType(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	if err := bindNominalToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}
+	if c.Observer != nil {
+		var retType ast.TypeAsserter = def.ZeroType
+		if retType == nil {
+			retType = def.Body
+		}
+		c.observeDef(DefEvent{
+			Kind:      DefType,
+			Name:      def.Name.Value,
+			Token:     def.Name.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      retType,
+			Doc:       doc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+			DefNode:   def,
+		})
+		bodyEnv := env.Extend()
+		if len(rest.Value) >= 2 {
+			if vec, ok := rest.Value[1].(*ast.Vector); ok {
+				for _, tpNode := range vec.Value {
+					if tpSym, ok := tpNode.(*ast.Symbol); ok {
+						tv := &ast.TypeVar{Token: tpSym.GetToken(), Name: tpSym.Value}
+						bodyEnv.SetReplace(tpSym.Value, Binding{Kind: BindType, Type: tv, Def: tv, DefTok: tpSym.GetToken()})
+						c.observeDef(DefEvent{
+							Kind:      DefTypeParam,
+							Name:      tpSym.Value,
+							Token:     tpSym.GetToken(),
+							OwnerKey:  c.CurrentModuleKey,
+							OwnerName: def.Name.Value,
+							ScopeID:   env.ScopeID(),
+						})
+					}
+				}
+			}
+			c.observeTypeExpr(rest.Value[len(rest.Value)-1], bodyEnv)
+		}
+	}
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
@@ -383,8 +527,43 @@ func (c *Checker) checkAlias(first ast.Node, rest *ast.List, env *TypeEnv) (ast.
 		return nil, err
 	}
 	al.Doc = doc
+	al.ModuleKey = c.CurrentModuleKey
 	if err := bindAliasToEnv(al, env); err != nil {
 		return nil, typeErr(al.Name.GetToken(), "%v", err)
+	}
+	if c.Observer != nil {
+		c.observeDef(DefEvent{
+			Kind:      DefAlias,
+			Name:      al.Name.Value,
+			Token:     al.Name.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      al.Resolved,
+			Doc:       doc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+			DefNode:   al,
+		})
+		bodyEnv := env.Extend()
+		if len(rest.Value) >= 2 {
+			if vec, ok := rest.Value[1].(*ast.Vector); ok {
+				for _, tpNode := range vec.Value {
+					if tpSym, ok := tpNode.(*ast.Symbol); ok {
+						tv := &ast.TypeVar{Token: tpSym.GetToken(), Name: tpSym.Value}
+						bodyEnv.SetReplace(tpSym.Value, Binding{Kind: BindType, Type: tv, Def: tv, DefTok: tpSym.GetToken()})
+						c.observeDef(DefEvent{
+							Kind:      DefTypeParam,
+							Name:      tpSym.Value,
+							Token:     tpSym.GetToken(),
+							OwnerKey:  c.CurrentModuleKey,
+							OwnerName: al.Name.Value,
+							ScopeID:   env.ScopeID(),
+						})
+					}
+				}
+			}
+			c.observeTypeExpr(rest.Value[len(rest.Value)-1], bodyEnv)
+		}
 	}
 	if len(al.TypeParams) == 0 {
 		return al.Resolved, nil
@@ -421,8 +600,26 @@ func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	if err := env.SetAnno(nameSym.Value, fnType); err != nil {
 		return nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
+	var doc string
 	if pd := env.PendingDoc(); pd != nil {
 		pd.TargetAnno = nameSym.Value
+		doc = pd.Text
+	}
+	if c.Observer != nil {
+		c.observeDef(DefEvent{
+			Kind:      DefAnno,
+			Name:      nameSym.Value,
+			Token:     nameSym.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      fnType,
+			Doc:       doc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+		})
+		for i := 1; i < len(rest.Value); i++ {
+			c.observeTypeExpr(rest.Value[i], env)
+		}
 	}
 	return fnType, nil
 }
@@ -437,23 +634,48 @@ func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.No
 	}
 	listExprType := &ast.ListType{Token: tok, ElementType: ast.ExpType}
 	bodyEnv := env.Extend()
+	bodyEnv.SetScopeID(c.nextScopeID())
 	hasFormParam := false
+	paramVec, _ := argsNode.(*ast.Vector)
 	for i, paramName := range normArgs {
 		if paramName == "&form" {
 			hasFormParam = true
 		}
+		var pType ast.TypeAsserter = ast.ExpType
 		if hasSpread && i == len(normArgs)-1 {
-			bodyEnv.SetReplace(paramName, Binding{Kind: BindValue, Type: listExprType})
-		} else {
-			bodyEnv.SetReplace(paramName, Binding{Kind: BindValue, Type: ast.ExpType})
+			pType = listExprType
+		}
+		var pTok *tokens.Token
+		if paramVec != nil {
+			for _, el := range paramVec.Value {
+				if sym, ok := el.(*ast.Symbol); ok && sym.Value == paramName {
+					pTok = sym.GetToken()
+					break
+				}
+			}
+		}
+		bodyEnv.SetReplace(paramName, Binding{Kind: BindValue, Type: pType, DefTok: pTok, ScopeID: bodyEnv.ScopeID()})
+		if c.Observer != nil && pTok != nil {
+			c.observeDef(DefEvent{
+				Kind:    DefParam,
+				Name:    paramName,
+				Token:   pTok,
+				Type:    pType,
+				ScopeID: bodyEnv.ScopeID(),
+			})
 		}
 	}
 	if !hasFormParam {
-		bodyEnv.SetReplace("&form", Binding{Kind: BindValue, Type: listExprType})
+		bodyEnv.SetReplace("&form", Binding{Kind: BindValue, Type: listExprType, ScopeID: bodyEnv.ScopeID()})
 	}
 
 	loweredBody, bodyType, err := c.checkExprWithExpected(body, ast.ExpType, bodyEnv)
+	c.observeScope(tok, formLastToken(body), bodyEnv.ScopeID(), bodyEnv)
 	if err != nil {
+		if c.CollectErrors {
+			c.recordError(err)
+			return body, nil
+		}
 		return nil, err
 	}
 	if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
@@ -474,7 +696,8 @@ func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.No
 }
 
 func (c *Checker) checkDefMacro(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
-	if _, _, _, err := consumePendingDoc(env, "defmacro", ""); err != nil {
+	doc, _, _, err := consumePendingDoc(env, "defmacro", "")
+	if err != nil {
 		return nil, nil, err
 	}
 	if len(rest.Value) >= 1 {
@@ -489,9 +712,25 @@ func (c *Checker) checkDefMacro(form *ast.List, first ast.Node, rest *ast.List, 
 	argsNode := rest.Value[1]
 	bodyExprs := ast.Cdr(ast.Cdr(rest))
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
+	if c.Observer != nil {
+		c.observeDef(DefEvent{
+			Kind:      DefMacro,
+			Name:      nameSym.Value,
+			Token:     nameSym.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Doc:       doc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+		})
+	}
 
 	loweredBody, err := c.CheckMacroBody(first.GetToken(), nameSym.Value, argsNode, body, env)
 	if err != nil {
+		if c.CollectErrors {
+			c.recordError(err)
+			return form, ast.ANilType, nil
+		}
 		return nil, nil, err
 	}
 	loweredBodyExprs := unwrapDoBody(loweredBody, bodyExprs)
@@ -514,7 +753,8 @@ func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env 
 	nameSym := rest.Value[0].(*ast.Symbol)
 	name := nameSym.Value
 
-	if _, _, _, err := consumePendingDoc(env, "defn", name); err != nil {
+	doc, _, _, err := consumePendingDoc(env, "defn", name)
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -537,13 +777,38 @@ func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env 
 	}
 
 	// Bind function before checking body to allow recursive calls.
-	if err := env.Set(name, Binding{Kind: BindValue, Type: fnType}); err != nil {
+	fnModKey := ""
+	if env.ScopeID() == 0 {
+		fnModKey = c.CurrentModuleKey
+	}
+	if err := env.Set(name, Binding{
+		Kind:    BindValue,
+		Type:    fnType,
+		DefTok:  nameSym.GetToken(),
+		ScopeID: env.ScopeID(),
+		Doc:     doc,
+		ModKey:  fnModKey,
+	}); err != nil {
 		return nil, nil, typeErr(nameSym.GetToken(), "%v", err)
+	}
+	if c.Observer != nil {
+		c.observeDef(DefEvent{
+			Kind:      DefFunc,
+			Name:      name,
+			Token:     nameSym.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      fnType,
+			Doc:       doc,
+			OwnerKey:  fnModKey,
+			ScopeID:   env.ScopeID(),
+		})
 	}
 
 	parentEnv := env
 	if len(fnType.TypeParams) > 0 {
 		typeParamEnv := env.Extend()
+		typeParamEnv.SetScopeID(env.ScopeID())
 		for _, tp := range fnType.TypeParams {
 			tv := &ast.TypeVar{Token: first.GetToken(), Name: tp}
 			typeParamEnv.SetReplace(tp, Binding{Kind: BindType, Type: tv, Def: tv})
@@ -551,7 +816,12 @@ func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env 
 		parentEnv = typeParamEnv
 	}
 	bodyEnv := parentEnv.Extend()
-	if err := bindParamPatternsToTypeEnv(bodyEnv, paramPats, fnType, parentEnv); err != nil {
+	bodyEnv.SetScopeID(c.nextScopeID())
+	if err := c.bindParamPatternsObserved(bodyEnv, paramPats, fnType, parentEnv, false); err != nil {
+		if c.CollectErrors {
+			c.recordError(err)
+			return form, fnType, nil
+		}
 		env.Unset(name)
 		return nil, nil, err
 	}
@@ -564,22 +834,36 @@ func (c *Checker) checkDefn(form *ast.List, first ast.Node, rest *ast.List, env 
 	bodyExprs := ast.Cdr(ast.Cdr(rest))
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 	loweredBody, bodyType, err := c.checkExprWithExpected(body, fnType.ReturnType, bodyEnv)
+	c.observeScope(first.GetToken(), formLastToken(rest), bodyEnv.ScopeID(), bodyEnv)
 	if err != nil {
+		if c.CollectErrors {
+			c.recordError(err)
+			return form, fnType, nil
+		}
 		env.Unset(name)
 		return nil, nil, err
 	}
 	if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
+		if c.CollectErrors {
+			c.recordError(err)
+			return form, fnType, nil
+		}
 		env.Unset(name)
 		return nil, nil, err
 	}
 	if !isAssignableInEnv(bodyType, fnType.ReturnType, bodyEnv) {
-		env.Unset(name)
 		retTok := first.GetToken()
 		if len(bodyExprs.Value) > 0 {
 			retTok = nodeToken(bodyExprs.Value[len(bodyExprs.Value)-1], retTok)
 		}
-		return nil, nil, typeErr(retTok, "defn %s: return type mismatch: expected %s, got %s",
+		err := typeErr(retTok, "defn %s: return type mismatch: expected %s, got %s",
 			name, ast.TypeName(fnType.ReturnType), ast.TypeName(bodyType))
+		if c.CollectErrors {
+			c.recordError(err)
+			return form, fnType, nil
+		}
+		env.Unset(name)
+		return nil, nil, err
 	}
 	loweredExprs := unwrapDoBody(loweredBody, bodyExprs)
 	tail := make([]ast.Node, 2+len(loweredExprs))
@@ -605,6 +889,15 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		return nil, typeErr(first.GetToken(), "failed to import module %s: %v", imp.RawPath, err)
 	}
 	env.MergeModuleProtocols(mod)
+	if c.Observer != nil {
+		c.observeRef(RefEvent{
+			Kind:         RefImportPath,
+			Token:        imp.PathNode.GetToken(),
+			Name:         imp.RawPath,
+			TargetModKey: mod.ModuleKey,
+			TargetNode:   mod,
+		})
+	}
 
 	if bindName := imp.BindingName(); bindName != "" {
 		if existing, exists := env.GetLocal(bindName); exists {
@@ -619,7 +912,22 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 			return nil, typeErr(nodeToken(imp.AliasNode, imp.PathNode.GetToken()),
 				"cannot bind imported module to '%s': already defined in this scope; add an explicit alias", bindName)
 		}
-		env.SetReplace(bindName, Binding{Kind: BindModule, Def: mod})
+		aliasTok := imp.PathNode.GetToken()
+		if imp.AliasNode != nil {
+			aliasTok = imp.AliasNode.GetToken()
+		}
+		env.SetReplace(bindName, Binding{Kind: BindModule, Def: mod, DefTok: aliasTok, ModKey: mod.ModuleKey, ScopeID: env.ScopeID()})
+		if c.Observer != nil {
+			c.observeDef(DefEvent{
+				Kind:      DefImportAlias,
+				Name:      bindName,
+				Token:     aliasTok,
+				FormToken: first.GetToken(),
+				OwnerKey:  mod.ModuleKey,
+				ScopeID:   env.ScopeID(),
+				DefNode:   mod,
+			})
+		}
 		return ast.ANilType, nil
 	}
 
@@ -628,16 +936,80 @@ func (c *Checker) checkImport(first ast.Node, rest *ast.List, env *TypeEnv) (ast
 		varName := sym.Value
 		exported, ok := mod.Exports[varName]
 		if !ok {
+			if c.CollectErrors {
+				c.recordError(typeErr(sym.GetToken(), "module %s does not export '%s'", imp.RawPath, varName))
+				continue
+			}
 			return nil, typeErr(sym.GetToken(), "module %s does not export '%s'", imp.RawPath, varName)
 		}
 		if p, isProto := exported.(*ast.Protocol); isProto {
 			if merged := env.ProtocolByIdentity(p); merged != nil {
-				env.SetReplace(varName, Binding{Kind: BindProtocol, Def: merged})
+				b := Binding{Kind: BindProtocol, Def: merged, Type: merged, ModKey: p.ModuleKey, Doc: p.Doc}
+				env.SetReplace(varName, b)
+				if c.Observer != nil {
+					defTok, modKey, owner, doc, isBuiltin := targetMetadata(varName, b)
+					if modKey == "" {
+						modKey = mod.ModuleKey
+					}
+					c.observeRef(RefEvent{
+						Kind:         RefImportSelective,
+						Token:        sym.GetToken(),
+						Name:         varName,
+						Type:         b.Type,
+						TargetToken:  defTok,
+						TargetModKey: modKey,
+						TargetOwner:  owner,
+						TargetName:   varName,
+						TargetDoc:    doc,
+						TargetNode:   merged,
+						IsBuiltin:    isBuiltin,
+					})
+				}
 				continue
 			}
 		}
 		if b, ok := bindingFromNodeWithState(exported, st); ok {
+			if b.ModKey == "" {
+				b.ModKey = mod.ModuleKey
+			}
+			if b.Doc == "" {
+				b.Doc = mod.Docs[varName]
+			}
 			env.SetReplace(varName, b)
+			if c.Observer != nil {
+				defTok, modKey, owner, doc, isBuiltin := targetMetadata(varName, b)
+				if modKey == "" {
+					modKey = mod.ModuleKey
+				}
+				c.observeRef(RefEvent{
+					Kind:         RefImportSelective,
+					Token:        sym.GetToken(),
+					Name:         varName,
+					Type:         b.Type,
+					TargetToken:  defTok,
+					TargetModKey: modKey,
+					TargetOwner:  owner,
+					TargetName:   varName,
+					TargetDoc:    doc,
+					TargetNode:   exported,
+					IsBuiltin:    isBuiltin,
+				})
+			}
+		} else if macro, isMacro := exported.(*ast.Macro); isMacro && c.Observer != nil {
+			var defTok *tokens.Token
+			if macro.Name != nil {
+				defTok = macro.Name.GetToken()
+			}
+			c.observeRef(RefEvent{
+				Kind:         RefImportSelective,
+				Token:        sym.GetToken(),
+				Name:         varName,
+				TargetToken:  defTok,
+				TargetModKey: mod.ModuleKey,
+				TargetName:   varName,
+				TargetDoc:    macro.Doc,
+				TargetNode:   macro,
+			})
 		}
 	}
 	return ast.ANilType, nil

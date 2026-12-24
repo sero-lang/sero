@@ -12,7 +12,7 @@ type boundPatternVar struct {
 }
 
 func (c *Checker) checkDef(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
-	_, docTok, hasDoc, err := consumePendingDoc(env, "def", "")
+	doc, docTok, hasDoc, err := consumePendingDoc(env, "def", "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -21,24 +21,72 @@ func (c *Checker) checkDef(form *ast.List, first ast.Node, rest *ast.List, env *
 	}
 	loweredVal, valType, err := c.Check(rest.Value[1], env)
 	if err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			loweredVal = rest.Value[1]
+			valType = ast.AErrorType
+		} else {
+			return nil, nil, err
+		}
 	}
 	vars, err := checkIrrefutablePattern(rest.Value[0], valType, env, make(map[string]bool))
 	if err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			if sym, ok := rest.Value[0].(*ast.Symbol); ok && sym.Value != "_" {
+				vars = []boundPatternVar{{sym: sym, typ: ast.AErrorType}}
+			} else {
+				return form, ast.AErrorType, nil
+			}
+		} else {
+			return nil, nil, err
+		}
 	}
 	if hasDoc && len(vars) == 0 {
 		return nil, nil, typeErr(docTok, "doc comment cannot attach to wildcard def binding")
 	}
+	c.observePatternRefs(rest.Value[0], valType, env)
 	var defNode ast.Node
 	if len(vars) == 1 {
 		if enumDef, variant, isVar, rErr := resolveEnumVariantRef(rest.Value[1], env); rErr == nil && isVar {
 			defNode = enumDef.VariantValue(variant, rest.Value[1].GetToken())
 		}
 	}
+	defModKey := ""
+	if env.ScopeID() == 0 {
+		defModKey = c.CurrentModuleKey
+	}
+	isLit := isObviousLiteral(rest.Value[1])
 	for _, bv := range vars {
-		if err := env.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ, Def: defNode}); err != nil {
+		if err := env.Set(bv.sym.Value, Binding{
+			Kind:    BindValue,
+			Type:    bv.typ,
+			Def:     defNode,
+			DefTok:  bv.sym.GetToken(),
+			ScopeID: env.ScopeID(),
+			Doc:     doc,
+			ModKey:  defModKey,
+		}); err != nil {
+			if c.CollectErrors {
+				c.recordError(typeErr(bv.sym.GetToken(), "%v", err))
+				continue
+			}
 			return nil, nil, typeErr(bv.sym.GetToken(), "%v", err)
+		}
+		if c.Observer != nil {
+			c.observeDef(DefEvent{
+				Kind:         DefVar,
+				Name:         bv.sym.Value,
+				Token:        bv.sym.GetToken(),
+				FormToken:    first.GetToken(),
+				EndToken:     formLastToken(rest),
+				Type:         bv.typ,
+				Doc:          doc,
+				OwnerKey:     defModKey,
+				ScopeID:      env.ScopeID(),
+				DefNode:      defNode,
+				IsLiteralRHS: isLit && len(vars) == 1,
+			})
 		}
 	}
 	return rebuildListWithHead(form, first, []ast.Node{rest.Value[0], loweredVal}), valType, nil
@@ -61,6 +109,7 @@ func (c *Checker) checkLetWithExpected(form *ast.List, first ast.Node, rest *ast
 	}
 
 	letEnv := env.Extend()
+	letEnv.SetScopeID(c.nextScopeID())
 	loweredBindings := make([]ast.Node, len(bindVec.Value))
 	bindingsChanged := false
 	for i := 0; i < len(bindVec.Value); i += 2 {
@@ -68,7 +117,13 @@ func (c *Checker) checkLetWithExpected(form *ast.List, first ast.Node, rest *ast
 		expr := bindVec.Value[i+1]
 		loweredExpr, valType, err := c.Check(expr, letEnv)
 		if err != nil {
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				loweredExpr = expr
+				valType = ast.AErrorType
+			} else {
+				return nil, nil, err
+			}
 		}
 		loweredBindings[i] = pat
 		loweredBindings[i+1] = loweredExpr
@@ -77,11 +132,42 @@ func (c *Checker) checkLetWithExpected(form *ast.List, first ast.Node, rest *ast
 		}
 		vars, err := checkIrrefutablePattern(pat, valType, letEnv, make(map[string]bool))
 		if err != nil {
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				if sym, ok := pat.(*ast.Symbol); ok && sym.Value != "_" {
+					vars = []boundPatternVar{{sym: sym, typ: ast.AErrorType}}
+				} else {
+					continue
+				}
+			} else {
+				return nil, nil, err
+			}
 		}
+		c.observePatternRefs(pat, valType, letEnv)
+		isLit := isObviousLiteral(expr)
 		for _, bv := range vars {
-			if err := letEnv.Set(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ}); err != nil {
+			if err := letEnv.Set(bv.sym.Value, Binding{
+				Kind:    BindValue,
+				Type:    bv.typ,
+				DefTok:  bv.sym.GetToken(),
+				ScopeID: letEnv.ScopeID(),
+			}); err != nil {
+				if c.CollectErrors {
+					c.recordError(typeErr(bv.sym.GetToken(), "%v", err))
+					continue
+				}
 				return nil, nil, typeErr(bv.sym.GetToken(), "%v", err)
+			}
+			if c.Observer != nil {
+				c.observeDef(DefEvent{
+					Kind:         DefVar,
+					Name:         bv.sym.Value,
+					Token:        bv.sym.GetToken(),
+					FormToken:    bv.sym.GetToken(),
+					Type:         bv.typ,
+					ScopeID:      letEnv.ScopeID(),
+					IsLiteralRHS: isLit && len(vars) == 1,
+				})
 			}
 		}
 	}
@@ -104,13 +190,26 @@ func (c *Checker) checkLetWithExpected(form *ast.List, first ast.Node, rest *ast
 			le, t, err = c.Check(exp, letEnv)
 		}
 		if err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				letEnv.ClearPendingDoc()
+				loweredBody[i] = exp
+				last = ast.AErrorType
+				continue
+			}
 			return nil, nil, err
 		}
 		loweredBody[i] = le
 		last = t
 	}
+	c.observeScope(first.GetToken(), formLastToken(rest), letEnv.ScopeID(), letEnv)
 	if err := checkNoDanglingDoc(letEnv, "block"); err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			letEnv.ClearPendingDoc()
+		} else {
+			return nil, nil, err
+		}
 	}
 	tail := make([]ast.Node, 1+len(loweredBody))
 	tail[0] = outBindVec
@@ -289,7 +388,43 @@ func bindParamPatternsToTypeEnv(bodyEnv *TypeEnv, pats []ast.Node, fnType *ast.F
 			return err
 		}
 		for _, bv := range vars {
-			bodyEnv.SetReplace(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ})
+			bodyEnv.SetReplace(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ, DefTok: bv.sym.GetToken(), ScopeID: bodyEnv.ScopeID()})
+		}
+	}
+	return nil
+}
+
+func (c *Checker) bindParamPatternsObserved(bodyEnv *TypeEnv, pats []ast.Node, fnType *ast.FnType, env *TypeEnv, isAnonFn bool) error {
+	seen := make(map[string]bool, len(pats))
+	for i, pat := range pats {
+		var paramType ast.TypeAsserter
+		if vt, isVar := fnType.Args[i].(*ast.VariadicType); isVar {
+			paramType = &ast.ListType{Token: vt.Token, ElementType: vt.ElementType}
+		} else {
+			paramType = fnType.Args[i]
+		}
+		vars, err := checkIrrefutablePattern(pat, paramType, env, seen)
+		if err != nil {
+			return err
+		}
+		c.observePatternRefs(pat, paramType, env)
+		for _, bv := range vars {
+			bodyEnv.SetReplace(bv.sym.Value, Binding{
+				Kind:    BindValue,
+				Type:    bv.typ,
+				DefTok:  bv.sym.GetToken(),
+				ScopeID: bodyEnv.ScopeID(),
+			})
+			if c.Observer != nil {
+				c.observeDef(DefEvent{
+					Kind:        DefParam,
+					Name:        bv.sym.Value,
+					Token:       bv.sym.GetToken(),
+					Type:        bv.typ,
+					ScopeID:     bodyEnv.ScopeID(),
+					IsAnonParam: isAnonFn,
+				})
+			}
 		}
 	}
 	return nil

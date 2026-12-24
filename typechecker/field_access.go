@@ -23,8 +23,12 @@ func (c *Checker) checkFieldAccess(form *ast.List, callTok *tokens.Token, kw *as
 	if len(c.ambientFrames) > 0 {
 		recvType = c.resolveAmbientType(recvType)
 	}
+	if ast.IsErrorType(recvType) {
+		return form, ast.AErrorType, nil
+	}
 
 	var st *ast.StructType
+	var ownerName, ownerModKey string
 	switch rt := recvType.(type) {
 	case *ast.StructType:
 		st = rt
@@ -32,6 +36,8 @@ func (c *Checker) checkFieldAccess(form *ast.List, callTok *tokens.Token, kw *as
 		if rt.Def.IsStruct {
 			if body, ok := rt.InstantiatedBody().(*ast.StructType); ok {
 				st = body
+				ownerName = rt.Def.Name.Value
+				ownerModKey = rt.Def.ModuleKey
 			}
 		}
 	}
@@ -44,7 +50,37 @@ func (c *Checker) checkFieldAccess(form *ast.List, callTok *tokens.Token, kw *as
 
 	field, exists := st.Entries[kw.String()]
 	if !exists {
+		if c.Observer != nil {
+			c.observeRef(RefEvent{
+				Kind:         RefStructField,
+				Token:        kw.GetToken(),
+				Name:         kw.String(),
+				TargetModKey: ownerModKey,
+				TargetOwner:  ownerName,
+				TargetName:   kw.String(),
+				Type:         recvType,
+				IsWrite:      len(argNodes) == 2,
+			})
+		}
 		return nil, nil, typeErr(kw.GetToken(), "field %s does not exist on %s", kw.String(), ast.TypeName(recvType))
+	}
+	if c.Observer != nil {
+		var targetTok *tokens.Token
+		if field.Field != nil {
+			targetTok = field.Field.GetToken()
+		}
+		c.observeRef(RefEvent{
+			Kind:         RefStructField,
+			Token:        kw.GetToken(),
+			Name:         kw.String(),
+			Type:         field.Type,
+			TargetToken:  targetTok,
+			TargetModKey: ownerModKey,
+			TargetOwner:  ownerName,
+			TargetName:   kw.String(),
+			TargetDoc:    field.Doc,
+			IsWrite:      len(argNodes) == 2,
+		})
 	}
 
 	if len(argNodes) == 1 {

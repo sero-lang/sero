@@ -1,8 +1,8 @@
 {
   "name": "sero",
   "displayName": "Sero",
-  "description": "Language support for Sero (.sr) and XDN (.xdn)",
-  "version": "0.0.1",
+  "description": "Language support and LSP client for Sero (.sr) and XDN (.xdn)",
+  "version": "0.1.0",
   "publisher": "sero-lang",
   "license": "MIT",
   "repository": {
@@ -15,6 +15,16 @@
   "categories": [
     "Programming Languages"
   ],
+  "activationEvents": [
+    "onLanguage:sero",
+    "onLanguage:xdn"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "tsc -p ./ && node --test out/test/binary.test.js"
+  },
   "contributes": {
     "languages": [
       {
@@ -64,6 +74,62 @@
         "editor.insertSpaces": true,
         "editor.detectIndentation": false
       }
+    },
+    "commands": [
+      {
+        "command": "sero.restartServer",
+        "title": "Sero: Restart Language Server"
+      },
+      {
+        "command": "sero.downloadBinary",
+        "title": "Sero: Download Latest Language Server Binary"
+      }
+    ],
+    "configuration": {
+      "title": "Sero",
+      "properties": {
+        "sero.server.path": {
+          "type": "string",
+          "default": "",
+          "description": "Explicit path to the `sero` binary used to run `sero lsp`. Leave empty to auto-discover on PATH, workspace `./sero`, or globalStorage."
+        },
+        "sero.server.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra CLI arguments appended after `sero lsp --stdio` (e.g. [\"--log\", \"/tmp/sero-lsp.log\"])."
+        },
+        "sero.release.repo": {
+          "type": "string",
+          "default": "sero-lang/sero",
+          "description": "GitHub repository (`owner/repo`) used when downloading prebuilt `sero` releases."
+        },
+        "sero.release.includePrerelease": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include alpha prereleases when checking GitHub Releases for `sero` binaries."
+        },
+        "sero.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces communication between VS Code and the Sero language server."
+        }
+      }
     }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.7.0"
   }
 }

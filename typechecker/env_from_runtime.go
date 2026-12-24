@@ -178,6 +178,8 @@ func bindingFromNodeWithState(node ast.Node, st *typeEnvState) (Binding, bool) {
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	case *ast.PartialFn:
 		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
+	case *ast.StaticValue:
+		return Binding{Kind: BindValue, Type: n.Type, Def: n}, true
 	default:
 		if ta, ok := node.(ast.TypeAsserter); ok {
 			return Binding{Kind: BindType, Type: ta, Def: node}, true

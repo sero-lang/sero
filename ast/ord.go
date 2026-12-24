@@ -206,5 +206,6 @@ func NewBuiltinOrdProtocol(eqProto *Protocol, handlers *BuiltinOrdHandlers) *Pro
 	tvTimeoutErr := &TypeVar{Token: eTok, Name: "e"}
 	registerBlanket(TimeoutErrorOf(tvTimeoutErr), tvTimeoutErr, h.Option)
 
+	ApplyBuiltinProtocolDocs(proto)
 	return proto
 }

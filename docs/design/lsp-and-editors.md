@@ -1,6 +1,6 @@
 # Sero Language Server (`sero lsp`) & Editor Support Design
 
-**Status:** Proposed (Design review before implementation).
+**Status:** Implemented (Stages 1–6).
 
 This document specifies Sero's built-in Language Server Protocol (LSP) server (`sero lsp`), compiler instrumentation for rich static analysis, universal syntax highlighting (TextMate grammar + LSP Semantic Tokens), the first-class VS Code extension (including forks such as Cursor and VSCodium), and lightweight LSP setup configurations for Neovim, Zed, Helix, and Emacs — covering both `.sr` source files and `.xdn` data manifests (`pkg.xdn`, `pkg.lock.xdn`).
 
@@ -19,12 +19,13 @@ This document specifies Sero's built-in Language Server Protocol (LSP) server (`
 - **Full IDE feature set in v1:**
   - Live diagnostics (lex, parse, macro-expand, typecheck — with multi-error recovery — plus `pkg.xdn` / `pkg.lock.xdn` schema validation).
   - Semantic tokens.
-  - Hover (inferred types, `anno` signatures, and `;;` Markdown doc comments).
-  - Go-to-definition (locals, sibling files in a directory module, workspace imports, git deps, and embedded `core/*` stdlib via read-only disk cache).
-  - Auto-completion (in-scope bindings/types/macros, `.` receiver & associated methods, `mod/` members, `:keyword` struct fields, and `import` paths).
-  - Document symbols / outline.
+  - Hover (inferred types, `anno` signatures, `;;` Markdown docs, and concise Go-backed built-in docs from `ast/builtin_docs.go`).
+  - Go-to-definition (locals, sibling files in a directory module, workspace imports, git deps, and embedded `core/*` stdlib via read-only disk cache; hover-only no-op on Go-backed builtins).
+  - Auto-completion (in-scope bindings/types/macros, `.` strictly receiver & associated methods, `mod/` members, `:keyword` struct fields, and `import` paths).
+  - Document symbols / outline & same-file document highlight (`textDocument/documentHighlight`).
+  - Inferred-type inlay hints (`textDocument/inlayHint` on non-literal `def`/`let` bindings, anonymous `fn` params, and `match` pattern bindings).
   - Signature help.
-  - Find all references & workspace-wide rename symbol (including `anno`/`defn` pairs and struct `:keyword` fields).
+  - Find all references & workspace-wide rename symbol (including `anno`/`defn` pairs, coordinated `protocol` + all `impl` blocks + call sites, and struct `:keyword` fields).
 - **Safe on untrusted workspaces:**
   - Never run Phase 3 (runtime evaluation) on user files or workspace imports.
   - Run Phase 1 macro expansion inside a **pure capability sandbox** (declarations-only macro env, I/O/OS/network native builtins blocked at expand time, plus per-expansion timeout & panic recovery).
@@ -112,10 +113,9 @@ To avoid duplicating type inference, generic unification, dot-selector resolutio
 When analyzing user code in the LSP, we **never execute Phase 3 (`evalRuntime`) on user files or workspace-imported user modules**. Instead:
 1. **`core/*` standard library modules:** Loaded from disk (if inside the Sero repo / `SERO_CORE_DIR`) or `core.FS` via a dedicated isolated LSP module loader (never mutating the global `moduleRegistery`). All `core/*` modules are pure definitions with no top-level side effects.
 2. **User files & imported workspace modules:**
-   - **Declarations-only macro environment:** Walk top-level forms and register only `defmacro` definitions, helper `defn` definitions (registering a `defn` binds an `*ast.Fn` closure without executing its body), and type/enum/struct/protocol declarations needed by macro helpers — skip evaluating top-level `def` initializers and bare side-effecting expressions.
-   - **Capability-blocked native builtins:** In the LSP's macro-expansion runtime environment, replace every side-effecting native preloader (`core/fs`, `core/os`, `core/cmd`, `core/net`, `core/http`, `core/tls`, `core/io` stdio writers) with stub `BuiltIn`s whose `Type` signatures remain 100% intact for Phase 2 typechecking, but whose `EvalFn` returns an `EvalError("I/O builtin <name> is disabled during LSP macro expansion")` if actually *called* during Phase 1!
-     - Macros like `core/cmd/$` and `core/conc/scope` only *quote/embed* references to `command` / `with_scope` into the expanded AST — they never invoke them at expand time, so they work seamlessly.
-   - **Timeout & panic guard:** Wrap each macro invocation in `defer recover()` + a `context.Context` / step budget (e.g., 250ms per macro expansion, max depth `1000`) so an incomplete or infinite-loop macro while editing turns into a clean diagnostic on the macro call site instead of hanging or crashing `sero lsp`.
+   - **Declarations-only + pure literal constants macro environment:** Walk top-level forms and register `defmacro` definitions, helper `defn` definitions (registering a `defn` binds an `*ast.Fn` closure without executing its body), type/enum/struct/protocol declarations, and trivially pure literal/constant top-level `def`s (Int/Float/Str/Bool/Nil/Keyword, quoted forms, and literal Vec/Struct/List containers with no function calls) so macros referencing module constants work — skip evaluating non-literal `def` initializers and bare side-effecting expressions completely (Phase 2 exports non-literal `def` types via `*ast.StaticValue`).
+   - **Capability-blocked native builtins:** In the LSP's macro-expansion runtime environment (`evaluator/sandbox.go`), pure native preloaders (`core`, `core/json`, `core/parser`, `core/io.__io_concat_bytes`, `core/crypto` hashing) remain enabled so macros like `core/json/__derive_ToJson` work seamlessly, while every side-effecting native preloader (`core/fs`, `core/os`, `core/cmd`, `core/net`, `core/http`, `core/tls`, `core/time`, `core/conc`, `core/io` stdio writers) runs to register identical static signatures and then replaces its `*ast.BuiltIn`s with stubs returning `EvalError("I/O builtin <name> is disabled during LSP macro expansion")` if invoked during Phase 1!
+   - **Timeout & panic guard:** Wrap each macro invocation in `defer recover()` + `evaluator.NewTaskCtxWithTimeout` (250ms per macro expansion, max depth `1000`) so an incomplete or infinite-loop macro while editing turns into a clean diagnostic on the macro call site instead of hanging or crashing `sero lsp`.
 3. **Macro origin tracking:** Macros return AST nodes where user-supplied arguments retain their original `Token` (`FilePath`, `Line`, `Col`, `EndLine`, `EndCol`) while synthetic nodes produced inside quasiquote templates point inside the macro definition or have synthetic tokens. Core threading macros (`->` / `->>` in [`core/macros.sr`](../../core/macros.sr)) preserve original `step`, `.`, `fn`, and `:keyword` AST nodes/tokens rather than reconstructing them with synthetic symbols. Comparing `tok.FilePath == activeFile` cleanly distinguishes user-written references (hoverable, renameable) from macro-generated nodes (ignored by rename edits, still typechecked).
 
 #### C. Opt-In Error Recovery & `Observer` Hook (`typechecker/`)
@@ -132,7 +132,7 @@ type Checker struct {
 - **When `CollectErrors == true`:**
   - `checkDo` continues checking subsequent top-level and block forms after recording a `*TypeError` (and clears dangling `pendingDoc` on recovery so one bad form doesn't cascade spurious doc errors).
   - `defn` / `impl` / `let` bodies record their error and still bind the declared `anno` signature (or a placeholder error type `ErrorType` sentinel that unifies silently without cascading secondary type errors!).
-  - Incomplete dot selectors (`val.` or `Type.`), pipeline steps (recovering bare `.` / `:` inside `->` into partial `PREFIX_DOT` / `:keyword` nodes so Phase 1 expands them cleanly to `(. prev "")` / `(: prev)`), and module prefixes (`mod/`) record a partial receiver/module observation for the `Observer` so auto-completion knows the exact receiver type or module exports right while the user is typing!
+  - Incomplete edit-time syntax during completion (`val.`, `Type.`, `mod/`, `(:`, `{:`, bare `.` / `:` inside `->`) is handled via transient dummy-identifier splicing (`__sero_complete__` + delimiter balancing) in `lsp/features/completion.go` on a temporary copy — keeping `lexer` and `parser` untouched while giving full macro-expanded, type-driven completion!
 - **`CheckObserver` callbacks** record into the LSP's `FileIndex`:
   - `OnDef(sym *ast.Symbol, info DefInfo)` — records every binding (`def`, `defn`, `anno`, `let`, `fn` params, `match` pattern bindings, `struct`, `struct` `:field`, `enum`, `enum` variant, `type`, `alias`, `protocol`, protocol method, `impl` method, `defmacro`, `import` alias) with its canonical `SymbolID`, `Kind`, resolved `TypeAsserter`, `Doc`, and source span.
   - `OnRef(tok *tokens.Token, target SymbolID, resolvedType ast.TypeAsserter)` — records every resolved identifier, type name, enum variant, protocol, module alias, dot-selector member (`val.fn`, `Type.fn`, `Proto.fn`), and struct `:keyword` field access/update/destructuring pattern.
@@ -153,7 +153,7 @@ In Sero, every `.sr` file in a directory (excluding `*_test.sr`) belongs to the 
 - **Per-workspace isolated module cache & invalidation:**
   - The LSP maintains its own per-workspace dependency graph (`ModuleKey -> *AnalyzedModule`) rather than using the process-global `moduleRegistery`.
   - On `didChange` (debounced ~150ms): re-analyze the edited directory module and any **currently open** files/modules that transitively import it, publishing fresh diagnostics immediately.
-  - On `didSave` / `workspace/didChangeWatchedFiles` (`*.sr`, `pkg.xdn`, `pkg.lock.xdn`): invalidate affected cached modules (or reload the `pkgmgr` dependency graph if `pkg.xdn` / `pkg.lock.xdn` changed).
+  - On `didSave` / `workspace/didChangeWatchedFiles` (`*.sr`, `pkg.xdn`, `pkg.lock.xdn`): invalidate affected cached modules and ALSO re-analyze closed workspace dependent modules so workspace-wide breakage appears immediately in the Problems panel (and reload the `pkgmgr` dependency graph if `pkg.xdn` / `pkg.lock.xdn` changed).
 - **Workspace-wide index (for Find References & Rename):**
   - Lazily scans all `.sr` files under the workspace root (skipping `.git`, `node_modules`, hidden dirs) on first workspace-level query (or asynchronously after `initialized`), keeping a map of `SymbolID -> []Location`.
 
@@ -244,7 +244,7 @@ Powered directly by `lexer` + `CheckObserver` index so every LSP editor accurate
    - Struct `:keyword` field (`(:name u)`, `{:name ...}`) → `:name` field definition in `struct User`.
 4. **Auto-Completion (`textDocument/completion`):**
    - Trigger characters: `.`, `/`, `:`.
-   - **After `.` (`val.` / `Type.` / `Proto.`):** Receiver inherent methods (`impl Type`), built-in methods (`ast/*_methods.go`), in-scope protocol methods satisfied by the receiver type, or associated functions (`Type.fn`) when target is a type/protocol (plus optional postfix field completions rewriting `val.` → `(:field val)`). Includes signature detail + `;;` documentation.
+   - **After `.` (`val.` / `Type.` / `Proto.`):** Strictly receiver inherent methods (`impl Type`), built-in methods (`ast/*_methods.go`), in-scope protocol methods satisfied by the receiver type, or associated functions (`Type.fn`) when target is a type/protocol (preserving Sero's strict separation between `.` methods and `:` struct fields). Includes signature detail + `;;` / built-in documentation.
    - **After `/` (`mod/`):** All exported values, types, enums, variants, protocols, and macros of imported module `mod`.
    - **After `:` (inside `{...}`, `-> user`, `get_in`/`assoc_in`/`update`/`update_in`, or struct destructuring):** Known `:keyword` fields of the expected/receiver struct type with field types & field docs.
    - **Inside `import ...`:** Available `core/*` stdlib modules, local workspace directories, and `pkg.xdn` dependency aliases.
@@ -267,8 +267,11 @@ Powered directly by `lexer` + `CheckObserver` index so every LSP editor accurate
    - Validates the new name with [`lexer.IsValidSymbol`](../../lexer/lexer.go#L564) (or `IsValidKeywordName` for `:field`) and enforces Sero's Elm-style capitalization rule (Capitalized for types/protocols/enum variants; lowercase for values/functions/type vars).
    - Atomically renames all occurrences across workspace files, including:
      - Both `anno foo` and `defn foo` together.
-     - Both `import mod [foo]` and `mod/foo` call sites.
-     - Struct `:field` definitions, struct literals `{:field ...}`, field get/set `u :field`, and destructuring `{:field x}`.
+     - Both `import mod [foo]` and `mod/foo` call sites (editing only the member suffix after `/`).
+     - User-defined `protocol` methods together with ALL `impl Proto Type` definitions and call sites (canonical `proto:<ModKey>:<Proto>.<Method>` `SymbolID`; rejects read-only/built-in protocols).
+     - Struct `:field` definitions, struct literals `{:field ...}`, field get/set `(:field u)` / `(:field u val)`, destructuring `{:field x}`, and `get_in`/`assoc_in`/`update`/`update_in` key paths.
+9. **Document Highlight (`textDocument/documentHighlight`):** Highlights all same-file occurrences of the symbol under cursor (`HighlightWrite` for declarations/updates, `HighlightRead` for reads).
+10. **Inlay Hints (`textDocument/inlayHint`):** Displays inferred `: Type` hints on `def`/`let` bindings (skipping obvious literal RHS like `42`, `"hi"`, `true`), anonymous `fn` parameters, and `match` pattern bindings (skipping `defn` parameters already covered by `anno`).
 
 ---
 

@@ -148,6 +148,9 @@ func (c *Checker) unify(pattern, actual ast.TypeAsserter, subst map[string]ast.T
 	if pattern == nil || actual == nil {
 		return fmt.Errorf("expected %s, got %s", ast.TypeName(pattern), ast.TypeName(actual))
 	}
+	if ast.IsErrorType(pattern) || ast.IsErrorType(actual) {
+		return nil
+	}
 	if len(c.ambientFrames) > 0 {
 		pattern = c.resolveAmbientType(pattern)
 		actual = c.resolveAmbientType(actual)

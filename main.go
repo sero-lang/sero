@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/sero-lang/sero/lsp"
 	"github.com/sero-lang/sero/pkgmgr"
 	"github.com/sero-lang/sero/repl"
 	"github.com/sero-lang/sero/runner"
@@ -35,6 +36,8 @@ func dispatchCLI(args []string, stdout, stderr io.Writer) int {
 		return testrunner.RunCLI(args[1:], stdout, stderr)
 	case "pkg":
 		return pkgmgr.RunCLI(args[1:], stdout, stderr)
+	case "lsp":
+		return lsp.RunCLI(args[1:], os.Stdin, stdout, stderr)
 	case "version", "-v", "--version":
 		printVersion(stdout)
 		return 0
@@ -110,5 +113,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  sero run [file.sr] [args...] Execute a sero file or pkg.xdn main entrypoint")
 	fmt.Fprintln(w, "  sero test [flags] [paths...] Run self-hosted sero test files (*_test.sr)")
 	fmt.Fprintln(w, "  sero pkg <cmd> [args...]     Manage packages and dependencies (init/add/remove/sync/update/list)")
+	fmt.Fprintln(w, "  sero lsp [--stdio]           Start the Language Server Protocol (LSP) server")
 	fmt.Fprintln(w, "  sero version                 Print version and build information")
 }

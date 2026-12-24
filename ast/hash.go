@@ -170,5 +170,6 @@ func NewBuiltinHashProtocol(eqProto *Protocol, handlers *BuiltinHashHandlers) *P
 	tvTimeoutErr := &TypeVar{Token: eTok, Name: "e"}
 	registerBlanket(TimeoutErrorOf(tvTimeoutErr), tvTimeoutErr, h.Option)
 
+	ApplyBuiltinProtocolDocs(proto)
 	return proto
 }

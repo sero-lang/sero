@@ -178,6 +178,7 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	tvTimeoutErr := &TypeVar{Token: eTok, Name: "e"}
 	registerBlanket(TimeoutErrorOf(tvTimeoutErr), tvTimeoutErr, h.Option)
 
+	ApplyBuiltinProtocolDocs(proto)
 	return proto
 }
 

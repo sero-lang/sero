@@ -121,6 +121,7 @@ func (c *Checker) checkExprWithExpected(node ast.Node, expected ast.TypeAsserter
 		if loweredEntries != nil {
 			outNode = &ast.Struct{Token: n.Token, Entries: loweredEntries, Type: n.Type}
 		}
+		c.observeStructLiteralFields(n, expected)
 		return outNode, &ast.StructType{Token: n.GetToken(), Entries: entries}, nil
 
 	case *ast.Vector:
@@ -259,6 +260,13 @@ func (c *Checker) checkDoWithExpected(form *ast.List, first ast.Node, rest *ast.
 			le, t, err = c.Check(exp, env)
 		}
 		if err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				env.ClearPendingDoc()
+				loweredExprs[i] = exp
+				last = ast.AErrorType
+				continue
+			}
 			return nil, nil, err
 		}
 		loweredExprs[i] = le
@@ -273,21 +281,48 @@ func (c *Checker) checkIfWithExpected(form *ast.List, first ast.Node, rest *ast.
 	}
 	loweredCond, condType, err := c.Check(rest.Value[0], env)
 	if err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			loweredCond = rest.Value[0]
+			condType = ast.AErrorType
+		} else {
+			return nil, nil, err
+		}
 	}
 	if !isAssignableInEnv(condType, ast.ABoolType, env) {
-		return nil, nil, typeErr(nodeToken(rest.Value[0], first.GetToken()), "if condition must be Bool, got %s", ast.TypeName(condType))
+		err := typeErr(nodeToken(rest.Value[0], first.GetToken()), "if condition must be Bool, got %s", ast.TypeName(condType))
+		if c.CollectErrors {
+			c.recordError(err)
+		} else {
+			return nil, nil, err
+		}
 	}
 	if len(rest.Value) == 2 || rest.Value[2] == nil {
 		loweredTrue, trueType, err := c.checkExprWithExpected(rest.Value[1], ast.ANilType, env)
 		if err != nil {
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				loweredTrue = rest.Value[1]
+				trueType = ast.AErrorType
+			} else {
+				return nil, nil, err
+			}
 		}
 		if err := checkNoDanglingDoc(env, "if branch"); err != nil {
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				env.ClearPendingDoc()
+			} else {
+				return nil, nil, err
+			}
 		}
 		if !isAssignableInEnv(trueType, ast.ANilType, env) {
-			return nil, nil, typeErr(nodeToken(rest.Value[1], first.GetToken()), "1-armed if body must have type Nil, got %s (provide an else branch)", ast.TypeName(trueType))
+			err := typeErr(nodeToken(rest.Value[1], first.GetToken()), "1-armed if body must have type Nil, got %s (provide an else branch)", ast.TypeName(trueType))
+			if c.CollectErrors {
+				c.recordError(err)
+			} else {
+				return nil, nil, err
+			}
 		}
 		tail := []ast.Node{loweredCond, loweredTrue}
 		if len(rest.Value) == 3 {
@@ -297,17 +332,39 @@ func (c *Checker) checkIfWithExpected(form *ast.List, first ast.Node, rest *ast.
 	}
 	loweredTrue, trueType, err := c.checkExprWithExpected(rest.Value[1], expected, env)
 	if err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			loweredTrue = rest.Value[1]
+			trueType = ast.AErrorType
+		} else {
+			return nil, nil, err
+		}
 	}
 	if err := checkNoDanglingDoc(env, "if branch"); err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			env.ClearPendingDoc()
+		} else {
+			return nil, nil, err
+		}
 	}
 	loweredFalse, falseType, err := c.checkExprWithExpected(rest.Value[2], expected, env)
 	if err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			loweredFalse = rest.Value[2]
+			falseType = ast.AErrorType
+		} else {
+			return nil, nil, err
+		}
 	}
 	if err := checkNoDanglingDoc(env, "if branch"); err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			env.ClearPendingDoc()
+		} else {
+			return nil, nil, err
+		}
 	}
 	return rebuildListWithHead(form, first, []ast.Node{loweredCond, loweredTrue, loweredFalse}), ast.CombineTypes(trueType, falseType), nil
 }
@@ -356,6 +413,7 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 
 	fnArgTypes := make([]ast.TypeAsserter, len(paramPats))
 	bodyEnv := env.Extend()
+	bodyEnv.SetScopeID(c.nextScopeID())
 	seen := make(map[string]bool, len(paramPats))
 
 	for i, pat := range paramPats {
@@ -393,8 +451,24 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 		if err != nil {
 			return nil, nil, err
 		}
+		c.observePatternRefs(pat, patTargetType, env)
 		for _, bv := range vars {
-			bodyEnv.SetReplace(bv.sym.Value, Binding{Kind: BindValue, Type: bv.typ})
+			bodyEnv.SetReplace(bv.sym.Value, Binding{
+				Kind:    BindValue,
+				Type:    bv.typ,
+				DefTok:  bv.sym.GetToken(),
+				ScopeID: bodyEnv.ScopeID(),
+			})
+			if c.Observer != nil {
+				c.observeDef(DefEvent{
+					Kind:        DefParam,
+					Name:        bv.sym.Value,
+					Token:       bv.sym.GetToken(),
+					Type:        bv.typ,
+					ScopeID:     bodyEnv.ScopeID(),
+					IsAnonParam: true,
+				})
+			}
 		}
 	}
 
@@ -406,6 +480,7 @@ func (c *Checker) checkFn(form *ast.List, first ast.Node, rest *ast.List, expect
 	bodyExprs := ast.Cdr(rest)
 	body := ast.Cons(&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}}, bodyExprs)
 	loweredBody, bodyType, err := c.checkExprWithExpected(body, expectedRet, bodyEnv)
+	c.observeScope(first.GetToken(), formLastToken(rest), bodyEnv.ScopeID(), bodyEnv)
 	if err != nil {
 		return nil, nil, err
 	}

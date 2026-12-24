@@ -237,7 +237,12 @@ func (c *Checker) checkProtocol(form *ast.List, first ast.Node, rest *ast.List, 
 		}
 		for _, pd := range pendingDefaults {
 			bodyEnv := paramEnv.Extend()
-			if err := bindParamPatternsToTypeEnv(bodyEnv, pd.paramPats, pd.bodySig, paramEnv); err != nil {
+			bodyEnv.SetScopeID(c.nextScopeID())
+			if err := c.bindParamPatternsObserved(bodyEnv, pd.paramPats, pd.bodySig, paramEnv, false); err != nil {
+				if c.CollectErrors {
+					c.recordError(err)
+					continue
+				}
 				return nil, nil, err
 			}
 			bodyEnv.AddConstraints(selfConstraint)
@@ -248,15 +253,30 @@ func (c *Checker) checkProtocol(form *ast.List, first ast.Node, rest *ast.List, 
 				bodyEnv.AddConstraints(pd.bodySig.Constraints...)
 			}
 			loweredBody, bodyType, err := c.checkExprWithExpected(pd.body, pd.bodySig.ReturnType, bodyEnv)
+			c.observeScope(nodeToken(pd.clauseList, first.GetToken()), formLastToken(pd.clauseList), bodyEnv.ScopeID(), bodyEnv)
 			if err != nil {
+				if c.CollectErrors {
+					c.recordError(err)
+					continue
+				}
 				return nil, nil, err
 			}
 			if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
-				return nil, nil, err
+				if c.CollectErrors {
+					c.recordError(err)
+					bodyEnv.ClearPendingDoc()
+				} else {
+					return nil, nil, err
+				}
 			}
 			if !isAssignableInEnv(bodyType, pd.bodySig.ReturnType, bodyEnv) {
-				return nil, nil, typeErr(pd.retTok, "protocol %s.%s: return type mismatch: expected %s, got %s",
+				err := typeErr(pd.retTok, "protocol %s.%s: return type mismatch: expected %s, got %s",
 					nameSym.Value, pd.spec.Name, ast.TypeName(pd.bodySig.ReturnType), ast.TypeName(bodyType))
+				if c.CollectErrors {
+					c.recordError(err)
+					continue
+				}
+				return nil, nil, err
 			}
 			if lBody, ok := loweredBody.(*ast.List); ok {
 				pd.fnNode.Body = lBody
@@ -272,10 +292,78 @@ func (c *Checker) checkProtocol(form *ast.List, first ast.Node, rest *ast.List, 
 
 	// Commit protocol into env; protocol functions are invoked via `receiver.fn` / `Protocol.fn` / `Type.fn`
 	// and do not pollute the flat function scope.
-	if err := env.Set(nameSym.Value, Binding{Kind: BindProtocol, Type: proto, Def: proto}); err != nil {
+	if err := env.Set(nameSym.Value, Binding{
+		Kind:    BindProtocol,
+		Type:    proto,
+		Def:     proto,
+		DefTok:  nameSym.GetToken(),
+		ScopeID: env.ScopeID(),
+		Doc:     protoDoc,
+		ModKey:  c.CurrentModuleKey,
+	}); err != nil {
 		return nil, nil, typeErr(nameSym.GetToken(), "%v", err)
 	}
 	env.RegisterProtocol(proto)
+	if c.Observer != nil {
+		c.observeDef(DefEvent{
+			Kind:      DefProtocol,
+			Name:      nameSym.Value,
+			Token:     nameSym.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      proto,
+			Doc:       protoDoc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+			DefNode:   proto,
+		})
+		for _, tp := range typeParams {
+			c.observeDef(DefEvent{
+				Kind:      DefTypeParam,
+				Name:      tp.Value,
+				Token:     tp.GetToken(),
+				OwnerKey:  c.CurrentModuleKey,
+				OwnerName: nameSym.Value,
+				ScopeID:   env.ScopeID(),
+			})
+		}
+		for _, spec := range proto.MethodList {
+			c.observeDef(DefEvent{
+				Kind:         DefProtocolMethod,
+				Name:         spec.Name,
+				Token:        spec.NameToken,
+				FormToken:    spec.NameToken,
+				Type:         spec.TemplateSig,
+				Doc:          spec.Doc,
+				OwnerKey:     c.CurrentModuleKey,
+				OwnerName:    nameSym.Value,
+				ScopeID:      env.ScopeID(),
+				DefNode:      proto,
+				IsAssociated: spec.IsAssociated(),
+			})
+			c.observeTypeExpr(spec.RawArgs, placeholderEnv)
+			c.observeTypeExpr(spec.RawReturn, placeholderEnv)
+			if spec.RawWhere != nil {
+				c.observeTypeExpr(spec.RawWhere, placeholderEnv)
+			}
+		}
+		for _, pd := range pendingDefaults {
+			c.observeDef(DefEvent{
+				Kind:         DefImplMethod,
+				Name:         pd.methodSym.Value,
+				Token:        pd.methodSym.GetToken(),
+				FormToken:    nodeToken(pd.clauseList, first.GetToken()),
+				EndToken:     formLastToken(pd.clauseList),
+				Type:         pd.bodySig,
+				Doc:          pd.spec.Doc,
+				OwnerKey:     c.CurrentModuleKey,
+				OwnerName:    nameSym.Value,
+				ScopeID:      env.ScopeID(),
+				DefNode:      proto,
+				IsAssociated: pd.spec.IsAssociated(),
+			})
+		}
+	}
 
 	return rebuildListWithHead(form, first, loweredRest), proto, nil
 }
@@ -341,6 +429,7 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 
 	return &ast.ProtocolMethodSpec{
 		Name:            methodSym.Value,
+		NameToken:       methodSym.GetToken(),
 		RawArgs:         rawArgs,
 		RawReturn:       rawReturn,
 		RawWhere:        rawWhere,

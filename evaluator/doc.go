@@ -38,6 +38,7 @@
 //	quasiquote.go    evalSyntaxQuote (quasiquote lowering for lists, vectors, and structs)
 //	match.go         matchPattern, evalMatch
 //	macro_expand.go  Phase 1: MacroExpand, defmacro registration, macro application
+//	sandbox.go       Pure capability sandbox for LSP Phase 1 macro expansion & pure declaration loading
 //	dispatch.go      applyFn (TCO trampoline) / applyBuiltIn / applyProtocolFn / applyCallable
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime

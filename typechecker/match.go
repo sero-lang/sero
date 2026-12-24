@@ -31,14 +31,20 @@ func (c *Checker) checkMatchWithExpected(form *ast.List, first ast.Node, rest *a
 
 	loweredTarget, targetType, err := c.Check(ast.Car(rest), env)
 	if err != nil {
-		return nil, nil, err
+		if c.CollectErrors {
+			c.recordError(err)
+			loweredTarget = ast.Car(rest)
+			targetType = ast.AErrorType
+		} else {
+			return nil, nil, err
+		}
 	}
 
 	clauses := ast.Cdr(rest)
 	loweredClauses := make([]ast.Node, len(clauses.Value))
 	var branchTypes []ast.TypeAsserter
 	remaining := targetType
-	coveredAll := false
+	coveredAll := ast.IsErrorType(targetType)
 	coveredTrue := false
 	coveredFalse := false
 	coveredEnumVariants := make(map[*ast.EnumDef]map[string]bool)
@@ -47,19 +53,55 @@ func (c *Checker) checkMatchWithExpected(form *ast.List, first ast.Node, rest *a
 	for ci, clause := range clauses.Value {
 		clauseList, ok := clause.(*ast.List)
 		if !ok || len(clauseList.Value) < 2 {
-			return nil, nil, typeErr(nodeToken(clause, first.GetToken()), "match clause must have a pattern and a body")
+			err := typeErr(nodeToken(clause, first.GetToken()), "match clause must have a pattern and a body")
+			if c.CollectErrors {
+				c.recordError(err)
+				loweredClauses[ci] = clause
+				continue
+			}
+			return nil, nil, err
 		}
 		pattern := ast.Car(clauseList)
 		body := ast.Cdr(clauseList)
 
-		info, err := checkPatternRec(pattern, remaining, env, make(map[string]bool))
-		if err != nil {
-			return nil, nil, err
+		var info patternMatchInfo
+		if ast.IsErrorType(remaining) {
+			info = patternMatchInfo{bindings: map[string]ast.TypeAsserter{}, exhaustive: true}
+		} else {
+			info, err = checkPatternRec(pattern, remaining, env, make(map[string]bool))
+			if err != nil {
+				if c.CollectErrors {
+					c.recordError(err)
+					loweredClauses[ci] = clause
+					continue
+				}
+				return nil, nil, err
+			}
 		}
 
 		clauseEnv := env.Extend()
+		clauseEnv.SetScopeID(c.nextScopeID())
+		patSyms := make(map[string]*tokens.Token)
+		if c.Observer != nil {
+			c.observeMatchPattern(pattern, remaining, info.bindings, patSyms, env)
+		}
 		for name, t := range info.bindings {
-			clauseEnv.SetReplace(name, Binding{Kind: BindValue, Type: t})
+			defTok := patSyms[name]
+			clauseEnv.SetReplace(name, Binding{
+				Kind:    BindValue,
+				Type:    t,
+				DefTok:  defTok,
+				ScopeID: clauseEnv.ScopeID(),
+			})
+			if c.Observer != nil && defTok != nil {
+				c.observeDef(DefEvent{
+					Kind:    DefMatchBind,
+					Name:    name,
+					Token:   defTok,
+					Type:    t,
+					ScopeID: clauseEnv.ScopeID(),
+				})
+			}
 		}
 
 		bodyWithDo := ast.Cons(
@@ -71,11 +113,24 @@ func (c *Checker) checkMatchWithExpected(form *ast.List, first ast.Node, rest *a
 			body,
 		)
 		loweredBody, bt, err := c.checkExprWithExpected(bodyWithDo, expected, clauseEnv)
+		c.observeScope(nodeToken(clauseList, first.GetToken()), formLastToken(clauseList), clauseEnv.ScopeID(), clauseEnv)
 		if err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				clauseEnv.ClearPendingDoc()
+				loweredClauses[ci] = clauseList
+				branchTypes = append(branchTypes, ast.AErrorType)
+				continue
+			}
 			return nil, nil, err
 		}
 		if err := checkNoDanglingDoc(clauseEnv, "block"); err != nil {
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				clauseEnv.ClearPendingDoc()
+			} else {
+				return nil, nil, err
+			}
 		}
 		loweredClauses[ci] = rebuildListWithHead(clauseList, pattern, unwrapDoBody(loweredBody, body))
 		branchTypes = append(branchTypes, bt)

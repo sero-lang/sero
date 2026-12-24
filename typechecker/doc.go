@@ -29,6 +29,7 @@
 // File map:
 //
 //	checker.go           Checker, New, Check dispatch, atoms, simple forms (do/if/import/defn/defmacro/anno/quote)
+//	observer.go          CheckObserver interface, CollectErrors helpers, TypeEnv snapshots, and static module export for LSP
 //	lower.go             copy-on-write AST rebuild helpers and *ast.ResolvedRef constructors
 //	doc_form.go          `doc` special form checking, pending-doc attachment/dangling rules, struct field doc guards
 //	destructure.go       def, let, irrefutable deep destructuring, struct match field resolution

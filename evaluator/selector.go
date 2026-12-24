@@ -181,6 +181,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			}
 			staged = append(staged, &ast.TypeFn{
 				Token:        clauseList.GetToken(),
+				NameToken:    nameSym.GetToken(),
 				Name:         nameSym.Value,
 				Doc:          fnDoc,
 				TypeParams:   append([]string(nil), typeParams...),

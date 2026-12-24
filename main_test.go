@@ -69,6 +69,14 @@ func TestDispatchCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("lsp help flag exits 0 and documents stdio transport", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		code := dispatchCLI([]string{"lsp", "--help"}, &stdout, &stderr)
+		assert.Equal(t, 0, code)
+		assert.Contains(t, stderr.String(), "sero lsp")
+		assert.Contains(t, stderr.String(), "--stdio")
+	})
+
 	t.Run("end-to-end sero pkg workflow with local bare git repo runs strictly offline", func(t *testing.T) {
 		if _, err := exec.LookPath("git"); err != nil {
 			t.Skip("git binary not available")

@@ -11,6 +11,7 @@ import (
 // built-in type function on a core type (such as `Vec`, `Str`, `Int`, `Map`).
 type TypeFn struct {
 	Token        *tokens.Token
+	NameToken    *tokens.Token
 	Name         string
 	Doc          string
 	TypeParams   []string // nominal type parameters from the enclosing `impl (Box t)` head

@@ -19,6 +19,9 @@ func typeNameRec(t TypeAsserter, seen map[*Union]bool) string {
 	if t == ExpType {
 		return "Expr"
 	}
+	if IsErrorType(t) {
+		return "<error>"
+	}
 	switch v := t.(type) {
 	case *Union:
 		if seen[v] {
@@ -184,6 +187,9 @@ func typeKeyRec(t TypeAsserter, seen map[TypeAsserter]bool) string {
 	}
 	if t == ExpType {
 		return "Expr"
+	}
+	if IsErrorType(t) {
+		return "<error>"
 	}
 	switch v := t.(type) {
 	case *IntType:

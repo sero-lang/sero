@@ -51,6 +51,18 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 	if err != nil {
 		return nil, nil, err
 	}
+	if c.Observer != nil {
+		if protoSym, ok := rest.Value[0].(*ast.Symbol); ok {
+			if b, mod, mem, _, isMod, rErr := resolveModuleMemberDetail(protoSym, env); isMod && rErr == nil {
+				c.observeSymbolRef(protoSym, b, mod, mem, env)
+			} else if b, ok := env.Get(protoSym.Value); ok {
+				c.observeSymbolRef(protoSym, b, nil, "", env)
+			}
+		}
+		for i := 1; i < len(rest.Value)-len(hdr.MethodClauses); i++ {
+			c.observeTypeExpr(rest.Value[i], env)
+		}
+	}
 
 	// Enforce Rust-style package orphan rule when the protocol does not already
 	// implement this exact type tuple (so duplicate built-in impls like `impl Eq Int`
@@ -299,6 +311,22 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		if pm.isDefault {
 			continue
 		}
+		if c.Observer != nil {
+			c.observeDef(DefEvent{
+				Kind:         DefImplMethod,
+				Name:         pm.methodSym.Value,
+				Token:        pm.methodSym.GetToken(),
+				FormToken:    pm.tok,
+				EndToken:     formLastToken(pm.clauseList),
+				Type:         pm.bodySig,
+				Doc:          pm.spec.Doc,
+				OwnerKey:     proto.ModuleKey,
+				OwnerName:    proto.Name.Value,
+				ScopeID:      env.ScopeID(),
+				DefNode:      proto,
+				IsAssociated: pm.spec.IsAssociated(),
+			})
+		}
 		parentEnv := env
 		if len(hdr.ImplTypeParams) > 0 || len(pm.bodySig.TypeParams) > 0 {
 			typeParamEnv := env.Extend()
@@ -313,7 +341,12 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 			parentEnv = typeParamEnv
 		}
 		bodyEnv := parentEnv.Extend()
-		if err := bindParamPatternsToTypeEnv(bodyEnv, pm.paramPats, pm.bodySig, parentEnv); err != nil {
+		bodyEnv.SetScopeID(c.nextScopeID())
+		if err := c.bindParamPatternsObserved(bodyEnv, pm.paramPats, pm.bodySig, parentEnv, false); err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				continue
+			}
 			rollbackAll()
 			return nil, nil, err
 		}
@@ -329,18 +362,33 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		)
 		dictCount := bindDictConstraintsInEnv(bodyEnv, allDictConstraints)
 		loweredBody, bodyType, err := c.checkExprWithExpected(pm.body, pm.bodySig.ReturnType, bodyEnv)
+		c.observeScope(pm.tok, formLastToken(pm.clauseList), bodyEnv.ScopeID(), bodyEnv)
 		if err != nil {
+			if c.CollectErrors {
+				c.recordError(err)
+				continue
+			}
 			rollbackAll()
 			return nil, nil, err
 		}
 		if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
-			rollbackAll()
-			return nil, nil, err
+			if c.CollectErrors {
+				c.recordError(err)
+				bodyEnv.ClearPendingDoc()
+			} else {
+				rollbackAll()
+				return nil, nil, err
+			}
 		}
 		if !isAssignableInEnv(bodyType, pm.bodySig.ReturnType, bodyEnv) {
-			rollbackAll()
-			return nil, nil, typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
+			err := typeErr(pm.retTok, "impl %s.%s: return type mismatch: expected %s, got %s",
 				proto.Name.Value, pm.spec.Name, ast.TypeName(pm.bodySig.ReturnType), ast.TypeName(bodyType))
+			if c.CollectErrors {
+				c.recordError(err)
+				continue
+			}
+			rollbackAll()
+			return nil, nil, err
 		}
 		loweredExprs := unwrapDoBody(loweredBody, pm.bodyExprs)
 		fnTail := make([]ast.Node, 2+len(loweredExprs))

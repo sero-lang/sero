@@ -212,6 +212,74 @@ func (c *Checker) checkEnum(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 	if err := bindEnumToEnv(def, env); err != nil {
 		return nil, typeErr(def.Name.GetToken(), "%v", err)
 	}
+	if c.Observer != nil {
+		var retType ast.TypeAsserter = def.ZeroType
+		if retType == nil {
+			retType = def.WildcardType()
+		}
+		c.observeDef(DefEvent{
+			Kind:      DefEnum,
+			Name:      def.Name.Value,
+			Token:     def.Name.GetToken(),
+			FormToken: first.GetToken(),
+			EndToken:  formLastToken(rest),
+			Type:      retType,
+			Doc:       doc,
+			OwnerKey:  c.CurrentModuleKey,
+			ScopeID:   env.ScopeID(),
+			DefNode:   def,
+		})
+		bodyEnv := env.Extend()
+		variantStart := 1
+		if len(rest.Value) >= 2 {
+			if vec, ok := rest.Value[1].(*ast.Vector); ok {
+				variantStart = 2
+				for _, tpNode := range vec.Value {
+					if tpSym, ok := tpNode.(*ast.Symbol); ok {
+						tv := &ast.TypeVar{Token: tpSym.GetToken(), Name: tpSym.Value}
+						bodyEnv.SetReplace(tpSym.Value, Binding{Kind: BindType, Type: tv, Def: tv, DefTok: tpSym.GetToken()})
+						c.observeDef(DefEvent{
+							Kind:      DefTypeParam,
+							Name:      tpSym.Value,
+							Token:     tpSym.GetToken(),
+							OwnerKey:  c.CurrentModuleKey,
+							OwnerName: def.Name.Value,
+							ScopeID:   env.ScopeID(),
+						})
+					}
+				}
+			}
+		}
+		for _, v := range def.Variants {
+			var vType ast.TypeAsserter
+			if len(v.Payloads) == 0 {
+				vType = def.WildcardType()
+			} else {
+				vType = def.VariantConstructorFnType(v)
+			}
+			c.observeDef(DefEvent{
+				Kind:      DefEnumVariant,
+				Name:      v.Name,
+				Token:     v.Token,
+				FormToken: v.Token,
+				Type:      vType,
+				Doc:       v.Doc,
+				OwnerKey:  c.CurrentModuleKey,
+				OwnerName: def.Name.Value,
+				ScopeID:   env.ScopeID(),
+				DefNode:   def.VariantValue(v, v.Token),
+			})
+		}
+		for i := variantStart; i < len(rest.Value); i++ {
+			if l, ok := rest.Value[i].(*ast.List); ok && len(l.Value) > 1 {
+				if _, isDoc := IsDocForm(l); !isDoc {
+					for _, pNode := range l.Value[1:] {
+						c.observeTypeExpr(pNode, bodyEnv)
+					}
+				}
+			}
+		}
+	}
 	if def.ZeroType != nil {
 		return def.ZeroType, nil
 	}
