@@ -713,10 +713,6 @@ func (w *Workspace) ensureWorkspaceIndexedLocked(ctx context.Context) {
 			if !strings.HasSuffix(d.Name(), ".sr") {
 				return nil
 			}
-			// Skip ast/syntax.sr scratch example (AGENTS.md: never loaded).
-			if filepath.Base(filepath.Dir(p)) == "ast" && d.Name() == "syntax.sr" {
-				return nil
-			}
 			clean := cleanPath(p)
 			if mk, ok := w.fileToModKey[clean]; ok {
 				if _, loaded := w.modules[mk]; loaded {

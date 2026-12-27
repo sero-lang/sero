@@ -73,5 +73,4 @@
 //	                value / syntax nodes
 //	do.go if.go let.go import.go
 //	                unused legacy form nodes (forms are plain Lists dispatched by head symbol)
-//	syntax.sr       scratch example, never loaded
 package ast

@@ -40,25 +40,29 @@ def shapes [Point (Circle 5) (Rect 3 4)]
 
 ## Quickstart
 
+> **Supported platforms:** Linux and macOS (`amd64`/`arm64`). Windows is not yet supported.
+
+Download a prebuilt standalone binary from [GitHub Releases](https://github.com/sero-lang/sero/releases), or install from source with Go 1.24+:
+
 ```bash
 # Install `sero` onto PATH (single standalone binary with embedded stdlib)
-go install .
+go install github.com/sero-lang/sero@latest
 
-# Or run from a checkout
-go run main.go                   # interactive multi-line REPL
-go run main.go script.sr arg1    # run a script directly
-go run main.go run               # run pkg.xdn's `main` entrypoint
-go run main.go test              # run *_test.sr suites
-go run main.go pkg sync          # sync dependencies in pkg.xdn / pkg.lock.xdn
-go run main.go lsp               # start the built-in LSP server (VS Code, Neovim, Helix, Zed, Emacs)
+# Run installed `sero`
+sero                             # interactive multi-line REPL
+sero script.sr arg1              # run a script directly
+sero run                         # run pkg.xdn's `main` entrypoint
+sero test                        # run *_test.sr suites
+sero pkg sync                    # sync dependencies in pkg.xdn / pkg.lock.xdn
+sero lsp                         # start the built-in LSP server (VS Code, Neovim, Helix, Zed, Emacs)
 ```
 
-See [Getting Started](docs/getting-started.md) for standalone builds, cross-compiling, shebang scripts, REPL tips, and package setup.
+Or run directly from a local checkout with `go run .` (e.g. `go run . test`). See [Getting Started](docs/getting-started.md) for prebuilt archives, macOS quarantine clearing, cross-compiling, shebang scripts, REPL tips, editor setup, and package setup.
 
 ## Documentation
 
 - **Quick Reference (Humans & LLMs):** [Sero Cheat Sheet](docs/cheatsheet.md) · [llms.txt](llms.txt)
-- **Onboarding:** [Getting Started](docs/getting-started.md)
+- **Onboarding & Editors:** [Getting Started](docs/getting-started.md) · [Editor Support & LSP](docs/getting-started.md#editor-support--lsp-sero-lsp)
 
 ### Language Reference
 
@@ -89,3 +93,7 @@ See [Getting Started](docs/getting-started.md) for standalone builds, cross-comp
 
 - Architectural rationale and roadmap: [docs/design/decisions.md](docs/design/decisions.md)
 - Planned (not yet implemented): `sero doc` / `.sr` doc-tests, fixed-size `(Array T N)`, and a Go transpilation backend.
+
+## License
+
+Sero is licensed under the [MIT License](LICENSE).

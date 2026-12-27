@@ -4,11 +4,13 @@
 
 Sero compiles into a single self-contained Go binary with all `core/*` standard library modules embedded inside it.
 
+> **Supported platforms:** Linux and macOS (`amd64`/`arm64`). Windows is not yet supported.
+
 ## Install
 
 ### Prebuilt binaries (Linux & macOS)
 
-Download the archive for your OS and architecture (`linux`/`darwin`, `amd64`/`arm64`) from the GitHub Releases page, extract `sero`, and place it on your `PATH`:
+Download the archive for your OS and architecture (`linux`/`darwin`, `amd64`/`arm64`) from the [GitHub Releases](https://github.com/sero-lang/sero/releases) page, extract `sero`, and place it on your `PATH`:
 
 ```bash
 tar -xzf sero_<version>_<os>_<arch>.tar.gz
@@ -22,10 +24,13 @@ On macOS, prebuilt alpha binaries are ad-hoc signed (not Apple-notarized). If do
 xattr -d com.apple.quarantine ~/.local/bin/sero
 ```
 
-### Build from source
+### Build from source (Go 1.24+)
 
 ```bash
-# Install onto PATH ($(go env GOPATH)/bin)
+# Install directly onto PATH ($(go env GOPATH)/bin)
+go install github.com/sero-lang/sero@latest
+
+# Or, from a local checkout:
 go install .
 
 # Or build a static, stripped standalone binary

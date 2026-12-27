@@ -10,13 +10,13 @@ An interpreter (Go) for **Sero**, a statically typed Lisp where **indentation re
 ## Commands
 | Task | Command |
 |---|---|
-| REPL | `go run main.go` / `lake run` |
-| Build | `go build -o sero main.go` / `lake build` |
-| Tests | `go test ./...` / `lake test` |
-| Self-hosted tests | `go run main.go test` / `lake test_sero` |
+| REPL | `go run main.go` / `make run` |
+| Build | `go build -o sero main.go` / `make build` |
+| Tests | `go test ./...` / `make test` |
+| Self-hosted tests | `go run main.go test` / `make test-sero` |
 | Single test | `go test ./evaluator -run 'TestEval/quote'` |
-| Format | `go fmt ./...` / `lake fmt` |
-| Full check | `lake check` (`gofmt` + `go vet` + `go test` + `sero test`) |
+| Format | `go fmt ./...` / `make fmt` |
+| Full check | `make check` (`gofmt` + `go vet` + `go test` + `sero test`) |
 | Package overview | `go doc ./typechecker` (any package) |
 
 **Test baseline:** all packages (`ast`, `lexer`, `parser`, `pkgmgr`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.sr` suites pass `go run main.go test`.
@@ -43,8 +43,6 @@ source → lexer → parser → (do ...) AST
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
 | `core/*.sr` | Lisp stdlib: `macros.sr` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`), `types.sr` (re-export doc for prelude `Option`/`Result`), `empty.sr` / `vec.sr` / `list.sr` / `str.sr` / `struct.sr` (`Empty`, `empty?`, `get_in`, `assoc_in`, `update`, `update_in`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`). `evaluator.LoadCorePrelude` auto-imports `CorePreludeNames` into the REPL, `sero run`, `sero test`, and non-`core` modules. |
-
-`ast/syntax.sr` is a scratch example and is never loaded.
 
 ## Core design constraints (do not violate)
 - **Clean up parentheses `()` so code reads like Python or Ruby.**
