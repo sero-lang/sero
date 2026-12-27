@@ -7,15 +7,23 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import {
+  binarySupportsLsp,
   downloadAndVerifyRelease,
   GitHubRelease,
   parseChecksumsTxt,
   resolveLocalBinary,
+  resolveLocalBinaryDetailed,
   selectReleaseAsset,
   verifySha256,
 } from "../binary";
 
-function makeExecutable(filePath: string, content = "#!/bin/sh\necho ok\n"): void {
+const FAKE_LSP_SERO =
+  '#!/bin/sh\nif [ "$1" = "lsp" ] && [ "$2" = "--help" ]; then echo "Usage: sero lsp [--stdio]" >&2; exit 0; fi\necho ok\n';
+
+const FAKE_OLD_SERO =
+  '#!/bin/sh\nif [ "$1" = "lsp" ]; then echo "Unknown command: lsp" >&2; exit 2; fi\necho ok\n';
+
+function makeExecutable(filePath: string, content = FAKE_LSP_SERO): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content);
   fs.chmodSync(filePath, 0o755);
@@ -78,6 +86,96 @@ describe("resolveLocalBinary precedence", () => {
         }),
         storageBin
       );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips outdated PATH binaries without sero lsp and falls back to workspace or globalStorage", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "sero-bin-lsp-test-"));
+    try {
+      const pathDir = path.join(root, "pathbin");
+      const oldPathBin = path.join(pathDir, "sero");
+      const wsDir = path.join(root, "ws");
+      const wsBin = path.join(wsDir, "sero");
+      const storageDir = path.join(root, "storage");
+      const storageBin = path.join(storageDir, "bin", "sero");
+
+      makeExecutable(oldPathBin, FAKE_OLD_SERO);
+      makeExecutable(wsBin, FAKE_LSP_SERO);
+      makeExecutable(storageBin, FAKE_LSP_SERO);
+
+      assert.equal(binarySupportsLsp(oldPathBin), false);
+      assert.equal(binarySupportsLsp(wsBin), true);
+
+      // Falls back from outdated PATH binary to workspace ./sero
+      const withWs = resolveLocalBinaryDetailed({
+        envPath: `${pathDir}:${pathDir}`,
+        workspaceDirs: [wsDir],
+        globalStorageDir: storageDir,
+        platform: "linux",
+      });
+      assert.equal(withWs.binaryPath, wsBin);
+      assert.equal(withWs.incompatiblePath, oldPathBin);
+      assert.equal(withWs.fromConfiguredPath, false);
+
+      // Falls back from outdated PATH binary to globalStorage binary
+      const withStorage = resolveLocalBinaryDetailed({
+        envPath: pathDir,
+        workspaceDirs: [],
+        globalStorageDir: storageDir,
+        platform: "linux",
+      });
+      assert.equal(withStorage.binaryPath, storageBin);
+      assert.equal(withStorage.incompatiblePath, oldPathBin);
+
+      // When only an outdated PATH binary exists, returns null + incompatiblePath
+      const onlyOld = resolveLocalBinaryDetailed({
+        envPath: pathDir,
+        workspaceDirs: [],
+        globalStorageDir: path.join(root, "empty-storage"),
+        platform: "linux",
+      });
+      assert.equal(onlyOld.binaryPath, null);
+      assert.equal(onlyOld.incompatiblePath, oldPathBin);
+      assert.equal(onlyOld.fromConfiguredPath, false);
+
+      // When configuredPath points to an outdated binary, reports incompatiblePath
+      const configuredOld = resolveLocalBinaryDetailed({
+        configuredPath: oldPathBin,
+        envPath: "",
+        workspaceDirs: [wsDir],
+        globalStorageDir: storageDir,
+        platform: "linux",
+      });
+      assert.equal(configuredOld.binaryPath, null);
+      assert.equal(configuredOld.incompatiblePath, oldPathBin);
+      assert.equal(configuredOld.fromConfiguredPath, true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("deduplicates repeated PATH entries before probing LSP support", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "sero-bin-dedup-test-"));
+    try {
+      const pathDir = path.join(root, "pathbin");
+      const oldPathBin = path.join(pathDir, "sero");
+      makeExecutable(oldPathBin, FAKE_OLD_SERO);
+
+      let probeCount = 0;
+      const res = resolveLocalBinaryDetailed({
+        envPath: `${pathDir}:${pathDir}:${pathDir}`,
+        workspaceDirs: [],
+        platform: "linux",
+        supportsLsp: () => {
+          probeCount++;
+          return false;
+        },
+      });
+      assert.equal(res.binaryPath, null);
+      assert.equal(res.incompatiblePath, oldPathBin);
+      assert.equal(probeCount, 1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

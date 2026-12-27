@@ -5,9 +5,10 @@ import {
   ServerOptions,
 } from "vscode-languageclient/node";
 import {
+  binarySupportsLsp,
   downloadAndVerifyRelease,
   mapPlatformArch,
-  resolveLocalBinary,
+  resolveLocalBinaryDetailed,
 } from "./binary";
 
 let client: LanguageClient | undefined;
@@ -20,7 +21,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     vscode.commands.registerCommand("sero.restartServer", async () => {
       await stopClient();
-      await startClient(context, false);
+      await startClient(context, true);
     })
   );
 
@@ -29,7 +30,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const downloaded = await runDownloadWithProgress(context);
       if (downloaded) {
         await stopClient();
-        await startClient(context, false);
+        await startClient(context, false, downloaded);
       }
     })
   );
@@ -67,7 +68,8 @@ async function stopClient(): Promise<void> {
 
 async function startClient(
   context: vscode.ExtensionContext,
-  promptDownloadIfMissing: boolean
+  promptDownloadIfMissing: boolean,
+  overrideBinaryPath?: string
 ): Promise<void> {
   const cfg = vscode.workspace.getConfiguration("sero");
   const configuredPath = cfg.get<string>("server.path", "");
@@ -77,23 +79,53 @@ async function startClient(
     (f) => f.uri.fsPath
   );
 
-  let binaryPath = resolveLocalBinary({
-    configuredPath,
-    workspaceDirs,
-    globalStorageDir: context.globalStorageUri.fsPath,
-  });
+  let binaryPath: string | null = overrideBinaryPath ?? null;
+  let incompatiblePath: string | null = null;
+  let fromConfiguredPath = false;
 
-  if (!binaryPath && configuredPath.trim() !== "") {
-    void vscode.window.showErrorMessage(
-      `Configured sero.server.path (${configuredPath}) does not exist or is not executable.`
+  if (!binaryPath) {
+    const resolved = resolveLocalBinaryDetailed({
+      configuredPath,
+      workspaceDirs,
+      globalStorageDir: context.globalStorageUri.fsPath,
+    });
+    binaryPath = resolved.binaryPath;
+    incompatiblePath = resolved.incompatiblePath;
+    fromConfiguredPath = resolved.fromConfiguredPath;
+  }
+
+  if (incompatiblePath && binaryPath) {
+    outputChannel?.appendLine(
+      `Skipped incompatible Sero binary at ${incompatiblePath} (does not support 'sero lsp'); using ${binaryPath}.`
     );
+  }
+
+  if (!binaryPath && fromConfiguredPath) {
+    const message = incompatiblePath
+      ? `Configured sero.server.path (${incompatiblePath}) does not support 'sero lsp' (outdated Sero binary). Update it or clear sero.server.path to auto-download.`
+      : `Configured sero.server.path (${configuredPath}) does not exist or is not executable.`;
+    outputChannel?.appendLine(message);
+    const choice = await vscode.window.showErrorMessage(message, "Configure Path");
+    if (choice === "Configure Path") {
+      void vscode.commands.executeCommand(
+        "workbench.action.openSettings",
+        "sero.server.path"
+      );
+    }
     return;
   }
 
   if (!binaryPath && promptDownloadIfMissing) {
+    const reason = incompatiblePath
+      ? `Found Sero binary at ${incompatiblePath}, but it does not support 'sero lsp' (outdated version).`
+      : "Sero binary not found.";
+    if (incompatiblePath) {
+      outputChannel?.appendLine(reason);
+    }
+
     if (!mapPlatformArch()) {
       const choice = await vscode.window.showWarningMessage(
-        `Sero binary not found, and prebuilt releases are currently available only for Linux/macOS. Build from source with 'go build -o sero main.go' and set sero.server.path.`,
+        `${reason} Prebuilt releases are currently available only for Linux/macOS. Build from source with 'go build -o sero main.go' and set sero.server.path.`,
         "Configure Path"
       );
       if (choice === "Configure Path") {
@@ -105,8 +137,11 @@ async function startClient(
       return;
     }
 
-    const choice = await vscode.window.showInformationMessage(
-      `Sero binary not found. Download latest release from GitHub (${repo})?`,
+    const promptFn = incompatiblePath
+      ? vscode.window.showWarningMessage
+      : vscode.window.showInformationMessage;
+    const choice = await promptFn(
+      `${reason} Download latest release from GitHub (${repo})?`,
       "Download",
       "Configure Path",
       "Dismiss"
@@ -160,7 +195,33 @@ async function startClient(
     clientOptions
   );
 
-  await client.start();
+  try {
+    await client.start();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    outputChannel?.appendLine(`Failed to start Sero LSP (${binaryPath}): ${msg}`);
+    client = undefined;
+    const actions = mapPlatformArch()
+      ? ["Download Latest", "Configure Path", "Show Output"]
+      : ["Configure Path", "Show Output"];
+    const choice = await vscode.window.showErrorMessage(
+      `Failed to start Sero Language Server (${binaryPath}): ${msg}`,
+      ...actions
+    );
+    if (choice === "Download Latest") {
+      const downloaded = await runDownloadWithProgress(context);
+      if (downloaded) {
+        await startClient(context, false, downloaded);
+      }
+    } else if (choice === "Configure Path") {
+      void vscode.commands.executeCommand(
+        "workbench.action.openSettings",
+        "sero.server.path"
+      );
+    } else if (choice === "Show Output") {
+      outputChannel?.show(true);
+    }
+  }
 }
 
 async function runDownloadWithProgress(
@@ -185,6 +246,22 @@ async function runDownloadWithProgress(
         });
       }
     );
+    if (!binarySupportsLsp(result.binaryPath)) {
+      outputChannel?.appendLine(
+        `Downloaded Sero ${result.tag} (${result.binaryPath}), but it does not support 'sero lsp'.`
+      );
+      const choice = await vscode.window.showWarningMessage(
+        `Downloaded Sero ${result.tag}, but that release does not support 'sero lsp' yet. Build from source with 'go build -o sero main.go' and set sero.server.path.`,
+        "Configure Path"
+      );
+      if (choice === "Configure Path") {
+        void vscode.commands.executeCommand(
+          "workbench.action.openSettings",
+          "sero.server.path"
+        );
+      }
+      return null;
+    }
     void vscode.window.showInformationMessage(
       `Installed Sero ${result.tag} at ${result.binaryPath}`
     );

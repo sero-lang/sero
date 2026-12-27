@@ -1,5 +1,5 @@
 import * as crypto from "crypto";
-import { execFile } from "child_process";
+import { execFile, spawnSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -32,6 +32,16 @@ export interface LookupOptions {
   globalStorageDir?: string;
   platform?: NodeJS.Platform;
   homeDir?: string;
+  supportsLsp?: (filePath: string) => boolean;
+}
+
+export interface BinaryResolution {
+  /** First valid LSP-capable `sero` binary found, or null if none found. */
+  binaryPath: string | null;
+  /** First executable `sero` binary found that does not support `sero lsp`, if any. */
+  incompatiblePath: string | null;
+  /** True when `sero.server.path` was explicitly configured. */
+  fromConfiguredPath: boolean;
 }
 
 export interface DownloadOptions {
@@ -96,58 +106,102 @@ function isExecutableFile(filePath: string, platform: NodeJS.Platform): boolean 
 }
 
 /**
- * Resolves a local `sero` binary in strict priority order:
+ * Verifies that `filePath` is a `sero` binary supporting the `lsp` subcommand
+ * by invoking `sero lsp --help`. Older pre-LSP `sero` binaries exit non-zero
+ * with `Unknown command: lsp`.
+ */
+export function binarySupportsLsp(filePath: string): boolean {
+  const res = spawnSync(filePath, ["lsp", "--help"], {
+    encoding: "utf8",
+    timeout: 3000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (res.error || res.status !== 0) {
+    return false;
+  }
+  const output = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
+  return /\bsero lsp\b/i.test(output);
+}
+
+/**
+ * Resolves a local LSP-capable `sero` binary in strict priority order:
  *   1. Explicit `sero.server.path` setting
  *   2. `sero` on `PATH`
  *   3. Workspace-local `./sero`
  *   4. Previously downloaded `<globalStorage>/bin/sero`
+ *
+ * Outdated binaries that do not support `sero lsp` are skipped during
+ * auto-discovery and reported via `incompatiblePath`.
  */
-export function resolveLocalBinary(opts: LookupOptions): string | null {
+export function resolveLocalBinaryDetailed(opts: LookupOptions): BinaryResolution {
   const platform = opts.platform ?? process.platform;
   const binName = platform === "win32" ? "sero.exe" : "sero";
+  const supportsLsp = opts.supportsLsp ?? binarySupportsLsp;
 
   // 1. Explicit configuration path.
   if (opts.configuredPath && opts.configuredPath.trim() !== "") {
     const resolved = expandHome(opts.configuredPath.trim(), opts.homeDir);
-    if (isExecutableFile(resolved, platform)) {
-      return resolved;
+    if (!isExecutableFile(resolved, platform)) {
+      return { binaryPath: null, incompatiblePath: null, fromConfiguredPath: true };
     }
-    return null;
+    if (!supportsLsp(resolved)) {
+      return { binaryPath: null, incompatiblePath: resolved, fromConfiguredPath: true };
+    }
+    return { binaryPath: resolved, incompatiblePath: null, fromConfiguredPath: true };
   }
+
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const addCandidate = (p: string): void => {
+    const normalized = path.resolve(p);
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      candidates.push(p);
+    }
+  };
 
   // 2. PATH lookup.
   const envPath = opts.envPath ?? process.env.PATH ?? "";
   const sep = platform === "win32" ? ";" : ":";
   for (const dir of envPath.split(sep)) {
-    if (!dir) {
-      continue;
-    }
-    const candidate = path.join(dir, binName);
-    if (isExecutableFile(candidate, platform)) {
-      return candidate;
+    if (dir) {
+      addCandidate(path.join(dir, binName));
     }
   }
 
   // 3. Workspace-local `./sero` (handy when developing Sero itself).
   for (const wsDir of opts.workspaceDirs ?? []) {
-    if (!wsDir) {
-      continue;
-    }
-    const candidate = path.join(wsDir, binName);
-    if (isExecutableFile(candidate, platform)) {
-      return candidate;
+    if (wsDir) {
+      addCandidate(path.join(wsDir, binName));
     }
   }
 
   // 4. Previously downloaded binary in globalStorageUri.
   if (opts.globalStorageDir) {
-    const stored = path.join(opts.globalStorageDir, "bin", binName);
-    if (isExecutableFile(stored, platform)) {
-      return stored;
+    addCandidate(path.join(opts.globalStorageDir, "bin", binName));
+  }
+
+  let incompatiblePath: string | null = null;
+  for (const candidate of candidates) {
+    if (!isExecutableFile(candidate, platform)) {
+      continue;
+    }
+    if (supportsLsp(candidate)) {
+      return { binaryPath: candidate, incompatiblePath, fromConfiguredPath: false };
+    }
+    if (!incompatiblePath) {
+      incompatiblePath = candidate;
     }
   }
 
-  return null;
+  return { binaryPath: null, incompatiblePath, fromConfiguredPath: false };
+}
+
+/**
+ * Resolves a local LSP-capable `sero` binary, returning its path or `null`.
+ */
+export function resolveLocalBinary(opts: LookupOptions): string | null {
+  return resolveLocalBinaryDetailed(opts).binaryPath;
 }
 
 /**
