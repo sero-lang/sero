@@ -179,3 +179,64 @@ func TestServerEndToEndJSONRPC(t *testing.T) {
 	code := <-exitCh
 	assert.Equal(t, 0, code)
 }
+
+func TestServerSymlinkedWorkspaceDiagnostics(t *testing.T) {
+	realDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("package \"example.com/sym_e2e\"\n"), 0o644))
+
+	linkBase := t.TempDir()
+	linkDir := filepath.Join(linkBase, "sym-root")
+	require.NoError(t, os.Symlink(realDir, linkDir))
+
+	clientToSrvR, clientToSrvW := io.Pipe()
+	srvToClientR, srvToClientW := io.Pipe()
+
+	srv := NewServer(clientToSrvR, srvToClientW, WithDebounce(0))
+	exitCh := make(chan int, 1)
+	go func() {
+		exitCh <- srv.Serve(context.Background())
+	}()
+
+	client := &testLSPClient{
+		t:    t,
+		conn: protocol.NewConn(srvToClientR, clientToSrvW),
+	}
+
+	_, initErr := client.call("initialize", protocol.InitializeParams{
+		RootURI: protocol.PathToURI(linkDir),
+	})
+	require.Nil(t, initErr)
+	client.notify("initialized", map[string]any{})
+
+	// Unsaved file opened through symlinked path must receive diagnostics on the exact client URI.
+	filePath := filepath.Join(linkDir, "main.sr")
+	fileURI := protocol.PathToURI(filePath)
+	badCode := "anno inc [Int] Int\ndefn inc [x]\n    \"oops\"\n"
+	client.notify("textDocument/didOpen", protocol.DidOpenTextDocumentParams{
+		TextDocument: protocol.TextDocumentItem{
+			URI:        fileURI,
+			LanguageID: "sero",
+			Version:    1,
+			Text:       badCode,
+		},
+	})
+	diag1 := client.waitForDiagnostics(fileURI)
+	require.Len(t, diag1.Diagnostics, 1)
+	assert.Contains(t, diag1.Diagnostics[0].Message, "return type mismatch")
+
+	goodCode := "anno inc [Int] Int\ndefn inc [x]\n    x.+ 1\n"
+	client.notify("textDocument/didChange", protocol.DidChangeTextDocumentParams{
+		TextDocument: protocol.VersionedTextDocumentIdentifier{URI: fileURI, Version: 2},
+		ContentChanges: []protocol.TextDocumentContentChangeEvent{
+			{Text: goodCode},
+		},
+	})
+	diag2 := client.waitForDiagnostics(fileURI)
+	assert.Empty(t, diag2.Diagnostics)
+
+	_, shutErr := client.call("shutdown", nil)
+	require.Nil(t, shutErr)
+	client.notify("exit", nil)
+	_ = clientToSrvW.Close()
+	assert.Equal(t, 0, <-exitCh)
+}

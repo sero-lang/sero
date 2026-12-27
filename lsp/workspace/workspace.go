@@ -19,6 +19,8 @@ import (
 type Workspace struct {
 	mu           sync.Mutex
 	rootDirs     []string
+	rootAliases  []rootAlias                // canonical root -> client-facing root (longest canonical prefix first)
+	clientPaths  map[string]string          // canonical cleanPath -> client-facing abs clean path
 	overlays     map[string]string          // clean abs path -> live editor content
 	versions     map[string]int             // clean abs path -> LSP document version
 	modules      map[string]*AnalyzedModule // canonical ModuleKey -> analyzed module
@@ -32,6 +34,11 @@ type Workspace struct {
 	indexedAll   bool
 }
 
+type rootAlias struct {
+	canonical string
+	client    string
+}
+
 type cachedGraph struct {
 	graph   *pkgmgr.PackageGraph
 	pkgRoot string
@@ -39,18 +46,12 @@ type cachedGraph struct {
 
 // New creates a new Workspace rooted at rootDirs (empty slice falls back to cwd on demand).
 func New(rootDirs ...string) *Workspace {
-	cleaned := make([]string, 0, len(rootDirs))
-	for _, r := range rootDirs {
-		if r != "" {
-			cleaned = append(cleaned, cleanPath(r))
-		}
-	}
 	cacheRoot, _ := pkgmgr.CacheRoot()
 	if cacheRoot != "" {
 		cacheRoot = cleanPath(cacheRoot)
 	}
-	return &Workspace{
-		rootDirs:     cleaned,
+	w := &Workspace{
+		clientPaths:  make(map[string]string),
 		overlays:     make(map[string]string),
 		versions:     make(map[string]int),
 		modules:      make(map[string]*AnalyzedModule),
@@ -60,20 +61,66 @@ func New(rootDirs ...string) *Workspace {
 		graphs:       make(map[string]*cachedGraph),
 		cacheRoot:    cacheRoot,
 	}
+	w.setRootsLocked(rootDirs)
+	return w
 }
 
 // SetRoots updates the workspace root directories (called from LSP initialize).
 func (w *Workspace) SetRoots(rootDirs []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.rootDirs = w.rootDirs[:0]
-	for _, r := range rootDirs {
-		if r != "" {
-			w.rootDirs = append(w.rootDirs, cleanPath(r))
-		}
-	}
+	w.setRootsLocked(rootDirs)
 	w.coreDir = ""
 	w.indexedAll = false
+}
+
+func (w *Workspace) setRootsLocked(rootDirs []string) {
+	w.rootDirs = w.rootDirs[:0]
+	w.rootAliases = w.rootAliases[:0]
+	for _, r := range rootDirs {
+		if r == "" {
+			continue
+		}
+		canon := cleanPath(r)
+		client := absCleanPath(r)
+		w.rootDirs = append(w.rootDirs, canon)
+		w.rootAliases = append(w.rootAliases, rootAlias{canonical: canon, client: client})
+	}
+	sort.Slice(w.rootAliases, func(i, j int) bool {
+		return len(w.rootAliases[i].canonical) > len(w.rootAliases[j].canonical)
+	})
+}
+
+func (w *Workspace) recordClientPathLocked(rawPath string) string {
+	clean := cleanPath(rawPath)
+	if cp := absCleanPath(rawPath); cp != "" && clean != "" {
+		w.clientPaths[clean] = cp
+	}
+	return clean
+}
+
+// ClientPath maps an internal canonical path back to the client-facing path
+// (preserving symlinked workspace roots and open-buffer URIs on macOS / Linux).
+func (w *Workspace) ClientPath(filePath string) string {
+	clean := cleanPath(filePath)
+	if w == nil || clean == "" {
+		return clean
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if cp, ok := w.clientPaths[clean]; ok && cp != "" {
+		return cp
+	}
+	for _, ra := range w.rootAliases {
+		if clean == ra.canonical {
+			return ra.client
+		}
+		rel, err := filepath.Rel(ra.canonical, clean)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return filepath.Clean(filepath.Join(ra.client, rel))
+		}
+	}
+	return clean
 }
 
 // Roots returns a copy of the configured workspace root directories.
@@ -162,7 +209,7 @@ func (w *Workspace) DocumentContent(filePath string) (string, error) {
 func (w *Workspace) SetOverlay(filePath string, version int, content string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	clean := cleanPath(filePath)
+	clean := w.recordClientPathLocked(filePath)
 	w.overlays[clean] = content
 	w.versions[clean] = version
 	if strings.HasSuffix(clean, ".xdn") {
@@ -186,7 +233,7 @@ func (w *Workspace) ReanalyzeChanged(ctx context.Context, filePath string) []str
 func (w *Workspace) DidOpen(ctx context.Context, filePath string, version int, content string) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	clean := cleanPath(filePath)
+	clean := w.recordClientPathLocked(filePath)
 	w.overlays[clean] = content
 	w.versions[clean] = version
 	return w.reanalyzeAfterEditLocked(ctx, clean, false)
@@ -197,7 +244,7 @@ func (w *Workspace) DidOpen(ctx context.Context, filePath string, version int, c
 func (w *Workspace) DidChange(ctx context.Context, filePath string, version int, content string) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	clean := cleanPath(filePath)
+	clean := w.recordClientPathLocked(filePath)
 	w.overlays[clean] = content
 	w.versions[clean] = version
 	return w.reanalyzeAfterEditLocked(ctx, clean, false)
@@ -208,7 +255,7 @@ func (w *Workspace) DidChange(ctx context.Context, filePath string, version int,
 func (w *Workspace) DidSave(ctx context.Context, filePath string, optionalText *string) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	clean := cleanPath(filePath)
+	clean := w.recordClientPathLocked(filePath)
 	if optionalText != nil {
 		w.overlays[clean] = *optionalText
 	}
@@ -219,7 +266,7 @@ func (w *Workspace) DidSave(ctx context.Context, filePath string, optionalText *
 func (w *Workspace) DidClose(ctx context.Context, filePath string) []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	clean := cleanPath(filePath)
+	clean := w.recordClientPathLocked(filePath)
 	delete(w.overlays, clean)
 	delete(w.versions, clean)
 	if strings.HasSuffix(clean, ".xdn") {
@@ -238,7 +285,7 @@ func (w *Workspace) DidChangeWatchedFiles(ctx context.Context, paths []string) [
 	defer w.mu.Unlock()
 	affected := make(map[string]bool)
 	for _, p := range paths {
-		clean := cleanPath(p)
+		clean := w.recordClientPathLocked(p)
 		for _, f := range w.reanalyzeAfterEditLocked(ctx, clean, true) {
 			affected[f] = true
 		}

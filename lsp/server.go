@@ -257,7 +257,7 @@ func (s *Server) publishDiagnosticsForFiles(ctx context.Context, paths []string)
 	for _, p := range paths {
 		fi := s.ws.FileIndex(ctx, p)
 		diags := features.Diagnostics(fi)
-		uri := protocol.PathToURI(p)
+		uri := protocol.PathToURI(s.ws.ClientPath(p))
 
 		// Avoid emitting empty diagnostics for untouched closed files that never had diagnostics.
 		s.mu.Lock()

@@ -51,7 +51,11 @@ func References(
 	seen := make(map[string]bool)
 	var out []protocol.Location
 	add := func(filePath string, rng protocol.Range) {
-		uri := protocol.PathToURI(filePath)
+		uriPath := filePath
+		if ws != nil {
+			uriPath = ws.ClientPath(filePath)
+		}
+		uri := protocol.PathToURI(uriPath)
 		key := fmt.Sprintf("%s:%d:%d:%d:%d", uri, rng.Start.Line, rng.Start.Character, rng.End.Line, rng.End.Character)
 		if seen[key] {
 			return

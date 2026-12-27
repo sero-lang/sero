@@ -218,7 +218,7 @@ func IsPathWithin(path, rootDir string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func cleanPath(p string) string {
+func absCleanPath(p string) string {
 	if p == "" {
 		return ""
 	}
@@ -226,8 +226,37 @@ func cleanPath(p string) string {
 	if err != nil {
 		return filepath.Clean(p)
 	}
+	return filepath.Clean(abs)
+}
+
+func cleanPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	abs := absCleanPath(p)
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 		return filepath.Clean(resolved)
 	}
-	return filepath.Clean(abs)
+	// For non-existent paths (e.g. unsaved LSP overlays), resolve symlinks on
+	// the longest existing ancestor so filepath.Dir(cleanPath(p)) always
+	// matches cleanPath(filepath.Dir(p)) on macOS (/var -> /private/var) and
+	// symlinked workspaces.
+	cur := abs
+	var tail []string
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := make([]string, 0, len(tail)+1)
+			parts = append(parts, resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				parts = append(parts, tail[i])
+			}
+			return filepath.Clean(filepath.Join(parts...))
+		}
+	}
 }

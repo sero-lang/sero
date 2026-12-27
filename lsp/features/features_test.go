@@ -534,3 +534,47 @@ def labeled (it.label "item: ")
 	assert.Contains(t, colonLabels, "title")
 	assert.Contains(t, colonLabels, "count")
 }
+
+func TestSymlinkedWorkspaceDefinitionCompletionAndRename(t *testing.T) {
+	realDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("package \"example.com/symfeat\"\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "math"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "math", "ops.sr"), []byte("anno add [Int Int] Int\ndefn add [a b]\n    a.+ b\n"), 0o644))
+
+	linkBase := t.TempDir()
+	linkDir := filepath.Join(linkBase, "ws-link")
+	require.NoError(t, os.Symlink(realDir, linkDir))
+
+	mathLinkPath := filepath.Join(linkDir, "math", "ops.sr")
+	mainLinkPath := filepath.Join(linkDir, "main.sr")
+	mainCode := "import math\n\ndef total (math/add 1 2)\n"
+
+	ws := workspace.New(linkDir)
+	// Open unsaved main.sr under the symlinked root (never written to disk).
+	ws.DidOpen(context.Background(), mainLinkPath, 1, mainCode)
+	fi := ws.FileIndex(context.Background(), mainLinkPath)
+	require.NotNil(t, fi)
+	assert.Empty(t, fi.Diagnostics)
+
+	// 1. Definition to unopened sibling module returns symlinked client URI.
+	defAdd := Definition(context.Background(), ws, fi, posOf(t, mainCode, "add 1 2"))
+	require.NotNil(t, defAdd)
+	assert.Equal(t, protocol.PathToURI(mathLinkPath), defAdd.URI)
+
+	// 2. Rename across symlinked workspace keys WorkspaceEdit.Changes by client URIs.
+	edit, err := Rename(context.Background(), ws, fi, posOf(t, mainCode, "add 1 2"), "sum")
+	require.NoError(t, err)
+	require.NotNil(t, edit)
+	assert.Len(t, edit.Changes[protocol.PathToURI(mathLinkPath)], 2)
+	assert.Len(t, edit.Changes[protocol.PathToURI(mainLinkPath)], 1)
+
+	// 3. Completion on unsaved symlinked file works.
+	slashCode := mainCode + "\ndef y (math/)\n"
+	ws.DidChange(context.Background(), mainLinkPath, 2, slashCode)
+	fi = ws.FileIndex(context.Background(), mainLinkPath)
+	require.NotNil(t, fi)
+	posSlash := posOf(t, slashCode, "math/)")
+	posSlash.Character += 5
+	res := Completion(context.Background(), ws, fi, posSlash)
+	assert.Contains(t, completionLabels(res), "add")
+}

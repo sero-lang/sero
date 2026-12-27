@@ -131,8 +131,12 @@ func locationForToken(ctx context.Context, ws *workspace.Workspace, tok *tokens.
 		}
 	}
 	rng := li.TokenToRange(tok)
+	uriPath := tok.FilePath
+	if ws != nil {
+		uriPath = ws.ClientPath(uriPath)
+	}
 	return &protocol.Location{
-		URI:   protocol.PathToURI(tok.FilePath),
+		URI:   protocol.PathToURI(uriPath),
 		Range: rng,
 	}
 }

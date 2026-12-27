@@ -251,3 +251,33 @@ deps
 	assert.NotEmpty(t, fiLock.Diagnostics)
 	assert.Equal(t, protocol.SeverityError, fiLock.Diagnostics[0].Severity)
 }
+
+func TestSymlinkedWorkspaceUnsavedOverlayAndClientPath(t *testing.T) {
+	realDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("package \"example.com/sym\"\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "sub", "lib.sr"), []byte("anno two [] Int\ndefn two []\n    2\n"), 0o644))
+
+	linkBase := t.TempDir()
+	linkDir := filepath.Join(linkBase, "ws-link")
+	require.NoError(t, os.Symlink(realDir, linkDir))
+
+	// Non-existent unsaved file inside symlinked root must resolve its parent
+	// symlinks identically to cleanPath(linkDir) (macOS /var -> /private/var).
+	unsavedPath := filepath.Join(linkDir, "unsaved.sr")
+	nestedUnsaved := filepath.Join(linkDir, "newdir", "nested.sr")
+	assert.Equal(t, cleanPath(linkDir), filepath.Dir(cleanPath(unsavedPath)))
+	assert.Equal(t, filepath.Join(cleanPath(linkDir), "newdir"), filepath.Dir(cleanPath(nestedUnsaved)))
+
+	ws := New(linkDir)
+	code := "import sub\n\ndef x (sub/two)\n"
+	ws.DidOpen(context.Background(), unsavedPath, 1, code)
+	fi := ws.FileIndex(context.Background(), unsavedPath)
+	require.NotNil(t, fi)
+	assert.Empty(t, fi.Diagnostics)
+
+	// ClientPath preserves the symlinked client paths for both opened and unopened files.
+	assert.Equal(t, absCleanPath(unsavedPath), ws.ClientPath(fi.FilePath))
+	unopenedLib := filepath.Join(linkDir, "sub", "lib.sr")
+	assert.Equal(t, absCleanPath(unopenedLib), ws.ClientPath(filepath.Join(realDir, "sub", "lib.sr")))
+}
