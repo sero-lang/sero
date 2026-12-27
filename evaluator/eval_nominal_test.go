@@ -128,7 +128,7 @@ def num
 
 		_, err = evalTestCode(t, setupTestEnv(t), nil, "type Secret Int\n(Secret 1).= (Secret 1)\n")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "Secret does not implement function '=' (protocol Eq)")
+		assert.Contains(t, err.Error(), "Secret does not implement method '=' (protocol Eq)")
 	})
 
 	t.Run("Result Str Str disambiguates Ok Str and Error Str in both match orders and accumulates errors in and_then", func(t *testing.T) {

@@ -46,12 +46,22 @@ join_tagged "env" "prod" "us-east" ; => "env: prod, us-east"
 
 ## Dot Selectors: Calling vs. Partial Application
 
-Type functions and protocol functions are invoked or referenced with `.` (strictly separate from `:keyword` struct fields):
+Sero has five callable kinds (with zero classes or OOP inheritance — under the hood, all methods are plain first-class `Fn`s):
+
+| Kind | Where defined | How called |
+|---|---|---|
+| **function** | Standalone `defn` / `fn` | `full_name u` |
+| **method** | `impl Type` (receiver `Type` at arg 0) | `u.greet "hi"` or `User.greet u "hi"` |
+| **static method** | `impl Type` (no `Type` receiver at arg 0) | `User.new "alice" 30`, `Map.empty`, `((Map Str Int).empty)` |
+| **protocol method** | `protocol` / `impl Proto Type` (type param at arg 0) | `x.show`, `Printable.show x`, `Int.to_str 42` |
+| **static protocol method** | `protocol` / `impl Proto Type` (no type param in args) | `Int.zero`, `((Box Int).zero)`, `a.zero` (with `where`) |
+
+Methods and protocol methods are invoked or referenced with `.` (strictly separate from `:keyword` struct fields):
 
 - **Value-first call:** `u.greet "hello"`, `10.- 3`, `3.= 4`
 - **Qualified call:** `User.greet u "hello"`, `Int.- 10 3`, `Printable.show u`, `m/User.greet u "hello"`
-- **0-arg calls:** `xs.count` at line start or `(xs.count)` inline **calls** the function. Bare `xs.count` in argument/value position creates a first-class `(Fn [] Int)` closure (evaluating `xs` once eagerly).
-- **First-class partials & unbound functions:** `u.greet : (Fn [Str] Str)`, `1.= : (Fn [Int] Bool)`, `User.label : (Fn [User] Str)`, `Printable.show`.
+- **0-arg calls:** `xs.count` at line start or `(xs.count)` inline **calls** the method. Bare `xs.count` in argument/value position creates a first-class `(Fn [] Int)` closure (evaluating `xs` once eagerly).
+- **First-class partials & unbound methods:** `u.greet : (Fn [Str] Str)`, `1.= : (Fn [Int] Bool)`, `User.label : (Fn [User] Str)`, `Printable.show`.
 
 ```clojure
 def xs [1 2 3]
@@ -60,9 +70,9 @@ def eq1 1.=                  ; (Fn [Int] Bool)
 [(get_count) (eq1 1) (xs.count)] ; => [ 3 true 3 ]
 ```
 
-## Type Functions (`impl Type`)
+## Methods & Static Methods (`impl Type`)
 
-Attach receiver functions or associated (receiver-less) constructors directly to any nominal `struct`, `type`, or `enum` (concrete or generic). Each function needs `anno` + `defn`: when parameter 0 is the target type, it can be called on a value (`u.greet "Hello"`) or qualified (`User.greet u "Hello"`); otherwise it is an **associated function** called only via `Type.fn` or `((Type Args...).fn)` (never on a value).
+Attach **methods** or **static methods** directly to any nominal `struct`, `type`, or `enum` (concrete or generic). Each definition needs `anno` + `defn`: when parameter 0 is the target type, it is a **method** callable on a value (`u.greet "Hello"`) or qualified (`User.greet u "Hello"`); otherwise it is a **static method** called only via `Type.fn` or `((Type Args...).fn)` (never on a value).
 
 ```clojure
 struct User {:name Str :age Int}
@@ -181,9 +191,9 @@ protocol Sortable [a]
 [ (id 42) (double_val "ha") ] ; => [ 42 "haha" ]
 ```
 
-### Associated (Receiver-Less) Protocol Methods
+### Static Protocol Methods
 
-1-parameter protocols can also declare receiver-less **associated methods** whose argument list does not mention the protocol type parameter `a` (for example `Default` or `core/json.FromJson`). Invoke them via `Type.fn`, `(Container Arg).fn`, or `a.fn` inside `where`-constrained generics and blanket `impl`s (Phase 2 automatically passes witness dictionaries to Phase 3):
+1-parameter protocols can also declare **static protocol methods** whose argument list does not mention the protocol type parameter `a` (for example `Default` or `core/json.FromJson`). Invoke them via `Type.fn`, `(Container Arg).fn`, or `a.fn` inside `where`-constrained generics and blanket `impl`s (Phase 2 automatically passes witness dictionaries to Phase 3):
 
 ```clojure
 derive [Eq ToStr]

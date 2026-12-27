@@ -21,7 +21,7 @@ This document specifies Sero's built-in Language Server Protocol (LSP) server (`
   - Semantic tokens.
   - Hover (inferred types, `anno` signatures, `;;` Markdown docs, and concise Go-backed built-in docs from `ast/builtin_docs.go`).
   - Go-to-definition (locals, sibling files in a directory module, workspace imports, git deps, and embedded `core/*` stdlib via read-only disk cache; hover-only no-op on Go-backed builtins).
-  - Auto-completion (in-scope bindings/types/macros, `.` strictly receiver & associated methods, `mod/` members, `:keyword` struct fields, and `import` paths).
+  - Auto-completion (in-scope bindings/types/macros, `.` strictly methods & static methods, `mod/` members, `:keyword` struct fields, and `import` paths).
   - Document symbols / outline & same-file document highlight (`textDocument/documentHighlight`).
   - Inferred-type inlay hints (`textDocument/inlayHint` on non-literal `def`/`let` bindings, anonymous `fn` params, and `match` pattern bindings).
   - Signature help.
@@ -213,7 +213,7 @@ Powered directly by `lexer` + `CheckObserver` index so every LSP editor accurate
 | `protocol` | `interface` | `declaration`, `defaultLibrary` |
 | Lowercase type variables in `anno` / `protocol` / `impl` (`a`, `k`, `v`) | `typeParameter` | — |
 | `defn`, `fn`, builtins | `function` | `declaration`, `defaultLibrary` |
-| Dot-selector methods (`xs.map`, `Map.empty`, `x.=`) | `method` | `static` (for associated `Type.fn`) |
+| Dot-selector methods (`xs.map`, `Map.empty`, `x.=`) | `method` | `static` (for static methods `Type.fn`) |
 | `defn`/`fn` parameters | `parameter` | `declaration` |
 | `def`, `let`, `match` bindings | `variable` | `declaration`, `readonly` |
 | Module aliases (`io/...`, `import core/fs`) | `namespace` | — |
@@ -244,7 +244,7 @@ Powered directly by `lexer` + `CheckObserver` index so every LSP editor accurate
    - Struct `:keyword` field (`(:name u)`, `{:name ...}`) → `:name` field definition in `struct User`.
 4. **Auto-Completion (`textDocument/completion`):**
    - Trigger characters: `.`, `/`, `:`.
-   - **After `.` (`val.` / `Type.` / `Proto.`):** Strictly receiver inherent methods (`impl Type`), built-in methods (`ast/*_methods.go`), in-scope protocol methods satisfied by the receiver type, or associated functions (`Type.fn`) when target is a type/protocol (preserving Sero's strict separation between `.` methods and `:` struct fields). Includes signature detail + `;;` / built-in documentation.
+   - **After `.` (`val.` / `Type.` / `Proto.`):** Strictly methods (`impl Type`), built-in methods (`ast/*_methods.go`), in-scope protocol methods satisfied by the receiver type, or static methods (`Type.fn`) when target is a type/protocol (preserving Sero's strict separation between `.` methods and `:` struct fields). Includes signature detail + `;;` / built-in documentation.
    - **After `/` (`mod/`):** All exported values, types, enums, variants, protocols, and macros of imported module `mod`.
    - **After `:` (inside `{...}`, `-> user`, `get_in`/`assoc_in`/`update`/`update_in`, or struct destructuring):** Known `:keyword` fields of the expected/receiver struct type with field types & field docs.
    - **Inside `import ...`:** Available `core/*` stdlib modules, local workspace directories, and `pkg.xdn` dependency aliases.
@@ -340,7 +340,7 @@ Each stage is independently testable and shippable, keeping diffs small and veri
 
 ### Stage 4 — Go-to-Definition, Auto-Completion & Signature Help
 - Implement `lsp/features/definition.go` (locals, `anno`/`defn`, sibling module files, workspace imports, git deps, read-only `core/` cache, struct `:keyword` fields).
-- Implement `lsp/features/completion.go` (locals/scope, `.` receiver & associated methods, `mod/` members, `:keyword` struct fields, `import` paths — including resilience on incomplete expressions like `user.` and `mod/`).
+- Implement `lsp/features/completion.go` (locals/scope, `.` methods & static methods, `mod/` members, `:keyword` struct fields, `import` paths — including resilience on incomplete expressions like `user.` and `mod/`).
 - Implement `lsp/features/signature_help.go` (indented & inline calls, dot-method receiver offset, variadic `..xs` active param).
 
 ### Stage 5 — Workspace Indexing, Find References & Workspace-Wide Rename

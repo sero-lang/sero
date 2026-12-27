@@ -48,7 +48,7 @@ type SecretId Int
 `
 		_, err = checkCode(t, badNominal)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "SecretId does not implement function 'show' (protocol Printable)")
+		assert.Contains(t, err.Error(), "SecretId does not implement method 'show' (protocol Printable)")
 	})
 
 	t.Run("impl body return type mismatch caught statically", func(t *testing.T) {
@@ -109,7 +109,7 @@ protocol BadMulti [a b]
 `
 		_, err = checkCode(t, multiAssoc)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "associated (receiver-less) protocol methods are only supported on 1-parameter protocols")
+		assert.Contains(t, err.Error(), "static protocol methods are only supported on 1-parameter protocols")
 	})
 
 	t.Run("multi-param protocol Merge rejects conflicting return-only duplicate", func(t *testing.T) {
@@ -190,7 +190,7 @@ x.show
 `
 		_, err = checkCode(t, unionMissing)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "does not implement function 'show' (protocol Printable)")
+		assert.Contains(t, err.Error(), "does not implement method 'show' (protocol Printable)")
 	})
 
 	t.Run("existential protocol struct fields require explicit initialization", func(t *testing.T) {
@@ -371,6 +371,6 @@ defn f [x]
 `
 		_, err = checkCode(t, badCode)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "does not implement function 'ser'")
+		assert.Contains(t, err.Error(), "does not implement method 'ser'")
 	})
 }

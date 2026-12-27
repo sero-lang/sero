@@ -240,7 +240,7 @@ func TestDocErrors(t *testing.T) {
 		{
 			name:      "duplicate doc on inherent impl anno and msg",
 			code:      "struct S {:x Int}\nimpl S\n    ;; On anno.\n    anno f [S] Int\n    ;; On msg.\n    defn f [s]\n        s :x",
-			wantError: "duplicate doc comment for function 'f' in impl S",
+			wantError: "duplicate doc comment for method 'f' in impl S",
 		},
 		{
 			name:      "dangling doc in protocol impl",

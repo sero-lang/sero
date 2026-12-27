@@ -293,7 +293,7 @@ func parseRuntimeProtocolMethodAnno(clause *ast.List, protoName string, typePara
 		if len(typeParamSet) != 1 {
 			return nil, &EvalError{
 				Token:    rawArgs.GetToken(),
-				ErrorMsg: fmt.Sprintf("protocol %s method %s: associated (receiver-less) protocol methods are only supported on 1-parameter protocols", protoName, methodSym.Value),
+				ErrorMsg: fmt.Sprintf("protocol %s method %s: static protocol methods are only supported on 1-parameter protocols", protoName, methodSym.Value),
 			}
 		}
 	} else if dispatchIndices[0] != 0 {
@@ -324,7 +324,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 	if len(rest.Value) < 2 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: "impl requires a protocol or nominal type target and function definitions",
+			ErrorMsg: "impl requires a protocol or nominal type target and method definitions",
 		}
 	}
 
@@ -358,7 +358,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 	if len(hdr.MethodClauses) == 0 && !allHaveDefaults {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s requires function definitions", proto.Name.Value),
+			ErrorMsg: fmt.Sprintf("impl %s requires method definitions", proto.Name.Value),
 		}
 	}
 
@@ -395,7 +395,7 @@ func evalImpl(first ast.Node, rest *ast.List, env *ast.Environment, module *ast.
 		if !ok {
 			return nil, &EvalError{
 				Token:    fnRest.Value[0].GetToken(),
-				ErrorMsg: fmt.Sprintf("expected a symbol for function name in impl, got %T", fnRest.Value[0]),
+				ErrorMsg: fmt.Sprintf("expected a symbol for method name in impl, got %T", fnRest.Value[0]),
 			}
 		}
 		if _, exists := proto.Methods[methodSym.Value]; !exists {

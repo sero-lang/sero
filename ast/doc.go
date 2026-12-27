@@ -37,7 +37,7 @@
 //	bytes.go                 built-in immutable Bytes value/type and prelude Utf8Error struct
 //	bytes_methods.go         built-in Bytes (`from_vec`, `count`, `nth`, `slice`, `concat`, `index_of`, `to_utf8`, `to_utf8_lossy`) and Utf8Error (`message`) method signatures
 //	map.go                   built-in immutable hash-bucketed Map runtime value (`Buckets`, `Size`)
-//	map_methods.go           built-in Map inherent & associated method signatures (`empty`, `from`, `get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`)
+//	map_methods.go           built-in Map method & static method signatures (`empty`, `from`, `get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`)
 //	conc.go                  built-in parameterized concurrency types (Scope, Task, Chan, Atom, SelectCase), runtime handles, and SendError/TimeoutError enums
 //	conc_methods.go          built-in Scope (`spawn`, `cancel`), Task (`await`), Chan (`send`, `recv`, `close`), and Atom (`deref`, `reset`, `swap`) inherent method signatures
 //	handle.go                module-private opaque native resource handle type (`__Handle`) backing File, TcpConn, TcpListener, TlsConn, TlsListener, HttpHeaders, HttpBody, and HttpClient
@@ -48,7 +48,7 @@
 //	protocol.go              Protocol, ProtocolMethodSpec (incl. default methods), ProtocolImplRule (incl. blanket impls)
 //	protocol_fn.go           ProtocolFn, ProtocolImpl, ProtocolNativeFn, runtime/static dispatch
 //	protocol_fn_type.go      ProtocolFnType, FindDispatchIndices
-//	type_fn_def.go           TypeFn (`impl Type` + `defn`, receiver or associated), PartialFn (`x.fn` partial values)
+//	type_fn_def.go           TypeFn (`impl Type` + `defn`, method or static method), PartialFn (`x.fn` partial values)
 //	resolved_ref.go          ResolvedRef, PartialExpr, RemapResolvedProtocols (Phase 2→3 lowered AST nodes)
 //	dict.go                  ProtocolDict, BoundArgsFn, DictExpr, DictMethodExpr, BoundArgsExpr (witness dictionary passing)
 //	eq.go                    built-in Eq protocol signatures and impl rules
@@ -57,7 +57,7 @@
 //	tostr.go                 built-in ToStr protocol signatures and impl rules
 //	list_methods.go          built-in List inherent method signatures (`count`, `nth`, `first`, `rest`, `last`, `conj`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`)
 //	vec_methods.go           built-in Vec inherent method signatures (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`, `sort`, `sort_by`)
-//	str_methods.go           built-in Str inherent & associated method signatures (`count`, `starts_with?`, `includes?`, `blank?`, `split_lines`, `subs`, `join`, `index_of`, `parse_int`, `parse_float`, `from_codepoint`, ...)
+//	str_methods.go           built-in Str method & static method signatures (`count`, `starts_with?`, `includes?`, `blank?`, `split_lines`, `subs`, `join`, `index_of`, `parse_int`, `parse_float`, `from_codepoint`, ...)
 //	int_methods.go           built-in Int inherent method signatures (`+`, `-`, `*`, `quot`, `rem`, `mod`, `<`, `<=`, `>`, `>=`, `abs`, `neg`, `to_float`)
 //	bool_methods.go          built-in Bool inherent method signatures (`not`)
 //	symbol_keyword_methods.go built-in Symbol and Keyword inherent method signatures (`name`)

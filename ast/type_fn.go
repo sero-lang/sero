@@ -70,7 +70,7 @@ func (d *FnType) AssertType(node Node) (Node, error) {
 		if IsAssignableTo(&ProtocolFnType{Fn: c}, d) {
 			return c, nil
 		}
-		return nil, fmt.Errorf("expected %s, got protocol function %s", d.String(), c.Name)
+		return nil, fmt.Errorf("expected %s, got protocol method %s", d.String(), c.Name)
 	case *PartialFn:
 		if c.Type != nil && IsAssignableTo(c.Type, d) {
 			return c, nil

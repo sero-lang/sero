@@ -7,7 +7,7 @@
 - **4-space indentation = lists (no tabs):** Every top-level line omits outer `(...)` (`1.+ 2`, not `(1.+ 2)`). Indenting 4 spaces opens a nested list. Inline `(...)` is allowed anywhere.
 - **Single-page reference first:** Read `docs/cheatsheet.md` before writing Sero — it covers all special forms, type syntax, stdlib signatures, and common pitfalls in one file.
 - **Explicit `anno` before every `defn`:** Every `defn` (top-level, local, and inside `impl Type`) requires an immediately preceding `anno`. Protocol `impl Protocol Type` omits `anno`. Never put inline types on parameters.
-- **Three distinct namespaces:** Struct fields use keyword-first `:keyword` (`(:name u)`, immutable update `(:name u "bob")`, plus prelude `get_in`/`assoc_in`/`update`/`update_in`). Type and protocol functions use `.` (`u.greet "hi"`, `(xs.count)`). Module members use `/` (`os/args`, `m/User`, `m/User.greet`).
+- **Three distinct namespaces:** Struct fields use keyword-first `:keyword` (`(:name u)`, immutable update `(:name u "bob")`, plus prelude `get_in`/`assoc_in`/`update`/`update_in`). Methods, static methods, and protocol methods use `.` (`u.greet "hi"`, `(xs.count)`, `Map.empty`). Module members use `/` (`os/args`, `m/User`, `m/User.greet`).
 - **0-arg dot calls inline need parens:** `xs.count` at line start invokes; inside another expression `xs.count` is a partial `(Fn [] Int)` — write `(xs.count)` to call it.
 - **Strict `Bool`, `Nil`, and no `Any`:** `if`, `and`, `or` require strict `Bool` (no truthiness). `Nil` is only for side-effects; optionality uses prelude `Option` (`None` / `Some x`) and errors use `Result` (`Ok x` / `Error e`).
 - **Methods live on types, not globals:** Use `xs.map f`, `xs.filter p`, `xs.reduce init f`, `a.+ b`, `a.- b`, `a.* b`, `a.< b`, `a.= b`, `flag.not`, `",".join xs`, `Bytes.from_vec [65 66]` (and `Int.+` / `Eq.=` in higher-order positions).
@@ -34,7 +34,7 @@
 
 ## Standard Library
 
-- [Built-ins & Prelude](docs/std/builtins.md): Prelude types, protocols, core macros, and all built-in type function signatures.
+- [Built-ins & Prelude](docs/std/builtins.md): Prelude types, protocols, core macros, and all built-in method & static method signatures.
 - [System, Time, Crypto & Parsing](docs/std/system.md): `core/io` (streams + stdio), `core/os` (incl. `on_signal`), `core/fs` (binary/streaming/stat), `core/time`, `core/crypto`, `core/cli`, `core/parser`.
 - [Networking, HTTP & JSON](docs/std/web.md): `core/net` (TCP), `core/tls`, `core/http` (server + pooled client), `core/json` (untagged `alias Json`, `ToJson`/`FromJson`, `derive [json/ToJson json/FromJson]`).
 - [External Commands](docs/std/cmd.md): `core/cmd` (`$`, `$!`, OS pipes, `Command`, `Output`, `ExecError`).

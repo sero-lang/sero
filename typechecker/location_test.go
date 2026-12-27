@@ -116,7 +116,7 @@ true.show`,
 			startLine: 1,
 			wantLine:  6,
 			wantCol:   6,
-			wantSub:   "does not implement function 'show'",
+			wantSub:   "does not implement method 'show'",
 		},
 		{
 			name: "protocol non-dispatch arg mismatch points to offending arg",

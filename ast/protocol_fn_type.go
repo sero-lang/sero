@@ -6,7 +6,7 @@ import (
 	"github.com/sero-lang/sero/tokens"
 )
 
-// ProtocolFnType represents the static type of a first-class protocol function
+// ProtocolFnType represents the static type of a first-class protocol method
 // reference (e.g. `let f Printable.show` or passing `ToStr.to_str` to a higher-order function).
 type ProtocolFnType struct {
 	Fn *ProtocolFn
@@ -20,7 +20,7 @@ func (p *ProtocolFnType) GetToken() *tokens.Token { return p.Fn.Token }
 func (p *ProtocolFnType) SetType(t TypeAsserter)  {}
 func (p *ProtocolFnType) GetType() TypeAsserter   { return p }
 func (p *ProtocolFnType) ConstructType(n Node) error {
-	return fmt.Errorf("cannot construct protocol function type")
+	return fmt.Errorf("cannot construct protocol method type")
 }
 func (p *ProtocolFnType) ZeroValue() Node {
 	return NilValue()
@@ -29,7 +29,7 @@ func (p *ProtocolFnType) AssertType(n Node) (Node, error) {
 	if pf, ok := n.(*ProtocolFn); ok && pf.Name == p.Fn.Name && pf.Protocol.SameIdentity(p.Fn.Protocol) {
 		return pf, nil
 	}
-	return nil, fmt.Errorf("expected protocol function %s, got %T", p.Fn.Name, n)
+	return nil, fmt.Errorf("expected protocol method %s, got %T", p.Fn.Name, n)
 }
 
 // FindDispatchIndices inspects a protocol function's raw argument type vector and returns

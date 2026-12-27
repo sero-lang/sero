@@ -13,7 +13,7 @@ import (
 func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodHost, targetType ast.TypeAsserter, typeParams []string, err error) {
 	if _, isNil := targetNode.(*ast.Nil); isNil {
 		return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-			"inherent impl requires a nominal struct, type, or enum, got Nil (use a protocol to add functions to built-in types)")
+			"inherent impl requires a nominal struct, type, or enum, got Nil (use a protocol to add methods to built-in types)")
 	}
 	if b, found, rErr := resolveNamedBinding(targetNode, env); rErr != nil {
 		return nil, nil, nil, rErr
@@ -27,7 +27,7 @@ func ParseInherentImplTarget(targetNode ast.Node, env *TypeEnv) (def ast.MethodH
 				return bt.Def, bt, nil, nil
 			default:
 				return nil, nil, nil, typeErr(nodeToken(targetNode, nil),
-					"inherent impl requires a nominal struct, type, or enum, got %s (use a protocol to add functions to built-in types)",
+					"inherent impl requires a nominal struct, type, or enum, got %s (use a protocol to add methods to built-in types)",
 					ast.TypeName(b.Type))
 			}
 		case BindNominalDef:
@@ -121,7 +121,7 @@ func EvalInherentMethodAnno(
 	}
 	nameSym, ok := sigParts[0].(*ast.Symbol)
 	if !ok {
-		return nil, nil, nil, false, typeErr(sigParts[0].GetToken(), "expected a symbol for function name in anno, got %T", sigParts[0])
+		return nil, nil, nil, false, typeErr(sigParts[0].GetToken(), "expected a symbol for method name in anno, got %T", sigParts[0])
 	}
 
 	outerParamSet := make(map[string]bool, len(implTypeParams))
@@ -212,7 +212,7 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 	}
 	clauses := rest.Value[1:]
 	if len(clauses) == 0 {
-		return nil, nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
+		return nil, nil, typeErr(first.GetToken(), "impl %s requires at least one method definition", defName)
 	}
 
 	var targetTypeArgs []ast.TypeAsserter
@@ -277,7 +277,7 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 				return nil, nil, typeErr(nameSym.GetToken(), "duplicate unconsumed annotation for '%s' in impl %s", nameSym.Value, defName)
 			}
 			if seen[nameSym.Value] {
-				return nil, nil, typeErr(nameSym.GetToken(), "duplicate function '%s' in impl %s", nameSym.Value, defName)
+				return nil, nil, typeErr(nameSym.GetToken(), "duplicate method '%s' in impl %s", nameSym.Value, defName)
 			}
 			if err := checkNominalMemberCollision(nameSym.GetToken(), def, nameSym.Value, env, true); err != nil {
 				return nil, nil, err
@@ -315,14 +315,14 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 			fnRest := ast.Cdr(clauseList)
 			nameSym, ok := fnRest.Value[0].(*ast.Symbol)
 			if !ok {
-				return nil, nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for function name in impl, got %T", fnRest.Value[0])
+				return nil, nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for method name in impl, got %T", fnRest.Value[0])
 			}
 			pa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
-				return nil, nil, typeErr(nameSym.GetToken(), "Undeclared function %s.%s, define its type first using 'anno'", defName, nameSym.Value)
+				return nil, nil, typeErr(nameSym.GetToken(), "Undeclared method %s.%s, define its type first using 'anno'", defName, nameSym.Value)
 			}
 			if pa.hasDoc && pendingFnDoc != nil {
-				return nil, nil, typeErr(pendingFnDoc.Token, "duplicate doc comment for function '%s' in impl %s", nameSym.Value, defName)
+				return nil, nil, typeErr(pendingFnDoc.Token, "duplicate doc comment for method '%s' in impl %s", nameSym.Value, defName)
 			}
 			fnDoc := pa.doc
 			if pendingFnDoc != nil {
@@ -391,11 +391,11 @@ func (c *Checker) checkInherentImpl(form *ast.List, first ast.Node, rest *ast.Li
 
 	if len(annos) > 0 {
 		for name, pa := range annos {
-			return nil, nil, typeErr(pa.tok, "unimplemented function annotation '%s' in impl %s", name, defName)
+			return nil, nil, typeErr(pa.tok, "unimplemented method annotation '%s' in impl %s", name, defName)
 		}
 	}
 	if len(pending) == 0 {
-		return nil, nil, typeErr(first.GetToken(), "impl %s requires at least one function definition", defName)
+		return nil, nil, typeErr(first.GetToken(), "impl %s requires at least one method definition", defName)
 	}
 
 	snap := env.SnapshotNominalTable(def)
@@ -480,18 +480,18 @@ func checkNominalMemberCollision(tok *tokens.Token, def ast.MethodHost, name str
 	defName := def.DefName().Value
 	if _, hasInherent := env.GetNominalMethod(def, name); hasInherent {
 		if isInherent {
-			return typeErr(tok, "redefinition of function '%s' on %s", name, defName)
+			return typeErr(tok, "redefinition of method '%s' on %s", name, defName)
 		}
-		return typeErr(tok, "protocol function '%s' collides with type function '%s' on %s", name, name, defName)
+		return typeErr(tok, "protocol method '%s' collides with method '%s' on %s", name, name, defName)
 	}
 	if isInherent && len(env.GetNominalProtocolFns(def, name)) > 0 {
-		return typeErr(tok, "type function '%s' collides with protocol function '%s' on %s", name, name, defName)
+		return typeErr(tok, "method '%s' collides with protocol method '%s' on %s", name, name, defName)
 	}
 	return nil
 }
 
-// InstantiateInherentMethodSig substitutes receiver type arguments into a type function's
-// impl-level TypeParams, keeping wildcard (`nil`) and function-local generic TypeParams quantified.
+// InstantiateInherentMethodSig substitutes receiver type arguments into a method's
+// impl-level TypeParams, keeping wildcard (`nil`) and method-local generic TypeParams quantified.
 func InstantiateInherentMethodSig(m *ast.TypeFn, typeArgs []ast.TypeAsserter) *ast.FnType {
 	if m == nil || m.Sig == nil || len(m.TypeParams) == 0 || len(typeArgs) != len(m.TypeParams) {
 		return m.Sig

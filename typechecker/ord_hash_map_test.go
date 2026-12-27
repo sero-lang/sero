@@ -58,7 +58,7 @@ func TestOrdHashFloatMapTypechecking(t *testing.T) {
 			{
 				name:    "Float does not implement Hash",
 				code:    `1.5.hash`,
-				wantErr: "Float does not implement function 'hash' (protocol Hash)",
+				wantErr: "Float does not implement method 'hash' (protocol Hash)",
 			},
 			{
 				name:    "Map.from rejects Float keys",
@@ -73,12 +73,12 @@ func TestOrdHashFloatMapTypechecking(t *testing.T) {
 			{
 				name:    "Map does not implement Hash",
 				code:    `(Map.from [["a" 1]]).hash`,
-				wantErr: "does not implement function 'hash' (protocol Hash)",
+				wantErr: "does not implement method 'hash' (protocol Hash)",
 			},
 			{
 				name:    "Map does not implement Ord",
 				code:    `(Map.from [["a" 1]]).cmp (Map.from [["b" 2]])`,
-				wantErr: "does not implement function 'cmp' (protocol Ord)",
+				wantErr: "does not implement method 'cmp' (protocol Ord)",
 			},
 			{
 				name: "Hash super-constraint requires Eq",
@@ -99,9 +99,9 @@ type NoOrd Int
 				wantErr: "NoOrd does not satisfy constraint (Ord NoOrd)",
 			},
 			{
-				name:    "Map associated method rejected on value receiver",
+				name:    "Map static method rejected on value receiver",
 				code:    `(Map.from [["a" 1]]).empty`,
-				wantErr: "Map.empty is an associated function; call Map.empty instead of on a value",
+				wantErr: "Map.empty is a static method; call Map.empty instead of on a value",
 			},
 			{
 				name:    "Map assoc rejects wrong key type",
@@ -116,7 +116,7 @@ type NoOrd Int
 			{
 				name:    "Hash union with Float variant rejected",
 				code:    "def x (if true 1 1.5)\nx.hash",
-				wantErr: "(Union Int Float) does not implement function 'hash' (protocol Hash)",
+				wantErr: "(Union Int Float) does not implement method 'hash' (protocol Hash)",
 			},
 		}
 		for _, tc := range cases {

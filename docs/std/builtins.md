@@ -37,7 +37,7 @@ Everything on this page is **available automatically in every `.sr` file and the
 
 Prelude enums: `enum Option [a]` (`None`, `Some a`), `enum Result [t e]` (`Ok t`, `Error e`), and `enum Ordering` (`Less`, `Equal`, `Greater`).
 
-| Type Function | Signature | Behavior |
+| Method | Signature | Behavior |
 |---|---|---|
 | `Option.some?` / `none?` | `[(Option a)] Bool` | Variant predicates |
 | `Option.unwrap_or` | `[(Option a) a] a` | Value or default |
@@ -52,7 +52,7 @@ Prelude enums: `enum Option [a]` (`None`, `Some a`), `enum Result [t e]` (`Ok t`
 
 ## `Int`, `Float` & `Bool`
 
-| Type Function | Signature | Behavior |
+| Method | Signature | Behavior |
 |---|---|---|
 | `Int.+` / `-` / `*` | `[Int Int] Int` | Binary addition, subtraction, multiplication |
 | `Int.quot` / `rem` / `mod` | `[Int Int] (Option Int)` | Truncating division, remainder, divisor-sign mod (`None` on `/ 0`) |
@@ -70,7 +70,7 @@ Prelude enums: `enum Option [a]` (`None`, `Some a`), `enum Result [t e]` (`Ok t`
 
 All indices and `.count` operate on **Unicode runes**.
 
-| Type Function | Signature | Behavior |
+| Method | Signature | Behavior |
 |---|---|---|
 | `count` | `[Str] Int` | Unicode rune count |
 | `starts_with?` / `ends_with?` / `includes?` | `[Str Str] Bool` | Prefix, suffix, substring check |
@@ -85,16 +85,16 @@ All indices and `.count` operate on **Unicode runes**.
 | `join` | `[Str (Vec Str)] Str` | Join vector with receiver separator (`",".join xs`) |
 | `reverse` | `[Str] Str` | Rune-safe reversal |
 | `parse_int` / `parse_float` | `[Str] (Option Int)` / `[Str] (Option Float)` | Strict base-10 `Int` or finite IEEE `Float` parse |
-| `Str.from_codepoint` | `[Int] (Option Str)` | Associated function: single-rune string from Unicode scalar (`None` on surrogate / out-of-range) |
+| `Str.from_codepoint` | `[Int] (Option Str)` | Static method: single-rune string from Unicode scalar (`None` on surrogate / out-of-range) |
 | `to_bytes` | `[Str] Bytes` | UTF-8 byte sequence |
 
 ## `Bytes` & `Utf8Error`
 
 `Utf8Error` is a prelude `struct Utf8Error {:offset Int}` with `Utf8Error.message : [Utf8Error] Str`.
 
-| Type Function | Signature | Behavior |
+| Method | Signature | Behavior |
 |---|---|---|
-| `Bytes.from_vec` | `[(Vec Int)] (Result Bytes Str)` | Associated constructor: build `Bytes` from integer byte values (`0..255`) |
+| `Bytes.from_vec` | `[(Vec Int)] (Result Bytes Str)` | Static method: build `Bytes` from integer byte values (`0..255`) |
 | `count` | `[Bytes] Int` | Byte length |
 | `nth` | `[Bytes Int] (Option Int)` | O(1) byte at index (`0..255`) |
 | `slice` | `[Bytes Int Int] (Option Bytes)` | O(1) zero-copy half-open slice `[start, end)` |
@@ -107,7 +107,7 @@ All indices and `.count` operate on **Unicode runes**.
 
 Both are immutable. `Vec.conj` **appends** (and `peek`/`pop` work on the end); `List.conj` **prepends** (and `peek`/`pop` work on the front).
 
-| Type Function | `Vec` Signature | `List` Signature | Behavior |
+| Method | `Vec` Signature | `List` Signature | Behavior |
 |---|---|---|---|
 | `count` | `[(Vec a)] Int` | `[(List a)] Int` | Element count |
 | `nth` | `[(Vec a) Int] (Option a)` | `[(List a) Int] (Option a)` | Indexed lookup (`None` out of bounds) |
@@ -129,10 +129,10 @@ Both are immutable. `Vec.conj` **appends** (and `peek`/`pop` work on the end); `
 
 `(Map k v)` is an immutable hash-bucketed map. Keys must satisfy `Hash k` (which implies `Eq k`). Iteration order (`entries`/`keys`/`values`) is unspecified.
 
-| Type Function | Signature | Behavior |
+| Method | Signature | Behavior |
 |---|---|---|
-| `Map.empty` | `[] (Map k v) where (Hash k)` | Associated constructor: empty map (also `((Map Str Int).empty)`) |
-| `Map.from` | `[(Vec [k v])] (Map k v) where (Hash k)` | Associated constructor from `[k v]` pairs (last duplicate key wins) |
+| `Map.empty` | `[] (Map k v) where (Hash k)` | Static method: empty map (also `((Map Str Int).empty)`) |
+| `Map.from` | `[(Vec [k v])] (Map k v) where (Hash k)` | Static method: build map from `[k v]` pairs (last duplicate key wins) |
 | `get` | `[(Map k v) k] (Option v) where (Hash k)` | Look up value by key |
 | `has?` | `[(Map k v) k] Bool where (Hash k)` | Key membership check |
 | `assoc` | `[(Map k v) k v] (Map k v) where (Hash k)` | Return updated map with `k -> v` |
@@ -149,7 +149,7 @@ def m2 (m.assoc "c" 3)
 
 ## `Symbol`, `Keyword` & `Struct`
 
-| Type Function / Constructor | Signature | Behavior |
+| Method / Constructor | Signature | Behavior |
 |---|---|---|
 | `Symbol.name` / `Keyword.name` | `[Symbol] Str` / `[Keyword] Str` | Name string (`Keyword.name` strips leading `:`) |
 | `Struct.entries` / `Struct.count` | `[Struct] (List [Keyword Expr])` / `[Struct] Int` | Sorted `[key val]` pairs and field count on unnamed `Struct` |

@@ -91,7 +91,7 @@ def s (Secret ("abc".to_bytes))
 s.count
 `)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "has no function 'count'")
+		assert.Contains(t, err.Error(), "has no method 'count'")
 
 		_, err = checkCode(t, `
 anno bad [bytes] Int

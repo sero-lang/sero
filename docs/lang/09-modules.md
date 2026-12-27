@@ -2,7 +2,7 @@
 
 Modules are **directories**. Importing a module loads every non-test `.sr` file in that directory into one shared lexical scope (`*_test.sr` files are skipped by `import` and run by `sero test`).
 
-Top-level `def`, `defn`, `struct`, `type`, `enum` (plus its variants), `alias`, `protocol`, and `defmacro` definitions export automatically. Type functions and protocol `impl`s travel with their types. Access imported exports with `<module>/<member>` (`os/args`, `m/User`, `m/User.greet`).
+Top-level `def`, `defn`, `struct`, `type`, `enum` (plus its variants), `alias`, `protocol`, and `defmacro` definitions export automatically. Methods and protocol `impl`s travel with their types. Access imported exports with `<module>/<member>` (`os/args`, `m/User`, `m/User.greet`).
 
 ## Importing Modules
 

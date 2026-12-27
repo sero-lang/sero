@@ -456,6 +456,6 @@ defn pair_combine [x y]
 `
 		_, err := checkGenericsCode(t, code)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "cannot call multi-position protocol function")
+		assert.Contains(t, err.Error(), "cannot call multi-position protocol method")
 	})
 }

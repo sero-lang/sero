@@ -122,7 +122,7 @@ func (c *Checker) checkProtocolCallWithImpl(callTok *tokens.Token, pf *ast.Proto
 		if hasProtocolArg {
 			if len(pf.Spec.DispatchIndices) > 1 {
 				return nil, nil, typeErr(callTok,
-					"%s: cannot call multi-position protocol function %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
+					"%s: cannot call multi-position protocol method %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
 					pf.Name, pf.Protocol.Name.Value, pf.Name, pf.Protocol.Name.Value, pf.Protocol.Name.Value)
 			}
 			typeEnv := env.Extend()

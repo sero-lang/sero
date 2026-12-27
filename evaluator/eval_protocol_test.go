@@ -87,7 +87,7 @@ type SecretId Int
 
 		_, err = evalTestCode(t, env, nil, `(SecretId 42).show`)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "SecretId does not implement function 'show' (protocol Printable)")
+		assert.Contains(t, err.Error(), "SecretId does not implement method 'show' (protocol Printable)")
 
 		// Explicitly opting in makes SecretId work without affecting Int
 		optIn := `

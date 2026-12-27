@@ -233,27 +233,27 @@ def g0_res (g0 0)
 			{
 				name:    "strict nominal wrapper does not inherit Vec.count",
 				code:    "type Scores (Vec Int)\n(Scores [1 2]).count",
-				wantErr: "type Scores has no function 'count'",
+				wantErr: "type Scores has no method 'count'",
 			},
 			{
 				name:    "strict nominal wrapper does not inherit Empty",
 				code:    "type Scores (Vec Int)\n(Scores [1 2]).empty?",
-				wantErr: "Scores does not implement function 'empty?' (protocol Empty)",
+				wantErr: "Scores does not implement method 'empty?' (protocol Empty)",
 			},
 			{
 				name:    "bare Expr cannot call Vec.count without narrowing",
 				code:    "anno f [Expr] Int\ndefn f [e]\n    e.count",
-				wantErr: "type Expr has no function 'count'",
+				wantErr: "type Expr has no method 'count'",
 			},
 			{
-				name:    "protocol method cannot collide with built-in Vec message",
+				name:    "protocol method cannot collide with built-in Vec method",
 				code:    "protocol Length [a]\n    anno count [a] Int\nimpl Length (Vec a)\n    defn count [v]\n        0",
-				wantErr: "protocol function 'count' collides with built-in function 'count' on Vec",
+				wantErr: "protocol method 'count' collides with built-in method 'count' on Vec",
 			},
 			{
 				name:    "protocol method cannot collide on VecLiteralType",
 				code:    "protocol Length [a]\n    anno conj [a Int] a\nimpl Length [Int Int]\n    defn conj [v x]\n        v",
-				wantErr: "protocol function 'conj' collides with built-in function 'conj' on Vec",
+				wantErr: "protocol method 'conj' collides with built-in method 'conj' on Vec",
 			},
 		}
 
@@ -427,12 +427,12 @@ Vec.map [] inc
 			{
 				name:    "strict nominal wrapper does not inherit Vec.map",
 				code:    "type Scores (Vec Int)\n(Scores [1 2]).map (fn [x] x)",
-				wantErr: "type Scores has no function 'map'",
+				wantErr: "type Scores has no method 'map'",
 			},
 			{
 				name:    "protocol method cannot collide with built-in Vec.map",
 				code:    "protocol Mappable [a]\n    anno map [a (Fn [Int] Int)] a\nimpl Mappable (Vec Int)\n    defn map [v f]\n        v",
-				wantErr: "protocol function 'map' collides with built-in function 'map' on Vec",
+				wantErr: "protocol method 'map' collides with built-in method 'map' on Vec",
 			},
 		}
 

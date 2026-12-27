@@ -182,7 +182,7 @@ impl Default Int
 
 42.zero
 `,
-				wantSub: "associated protocol function",
+				wantSub: "static protocol method",
 			},
 			{
 				name: "calling bare Protocol.method without target type rejected",

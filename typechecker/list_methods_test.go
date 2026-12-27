@@ -116,12 +116,12 @@ func TestListMethodsStaticTypesAndSelectors(t *testing.T) {
 			{
 				name:    "strict nominal wrapper does not inherit List.count",
 				code:    "type Items (List Int)\n(Items (list 1 2)).count",
-				wantErr: "type Items has no function 'count'",
+				wantErr: "type Items has no method 'count'",
 			},
 			{
-				name:    "protocol method cannot collide with built-in List message",
+				name:    "protocol method cannot collide with built-in List method",
 				code:    "protocol Size [a]\n    anno count [a] Int\nimpl Size (List a)\n    defn count [xs]\n        0",
-				wantErr: "protocol function 'count' collides with built-in function 'count' on List",
+				wantErr: "protocol method 'count' collides with built-in method 'count' on List",
 			},
 		}
 
@@ -281,12 +281,12 @@ List.map '() inc
 			{
 				name:    "strict nominal wrapper does not inherit List.map",
 				code:    "type Items (List Int)\n(Items (list 1 2)).map (fn [x] x)",
-				wantErr: "type Items has no function 'map'",
+				wantErr: "type Items has no method 'map'",
 			},
 			{
 				name:    "protocol method cannot collide with built-in List.reduce",
 				code:    "protocol Reducible [a]\n    anno reduce [a Int (Fn [Int Int] Int)] Int\nimpl Reducible (List Int)\n    defn reduce [xs init f]\n        init",
-				wantErr: "protocol function 'reduce' collides with built-in function 'reduce' on List",
+				wantErr: "protocol method 'reduce' collides with built-in method 'reduce' on List",
 			},
 		}
 

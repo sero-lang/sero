@@ -35,7 +35,7 @@ area (Rect 3 4) ; => 12
 ```
 
 - `enum` types have **no implicit zero value** — any `struct` field of an `enum` type must be provided explicitly at construction.
-- `enum` values do not support `unwrap` — extract payloads safely with `match` or type functions.
+- `enum` values do not support `unwrap` — extract payloads safely with `match` or methods.
 
 ### Prelude `Option` and `Result`
 

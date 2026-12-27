@@ -165,11 +165,11 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		return form, ast.AErrorType, nil
 	}
 
-	// 3a. Type function on a nominal type or enum.
+	// 3a. Method on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 			if m.IsAssociated {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static method; call %s.%s instead of on a value",
 					nt.Def.Name.Value, memberSym.Value, nt.Def.Name.Value, memberSym.Value)
 			}
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
@@ -182,7 +182,7 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 	if et, ok := recvType.(*ast.EnumType); ok {
 		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
 			if m.IsAssociated {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static method; call %s.%s instead of on a value",
 					et.Def.Name.Value, memberSym.Value, et.Def.Name.Value, memberSym.Value)
 			}
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
@@ -193,11 +193,11 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		}
 	}
 
-	// 3a-builtin. Built-in type function (e.g. Vec: v.count, v.nth, v.assoc, v.conj).
+	// 3a-builtin. Built-in method (e.g. Vec: v.count, v.nth, v.assoc, v.conj).
 	if tag, ok := builtinMethodTypeTag(recvType); ok {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
 			if m.IsAssociated {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static method; call %s.%s instead of on a value",
 					tag, memberSym.Value, tag, memberSym.Value)
 			}
 			sig, err := c.instantiateBuiltinMethodForReceiver(dotTok, m.Sig, recvType, env)
@@ -211,23 +211,23 @@ func (c *Checker) checkDot(form *ast.List, first ast.Node, rest *ast.List, env *
 		}
 	}
 
-	// 3b. Protocol function partially applied to receiver value.
+	// 3b. Protocol method partially applied to receiver value.
 	matched, known := collectProtocolFnsForType(recvType, memberSym.Value, env)
 	if len(matched) == 0 {
 		if len(known) > 0 {
-			return nil, nil, typeErr(memberSym.GetToken(), "%s does not implement function '%s' (protocol %s)",
+			return nil, nil, typeErr(memberSym.GetToken(), "%s does not implement method '%s' (protocol %s)",
 				ast.TypeName(recvType), memberSym.Value, strings.Join(known, ", "))
 		}
-		return nil, nil, typeErr(memberSym.GetToken(), "type %s has no function '%s'", ast.TypeName(recvType), memberSym.Value)
+		return nil, nil, typeErr(memberSym.GetToken(), "type %s has no method '%s'", ast.TypeName(recvType), memberSym.Value)
 	}
 	if len(matched) > 1 {
-		return nil, nil, typeErr(memberSym.GetToken(), "ambiguous function '%s' on %s (implemented by protocols %s); qualify with Protocol.%s",
+		return nil, nil, typeErr(memberSym.GetToken(), "ambiguous method '%s' on %s (implemented by protocols %s); qualify with Protocol.%s",
 			memberSym.Value, ast.TypeName(recvType), formatProtoNames(matched), memberSym.Value)
 	}
 
 	pf := matched[0]
 	if pf.Spec.IsAssociated() {
-		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated protocol function; call %s.%s instead of on a value",
+		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static protocol method; call %s.%s instead of on a value",
 			ast.TypeName(recvType), memberSym.Value, ast.TypeName(recvType), memberSym.Value)
 	}
 	sig, impl, err := c.resolveBoundProtocolSig(dotTok, pf, recvType, env)
@@ -249,10 +249,10 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		}
 		pf, exists := proto.Fns[memberSym.Value]
 		if !exists {
-			return nil, nil, typeErr(memberSym.GetToken(), "protocol %s has no function '%s'", proto.Name.Value, memberSym.Value)
+			return nil, nil, typeErr(memberSym.GetToken(), "protocol %s has no method '%s'", proto.Name.Value, memberSym.Value)
 		}
 		if pf.Spec.IsAssociated() {
-			return nil, nil, typeErr(memberSym.GetToken(), "associated protocol function %s.%s requires a target type, e.g. Type.%s",
+			return nil, nil, typeErr(memberSym.GetToken(), "static protocol method %s.%s requires a target type, e.g. Type.%s",
 				proto.Name.Value, memberSym.Value, memberSym.Value)
 		}
 		pft := &ast.ProtocolFnType{Fn: pf}
@@ -306,15 +306,15 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		}
 		hostName := host.DefName().Value
 		if len(pfs) == 0 {
-			return nil, nil, typeErr(memberSym.GetToken(), "type %s has no function '%s'", hostName, memberSym.Value)
+			return nil, nil, typeErr(memberSym.GetToken(), "type %s has no method '%s'", hostName, memberSym.Value)
 		}
 		if len(pfs) > 1 {
-			return nil, nil, typeErr(memberSym.GetToken(), "ambiguous function '%s' on type %s (protocols %s); qualify with Protocol.%s",
+			return nil, nil, typeErr(memberSym.GetToken(), "ambiguous method '%s' on type %s (protocols %s); qualify with Protocol.%s",
 				memberSym.Value, hostName, formatProtoNames(pfs), memberSym.Value)
 		}
 		pf := pfs[0]
 		if pf.Spec.IsAssociated() {
-			return nil, nil, typeErr(memberSym.GetToken(), "parameterized type %s requires type arguments to call associated protocol function '%s', e.g. (%s ...).%s",
+			return nil, nil, typeErr(memberSym.GetToken(), "parameterized type %s requires type arguments to call static protocol method '%s', e.g. (%s ...).%s",
 				hostName, memberSym.Value, hostName, memberSym.Value)
 		}
 		if len(pf.Protocol.TypeParams) == 1 {
@@ -346,7 +346,7 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 				return nil, nil, typeErr(nodeToken(target, dotTok), "Undeclared symbol %s", tv.Name)
 			}
 			if len(assocMatched) > 1 {
-				return nil, nil, typeErr(memberSym.GetToken(), "ambiguous function '%s' on type variable %s (protocols %s)",
+				return nil, nil, typeErr(memberSym.GetToken(), "ambiguous method '%s' on type variable %s (protocols %s)",
 					memberSym.Value, tv.Name, formatProtoNames(assocMatched))
 			}
 			return c.resolveAssociatedProtocolOnConstraint(dotTok, assocMatched[0], tv, env)
@@ -388,13 +388,13 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 		matched, known := collectProtocolFnsForType(targetType, memberSym.Value, env)
 		if len(matched) == 0 {
 			if len(known) > 0 {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s does not implement function '%s' (protocol %s)",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s does not implement method '%s' (protocol %s)",
 					ast.TypeName(targetType), memberSym.Value, strings.Join(known, ", "))
 			}
-			return nil, nil, typeErr(memberSym.GetToken(), "type %s has no function '%s'", ast.TypeName(targetType), memberSym.Value)
+			return nil, nil, typeErr(memberSym.GetToken(), "type %s has no method '%s'", ast.TypeName(targetType), memberSym.Value)
 		}
 		if len(matched) > 1 {
-			return nil, nil, typeErr(memberSym.GetToken(), "ambiguous function '%s' on type %s (protocols %s); qualify with Protocol.%s",
+			return nil, nil, typeErr(memberSym.GetToken(), "ambiguous method '%s' on type %s (protocols %s); qualify with Protocol.%s",
 				memberSym.Value, ast.TypeName(targetType), formatProtoNames(matched), memberSym.Value)
 		}
 		pf := matched[0]
@@ -452,7 +452,7 @@ func (c *Checker) resolveTypeFnExpr(dotTok *tokens.Token, target ast.Node, b Bin
 	case BindAlias:
 		al := b.Def.(*ast.TypeAlias)
 		if len(al.TypeParams) > 0 || al.Resolved == nil {
-			return nil, nil, typeErr(nodeToken(target, dotTok), "parameterized alias %s cannot select function '%s'", al.Name.Value, memberSym.Value)
+			return nil, nil, typeErr(nodeToken(target, dotTok), "parameterized alias %s cannot select method '%s'", al.Name.Value, memberSym.Value)
 		}
 		return c.resolveTypeFnExpr(dotTok, target, Binding{Kind: BindType, Type: al.Resolved, Def: al.Resolved.(ast.Node)}, memberSym, env)
 
@@ -480,7 +480,7 @@ func (c *Checker) resolveBoundProtocolSig(callTok *tokens.Token, pf *ast.Protoco
 		if p, ok := recvType.(*ast.Protocol); ok && p.SameIdentity(pf.Protocol) {
 			if len(pf.Spec.DispatchIndices) > 1 {
 				return nil, nil, typeErr(callTok,
-					"%s: cannot use multi-position protocol function %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
+					"%s: cannot use multi-position protocol method %s.%s on existential protocol type %s; use a constrained generic with (where (%s a)) instead",
 					pf.Name, pf.Protocol.Name.Value, pf.Name, pf.Protocol.Name.Value, pf.Protocol.Name.Value)
 			}
 			typeEnv := env.Extend()
@@ -735,11 +735,11 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 		return callForm, ast.AErrorType, nil
 	}
 
-	// 3a. Type function on a nominal type or enum.
+	// 3a. Method on a nominal type or enum.
 	if nt, ok := recvType.(*ast.NominalType); ok {
 		if m, exists := env.GetNominalMethod(nt.Def, memberSym.Value); exists {
 			if m.IsAssociated {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static method; call %s.%s instead of on a value",
 					nt.Def.Name.Value, memberSym.Value, nt.Def.Name.Value, memberSym.Value)
 			}
 			instSig := InstantiateInherentMethodSig(m, nt.TypeArgs)
@@ -767,7 +767,7 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 	if et, ok := recvType.(*ast.EnumType); ok {
 		if m, exists := env.GetNominalMethod(et.Def, memberSym.Value); exists {
 			if m.IsAssociated {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static method; call %s.%s instead of on a value",
 					et.Def.Name.Value, memberSym.Value, et.Def.Name.Value, memberSym.Value)
 			}
 			instSig := InstantiateInherentMethodSig(m, et.TypeArgs)
@@ -793,11 +793,11 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 		}
 	}
 
-	// 3a-builtin. Built-in type function call (e.g. Vec: v.count, v.nth 0, v.assoc 0 1, v.conj 4).
+	// 3a-builtin. Built-in method call (e.g. Vec: v.count, v.nth 0, v.assoc 0 1, v.conj 4).
 	if tag, ok := builtinMethodTypeTag(recvType); ok {
 		if m, exists := env.GetBuiltinMethod(tag, memberSym.Value); exists {
 			if m.IsAssociated {
-				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated function; call %s.%s instead of on a value",
+				return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static method; call %s.%s instead of on a value",
 					tag, memberSym.Value, tag, memberSym.Value)
 			}
 			c.observeBuiltinMethodRef(memberSym, tag, m, m.Sig)
@@ -847,23 +847,23 @@ func (c *Checker) checkDirectDotCallWithExpected(callForm *ast.List, callTok *to
 		}
 	}
 
-	// 3b. Protocol function call — delegate directly to checkProtocolCallWithImpl with arg 0 prepended!
+	// 3b. Protocol method call — delegate directly to checkProtocolCallWithImpl with arg 0 prepended!
 	matched, known := collectProtocolFnsForType(recvType, memberSym.Value, env)
 	if len(matched) == 0 {
 		if len(known) > 0 {
-			return nil, nil, typeErr(memberSym.GetToken(), "%s does not implement function '%s' (protocol %s)",
+			return nil, nil, typeErr(memberSym.GetToken(), "%s does not implement method '%s' (protocol %s)",
 				ast.TypeName(recvType), memberSym.Value, strings.Join(known, ", "))
 		}
-		return nil, nil, typeErr(memberSym.GetToken(), "type %s has no function '%s'", ast.TypeName(recvType), memberSym.Value)
+		return nil, nil, typeErr(memberSym.GetToken(), "type %s has no method '%s'", ast.TypeName(recvType), memberSym.Value)
 	}
 	if len(matched) > 1 {
-		return nil, nil, typeErr(memberSym.GetToken(), "ambiguous function '%s' on %s (implemented by protocols %s); qualify with Protocol.%s",
+		return nil, nil, typeErr(memberSym.GetToken(), "ambiguous method '%s' on %s (implemented by protocols %s); qualify with Protocol.%s",
 			memberSym.Value, ast.TypeName(recvType), formatProtoNames(matched), memberSym.Value)
 	}
 
 	pf := matched[0]
 	if pf.Spec.IsAssociated() {
-		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is an associated protocol function; call %s.%s instead of on a value",
+		return nil, nil, typeErr(memberSym.GetToken(), "%s.%s is a static protocol method; call %s.%s instead of on a value",
 			ast.TypeName(recvType), memberSym.Value, ast.TypeName(recvType), memberSym.Value)
 	}
 	c.observeProtocolMethodRef(memberSym, pf.Protocol, memberSym.Value, pf.Spec.TemplateSig)

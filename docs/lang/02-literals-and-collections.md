@@ -93,7 +93,7 @@ def m3 (m2.dissoc "a")
 
 ## Numbers (`Int`, `Float`), Booleans & Unnamed Structs
 
-Arithmetic, equality (`Eq.=`), ordering (`Ord`), and boolean negation live as type/protocol functions (use value-first dot sugar like `a.+ b` and `a.= b`, or qualified `Int.+` / `Eq.=` in higher-order positions). Float literals require digits on both sides of `.` (`0.5`, `3.0`) or scientific notation (`1e5`, `-1.5e-3`):
+Arithmetic, equality (`Eq.=`), ordering (`Ord`), and boolean negation live as methods and protocol methods (use value-first dot sugar like `a.+ b` and `a.= b`, or qualified `Int.+` / `Eq.=` in higher-order positions). Float literals require digits on both sides of `.` (`0.5`, `3.0`) or scientific notation (`1e5`, `-1.5e-3`):
 
 ```clojure
 10.- 3                       ; => 7  (also +, *, <, <=, >, >=, abs, neg, to_float)

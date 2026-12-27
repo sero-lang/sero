@@ -124,7 +124,7 @@ defn decode_info [s]
 | `JsonNull` / `Null` | Dedicated unit `enum JsonNull` (`Eq`, `Hash`, `Ord`, `ToStr`) with variant `Null` representing JSON `null` (preserving `Nil`-is-void) |
 | `Json` | Transparent recursive `alias Json (Union JsonNull Bool Int Float Str (Vec Json) (Map Str Json))` — no `JsonObject`/`JsonStr` wrappers |
 | `ToJson` | `protocol ToJson [a]` (`anno to_json [a] Str`): direct-to-`Str` impls for `JsonNull`, `Bool`, `Int`, `Float`, `Str`, `(Vec a)`, `(Option a)`, `(Map Str v)`, and `Json` |
-| `FromJson` | Associated `protocol FromJson [a]` (`anno from_json [Json] (Result a DecodeError)`): type-directed decoding for `JsonNull`, `Bool`, `Int`, `Float` (widens `Int`), `Str`, `Json`, `(Vec a)`, `(Option a)`, and `(Map Str v)` |
+| `FromJson` | Static protocol `protocol FromJson [a]` (`anno from_json [Json] (Result a DecodeError)`): type-directed decoding for `JsonNull`, `Bool`, `Int`, `Float` (widens `Int`), `Str`, `Json`, `(Vec a)`, `(Option a)`, and `(Map Str v)` |
 | `derive [json/ToJson json/FromJson]` | Companion derive macros (`__derive_ToJson` / `__derive_FromJson`) for concrete/generic nominal `struct` (missing `(Option t)` keys default to `None`; missing required keys report `.field` paths) and nominal `type`. User `enum`s use manual `impl` |
 | `ParseError` / `DecodeError` | `ParseError {:message :offset :line :col}` (`.message`) and `DecodeError {:path :message}` (`.message`, `.at_field`, `.at_index`) |
 | `parse` / `parse_bytes` | `[Str] (Result Json ParseError)` / `[Bytes] (Result Json ParseError)` |

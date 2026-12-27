@@ -147,7 +147,7 @@ import core/json
 				code: `
 "hello".to_json
 `,
-				wantSub: "type Str has no function 'to_json'",
+				wantSub: "type Str has no method 'to_json'",
 			},
 		}
 

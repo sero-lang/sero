@@ -294,7 +294,7 @@ func TestBuiltinEqRejectsInvalidComparisonsStatically(t *testing.T) {
 		{
 			name:    "nominal type without impl Eq rejected by .=",
 			code:    "type Secret Int\n(Secret 1).= (Secret 1)",
-			wantErr: "Secret does not implement function '=' (protocol Eq)",
+			wantErr: "Secret does not implement method '=' (protocol Eq)",
 		},
 		{
 			name: "cross-nominal equality rejected even when both implement Eq",
@@ -381,7 +381,7 @@ anno bad [Eq Eq] Bool
 defn bad [x y]
     x.= y
 `,
-			wantErr: "cannot call multi-position protocol function Eq.= on existential protocol type Eq",
+			wantErr: "cannot call multi-position protocol method Eq.= on existential protocol type Eq",
 		},
 		{
 			name: "super-constraint Ord requires Eq on non-Eq nominal",

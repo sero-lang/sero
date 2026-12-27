@@ -31,7 +31,7 @@ impl DecodeError
         def seg (format "[{}]" idx)
         :path err (seg.concat (:path err))
 
-;; Associated protocol for type-directed decoding of RFC 8259 Json values into Sero types.
+;; Static protocol method for type-directed decoding of RFC 8259 Json values into Sero types.
 protocol FromJson [a]
     ;; Decodes a Json value into type `a`, returning a structured DecodeError on mismatch.
     anno from_json [Json] (Result a DecodeError)

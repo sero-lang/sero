@@ -7,17 +7,17 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 ## Philosophy & Language Principles
 
 - **Take baby steps first:** Lisp and Smalltalk went through several versions before arriving at their final designs.
-- **No OOP:** Records are structs; type functions and protocol functions attach via `impl` / `protocol` using `defn` (no `msg` keyword, no inheritance).
+- **No OOP (no classes or inheritance):** Records are structs; methods and protocol methods attach via `impl` / `protocol` using `defn` (no `msg` keyword, no inheritance). Under the hood, all methods are plain first-class functions (`Fn`).
 - **Indentation = lists:** Every increase in indent level (4 spaces) opens a nested list.
 - **AST is the runtime value:** The AST is lists, symbols, and values — there is no separate object layer, keeping the evaluator simple and making macros operate directly on plain AST lists.
-- **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/type-function/protocol-function/constructor calls.
+- **Eval vs. Apply:** `eval` takes care of special forms; `apply` takes care of function/method/protocol-method/constructor calls.
 - **Static typing inspired by Elm:** Follow Elm for type design (`enum`, `Union`, `alias`, parameterized `type`, rank-1 erased generics).
 - **Immutable by default:** Bindings and values do not mutate in place; updates return new values. Intentional shared mutable state belongs in an explicit container (e.g. `Atom`/`Ref`).
 - **Internal evaluator enables macros:** Phase 1 macro expansion invokes Go's internal `evalRuntime` to execute statically checked, lowered `defmacro` bodies at expansion time; there is no runtime `eval` special form in user code, so compiled binaries never need to embed an interpreter.
 - **Core & stdlib implementation principles:**
   - **Use `?` for predicate checks** in Lisp style (e.g. `empty?`).
-  - **Prefer defining type/protocol functions in `sero` itself (`core/*.sr`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `(v.count).= 0` in `core/vec.sr` rather than in Go).
-  - **Keep the core minimal — ask "do we need it right now?":** Removing a type function, function, or feature later is far harder than adding it later.
+  - **Prefer defining methods and protocol methods in `sero` itself (`core/*.sr`)** whenever there is no runtime performance penalty (e.g. `empty?` implemented as `(v.count).= 0` in `core/vec.sr` rather than in Go).
+  - **Keep the core minimal — ask "do we need it right now?":** Removing a method, function, or feature later is far harder than adding it later.
 
 ---
 
@@ -31,6 +31,12 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 
 ## Functions & Signatures
 
+- **Canonical callable terminology:** Sero uses familiar, developer-friendly names across docs and compiler diagnostics (while keeping zero classes/inheritance — under the hood all methods are first-class `Fn`s):
+  - **function** (or *free function* when contrasting): standalone `defn` or anonymous `fn`
+  - **method**: `impl Type` `defn` taking `Type` at argument 0 (`u.greet "hi"` or `User.greet u "hi"`)
+  - **static method**: `impl Type` `defn` without a `Type` receiver at argument 0 (`User.new ...`, `Map.empty`, `((Map Str Int).empty)`)
+  - **protocol method** (+ *default method*): `protocol` / `impl Proto Type` `defn` taking the protocol type parameter at argument 0 (`x.to_str`, `a.= b`, `Eq.=`)
+  - **static protocol method**: `protocol` / `impl Proto Type` `defn` without the protocol type parameter in its arguments (`User.from_json j`, `((Map Str Int).from_json j)`, `a.zero` under `where`)
 - **Explicit annotations (`anno` + `defn`):**
   ```lisp
   anno add [Int Int] Int
@@ -81,9 +87,9 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - **Closed `Expr` union & bare `Struct`:** `Expr` is `Union Nil Int Float Str Bool Symbol Keyword (List Expr) (Vec Expr) Struct`, where bare `Struct` means an `Expr`-valued unnamed struct (`Struct.entries : (Fn [Struct] (List [Keyword Expr]))`). Nominal values never silently decay into `Struct` or `Expr`.
 - **Unified `type` and `alias`:** `type` handles concrete (`type UserId Int`) and parameterized (`type Tag [a] a`) nominal wrappers (`typefn` was removed). Transparent aliases use `alias` (e.g. `alias Tree [a] (Union a (List (Tree a)))`).
 - **Compile-time `match` exhaustiveness & list destructuring:** Phase 2 verifies exhaustiveness statically for `enum` (all variants covered), `Union` (all union variants covered), `Bool` (`true` and `false` covered), and `List` (length coverage tracked across exact `(list ...)` / `'()` and trailing-spread `(list p1 ..rest)` clauses when prefix sub-patterns are exhaustive), and requires a catch-all (`_` / lowercase binding) or irrefutable pattern for open types (`Int`, `Float`, `Str`, `Expr`, `(Vec T)`, `(Map K V)`, `Struct`, existential protocols). Matching a bare generic `(Box b)` against an open existential protocol where type args cannot be inferred, or binding a payload variable `(Some x)` on a wildcard enum `(Option _)`, is rejected statically (use concrete `((Box Int) b)` or wildcard `_`). List destructuring uses Racket-style `(list p1 p2 ..rest)` (keeping `(List xs)` as whole-list type matching and `[...]` strictly for `Vec`), paired with quoted atom and empty-list patterns (`'sym`, `'..`, `'()`, and longhand `(quote ...)`). Non-empty quoted lists (`'(1 2)`) are rejected in favor of `(list 1 2)`.
-- **Keyword-keyed structs vs. dot-selector type & protocol functions (plus Phase 2→3 AST lowering):**
-  Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector type functions (`[<module>/]<Type>.<func>`, `(<Type> <Args>...).<func>`, `<Protocol>.<func>`, and value-first sugar `val.func`):
-  - `impl Type` (`anno` + `defn`) defines both receiver type functions (arg 0 is `Type`) and associated (receiver-less) constructors/factories (`Map.empty`, `Map.from`, `Str.from_codepoint`, `Bytes.from_vec`, user `Type.new`, callable only via `Type.fn` or `((Type Args...).fn)` and rejected on `val.fn`). `impl Protocol Type` (`defn`) defines protocol functions (the older `msg` keyword was removed).
+- **Keyword-keyed structs vs. dot-selector methods & protocol methods (plus Phase 2→3 AST lowering):**
+  Records use `:keyword` field access (with Go-like zero-value defaults on construction), cleanly separated from dot-selector methods (`[<module>/]<Type>.<method>`, `(<Type> <Args>...).<method>`, `<Protocol>.<method>`, and value-first sugar `val.method`):
+  - `impl Type` (`anno` + `defn`) defines both **methods** (receiver `Type` at arg 0) and **static methods** (no `Type` receiver at arg 0, e.g. `Map.empty`, `Map.from`, `Str.from_codepoint`, `Bytes.from_vec`, user `Type.new`, callable only via `Type.fn` or `((Type Args...).fn)` and rejected on `val.fn`). `impl Protocol Type` (`defn`) defines **protocol methods** and **static protocol methods** (the older `msg` keyword was removed).
   - Value-position `val.func` (e.g. `def f xs.count`, `def add10 10.+`) lowers to `*ast.PartialExpr` (evaluating the receiver once eagerly to build a `PartialFn`); direct calls `(xs.count)`, `(x.+ 2)`, `3.= 4`, `Int.+ 3 2`, `Map.from [...]`, bare-indented 0-arg lines (`xs.count`), and immutable module exports (`os/args`) all lower to uniform plain calls `(<ResolvedRef> args...)` without closure allocation.
   - Phase 2 lowers dot selectors and `mod/fn` exports via single-pass copy-on-write into `*ast.ResolvedRef` nodes carrying canonical `ModuleKey`, `OwnerName`, `Name`, live target hosts / built-in tags / live `*ast.Protocol` pointers, and concrete `ExactKey`/`DispatchKey` impl hints (and `ast.RemapResolvedProtocols` keeps REPL staging safe). Because `defmacro` bodies are also statically typed (`Expr` / `(List Expr) -> Expr`) and lowered, Phase 3 needs zero dynamic `.` dispatch and zero runtime macro expansion.
   - Struct field access uses keyword-first calls `(:field s)` (get) and `(:field s val)` (immutable copy-on-update; unlike Clojure where a 3rd arg is a fallback default) on concrete structs only (`Map` keeps `m.get k` / `m.assoc k v`). Because the struct is argument 0, `->` threads `:field` steps identically to ordinary functions with zero keyword special cases (and both `->` and `->>` require every step to be a call list — multiline indented steps or parenthesized inline steps — to avoid bare-step ambiguity). Prelude macros `get_in`, `assoc_in`, `update`, and `update_in` (strictly 1-arg `f`, struct-first, single-evaluation via `let` + `gensym`) handle nested reads and updates.
@@ -96,10 +102,10 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 - **Collections (`List`, `Vec`, `Map`, and planned fixed-size `Array`):**
   - **`(List T)`** handles Lisp S-expressions, macros, and head/tail recursion (`first`, `rest`, `conj`, `concat`, `peek`, `pop`, `count`, `nth`, `last`, `reverse`, `take`, `drop`, `to_vec`, `map`, `filter`, `reduce`, `each`, plus `Empty.empty?` in `core/list.sr`).
   - **`(Vec T)` / `[...]`** is `sero`'s dynamically sized, immutable, O(1)-indexed collection with Clojure-aligned primitives (`count`, `nth`, `assoc`, `conj`, `first`, `rest`, `last`, `peek`, `pop`, `concat`, `reverse`, `take`, `drop`, `subvec`, `to_list`, `map`, `filter`, `reduce`, `each`, `sort`, `sort_by`) and `Empty.empty?` in `core/vec.sr` (keeping immutable value semantics so `Vec` avoids Go's mutable shared-backing-array slice aliasing bugs while remaining ready for future COW/FBIP optimization).
-  - **`(Map K V)`** is an immutable hash-bucketed key/value map parameterized by key type `K` (requiring `Hash K` on map operations, which implies `Eq K`) and value type `V`, constructed via associated functions `Map.empty` / `((Map K V).empty)` and `Map.from` (`get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`, `Eq`, sorted `ToStr`, and `Empty.empty?` in `core/map.sr`). Struct fields of `(Map K V)` default to an empty map.
+  - **`(Map K V)`** is an immutable hash-bucketed key/value map parameterized by key type `K` (requiring `Hash K` on map operations, which implies `Eq K`) and value type `V`, constructed via static methods `Map.empty` / `((Map K V).empty)` and `Map.from` (`get`, `has?`, `assoc`, `dissoc`, `entries`, `keys`, `values`, `count`, `merge`, `Eq`, sorted `ToStr`, and `Empty.empty?` in `core/map.sr`). Struct fields of `(Map K V)` default to an empty map.
   - **Planned fixed-size `(Array T N)`:** When fixed-size arrays are added (e.g. for buffers, matrices, and Go `[N]T` codegen), they will use `(Array T N)` (element type first, compile-time non-negative integer literal `N` or size variable `n` second, e.g. `(Array Int 3)`, `(Array a n)`):
     - Fixed-size arrays are strictly non-growable (`get`, `set`, `len`), zero-initialized to `N` zero-filled elements, and do not guard recursive `struct`/`type` cycles when `N > 0`.
-    - `Vec` will provide a `.to_array` type function (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
+    - `Vec` will provide a `.to_array` method (e.g. `[1 2 3].to_array`) to convert a `Vec` into a fixed-size `Array` once `Array` is supported.
 
 ---
 
@@ -169,7 +175,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - `import module/path` binds the **final path segment** (`path/name`)
   - `import module/path alias` (`alias/name`, `alias/Type.fn`, `alias/macro`)
   - `import module/path [add sub]`
-  - Using `/` for module members keeps `.` strictly for type and protocol functions (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`:name user`).
+  - Using `/` for module members keeps `.` strictly for methods and protocol methods (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`:name user`).
 - **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `get_in`, `assoc_in`, `update`, `update_in`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 

@@ -378,7 +378,7 @@ func instantiateAssociatedProtocolSig(tok *tokens.Token, pf *ast.ProtocolFn, imp
 // is satisfied directly by an active `where` constraint in env, lowering to *ast.DictMethodExpr.
 func (c *Checker) resolveAssociatedProtocolOnConstraint(dotTok *tokens.Token, pf *ast.ProtocolFn, targetType ast.TypeAsserter, env *TypeEnv) (ast.TypeAsserter, ast.Node, error) {
 	if len(pf.Protocol.TypeParams) != 1 {
-		return nil, nil, typeErr(dotTok, "associated protocol function %s.%s requires a 1-parameter protocol", pf.Protocol.Name.Value, pf.Name)
+		return nil, nil, typeErr(dotTok, "static protocol method %s.%s requires a 1-parameter protocol", pf.Protocol.Name.Value, pf.Name)
 	}
 	typeEnv := env.Extend()
 	outerSet := make(map[string]bool)

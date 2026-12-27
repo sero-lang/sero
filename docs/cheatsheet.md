@@ -29,7 +29,7 @@ greet "alice" ; => "Yo, alice!"
 | Syntax | Meaning | Examples |
 |---|---|---|
 | `:field x` / `:field x val` | Struct field read / immutable update (`get_in`, `assoc_in`, `update`, `update_in` for nested/transforms) | `(:name u)`, `(:age u 31)` |
-| `x.fn` / `Type.fn` / `Proto.fn` | Type, associated, or protocol function | `u.greet "hi"`, `(xs.count)`, `Map.empty`, `((Map Str Int).empty)`, `Int.- 10 3` |
+| `x.fn` / `Type.fn` / `Proto.fn` | Method, static method, or protocol method | `u.greet "hi"`, `(xs.count)`, `Map.empty`, `((Map Str Int).empty)`, `Int.- 10 3` |
 | `mod/member` | Module export | `os/args`, `m/User`, `m/User.greet` |
 
 **0-arg dot call rule:** At the start of a line or inside parens, `xs.count` / `(xs.count)` **calls** `count`. In argument/value position, bare `xs.count` is a first-class `(Fn [] Int)` closure — wrap it in parens `(xs.count)` to invoke it!
@@ -121,8 +121,9 @@ parse_sum "10" "32" ; => (Ok 42)
 
 ---
 
-## 5. Functions, Protocols, Type Functions & Generics
+## 5. Functions, Methods, Protocols & Generics
 
+- Standalone `defn` / `fn` = **function**; `impl Type` with receiver at arg 0 = **method**; `impl Type` without receiver = **static method**; `protocol` / `impl Protocol Type` = **protocol method** (or **static protocol method** without receiver). Under the hood, all methods are first-class `Fn`s.
 - Every `defn` needs an `anno` directly above it (except `defn` inside `impl Protocol Type`).
 - `defn` is single-definition and fixed-arity (trailing `[..xs]` variadic allowed).
 - `fn` infers parameter types bidirectionally from context (callbacks, return types, `->`).
@@ -131,7 +132,7 @@ parse_sum "10" "32" ; => (Ok 42)
 ```clojure
 struct Counter {:n Int}
 
-; Inherent type functions (anno + defn; receiver at arg 0)
+; Methods & static methods (anno + defn; receiver at arg 0 = method)
 impl Counter
     anno inc [Counter Int] Counter
     defn inc [{:n n} step]
@@ -270,9 +271,9 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 |---|---|---|
 | `(1.+ 2)` at top level | `1.+ 2` | Top-level forms omit outer parens |
 | `defn add [x: Int] Int` | `anno add [Int] Int` then `defn add [x]` | Types go in `anno`, never inline on params |
-| `user.name` or `user :name` for a struct field | `:name user` / `(:name user)` | Fields use keyword-first `:keyword`; `.` is for type/protocol fns |
+| `user.name` or `user :name` for a struct field | `:name user` / `(:name user)` | Fields use keyword-first `:keyword`; `.` is for methods/protocols |
 | `if x ...` where `x : Option` | `match x` or `if (x.some?) ...` | `if`, `and`, `or` require strict `Bool` |
-| `map f xs`, `(+ a b)`, `(= a b)` | `xs.map f`, `a.+ b`, `a.= b` | Collection ops and `+`/`-`/`*`/`<`/`=` are type/protocol functions |
+| `map f xs`, `(+ a b)`, `(= a b)` | `xs.map f`, `a.+ b`, `a.= b` | Collection ops and `+`/`-`/`*`/`<`/`=` are methods / protocol methods |
 | `format "{}" xs.count` | `format "{}" (xs.count)` | 0-arg dot calls in value position need parens |
 | `def x (if flag 1)` | `if flag (println "hi")` | 1-armed `if` is only valid when body has type `Nil` |
 | `User {:name "a"}` with `enum` field | Pass every `enum` / `Option` field explicitly | `enum` types have no implicit zero value |

@@ -421,7 +421,7 @@ func parseProtocolMethodAnno(clause *ast.List, protoName string, typeParamSet ma
 	}
 	if len(dispatchIndices) == 0 {
 		if len(typeParamSet) != 1 {
-			return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s: associated (receiver-less) protocol methods are only supported on 1-parameter protocols", protoName, methodSym.Value)
+			return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s: static protocol methods are only supported on 1-parameter protocols", protoName, methodSym.Value)
 		}
 	} else if dispatchIndices[0] != 0 {
 		return nil, typeErr(rawArgs.GetToken(), "protocol %s method %s must reference a protocol type parameter in its first argument (receiver) position", protoName, methodSym.Value)

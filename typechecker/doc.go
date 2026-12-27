@@ -18,7 +18,7 @@
 // over Expr / (List Expr) -> Expr), fn (bidirectional parameter inference),
 // struct/type/alias definitions, protocol/impl completeness and coherence
 // (including blanket impls with where constraints), Elm-style rank-1 generics via
-// unification, dot selectors (type functions and protocol functions, module
+// unification, dot selectors (methods, static methods, protocol methods, module
 // members, struct field access), match patterns with union narrowing, calls, and
 // type construction. Via single-pass copy-on-write, it lowers dot selectors and
 // immutable module exports into *ast.ResolvedRef and *ast.PartialExpr nodes for Phase 3.
@@ -47,12 +47,12 @@
 //	coherence.go         impl header parsing and overlap (coherence) checks
 //	protocol.go          protocol block checking, method anno parsing, and default protocol method checking
 //	impl.go              impl Protocol checking, default method inheritance/override, and rollback
-//	dict.go              Phase 2→3 witness dictionary lowering (associated protocol methods, DictExpr/DictMethodExpr/BoundArgsExpr synthesis)
+//	dict.go              Phase 2→3 witness dictionary lowering (static protocol methods, DictExpr/DictMethodExpr/BoundArgsExpr synthesis)
 //	protocol_call.go     protocol method call resolution, cross-variant Eq/Ord, union dispatch expansion
-//	selector.go          dot selectors (value, Type.fn, parameterized (Type Args...).fn, associated fns), module members, partials
+//	selector.go          dot selectors (value, Type.fn, parameterized (Type Args...).fn, static methods), module members, partials
 //	field_access.go      keyword-first struct field access (`(:field s)` get and `(:field s val)` immutable copy-on-update)
-//	builtin_methods.go   built-in type function tag resolution, receiver & associated method instantiation
-//	inherent_impl.go     inherent impl Type checking (`anno` + `defn`, receiver & associated functions) and signature instantiation
+//	builtin_methods.go   built-in method tag resolution, method & static method instantiation
+//	inherent_impl.go     inherent impl Type checking (`anno` + `defn`, methods & static methods) and signature instantiation
 //	receiver_lookup.go   protocol method lookup & matching by receiver type
 //	match.go             match patterns, union narrowing, and compile-time exhaustiveness checking
 //	match_list.go        (list ...) destructuring, quoted atom/'() match patterns, and list length exhaustiveness

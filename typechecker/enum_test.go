@@ -131,7 +131,7 @@ unwrap Red
 	t.Run("rejects qualified Enum.Variant, duplicate variant in same module, and variant colliding with enum name", func(t *testing.T) {
 		_, err := checkCode(t, "enum Color\n    Red\n    Blue\nColor.Red\n")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "type Color has no function 'Red'")
+		assert.Contains(t, err.Error(), "type Color has no method 'Red'")
 
 		_, err = checkCode(t, "enum A\n    Same\nenum B\n    Same\n")
 		require.Error(t, err)

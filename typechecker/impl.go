@@ -31,10 +31,10 @@ type pendingImplMethod struct {
 // rolling back protocol state via restoreProtocol if any function fails.
 func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env *TypeEnv) (ast.Node, ast.TypeAsserter, error) {
 	if len(rest.Value) < 2 {
-		return nil, nil, typeErr(first.GetToken(), "impl requires a protocol or nominal type target and function definitions")
+		return nil, nil, typeErr(first.GetToken(), "impl requires a protocol or nominal type target and method definitions")
 	}
 
-	// Route `impl Type` / `impl (Box t)` (type functions) when the head is not a Protocol.
+	// Route `impl Type` / `impl (Box t)` (inherent methods) when the head is not a Protocol.
 	var proto *ast.Protocol
 	if b, found, err := resolveNamedBinding(rest.Value[0], env); err != nil {
 		return nil, nil, err
@@ -104,7 +104,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		}
 	}
 	if len(hdr.MethodClauses) == 0 && !allHaveDefaults {
-		return nil, nil, typeErr(first.GetToken(), "impl %s requires function definitions", proto.Name.Value)
+		return nil, nil, typeErr(first.GetToken(), "impl %s requires method definitions", proto.Name.Value)
 	}
 
 	// Parse and validate every `defn` clause before registering anything.
@@ -134,7 +134,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 		fnRest := ast.Cdr(clauseList)
 		methodSym, ok := fnRest.Value[0].(*ast.Symbol)
 		if !ok {
-			return nil, nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for function name in impl, got %T", fnRest.Value[0])
+			return nil, nil, typeErr(fnRest.Value[0].GetToken(), "expected a symbol for method name in impl, got %T", fnRest.Value[0])
 		}
 		spec, exists := proto.Methods[methodSym.Value]
 		if !exists {
@@ -187,7 +187,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 				nominalReceivers[host] = true
 			} else if tag, ok := builtinMethodTypeTag(impl.DispatchTypes[0]); ok {
 				if _, hasBuiltin := env.GetBuiltinMethod(tag, methodSym.Value); hasBuiltin {
-					return nil, nil, typeErr(methodSym.GetToken(), "protocol function '%s' collides with built-in function '%s' on %s",
+					return nil, nil, typeErr(methodSym.GetToken(), "protocol method '%s' collides with built-in method '%s' on %s",
 						methodSym.Value, methodSym.Value, tag)
 				}
 			}
@@ -247,7 +247,7 @@ func (c *Checker) checkImpl(form *ast.List, first ast.Node, rest *ast.List, env 
 				nominalReceivers[host] = true
 			} else if tag, ok := builtinMethodTypeTag(impl.DispatchTypes[0]); ok {
 				if _, hasBuiltin := env.GetBuiltinMethod(tag, spec.Name); hasBuiltin {
-					return nil, nil, typeErr(first.GetToken(), "protocol function '%s' collides with built-in function '%s' on %s",
+					return nil, nil, typeErr(first.GetToken(), "protocol method '%s' collides with built-in method '%s' on %s",
 						spec.Name, spec.Name, tag)
 				}
 			}

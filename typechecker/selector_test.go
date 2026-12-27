@@ -77,7 +77,7 @@ impl User
     defn label [u]
         :name u
 `,
-				wantErr: "Undeclared function User.label",
+				wantErr: "Undeclared method User.label",
 			},
 			{
 				name: "msg instead of defn in inherent impl",
@@ -102,7 +102,7 @@ impl Show Int
 				wantErr: "impl Show clauses must be (defn name [args...] body...)",
 			},
 			{
-				name: "calling associated function on a value receiver rejected",
+				name: "calling static method on a value receiver rejected",
 				code: `
 struct User {:name Str}
 impl User
@@ -113,17 +113,17 @@ impl User
 def u (User {:name "alice"})
 u.from_id 42
 `,
-				wantErr: "User.from_id is an associated function; call User.from_id instead of on a value",
+				wantErr: "User.from_id is a static method; call User.from_id instead of on a value",
 			},
 			{
-				name: "calling built-in associated function on a value receiver rejected",
+				name: "calling built-in static method on a value receiver rejected",
 				code: `
 "hi".from_codepoint 65
 `,
-				wantErr: "Str.from_codepoint is an associated function; call Str.from_codepoint instead of on a value",
+				wantErr: "Str.from_codepoint is a static method; call Str.from_codepoint instead of on a value",
 			},
 			{
-				name: "duplicate type function on same type",
+				name: "duplicate method on same type",
 				code: `
 struct User {:name Str}
 impl User
@@ -134,7 +134,7 @@ impl User
     defn label [u]
         "dup"
 `,
-				wantErr: "duplicate function 'label' in impl User",
+				wantErr: "duplicate method 'label' in impl User",
 			},
 			{
 				name: "inherent impl on primitive rejected",
@@ -212,7 +212,7 @@ def u (User {:name "alice"})
 		assert.Equal(t, ast.AStrType, got)
 	})
 
-	t.Run("type function and protocol function with same name collide in both orders", func(t *testing.T) {
+	t.Run("method and protocol method with same name collide in both orders", func(t *testing.T) {
 		code1 := `
 struct User {:name Str}
 protocol Show [a]
@@ -227,7 +227,7 @@ impl Show User
 `
 		_, err := checkSelectorCode(t, newTestTypeEnv(), nil, code1)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with type function 'show'")
+		assert.Contains(t, err.Error(), "collides with method 'show'")
 
 		code2 := `
 struct User {:name Str}
@@ -243,7 +243,7 @@ impl User
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, code2)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with protocol function 'show'")
+		assert.Contains(t, err.Error(), "collides with protocol method 'show'")
 	})
 
 	t.Run("same function name in two protocols works on distinct types and disambiguates on same type", func(t *testing.T) {
@@ -297,7 +297,7 @@ u.fmt
 `
 		_, err = checkSelectorCode(t, newTestTypeEnv(), nil, codeAmbig)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "ambiguous function 'fmt'")
+		assert.Contains(t, err.Error(), "ambiguous method 'fmt'")
 	})
 }
 
@@ -363,7 +363,7 @@ struct User {:age Int}
 def u (User {:age 1})
 u.age
 `,
-				wantErr: "type User has no function 'age'",
+				wantErr: "type User has no method 'age'",
 			},
 			{
 				name: "set special form removed",

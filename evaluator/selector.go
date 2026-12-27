@@ -64,7 +64,7 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 	if len(clauses) == 0 {
 		return nil, &EvalError{
 			Token:    first.GetToken(),
-			ErrorMsg: fmt.Sprintf("impl %s requires at least one function definition", defName),
+			ErrorMsg: fmt.Sprintf("impl %s requires at least one method definition", defName),
 		}
 	}
 
@@ -138,14 +138,14 @@ func evalInherentImpl(first ast.Node, rest *ast.List, env *ast.Environment) (ast
 			if !ok {
 				return nil, &EvalError{
 					Token:    fnRest.Value[0].GetToken(),
-					ErrorMsg: fmt.Sprintf("expected a symbol for function name in impl, got %T", fnRest.Value[0]),
+					ErrorMsg: fmt.Sprintf("expected a symbol for method name in impl, got %T", fnRest.Value[0]),
 				}
 			}
 			sa, hasAnno := annos[nameSym.Value]
 			if !hasAnno {
 				return nil, &EvalError{
 					Token:    nameSym.GetToken(),
-					ErrorMsg: fmt.Sprintf("Undeclared function %s.%s, define its type first using 'anno'", defName, nameSym.Value),
+					ErrorMsg: fmt.Sprintf("Undeclared method %s.%s, define its type first using 'anno'", defName, nameSym.Value),
 				}
 			}
 			callSig := sa.sig
@@ -306,12 +306,12 @@ func evalResolvedRef(ref *ast.ResolvedRef, env *ast.Environment) (ast.Node, erro
 				return m.Fn, nil
 			}
 		}
-		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.OwnerName, ref.Name)}
+		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no method '%s'", ref.OwnerName, ref.Name)}
 	case ast.ResolvedBuiltinFn:
 		if m, exists := env.GetBuiltinMethod(ref.BuiltinTag, ref.Name); exists && m.BuiltIn != nil {
 			return m.BuiltIn, nil
 		}
-		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.BuiltinTag, ref.Name)}
+		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("type %s has no method '%s'", ref.BuiltinTag, ref.Name)}
 	case ast.ResolvedProtocolFn:
 		if pf := resolveRuntimeProtocolForRef(ref, env); pf != nil {
 			if ref.IsAssociated {
@@ -328,7 +328,7 @@ func evalResolvedRef(ref *ast.ResolvedRef, env *ast.Environment) (ast.Node, erro
 			}
 			return pf, nil
 		}
-		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("protocol %s has no function '%s'", ref.OwnerName, ref.Name)}
+		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("protocol %s has no method '%s'", ref.OwnerName, ref.Name)}
 	default:
 		return nil, &EvalError{Token: ref.GetToken(), ErrorMsg: fmt.Sprintf("invalid resolved reference %s", ref.String())}
 	}
@@ -344,7 +344,7 @@ func applyResolvedRef(ref *ast.ResolvedRef, params []ast.Node, env *ast.Environm
 	case ast.ResolvedBuiltinFn:
 		m, exists := env.GetBuiltinMethod(ref.BuiltinTag, ref.Name)
 		if !exists || m.BuiltIn == nil {
-			return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.BuiltinTag, ref.Name)}
+			return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("type %s has no method '%s'", ref.BuiltinTag, ref.Name)}
 		}
 		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
@@ -379,12 +379,12 @@ func applyResolvedRef(ref *ast.ResolvedRef, params []ast.Node, env *ast.Environm
 				return callFnOrBounce(m.Fn, evaledParams, callTok, env, tc, tail)
 			}
 		}
-		return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.OwnerName, ref.Name)}
+		return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("type %s has no method '%s'", ref.OwnerName, ref.Name)}
 
 	case ast.ResolvedProtocolFn:
 		pf := resolveRuntimeProtocolForRef(ref, env)
 		if pf == nil {
-			return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("protocol %s has no function '%s'", ref.OwnerName, ref.Name)}
+			return nil, &EvalError{Token: callTok, ErrorMsg: fmt.Sprintf("protocol %s has no method '%s'", ref.OwnerName, ref.Name)}
 		}
 		evaledParams, err := evalParams(params, env, tc)
 		if err != nil {
@@ -470,7 +470,7 @@ func evalPartialExpr(pe *ast.PartialExpr, env *ast.Environment, module *ast.Modu
 				}, nil
 			}
 		}
-		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.OwnerName, ref.Name)}
+		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no method '%s'", ref.OwnerName, ref.Name)}
 
 	case ast.ResolvedBuiltinFn:
 		if m, exists := env.GetBuiltinMethod(ref.BuiltinTag, ref.Name); exists && m.BuiltIn != nil {
@@ -486,7 +486,7 @@ func evalPartialExpr(pe *ast.PartialExpr, env *ast.Environment, module *ast.Modu
 				Type:     sig,
 			}, nil
 		}
-		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no function '%s'", ref.BuiltinTag, ref.Name)}
+		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("type %s has no method '%s'", ref.BuiltinTag, ref.Name)}
 
 	case ast.ResolvedProtocolFn:
 		if pf := resolveRuntimeProtocolForRef(ref, env); pf != nil {
@@ -504,7 +504,7 @@ func evalPartialExpr(pe *ast.PartialExpr, env *ast.Environment, module *ast.Modu
 				Type:        sig,
 			}, nil
 		}
-		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("protocol %s has no function '%s'", ref.OwnerName, ref.Name)}
+		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("protocol %s has no method '%s'", ref.OwnerName, ref.Name)}
 
 	default:
 		return nil, &EvalError{Token: tok, ErrorMsg: fmt.Sprintf("invalid partial target %s", ref.String())}
@@ -550,7 +550,7 @@ func invokeProtocolWithHint(pf *ast.ProtocolFn, exactKey, dispatchKey string, al
 		}
 		return nil, &EvalError{
 			Token:    callTok,
-			ErrorMsg: fmt.Sprintf("%s: no implementation of associated protocol %s.%s for key %q", pf.Name, pf.Protocol.Name.Value, pf.Name, dispatchKey),
+			ErrorMsg: fmt.Sprintf("%s: no implementation of static protocol method %s.%s for key %q", pf.Name, pf.Protocol.Name.Value, pf.Name, dispatchKey),
 		}
 	}
 	return applyProtocolFn(pf, allArgs, callTok, env, tc, tail)

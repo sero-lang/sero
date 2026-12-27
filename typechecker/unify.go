@@ -685,12 +685,12 @@ func (c *Checker) unifyUnion(pat *ast.Union, actual ast.TypeAsserter, subst map[
 	return fmt.Errorf("expected %s, got %s", ast.TypeName(ast.SubstituteType(pat, subst)), ast.TypeName(actual))
 }
 
-// unifyProtocolMethodArg resolves a first-class protocol function (e.g. `Printable.show` in `xs.map Printable.show`)
+// unifyProtocolMethodArg resolves a first-class protocol method (e.g. `Printable.show` in `xs.map Printable.show`)
 // against an expected FnType whose argument types have been populated by Pass 1.
 func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.ProtocolFnType, subst map[string]ast.TypeAsserter, freshVars map[string]bool, env *TypeEnv) error {
 	expFn, ok := expected.(*ast.FnType)
 	if !ok {
-		return fmt.Errorf("expected %s, got protocol function %s", ast.TypeName(expected), pm.Fn.Name)
+		return fmt.Errorf("expected %s, got protocol method %s", ast.TypeName(expected), pm.Fn.Name)
 	}
 
 	pf := pm.Fn
@@ -710,14 +710,14 @@ func (c *Checker) unifyProtocolMethodArg(expected ast.TypeAsserter, pm *ast.Prot
 
 	expMin, expVar := ast.FnArity(expFn)
 	if expVar != pf.Spec.IsVariadic || expMin != pf.Spec.MinArity {
-		return fmt.Errorf("protocol function %s arity does not match expected %s", pf.Name, ast.TypeName(expFn))
+		return fmt.Errorf("protocol method %s arity does not match expected %s", pf.Name, ast.TypeName(expFn))
 	}
 
 	dispatchArgTypes := make([]ast.TypeAsserter, len(pf.Spec.DispatchIndices))
 	for i, idx := range pf.Spec.DispatchIndices {
 		dt := ast.SubstituteType(expFn.Args[idx], subst)
 		if containsAnyFreshVar(dt, freshVars) {
-			return fmt.Errorf("cannot infer type for protocol function %s from %s", pf.Name, ast.TypeName(expFn))
+			return fmt.Errorf("cannot infer type for protocol method %s from %s", pf.Name, ast.TypeName(expFn))
 		}
 		dispatchArgTypes[i] = dt
 	}

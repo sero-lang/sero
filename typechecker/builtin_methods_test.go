@@ -141,32 +141,32 @@ func TestBuiltinMethodsErrorsAndNominalIsolation(t *testing.T) {
 		{
 			name:    "nominal Int wrapper does not inherit Int.-",
 			code:    "type Port Int\n(Port 80).- (Port 1)",
-			wantSub: "type Port has no function '-'",
+			wantSub: "type Port has no method '-'",
 		},
 		{
 			name:    "nominal Str wrapper does not inherit Str.count",
 			code:    "type Label Str\n(Label \"a\").count",
-			wantSub: "type Label has no function 'count'",
+			wantSub: "type Label has no method 'count'",
 		},
 		{
 			name:    "nominal Bool wrapper does not inherit Bool.not",
 			code:    "type Flag Bool\n(Flag true).not",
-			wantSub: "type Flag has no function 'not'",
+			wantSub: "type Flag has no method 'not'",
 		},
 		{
 			name:    "nominal struct does not inherit Struct.entries",
 			code:    "struct User {:name Str}\n(User {:name \"a\"}).entries",
-			wantSub: "type User has no function 'entries'",
+			wantSub: "type User has no method 'entries'",
 		},
 		{
 			name:    "protocol impl colliding with built-in Int.- rejected",
 			code:    "protocol Sub [a]\n    anno - [a a] a\nimpl Sub Int\n    defn - [a b]\n        a.- b",
-			wantSub: "protocol function '-' collides with built-in function '-' on Int",
+			wantSub: "protocol method '-' collides with built-in method '-' on Int",
 		},
 		{
 			name:    "protocol impl colliding with built-in Bool.not rejected",
 			code:    "protocol Invert [a]\n    anno not [a] a\nimpl Invert Bool\n    defn not [b]\n        b.not",
-			wantSub: "protocol function 'not' collides with built-in function 'not' on Bool",
+			wantSub: "protocol method 'not' collides with built-in method 'not' on Bool",
 		},
 		{
 			name:    "Symbol rejects Int",
@@ -365,16 +365,16 @@ s.name`, "Str"},
 			{`:foo.name 1`, "expected 1 arguments, got 2"},
 			{`struct User {:name Str}
 def u (User {:name "a"})
-u.count`, "no function 'count'"},
+u.count`, "no method 'count'"},
 			{`type UserId Int
 def id (UserId 1)
-id.abs`, "no function 'abs'"},
+id.abs`, "no method 'abs'"},
 			{`type Tag Symbol
 def tg (Tag 'x)
-tg.name`, "no function 'name'"},
+tg.name`, "no method 'name'"},
 			{`type Key Keyword
 def k (Key :x)
-k.name`, "no function 'name'"},
+k.name`, "no method 'name'"},
 		}
 		for _, tc := range cases {
 			_, err := checkCode(t, tc.code)

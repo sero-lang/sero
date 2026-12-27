@@ -43,24 +43,24 @@
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
 //	protocol.go      protocol and impl forms at runtime
 //	dict.go          runtime witness dictionary evaluation (DictExpr, DictMethodExpr, BoundArgsExpr, BoundArgsFn)
-//	selector.go      type function impls, *ast.ResolvedRef / *ast.PartialExpr O(1) dispatch, partial functions
+//	selector.go      impl Type methods, *ast.ResolvedRef / *ast.PartialExpr O(1) dispatch, partial functions
 //	builtin.go       LoadBuiltins: Eq Ord Hash ToStr hash_combine source_loc gensym and built-in methods
 //	gensym.go        Gensym atomic unique lowercase symbol generator
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	ord.go           Go handlers for the built-in Ord protocol (`cmp` + defaulted `<`/`<=`/`>`/`>=`/`min`/`max`)
 //	hash.go          Go handlers for the built-in Hash protocol (per-process random-seeded maphash) and `hash_combine`
 //	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader
-//	list.go          Go handlers for built-in List messages (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec, map, filter, reduce, each)
-//	vec.go           Go handlers for built-in Vec messages (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each, sort, sort_by)
-//	map.go           Go handlers for built-in immutable Map functions (empty, from, get, has?, assoc, dissoc, entries, keys, values, count, merge)
-//	str.go           Go handlers for built-in Str messages & associated fns (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, parse_int, parse_float, from_codepoint, to_bytes, ...)
-//	bytes.go         Go handlers for built-in Bytes messages & associated fns (from_vec, count, nth, slice, concat, index_of, to_utf8, to_utf8_lossy) and Utf8Error.message
-//	int.go           Go handlers for built-in Int messages (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg, to_float)
-//	float.go         Go handlers for built-in Float messages (+, -, *, /, abs, neg, floor, ceil, round, nan?, inf?, to_int)
-//	bool.go          Go handlers for built-in Bool messages (not)
-//	symbol_keyword.go Go handlers for built-in Symbol and Keyword messages (name)
-//	struct_methods.go Go handlers for built-in unnamed Struct messages (entries, count) and Struct constructor from pairs
-//	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or, map, and_then, ok_or) and Result (ok?, error?, unwrap_or, map, and_then, map_err) messages
+//	list.go          Go handlers for built-in List methods (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec, map, filter, reduce, each)
+//	vec.go           Go handlers for built-in Vec methods (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each, sort, sort_by)
+//	map.go           Go handlers for built-in immutable Map methods & static methods (empty, from, get, has?, assoc, dissoc, entries, keys, values, count, merge)
+//	str.go           Go handlers for built-in Str methods & static methods (count, starts_with?, includes?, blank?, split_lines, subs, join, index_of, parse_int, parse_float, from_codepoint, to_bytes, ...)
+//	bytes.go         Go handlers for built-in Bytes methods & static methods (from_vec, count, nth, slice, concat, index_of, to_utf8, to_utf8_lossy) and Utf8Error.message
+//	int.go           Go handlers for built-in Int methods (+, -, *, quot, rem, mod, <, <=, >, >=, abs, neg, to_float)
+//	float.go         Go handlers for built-in Float methods (+, -, *, /, abs, neg, floor, ceil, round, nan?, inf?, to_int)
+//	bool.go          Go handlers for built-in Bool methods (not)
+//	symbol_keyword.go Go handlers for built-in Symbol and Keyword methods (name)
+//	struct_methods.go Go handlers for built-in unnamed Struct methods (entries, count) and Struct constructor from pairs
+//	option_result.go  Go handlers for built-in Option (some?, none?, unwrap_or, map, and_then, ok_or) and Result (ok?, error?, unwrap_or, map, and_then, map_err) methods
 //	cmd.go           Native module preloader for core/cmd (concurrent OS-pipe __cmd_exec / __cmd_exec_stream primitives, Bytes stdio, pipefail + SIGPIPE handling)
 //	conc_scope.go    Structured concurrency runtime (with_scope, with_scope_timeout, Scope.spawn/cancel, Task.await, with_finally, panic isolation & ExitSignal drain)
 //	conc_chan.go     Safe non-panicking typed channel runtime (chan, Chan.send/recv/close, cancellation-aware sleep)

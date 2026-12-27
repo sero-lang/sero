@@ -103,8 +103,8 @@ def elapsed (start.elapsed)
 | Export | Signature / Methods |
 |---|---|
 | `now` / `monotonic_now` | `(Fn [] Instant)` / `(Fn [] Mono)` — read UTC wall clock or monotonic clock |
-| `Duration` | Associated: `Duration.nanos`, `micros`, `millis`, `secs` (`[Int] Duration`); methods: `.as_nanos`, `.as_micros`, `.as_millis`, `.as_secs`, `.as_secs_float`, `.add`, `.sub`, `.neg`, `.abs` |
-| `Instant` | Associated: `Instant.from_unix_secs`, `from_unix_millis`, `from_unix_nanos`, `parse_rfc3339`, `parse_http_date` (`(Result Instant Str)`); methods: `.unix_secs`, `.unix_millis`, `.unix_nanos`, `.add`, `.sub`, `.diff`, `.format_rfc3339`, `.format_http_date` |
+| `Duration` | Static: `Duration.nanos`, `micros`, `millis`, `secs` (`[Int] Duration`); methods: `.as_nanos`, `.as_micros`, `.as_millis`, `.as_secs`, `.as_secs_float`, `.add`, `.sub`, `.neg`, `.abs` |
+| `Instant` | Static: `Instant.from_unix_secs`, `from_unix_millis`, `from_unix_nanos`, `parse_rfc3339`, `parse_http_date` (`(Result Instant Str)`); methods: `.unix_secs`, `.unix_millis`, `.unix_nanos`, `.add`, `.sub`, `.diff`, `.format_rfc3339`, `.format_http_date` |
 | `Mono` | Methods: `.elapsed [] Duration`, `.diff [Mono Mono] Duration`, `.add [Mono Duration] Mono` |
 
 ---
