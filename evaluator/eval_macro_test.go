@@ -228,6 +228,127 @@ def loc (source_loc '(+ 1 2))
 	})
 }
 
+func TestMacroImplicitDoc(t *testing.T) {
+	t.Run("&doc captures preceding ;; doc comment and attaches to expanded decl", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro def_documented [name val]
+    def doc_str (&doc.unwrap_or "")
+    ` + "`" + `(do
+        (def ~name ~val)
+        (def ~(Symbol ("doc_of_".concat (name.to_str))) ~doc_str))
+
+;; First binding.
+;; Second line.
+def_documented alpha 1
+
+def_documented beta 2
+
+[alpha doc_of_alpha beta doc_of_beta]
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "[ 1 First binding.\nSecond line. 2  ]", val.String())
+
+		// Verify the original `(doc ...)` still attached to `alpha` in Phase 3 too.
+		mod := &ast.Module{Exports: make(map[string]ast.Node), Docs: make(map[string]string)}
+		env2 := ast.NewEnvironment()
+		mustLoadBuiltins(t, env2)
+		_, err = evalTestCode(t, env2, mod, code)
+		require.NoError(t, err)
+		assert.Equal(t, "First binding.\nSecond line.", mod.Docs["alpha"])
+	})
+
+	t.Run("&doc attaches to expanded anno+defn and passes into macro", func(t *testing.T) {
+		mod := &ast.Module{Exports: make(map[string]ast.Node), Docs: make(map[string]string)}
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro def_fn_with_doc [name body]
+    def doc_str (&doc.unwrap_or "")
+    ` + "`" + `(do
+        (anno ~name [] Str)
+        (defn ~name [] ~body)
+        (def ~(Symbol ("meta_".concat (name.to_str))) ~doc_str))
+
+;; Greets warmly.
+def_fn_with_doc hi "hello"
+
+[(hi) meta_hi]
+`
+		val, err := evalTestCode(t, env, mod, code)
+		require.NoError(t, err)
+		assert.Equal(t, "[ hello Greets warmly. ]", val.String())
+		assert.Equal(t, "Greets warmly.", mod.Docs["hi"])
+	})
+
+	t.Run("&doc passes through wrapper macro and does not leak to inner calls or siblings", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro inner_doc []
+    &doc.unwrap_or "none"
+
+defmacro def_with_inner [name]
+    def outer_doc (&doc.unwrap_or "none")
+    ` + "`" + `(do
+        (def ~name ~outer_doc)
+        (def ~(Symbol ("inner_".concat (name.to_str))) (inner_doc)))
+
+defmacro wrap_def [name]
+    ` + "`" + `(def_with_inner ~name)
+
+;; Wrapped doc.
+wrap_def a
+
+def_with_inner b
+
+[a inner_a b inner_b]
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "[ Wrapped doc. none none none ]", val.String())
+	})
+
+	t.Run("explicit &doc parameter shadows implicit &doc binding", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro custom_doc [&doc]
+    ` + "`" + `((. ~&doc +) 1)
+
+custom_doc 41
+`
+		val, err := evalTestCode(t, env, nil, code)
+		require.NoError(t, err)
+		assert.Equal(t, "42", val.String())
+	})
+
+	t.Run("sandboxed LSP macro expander binds &doc identically", func(t *testing.T) {
+		env := ast.NewEnvironment()
+		mustLoadBuiltins(t, env)
+		code := `
+defmacro def_documented [name]
+    def d (&doc.unwrap_or "")
+    ` + "`" + `(def ~name ~d)
+
+;; Sandboxed doc.
+def_documented x
+
+def_documented y
+`
+		p := parser.NewParser(code)
+		p.Parse()
+		require.Empty(t, p.Errors)
+
+		expanded, errs := MacroExpandSandboxed(p.Program, env, nil, DefaultModuleContext(), SandboxOptions{})
+		require.Empty(t, errs)
+		assert.Contains(t, expanded.String(), "( def x Sandboxed doc. )")
+		assert.Contains(t, expanded.String(), "( def y  )")
+	})
+}
+
 func TestAndOrStrictBool(t *testing.T) {
 	badCases := []struct {
 		name string

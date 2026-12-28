@@ -185,11 +185,12 @@ def xs (list 1 2)
 }
 
 func TestStaticDefMacroTypeCheckingAndLowering(t *testing.T) {
-	t.Run("valid defmacro typechecks against implicit Expr / (List Expr) / &form and lowers its body", func(t *testing.T) {
+	t.Run("valid defmacro typechecks against implicit Expr / (List Expr) / &form / &doc and lowers its body", func(t *testing.T) {
 		code := `
 defmacro my_pair [a ..rest]
     def n ((rest.count).+ (&form.count))
-    ` + "`(list ~a ~n)"
+    def d (&doc.unwrap_or "")
+    ` + "`(list ~a ~n ~d)"
 		lowered, _, err := checkAndLowerCode(t, code, nil)
 		require.NoError(t, err)
 		assert.Equal(t, 0, countUnloweredDots(lowered))

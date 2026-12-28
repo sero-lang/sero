@@ -254,7 +254,7 @@ func InstallCorePreludeIntoEnv(env *ast.Environment, coreMod *ast.Module) {
 func MacroExpandSandboxed(node ast.Node, env *ast.Environment, module *ast.Module, caller ModuleContext, opts SandboxOptions) (ast.Node, []*EvalError) {
 	macroEnv := ast.ExtendEnvironment(env)
 	var errs []*EvalError
-	expanded := macroExpandSandboxedRec(node, macroEnv, module, caller, 0, opts, &errs)
+	expanded := macroExpandSandboxedRec(node, macroEnv, module, caller, 0, nil, opts, &errs)
 	return expanded, errs
 }
 
@@ -280,12 +280,44 @@ func appendSandboxErr(errs *[]*EvalError, err error, fallbackTok *tokens.Token) 
 	*errs = append(*errs, &EvalError{Token: fallbackTok, ErrorMsg: err.Error()})
 }
 
+func expandBodySeqSandboxedWithDoc(
+	elems []ast.Node,
+	env *ast.Environment,
+	module *ast.Module,
+	caller ModuleContext,
+	depth int,
+	initialDoc *ast.String,
+	opts SandboxOptions,
+	errs *[]*EvalError,
+) ([]ast.Node, bool) {
+	out := make([]ast.Node, len(elems))
+	curDoc := initialDoc
+	for i, elem := range elems {
+		if docStr, isDoc := extractPendingDoc(elem); isDoc {
+			curDoc = docStr
+			out[i] = elem
+			continue
+		}
+		if isAnnoForm(elem) {
+			out[i] = elem
+			continue
+		}
+		out[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, curDoc, opts, errs)
+		curDoc = nil
+		if !opts.CollectErrors && len(*errs) > 0 {
+			return nil, false
+		}
+	}
+	return out, true
+}
+
 func macroExpandSandboxedRec(
 	node ast.Node,
 	env *ast.Environment,
 	module *ast.Module,
 	caller ModuleContext,
 	depth int,
+	pendingDoc *ast.String,
 	opts SandboxOptions,
 	errs *[]*EvalError,
 ) ast.Node {
@@ -307,7 +339,7 @@ func macroExpandSandboxedRec(
 		}
 		elems := make([]ast.Node, len(n.Value))
 		for i, elem := range n.Value {
-			elems[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, opts, errs)
+			elems[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, nil, opts, errs)
 			if !opts.CollectErrors && len(*errs) > 0 {
 				return n
 			}
@@ -320,7 +352,7 @@ func macroExpandSandboxedRec(
 		}
 		entries := make(map[string]*ast.StructField, len(n.Entries))
 		for k, field := range n.Entries {
-			expVal := macroExpandSandboxedRec(field.Value, env, module, caller, depth, opts, errs)
+			expVal := macroExpandSandboxedRec(field.Value, env, module, caller, depth, nil, opts, errs)
 			if !opts.CollectErrors && len(*errs) > 0 {
 				return n
 			}
@@ -360,16 +392,15 @@ func macroExpandSandboxedRec(
 				for _, pName := range normArgs {
 					_, _ = bodyExpandEnv.Set(pName, ast.NilValue())
 				}
+				expandedBodyElems, ok := expandBodySeqSandboxedWithDoc(n.Value[3:], bodyExpandEnv, module, caller, depth, nil, opts, errs)
+				if !ok {
+					return n
+				}
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
 				vals[1] = rest.Value[0]
 				vals[2] = rest.Value[1]
-				expandedBodyElems := make([]ast.Node, len(n.Value)-3)
-				for i := 3; i < len(n.Value); i++ {
-					exp := macroExpandSandboxedRec(n.Value[i], bodyExpandEnv, module, caller, depth, opts, errs)
-					vals[i] = exp
-					expandedBodyElems[i-3] = exp
-				}
+				copy(vals[3:], expandedBodyElems)
 				macro.Body = ast.Cons(
 					&ast.Symbol{Value: "do", Token: &tokens.Token{Literal: "do"}},
 					&ast.List{Token: n.Token, Value: expandedBodyElems, Type: ast.AListType},
@@ -389,15 +420,13 @@ func macroExpandSandboxedRec(
 				return n
 
 			case "do":
-				vals := make([]ast.Node, 0, len(n.Value))
-				vals = append(vals, first)
-				for _, elem := range rest.Value {
-					exp := macroExpandSandboxedRec(elem, env, module, caller, depth, opts, errs)
-					vals = append(vals, exp)
-					if !opts.CollectErrors && len(*errs) > 0 {
-						return n
-					}
+				expandedElems, ok := expandBodySeqSandboxedWithDoc(rest.Value, env, module, caller, depth, pendingDoc, opts, errs)
+				if !ok {
+					return n
 				}
+				vals := make([]ast.Node, 1+len(expandedElems))
+				vals[0] = first
+				copy(vals[1:], expandedElems)
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}
 
 			case "def":
@@ -408,7 +437,7 @@ func macroExpandSandboxedRec(
 				vals[0] = first
 				vals[1] = rest.Value[0]
 				for i := 1; i < len(rest.Value); i++ {
-					vals[i+1] = macroExpandSandboxedRec(rest.Value[i], env, module, caller, depth, opts, errs)
+					vals[i+1] = macroExpandSandboxedRec(rest.Value[i], env, module, caller, depth, nil, opts, errs)
 				}
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}
 
@@ -424,48 +453,54 @@ func macroExpandSandboxedRec(
 						if i%2 == 0 {
 							newElems[i] = elem
 						} else {
-							newElems[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, opts, errs)
+							newElems[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, nil, opts, errs)
 						}
 					}
 					vals[1] = &ast.Vector{Token: bindVec.Token, Value: newElems, Type: bindVec.Type}
 				} else {
 					vals[1] = rest.Value[0]
 				}
-				for i := 1; i < len(rest.Value); i++ {
-					vals[i+1] = macroExpandSandboxedRec(rest.Value[i], env, module, caller, depth, opts, errs)
+				bodyExpanded, ok := expandBodySeqSandboxedWithDoc(rest.Value[1:], env, module, caller, depth, nil, opts, errs)
+				if !ok {
+					return n
 				}
+				copy(vals[2:], bodyExpanded)
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}
 
 			case "fn":
 				if len(rest.Value) < 2 {
 					return n
 				}
+				bodyExpanded, ok := expandBodySeqSandboxedWithDoc(rest.Value[1:], env, module, caller, depth, nil, opts, errs)
+				if !ok {
+					return n
+				}
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
 				vals[1] = rest.Value[0]
-				for i := 1; i < len(rest.Value); i++ {
-					vals[i+1] = macroExpandSandboxedRec(rest.Value[i], env, module, caller, depth, opts, errs)
-				}
+				copy(vals[2:], bodyExpanded)
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}
 
 			case "defn":
 				if len(rest.Value) < 3 {
 					return n
 				}
+				bodyExpanded, ok := expandBodySeqSandboxedWithDoc(rest.Value[2:], env, module, caller, depth, nil, opts, errs)
+				if !ok {
+					return n
+				}
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
 				vals[1] = rest.Value[0]
 				vals[2] = rest.Value[1]
-				for i := 2; i < len(rest.Value); i++ {
-					vals[i+1] = macroExpandSandboxedRec(rest.Value[i], env, module, caller, depth, opts, errs)
-				}
+				copy(vals[3:], bodyExpanded)
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}
 
 			case ".":
 				if len(rest.Value) != 2 {
 					return n
 				}
-				targetExp := macroExpandSandboxedRec(rest.Value[0], env, module, caller, depth, opts, errs)
+				targetExp := macroExpandSandboxedRec(rest.Value[0], env, module, caller, depth, nil, opts, errs)
 				return &ast.List{
 					Token: n.Token,
 					Value: []ast.Node{first, targetExp, rest.Value[1]},
@@ -478,13 +513,15 @@ func macroExpandSandboxedRec(
 				for i, item := range rest.Value {
 					if clause, ok := item.(*ast.List); ok && len(clause.Value) >= 4 {
 						if headSym, isHeadSym := ast.Car(clause).(*ast.Symbol); isHeadSym && headSym.Value == "defn" {
+							bodyExpanded, ok := expandBodySeqSandboxedWithDoc(clause.Value[3:], env, module, caller, depth, nil, opts, errs)
+							if !ok {
+								return n
+							}
 							cVals := make([]ast.Node, len(clause.Value))
 							cVals[0] = clause.Value[0]
 							cVals[1] = clause.Value[1]
 							cVals[2] = clause.Value[2]
-							for j := 3; j < len(clause.Value); j++ {
-								cVals[j] = macroExpandSandboxedRec(clause.Value[j], env, module, caller, depth, opts, errs)
-							}
+							copy(cVals[3:], bodyExpanded)
 							vals[i+1] = &ast.List{Token: clause.Token, Value: cVals, Type: clause.Type}
 							continue
 						}
@@ -499,18 +536,20 @@ func macroExpandSandboxedRec(
 				}
 				vals := make([]ast.Node, len(n.Value))
 				vals[0] = first
-				vals[1] = macroExpandSandboxedRec(rest.Value[0], env, module, caller, depth, opts, errs)
+				vals[1] = macroExpandSandboxedRec(rest.Value[0], env, module, caller, depth, nil, opts, errs)
 				for i := 1; i < len(rest.Value); i++ {
 					clauseList, ok := rest.Value[i].(*ast.List)
 					if !ok || len(clauseList.Value) < 2 {
 						vals[i+1] = rest.Value[i]
 						continue
 					}
+					bodyExpanded, ok := expandBodySeqSandboxedWithDoc(clauseList.Value[1:], env, module, caller, depth, nil, opts, errs)
+					if !ok {
+						return n
+					}
 					cVals := make([]ast.Node, len(clauseList.Value))
 					cVals[0] = clauseList.Value[0]
-					for j := 1; j < len(clauseList.Value); j++ {
-						cVals[j] = macroExpandSandboxedRec(clauseList.Value[j], env, module, caller, depth, opts, errs)
-					}
+					copy(cVals[1:], bodyExpanded)
 					vals[i+1] = &ast.List{Token: clauseList.Token, Value: cVals, Type: clauseList.Type}
 				}
 				return &ast.List{Token: n.Token, Value: vals, Type: n.Type}
@@ -522,7 +561,7 @@ func macroExpandSandboxedRec(
 					if opts.OnMacroRef != nil {
 						opts.OnMacroRef(sym.GetToken(), macro, ownerMod)
 					}
-					expanded, err := expandMacroOnceSandboxed(macro, n, rest, sym.GetToken(), env, caller, opts)
+					expanded, err := expandMacroOnceSandboxed(macro, n, rest, sym.GetToken(), env, caller, pendingDoc, opts)
 					if err != nil {
 						appendSandboxErr(errs, err, sym.GetToken())
 						return n
@@ -535,14 +574,19 @@ func macroExpandSandboxedRec(
 							_, _ = recEnv.Set(macroName, macro)
 						}
 					}
-					return macroExpandSandboxedRec(expanded, recEnv, module, caller, depth+1, opts, errs)
+					return macroExpandSandboxedRec(expanded, recEnv, module, caller, depth+1, pendingDoc, opts, errs)
 				}
 			}
 		}
 
+		if n.Token.Type == tokens.INDENT && len(n.Value) == 1 {
+			exp := macroExpandSandboxedRec(n.Value[0], env, module, caller, depth, pendingDoc, opts, errs)
+			return &ast.List{Token: n.Token, Value: []ast.Node{exp}, Type: n.Type}
+		}
+
 		vals := make([]ast.Node, len(n.Value))
 		for i, elem := range n.Value {
-			vals[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, opts, errs)
+			vals[i] = macroExpandSandboxedRec(elem, env, module, caller, depth, nil, opts, errs)
 			if !opts.CollectErrors && len(*errs) > 0 {
 				return n
 			}
@@ -608,6 +652,7 @@ func expandMacroOnceSandboxed(
 	callTok *tokens.Token,
 	env *ast.Environment,
 	caller ModuleContext,
+	pendingDoc *ast.String,
 	opts SandboxOptions,
 ) (res ast.Node, retErr error) {
 	errTok := callTok
@@ -676,6 +721,11 @@ func expandMacroOnceSandboxed(
 	if callForm != nil {
 		_, _ = macroCallEnv.Set("&form", callForm)
 	}
+	var docVal ast.Node = ast.NoneValue()
+	if pendingDoc != nil {
+		docVal = ast.SomeValue(pendingDoc)
+	}
+	_, _ = macroCallEnv.Set("&doc", docVal)
 
 	tc := NewTaskCtxWithTimeout(opts.Ctx, opts.effectiveTimeout())
 	defer tc.Release()

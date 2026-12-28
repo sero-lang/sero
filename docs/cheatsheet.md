@@ -187,7 +187,7 @@ sum_list (list 1 2 3 4) ; => 10
 
 ## 7. Macros (`defmacro`)
 
-Macros expand before type checking. Use classic `(...)` inside quasiquote `` `(...) `` templates (`~x` unquotes, `~..xs` splices lists/vecs, `&form` holds the call list, `source_loc` gives `{:line :col}`, `gensym` makes unique symbols).
+Macros expand before type checking. Use classic `(...)` inside quasiquote `` `(...) `` templates (`~x` unquotes, `~..xs` splices lists/vecs, `&form` holds the call list, `&doc` holds any preceding `;;` doc as `(Option Str)`, `source_loc` gives `{:line :col}`, `gensym` makes unique symbols).
 
 ```clojure
 defmacro unless [cond_expr ..body]

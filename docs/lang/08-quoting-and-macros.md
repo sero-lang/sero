@@ -49,6 +49,7 @@ derive_tagged OrderId "ORD-"
 ## Call-Site Reflection & Hygiene
 
 - **`&form` & `source_loc`:** Every `defmacro` body implicitly receives `&form` bound to the unevaluated call list. `(source_loc &form)` returns `{:line Int :col Int}`, allowing macros like `core/testing`'s `eq` to bake call-site coordinates into expanded code at zero runtime cost.
+- **`&doc`:** Every `defmacro` body implicitly receives `&doc : (Option Str)` bound to `(Some text)` when a `;;` doc comment immediately precedes the macro call, or `None` otherwise (the `(doc ...)` form remains in place so expanded declarations also retain their docs for LSP hover).
 - **`gensym`:** `(gensym "tmp")` generates a unique lowercase symbol to avoid variable capture.
 - **Dynamic AST constructors:** `(Symbol "Name")`, `(Keyword "field")`, and `(Struct (list [:a 'Int]))` synthesize AST nodes dynamically; `Struct.entries` inspects unnamed struct ASTs.
 

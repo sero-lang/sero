@@ -626,7 +626,8 @@ func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 
 // CheckMacroBody statically type-checks and lowers a defmacro body with implicit
 // macro parameter types (`Expr` per normal parameter, `(List Expr)` for trailing
-// variadic `..rest` and implicit `&form`), requiring a return type assignable to `Expr`.
+// variadic `..rest` and implicit `&form`, `(Option Str)` for implicit `&doc`),
+// requiring a return type assignable to `Expr`.
 func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.Node, body *ast.List, env *TypeEnv) (*ast.List, error) {
 	normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, nil)
 	if err != nil {
@@ -636,10 +637,14 @@ func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.No
 	bodyEnv := env.Extend()
 	bodyEnv.SetScopeID(c.nextScopeID())
 	hasFormParam := false
+	hasDocParam := false
 	paramVec, _ := argsNode.(*ast.Vector)
 	for i, paramName := range normArgs {
 		if paramName == "&form" {
 			hasFormParam = true
+		}
+		if paramName == "&doc" {
+			hasDocParam = true
 		}
 		var pType ast.TypeAsserter = ast.ExpType
 		if hasSpread && i == len(normArgs)-1 {
@@ -667,6 +672,9 @@ func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.No
 	}
 	if !hasFormParam {
 		bodyEnv.SetReplace("&form", Binding{Kind: BindValue, Type: listExprType, ScopeID: bodyEnv.ScopeID()})
+	}
+	if !hasDocParam {
+		bodyEnv.SetReplace("&doc", Binding{Kind: BindValue, Type: ast.OptionOf(ast.AStrType), ScopeID: bodyEnv.ScopeID()})
 	}
 
 	loweredBody, bodyType, err := c.checkExprWithExpected(body, ast.ExpType, bodyEnv)
