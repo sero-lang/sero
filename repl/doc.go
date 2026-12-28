@@ -17,7 +17,7 @@
 //
 // File map:
 //
-//	repl.go      Session, NewSession, EvalInput(At), non-TTY loop, Start
+//	repl.go      Session, NewSession, EvalInput(At), non-TTY loop, Start(WithVersion)
 //	redefine.go  staged evaluation + commit (top-level redefinition, impl restaging)
 //	editor.go    Editor.ReadExpression: the interactive read loop
 //	buffer.go    2D rune buffer and editing operations
@@ -25,5 +25,5 @@
 //	keys.go      terminal key decoding (escape sequences, bracketed paste)
 //	render.go    flicker-free ANSI rendering with aligned prompts
 //	history.go   block history with draft preservation and file persistence
-//	format.go    FormatValue / FormatResult for displaying results
+//	format.go    FormatValue / FormatResult / FormatBanner for REPL display
 package repl

@@ -43,6 +43,15 @@ func (s *Session) AdvanceLines(n int) {
 	s.nextLine += n
 }
 
+// PackageName returns the active pkg.xdn canonical package path, or "" if the
+// session was started outside a package.
+func (s *Session) PackageName() string {
+	if s == nil || s.PkgGraph == nil || s.PkgGraph.Root == nil {
+		return ""
+	}
+	return s.PkgGraph.Root.CanonicalPath
+}
+
 func countCodeLines(code string) int {
 	return strings.Count(code, "\n") + 1
 }
@@ -181,6 +190,12 @@ func trimLines(lines [][]rune) string {
 }
 
 func Start() {
+	StartWithVersion("dev")
+}
+
+// StartWithVersion launches the REPL, printing a startup banner with version
+// when running in an interactive TTY (skipped for piped/non-TTY stdin/stdout).
+func StartWithVersion(version string) {
 	session, err := NewSession()
 	if err != nil {
 		log.Fatal(err)
@@ -189,6 +204,10 @@ func Start() {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		runNonTTY(session, os.Stdin, os.Stdout)
 		return
+	}
+
+	if term.IsTerminal(int(os.Stdout.Fd())) {
+		_, _ = io.WriteString(os.Stdout, FormatBanner(version, session.PackageName()))
 	}
 
 	history := NewHistory(DefaultHistoryPath())

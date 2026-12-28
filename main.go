@@ -25,7 +25,8 @@ func main() {
 	if len(os.Args) > 1 {
 		os.Exit(dispatchCLI(os.Args[1:], os.Stdout, os.Stderr))
 	}
-	repl.Start()
+	ver, _, _ := resolveBuildInfo()
+	repl.StartWithVersion(ver)
 }
 
 func dispatchCLI(args []string, stdout, stderr io.Writer) int {

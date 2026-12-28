@@ -139,3 +139,20 @@ func FormatResult(val ast.Node, staticType ast.TypeAsserter) string {
 	}
 	return fmt.Sprintf("%s : %s", valStr, typeStr)
 }
+
+// FormatBanner builds the plain-text startup banner displayed when launching
+// the interactive TTY REPL. When pkgName is non-empty, it includes the active
+// package path from pkg.xdn.
+func FormatBanner(version, pkgName string) string {
+	ver := strings.TrimSpace(version)
+	if ver == "" {
+		ver = "dev"
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Sero %s (alpha)\n", ver)
+	if pkg := strings.TrimSpace(pkgName); pkg != "" {
+		fmt.Fprintf(&sb, "Package: %s\n", pkg)
+	}
+	sb.WriteString("Alt+Enter for newline, Ctrl+C to cancel, Ctrl+D to exit.\n")
+	return sb.String()
+}
