@@ -248,24 +248,24 @@ defmacro __derive_FromJson [proto_sym def_form]
                                ok_body (if ((entries.count).= 0)
                                            `(Ok (~name {}))
                                            (build_field_chain m entries '()))]
-                            build_impl_form j
+                            Ok (build_impl_form j
                                 `(match ~j
                                      ((Map ~m) ~ok_body)
-                                     (_ (Error (~decode_err_sym {:path "" :message "expected JSON object"}))))
+                                     (_ (Error (~decode_err_sym {:path "" :message "expected JSON object"})))))
                     _
-                        build_impl_form j
+                        Ok (build_impl_form j
                             `(match ~j
                                  ((Map _) (Ok (~name {})))
-                                 (_ (Error (~decode_err_sym {:path "" :message "expected JSON object"}))))
+                                 (_ (Error (~decode_err_sym {:path "" :message "expected JSON object"})))))
         (kind.= 'type)
             let [j (gensym "j")
                    v (gensym "v")]
                 match (body_forms.first)
                     (Some inner_type)
-                        build_impl_form j `((. ((. ~inner_type from_json) ~j) map) (fn [~v] (~name ~v)))
+                        Ok (build_impl_form j `((. ((. ~inner_type from_json) ~j) map) (fn [~v] (~name ~v))))
                     _
-                        __json_macro_error "derive [FromJson]: nominal type definition missing wrapped type"
+                        Error [(MacroError {:msg "derive [FromJson]: nominal type definition missing wrapped type" :at def_form})]
         (kind.= 'enum)
-            __json_macro_error ("".join ["derive [FromJson]: cannot auto-derive FromJson for enum " (name.to_str) "; write an explicit `impl json/FromJson` to define its JSON wire format"])
+            Error [(MacroError {:msg ("".join ["derive [FromJson]: cannot auto-derive FromJson for enum " (name.to_str) "; write an explicit `impl json/FromJson` to define its JSON wire format"]) :at def_form})]
         else
-            __json_macro_error "derive [FromJson]: expected nominal struct or type definition"
+            Error [(MacroError {:msg "derive [FromJson]: expected nominal struct or type definition" :at def_form})]

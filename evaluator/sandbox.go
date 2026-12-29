@@ -163,7 +163,6 @@ func LoadSandboxBuiltins(env *ast.Environment) error {
 // pureNativeModules lists native preloaders whose functions are 100% pure computation
 // and safe to invoke during LSP macro expansion (e.g. core/json's __json_quote_str in derive).
 var pureNativeModules = map[string]bool{
-	"core":        true,
 	"core/json":   true,
 	"core/parser": true,
 }
@@ -228,6 +227,7 @@ func AttachBuiltinModuleExports(canonicalKey string, module *ast.Module) {
 		module.Exports["Ok"] = ast.OkConstructor()
 		module.Exports["Error"] = ast.ErrorConstructor()
 		module.Exports["Utf8Error"] = ast.Utf8ErrorType()
+		module.Exports["MacroError"] = ast.MacroErrorType()
 	}
 	if canonicalKey == "core/conc" {
 		attachCoreConcExports(module)
@@ -260,6 +260,18 @@ func MacroExpandSandboxed(node ast.Node, env *ast.Environment, module *ast.Modul
 
 func appendSandboxErr(errs *[]*EvalError, err error, fallbackTok *tokens.Token) {
 	if err == nil {
+		return
+	}
+	if me, ok := err.(*MultiEvalError); ok {
+		for _, ee := range me.Errors {
+			if ee == nil {
+				continue
+			}
+			if ee.Token == nil || (ee.Token.Line == 0 && ee.Token.Col == 0) {
+				ee.Token = fallbackTok
+			}
+			*errs = append(*errs, ee)
+		}
 		return
 	}
 	if ee, ok := err.(*EvalError); ok {
@@ -743,7 +755,7 @@ func expandMacroOnceSandboxed(
 		}
 		return nil, err
 	}
-	return res, nil
+	return unwrapMacroResult(macro.Name.String(), res, errTok)
 }
 
 // IsTriviallyPureLiteral reports whether node is a side-effect-free constant

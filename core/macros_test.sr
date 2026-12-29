@@ -1,6 +1,6 @@
 import core [cond -> ->> and or derive format try]
 import core/os [exit]
-import core/testing [describe test all eq neq ok is_false is_none]
+import core/testing [describe test all eq neq ok is_false is_none fail]
 
 derive [Eq ToStr]
     struct Profile {:city Str}
@@ -421,3 +421,42 @@ describe "core/macros"
                 eq (run_steps "5" "bad") (Error "bad int: bad")
                 eq empty_try (Ok 99)
                 eq multi_body (Ok 21)
+
+    describe "MacroError"
+        test "supports construction with optional :at, Eq, ToStr, and pure helper testing"
+            def e_default (MacroError {:msg "bad syntax"})
+            def e_pinned  (MacroError {:msg "bad token" :at 'foo})
+            def e_same    (MacroError {:msg "bad token" :at 'foo})
+
+            anno validate_syms [(List Expr) (Vec MacroError)] (Result (List Expr) (Vec MacroError))
+            defn validate_syms [xs errs]
+                match xs
+                    (list)
+                        if (errs.empty?)
+                            Ok '()
+                            Error errs
+                    (list (Symbol _) ..more)
+                        validate_syms more errs
+                    (list bad ..more)
+                        validate_syms more (errs.conj (MacroError {:msg (format "expected symbol, got {}" bad) :at bad}))
+
+            def helper_res (validate_syms '(ok 1 "two") [])
+            def check_helper
+                match helper_res
+                    (Error [err1 err2])
+                        all
+                            eq (:msg err1) "expected symbol, got 1"
+                            eq (:at err1) 1
+                            eq (:msg err2) "expected symbol, got two"
+                            eq (:at err2) "two"
+                    _
+                        fail "expected 2 MacroErrors"
+
+            all
+                eq (:msg e_default) "bad syntax"
+                eq (:at e_default) Nil
+                eq e_pinned e_same
+                neq e_default e_pinned
+                eq (e_default.to_str) "(MacroError {:at Nil :msg bad syntax})"
+                eq (e_pinned.to_str) "(MacroError {:at foo :msg bad token})"
+                check_helper

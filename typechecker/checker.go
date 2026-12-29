@@ -627,7 +627,7 @@ func (c *Checker) checkAnno(first ast.Node, rest *ast.List, env *TypeEnv) (ast.T
 // CheckMacroBody statically type-checks and lowers a defmacro body with implicit
 // macro parameter types (`Expr` per normal parameter, `(List Expr)` for trailing
 // variadic `..rest` and implicit `&form`, `(Option Str)` for implicit `&doc`),
-// requiring a return type assignable to `Expr`.
+// requiring a return type assignable to either `Expr` or `(Result Expr (Vec MacroError))`.
 func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.Node, body *ast.List, env *TypeEnv) (*ast.List, error) {
 	normArgs, hasSpread, err := ast.ParseDefnParams(argsNode, nil)
 	if err != nil {
@@ -677,7 +677,7 @@ func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.No
 		bodyEnv.SetReplace("&doc", Binding{Kind: BindValue, Type: ast.OptionOf(ast.AStrType), ScopeID: bodyEnv.ScopeID()})
 	}
 
-	loweredBody, bodyType, err := c.checkExprWithExpected(body, ast.ExpType, bodyEnv)
+	loweredBody, bodyType, err := c.checkExprWithExpected(body, nil, bodyEnv)
 	c.observeScope(tok, formLastToken(body), bodyEnv.ScopeID(), bodyEnv)
 	if err != nil {
 		if c.CollectErrors {
@@ -689,12 +689,17 @@ func (c *Checker) CheckMacroBody(tok *tokens.Token, name string, argsNode ast.No
 	if err := checkNoDanglingDoc(bodyEnv, "block"); err != nil {
 		return nil, err
 	}
-	if !isAssignableInEnv(bodyType, ast.ExpType, bodyEnv) {
+	macroResultType := ast.ResultOf(ast.ExpType, &ast.VecType{
+		Token:       &tokens.Token{Type: "builtin", Literal: "Vec"},
+		ElementType: ast.MacroErrorType(),
+	})
+	if !isAssignableInEnv(bodyType, ast.ExpType, bodyEnv) &&
+		!isAssignableInEnv(bodyType, macroResultType, bodyEnv) {
 		retTok := tok
 		if len(body.Value) > 1 {
 			retTok = nodeToken(body.Value[len(body.Value)-1], tok)
 		}
-		return nil, typeErr(retTok, "defmacro %s: return type mismatch: expected Expr, got %s",
+		return nil, typeErr(retTok, "defmacro %s: return type mismatch: expected Expr or (Result Expr (Vec MacroError)), got %s",
 			name, ast.TypeName(bodyType))
 	}
 	if l, ok := loweredBody.(*ast.List); ok {

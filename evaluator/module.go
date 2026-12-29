@@ -324,6 +324,7 @@ func loadModuleUncached(target *resolvedModuleTarget, caller ModuleContext, prel
 		module.Exports["Ok"] = ast.OkConstructor()
 		module.Exports["Error"] = ast.ErrorConstructor()
 		module.Exports["Utf8Error"] = ast.Utf8ErrorType()
+		module.Exports["MacroError"] = ast.MacroErrorType()
 	}
 	if target.CanonicalKey == "core/conc" {
 		attachCoreConcExports(module)

@@ -7,35 +7,7 @@ import (
 	"strings"
 
 	"github.com/sero-lang/sero/ast"
-	"github.com/sero-lang/sero/tokens"
 )
-
-func init() {
-	RegisterNativeModulePreloader("core", preloadCoreMacros)
-}
-
-func preloadCoreMacros(modEnv *ast.Environment) error {
-	tok := &tokens.Token{Type: "builtin", Literal: "__macro_error"}
-	_, err := modEnv.Set("__macro_error", &ast.BuiltIn{
-		Token: tok,
-		EnvEvalFn: func(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-			if len(args) != 1 {
-				return nil, &EvalError{ErrorMsg: fmt.Sprintf("__macro_error: expected 1 argument, got %d", len(args))}
-			}
-			msg, ok := args[0].(*ast.String)
-			if !ok {
-				return nil, &EvalError{ErrorMsg: fmt.Sprintf("__macro_error: expected Str, got %s", ast.DescribeValueType(args[0]))}
-			}
-			return nil, &EvalError{ErrorMsg: msg.Value}
-		},
-		Type: &ast.FnType{
-			Token:      tok,
-			Args:       []ast.TypeAsserter{ast.AStrType},
-			ReturnType: ast.ExpType,
-		},
-	})
-	return err
-}
 
 func strValNode(v string) *ast.String {
 	return &ast.String{Value: v, Type: ast.AStrType}
@@ -202,20 +174,21 @@ func enumToStrNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) 
 
 func builtinToStrHandlers() *ast.BuiltinToStrHandlers {
 	return &ast.BuiltinToStrHandlers{
-		Int:       intToStrNative,
-		Float:     floatToStrNative,
-		Str:       strToStrNative,
-		Bytes:     bytesToStrNative,
-		Bool:      boolToStrNative,
-		Nil:       nilToStrNative,
-		Symbol:    symbolToStrNative,
-		Keyword:   keywordToStrNative,
-		List:      listToStrNative,
-		Vec:       vecToStrNative,
-		Map:       mapToStrNative,
-		Struct:    structToStrNative,
-		Option:    enumToStrNative,
-		Result:    enumToStrNative,
-		Utf8Error: utf8ErrorToStrNative,
+		Int:        intToStrNative,
+		Float:      floatToStrNative,
+		Str:        strToStrNative,
+		Bytes:      bytesToStrNative,
+		Bool:       boolToStrNative,
+		Nil:        nilToStrNative,
+		Symbol:     symbolToStrNative,
+		Keyword:    keywordToStrNative,
+		List:       listToStrNative,
+		Vec:        vecToStrNative,
+		Map:        mapToStrNative,
+		Struct:     structToStrNative,
+		Option:     enumToStrNative,
+		Result:     enumToStrNative,
+		Utf8Error:  utf8ErrorToStrNative,
+		MacroError: macroErrorToStrNative,
 	}
 }

@@ -179,21 +179,22 @@ func structEqNative(pf *ast.ProtocolFn, args []ast.Node, env *ast.Environment) (
 
 func builtinEqHandlers() *ast.BuiltinEqHandlers {
 	return &ast.BuiltinEqHandlers{
-		Int:       intEqNative,
-		Float:     floatEqNative,
-		Str:       strEqNative,
-		Bytes:     bytesEqNative,
-		Bool:      boolEqNative,
-		Nil:       nilEqNative,
-		Symbol:    symbolEqNative,
-		Keyword:   keywordEqNative,
-		List:      listEqNative,
-		Vec:       vecEqNative,
-		Map:       mapEqNative,
-		Struct:    structEqNative,
-		Option:    enumEqNative,
-		Result:    enumEqNative,
-		Utf8Error: utf8ErrorEqNative,
+		Int:        intEqNative,
+		Float:      floatEqNative,
+		Str:        strEqNative,
+		Bytes:      bytesEqNative,
+		Bool:       boolEqNative,
+		Nil:        nilEqNative,
+		Symbol:     symbolEqNative,
+		Keyword:    keywordEqNative,
+		List:       listEqNative,
+		Vec:        vecEqNative,
+		Map:        mapEqNative,
+		Struct:     structEqNative,
+		Option:     enumEqNative,
+		Result:     enumEqNative,
+		Utf8Error:  utf8ErrorEqNative,
+		MacroError: macroErrorEqNative,
 	}
 }
 
@@ -288,7 +289,7 @@ func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 var CorePreludeNames = []string{
 	"cond", "->", "->>", "and", "or", "derive", "format", "try",
 	"get_in", "assoc_in", "update", "update_in",
-	"Option", "Result", "Error", "Utf8Error", "Empty",
+	"Option", "Result", "Error", "Utf8Error", "MacroError", "Empty",
 }
 
 // LoadCorePrelude loads the `core` module and binds CorePreludeNames (along

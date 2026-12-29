@@ -114,15 +114,15 @@ defmacro __derive_ToJson [proto_sym def_form]
                     (Some (Struct fields_ast))
                         let [sorted (((fields_ast.entries).to_vec).sort_by (fn [[k1 _] [k2 _]] ((k1.name).cmp (k2.name))))]
                             if ((sorted.count).= 0)
-                                build_impl_form a "{}"
+                                Ok (build_impl_form a "{}")
                                 let [parts (build_struct_parts a sorted 0)]
-                                    build_impl_form a `("".join [~..parts])
+                                    Ok (build_impl_form a `("".join [~..parts]))
                     _
-                        build_impl_form a "{}"
+                        Ok (build_impl_form a "{}")
         (kind.= 'type)
             let [a (gensym "a")]
-                build_impl_form a `((. ~proto_sym to_json) (unwrap ~a))
+                Ok (build_impl_form a `((. ~proto_sym to_json) (unwrap ~a)))
         (kind.= 'enum)
-            __json_macro_error ("".join ["derive [ToJson]: cannot auto-derive ToJson for enum " (name.to_str) "; write an explicit `impl json/ToJson` to define its JSON wire format"])
+            Error [(MacroError {:msg ("".join ["derive [ToJson]: cannot auto-derive ToJson for enum " (name.to_str) "; write an explicit `impl json/ToJson` to define its JSON wire format"]) :at def_form})]
         else
-            __json_macro_error "derive [ToJson]: expected nominal struct or type definition"
+            Error [(MacroError {:msg "derive [ToJson]: expected nominal struct or type definition" :at def_form})]

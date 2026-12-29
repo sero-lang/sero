@@ -6,21 +6,22 @@ import "github.com/sero-lang/sero/tokens"
 // `ToStr` protocol. When nil (e.g. standalone static typechecker environments),
 // only static signatures and impl rules are registered.
 type BuiltinToStrHandlers struct {
-	Int       ProtocolNativeFn
-	Float     ProtocolNativeFn
-	Str       ProtocolNativeFn
-	Bytes     ProtocolNativeFn
-	Bool      ProtocolNativeFn
-	Nil       ProtocolNativeFn
-	Symbol    ProtocolNativeFn
-	Keyword   ProtocolNativeFn
-	List      ProtocolNativeFn
-	Vec       ProtocolNativeFn
-	Map       ProtocolNativeFn
-	Struct    ProtocolNativeFn
-	Option    ProtocolNativeFn
-	Result    ProtocolNativeFn
-	Utf8Error ProtocolNativeFn
+	Int        ProtocolNativeFn
+	Float      ProtocolNativeFn
+	Str        ProtocolNativeFn
+	Bytes      ProtocolNativeFn
+	Bool       ProtocolNativeFn
+	Nil        ProtocolNativeFn
+	Symbol     ProtocolNativeFn
+	Keyword    ProtocolNativeFn
+	List       ProtocolNativeFn
+	Vec        ProtocolNativeFn
+	Map        ProtocolNativeFn
+	Struct     ProtocolNativeFn
+	Option     ProtocolNativeFn
+	Result     ProtocolNativeFn
+	Utf8Error  ProtocolNativeFn
+	MacroError ProtocolNativeFn
 }
 
 // NewBuiltinToStrProtocol constructs a fresh built-in `ToStr` protocol:
@@ -99,6 +100,7 @@ func NewBuiltinToStrProtocol(handlers *BuiltinToStrHandlers) *Protocol {
 	registerConcrete(AKeywordType, h.Keyword)
 	registerConcrete(AAnyStructType, h.Struct)
 	registerConcrete(Utf8ErrorType(), h.Utf8Error)
+	registerConcrete(MacroErrorType(), h.MacroError)
 
 	registerBlanket := func(container TypeAsserter, elemVar *TypeVar, native ProtocolNativeFn) {
 		constraint := &TypeConstraint{

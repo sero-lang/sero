@@ -4,19 +4,19 @@
 defmacro cond [..body]
     match body
         (list)
-            Nil
+            Ok Nil
         (list (list) .._)
-            Nil
+            Ok Nil
         (list (list 'else ..exprs) .._)
-            `(do ~..exprs)
+            Ok `(do ~..exprs)
         (list (list true ..exprs) .._)
-            `(do ~..exprs)
+            Ok `(do ~..exprs)
         (list (list test ..exprs))
-            `(if ~test (do ~..exprs) Nil)
+            Ok `(if ~test (do ~..exprs) Nil)
         (list (list test ..exprs) ..rest)
-            `(if ~test (do ~..exprs) (cond ~..rest))
-        _
-            __macro_error "cond: each clause must be a (test expr...) list"
+            Ok `(if ~test (do ~..exprs) (cond ~..rest))
+        (list bad .._)
+            Error [(MacroError {:msg "cond: each clause must be a (test expr...) list" :at bad})]
 
 ;; Thread-first pipeline macro.
 ;; Inserts x as the first argument (or receiver for `.fn` steps) into each
@@ -33,43 +33,49 @@ defmacro -> [x ..forms]
             _
                 false
 
-    anno step_first [Expr Expr] Expr
+    anno step_first [Expr Expr] (Result Expr MacroError)
     defn step_first [acc step]
         match step
             (list)
-                __macro_error "->: empty () is not a valid pipeline step"
+                Error (MacroError {:msg "->: empty () is not a valid pipeline step" :at step})
             (list 'fn .._)
-                list step acc
+                Ok (list step acc)
             (list head ..args)
                 if (head.= '.)
                     if (starts_with_prefix_dot? step)
                         match args
                             (list _)
-                                __macro_error "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(.fn)')"
+                                Error (MacroError {:msg "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(.fn)')" :at step})
                             _
-                                __macro_error "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps"
-                        __macro_error "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(Type.fn)')"
+                                Error (MacroError {:msg "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps" :at step})
+                        Error (MacroError {:msg "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(Type.fn)')" :at step})
                     match head
                         (list dot_sym msg_name)
                             if (dot_sym.= '.)
-                                args.conj (list dot_sym acc msg_name)
-                                (args.conj acc).conj head
+                                Ok (args.conj (list dot_sym acc msg_name))
+                                Ok ((args.conj acc).conj head)
                         _
                             if (starts_with_prefix_dot? head)
-                                __macro_error "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps"
-                                (args.conj acc).conj head
+                                Error (MacroError {:msg "->: chained '.a.b' is not supported; write separate '.a' and '.b' steps" :at step})
+                                Ok ((args.conj acc).conj head)
             _
-                __macro_error "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(f)' or '(:field)')"
+                Error (MacroError {:msg "->: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(f)' or '(:field)')" :at step})
 
-    anno thread [Expr (List Expr)] Expr
-    defn thread [acc rest]
+    anno thread [Expr (List Expr) (Vec MacroError)] (Result Expr (Vec MacroError))
+    defn thread [acc rest errs]
         match rest
             (list)
-                acc
+                if ((errs.count).= 0)
+                    Ok acc
+                    Error errs
             (list step ..more)
-                thread (step_first acc step) more
+                match (step_first acc step)
+                    (Ok next)
+                        thread next more errs
+                    (Error err)
+                        thread acc more (errs.conj err)
 
-    thread x forms
+    thread x forms []
 
 ;; Thread-last pipeline macro.
 ;; Inserts x as the last argument into each subsequent call form in sequence.
@@ -85,35 +91,41 @@ defmacro ->> [x ..forms]
             _
                 false
 
-    anno step_last [Expr Expr] Expr
+    anno step_last [Expr Expr] (Result Expr MacroError)
     defn step_last [acc step]
         match step
             (list)
-                __macro_error "->>: empty () is not a valid pipeline step"
+                Error (MacroError {:msg "->>: empty () is not a valid pipeline step" :at step})
             (list (Keyword _) _ .._)
-                __macro_error "->>: ':keyword' struct update requires '->' (receiver must be first)"
+                Error (MacroError {:msg "->>: ':keyword' struct update requires '->' (receiver must be first)" :at step})
             (list 'fn .._)
-                list step acc
+                Ok (list step acc)
             (list head ..args)
                 if (head.= '.)
                     if (starts_with_prefix_dot? step)
-                        __macro_error "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')"
-                        __macro_error "->>: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(Type.fn)')"
+                        Error (MacroError {:msg "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')" :at step})
+                        Error (MacroError {:msg "->>: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(Type.fn)')" :at step})
                     if (starts_with_prefix_dot? head)
-                        __macro_error "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')"
-                        (args.concat (list acc)).conj head
+                        Error (MacroError {:msg "->>: leading '.fn' is only supported in '->' (use '->' or 'Type.fn')" :at step})
+                        Ok ((args.concat (list acc)).conj head)
             _
-                __macro_error "->>: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(f)' or '(:field)')"
+                Error (MacroError {:msg "->>: each pipeline step must be a call form (wrap inline steps in parentheses, e.g. '(f)' or '(:field)')" :at step})
 
-    anno thread [Expr (List Expr)] Expr
-    defn thread [acc rest]
+    anno thread [Expr (List Expr) (Vec MacroError)] (Result Expr (Vec MacroError))
+    defn thread [acc rest errs]
         match rest
             (list)
-                acc
+                if ((errs.count).= 0)
+                    Ok acc
+                    Error errs
             (list step ..more)
-                thread (step_last acc step) more
+                match (step_last acc step)
+                    (Ok next)
+                        thread next more errs
+                    (Error err)
+                        thread acc more (errs.conj err)
 
-    thread x forms
+    thread x forms []
 
 ;; Short-circuiting logical conjunction over strict Bool operands.
 ;; Returns true with no arguments; evaluates forms left to right and stops at
@@ -355,7 +367,7 @@ defmacro derive [protos def_form]
             (list _ ..rest)
                 build_ord_same_clauses rest
 
-    anno build_impl [Expr] Expr
+    anno build_impl [Expr] (Result Expr MacroError)
     defn build_impl [proto]
         def type_label (name.to_str)
         cond
@@ -368,9 +380,9 @@ defmacro derive [protos def_form]
                                    `((. Eq =) (unwrap ~a) (unwrap ~b)))
                        fn_form `(defn = [~a ~b] ~eq_body)]
                     if ((type_params.count).= 0)
-                        `(impl Eq ~target ~fn_form)
+                        Ok `(impl Eq ~target ~fn_form)
                         let [where_form ((map_constraints 'Eq param_list).conj 'where)]
-                            `(impl Eq ~target ~where_form ~fn_form)
+                            Ok `(impl Eq ~target ~where_form ~fn_form)
             (proto.= 'Hash)
                 let [a (gensym "a")
                        hash_body (if (kind.= 'enum)
@@ -379,9 +391,9 @@ defmacro derive [protos def_form]
                                      `(hash_combine ((. Hash hash) ~type_label) ((. Hash hash) (unwrap ~a))))
                        fn_form `(defn hash [~a] ~hash_body)]
                     if ((type_params.count).= 0)
-                        `(impl Hash ~target ~fn_form)
+                        Ok `(impl Hash ~target ~fn_form)
                         let [where_form ((map_constraints 'Hash param_list).conj 'where)]
-                            `(impl Hash ~target ~where_form ~fn_form)
+                            Ok `(impl Hash ~target ~where_form ~fn_form)
             (proto.= 'Ord)
                 let [a (gensym "a")
                        b (gensym "b")
@@ -398,17 +410,17 @@ defmacro derive [protos def_form]
                                     `((. Ord cmp) (unwrap ~a) (unwrap ~b)))
                        fn_form `(defn cmp [~a ~b] ~ord_body)]
                     if ((type_params.count).= 0)
-                        `(impl Ord ~target ~fn_form)
+                        Ok `(impl Ord ~target ~fn_form)
                         let [where_form ((map_constraints 'Ord param_list).conj 'where)]
-                            `(impl Ord ~target ~where_form ~fn_form)
+                            Ok `(impl Ord ~target ~where_form ~fn_form)
             (proto.= 'ToStr)
                 let [a (gensym "a")
                        tostr_body (build_tostr_body a)
                        fn_form `(defn to_str [~a] ~tostr_body)]
                     if ((type_params.count).= 0)
-                        `(impl ToStr ~target ~fn_form)
+                        Ok `(impl ToStr ~target ~fn_form)
                         let [where_form ((map_constraints 'ToStr param_list).conj 'where)]
-                            `(impl ToStr ~target ~where_form ~fn_form)
+                            Ok `(impl ToStr ~target ~where_form ~fn_form)
             else
                 match proto
                     (Symbol sym)
@@ -417,33 +429,40 @@ defmacro derive [protos def_form]
                                n (parts.count)]
                             if (n.= 1)
                                 let [macro_sym (Symbol ("__derive_".concat raw))]
-                                    `(~macro_sym ~proto ~def_form)
+                                    Ok `(~macro_sym ~proto ~def_form)
                                 let [mod_prefix ("/".join (parts.take (n.- 1)))
                                        proto_name ((parts.last).unwrap_or "")
                                        macro_sym (Symbol ("".join [mod_prefix "/__derive_" proto_name]))]
-                                    `(~macro_sym ~proto ~def_form)
+                                    Ok `(~macro_sym ~proto ~def_form)
                     _
-                        __macro_error ("derive: expected protocol symbol, got ".concat (proto.to_str))
+                        Error (MacroError {:msg ("derive: expected protocol symbol, got ".concat (proto.to_str)) :at proto})
 
     match protos
         (Vec proto_vec)
-            anno collect_matching [Int Bool] (List Expr)
-            defn collect_matching [i want_eq]
+            anno collect_protos [Int (List Expr) (List Expr) (Vec MacroError)] (Result (List Expr) (Vec MacroError))
+            defn collect_protos [i eq_rev other_rev errs]
                 match (proto_vec.nth i)
                     None
-                        '()
+                        if ((errs.count).= 0)
+                            Ok ((eq_rev.reverse).concat (other_rev.reverse))
+                            Error errs
                     (Some proto)
-                        let [rest (collect_matching (i.+ 1) want_eq)
-                               is_eq (proto.= 'Eq)]
-                            if (is_eq.= want_eq)
-                                rest.conj (build_impl proto)
-                                rest
+                        match (build_impl proto)
+                            (Ok impl_form)
+                                if (proto.= 'Eq)
+                                    collect_protos (i.+ 1) (eq_rev.conj impl_form) other_rev errs
+                                    collect_protos (i.+ 1) eq_rev (other_rev.conj impl_form) errs
+                            (Error err)
+                                collect_protos (i.+ 1) eq_rev other_rev (errs.conj err)
 
             ; Emit Eq first so `derive [Ord Eq]` / `derive [Hash Eq]` satisfy super-constraints cleanly.
-            def impls ((collect_matching 0 true).concat (collect_matching 0 false))
-            `(do ~def_form ~..impls)
+            match (collect_protos 0 '() '() [])
+                (Ok impls)
+                    Ok `(do ~def_form ~..impls)
+                (Error errs)
+                    Error errs
         _
-            __macro_error "derive: first argument must be a protocol vector [...]"
+            Error [(MacroError {:msg "derive: first argument must be a protocol vector [...]" :at protos})]
 
 ;; Compile-time string formatting macro.
 ;; Replaces `{}` placeholders with arguments converted via `ToStr.to_str`.
@@ -452,7 +471,7 @@ defmacro format [tmpl ..args]
     match tmpl
         (Str s)
             def n (s.count)
-            anno scan [Int Str (List Expr) (List Expr)] Expr
+            anno scan [Int Str (List Expr) (List Expr)] (Result Expr (Vec MacroError))
             defn scan [i buf parts rem_args]
                 if (i.= n)
                     match rem_args
@@ -461,13 +480,13 @@ defmacro format [tmpl ..args]
                                    final_parts (rev_parts.reverse)]
                                 match final_parts
                                     (list)
-                                        ""
+                                        Ok ""
                                     (list single)
-                                        single
+                                        Ok single
                                     _
-                                        `("".join [~..final_parts])
-                        _
-                            __macro_error ("".join ["format: too many arguments (" ((rem_args.count).to_str) " unused)"])
+                                        Ok `("".join [~..final_parts])
+                        (list first_extra .._)
+                            Error [(MacroError {:msg ("".join ["format: too many arguments (" ((rem_args.count).to_str) " unused)"]) :at first_extra})]
                     let [ch ((s.subs i (i.+ 1)).unwrap_or "")
                            next_ch (if ((i.+ 1).< n) ((s.subs (i.+ 1) (i.+ 2)).unwrap_or "") "")]
                         cond
@@ -478,22 +497,22 @@ defmacro format [tmpl ..args]
                                     (next_ch.= "}")
                                         match rem_args
                                             (list)
-                                                __macro_error "format: not enough arguments for '{}' placeholders"
+                                                Error [(MacroError {:msg "format: not enough arguments for '{}' placeholders" :at tmpl})]
                                             (list arg ..rest_args)
                                                 let [p1 (if (buf.= "") parts (parts.conj buf))
                                                        p2 (p1.conj `((. ToStr to_str) ~arg))]
                                                     scan (i.+ 2) "" p2 rest_args
                                     else
-                                        __macro_error "format: unmatched '{' in format string (use '{{' for a literal '{')"
+                                        Error [(MacroError {:msg "format: unmatched '{' in format string (use '{{' for a literal '{')" :at tmpl})]
                             (ch.= "}")
                                 if (next_ch.= "}")
                                     scan (i.+ 2) (buf.concat "}") parts rem_args
-                                    __macro_error "format: unmatched '}' in format string (use '}}' for a literal '}')"
+                                    Error [(MacroError {:msg "format: unmatched '}' in format string (use '}}' for a literal '}')" :at tmpl})]
                             else
                                 scan (i.+ 1) (buf.concat ch) parts rem_args
             scan 0 "" '() args
         _
-            __macro_error "format: first argument must be a string literal"
+            Error [(MacroError {:msg "format: first argument must be a string literal" :at tmpl})]
 
 ;; Monadic Result short-circuiting bindings, mirroring `let [pat expr ...] body...`.
 ;; Expands in Phase 1 into nested `match` forms that unwrap `(Ok pat)` and immediately
@@ -501,13 +520,13 @@ defmacro format [tmpl ..args]
 defmacro try [bindings ..body]
     match body
         (list)
-            __macro_error "try: requires a body expression"
+            Error [(MacroError {:msg "try: requires a body expression" :at &form})]
         _
             match bindings
                 (Vec vec)
                     def n (vec.count)
                     if (((n.rem 2).unwrap_or 0).= 1)
-                        __macro_error "try: binding vector requires an even number of elements [pat expr ...]"
+                        Error [(MacroError {:msg "try: binding vector requires an even number of elements [pat expr ...]" :at bindings})]
                         do
                             def final_body
                                 match body
@@ -524,6 +543,6 @@ defmacro try [bindings ..body]
                                            err_sym (gensym "try_err")
                                            rest_body (build (i.+ 2))]
                                         `(match ~expr ((Ok ~pat) ~rest_body) ((Error ~err_sym) (Error ~err_sym)))
-                            build 0
+                            Ok (build 0)
                 _
-                    __macro_error "try: first argument must be a binding vector [pat expr ...]"
+                    Error [(MacroError {:msg "try: first argument must be a binding vector [pat expr ...]" :at bindings})]

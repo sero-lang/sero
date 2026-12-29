@@ -20,7 +20,7 @@ def map_ast `{:port ~x :label "web"}
 
 ## Defining Macros (`defmacro`)
 
-Macros expand **before** static type checking and runtime evaluation. They receive unevaluated AST arguments (implicitly typed as `Expr`, with trailing `[..rest]` and `&form` typed as `(List Expr)`), must return an `Expr`, and their bodies are statically type-checked at definition time just like `defn`. Build output AST forms using classic `(...)` inside quasiquote templates; the expanded output is then statically type-checked as well.
+Macros expand **before** static type checking and runtime evaluation. They receive unevaluated AST arguments (implicitly typed as `Expr`, with trailing `[..rest]` and `&form` typed as `(List Expr)`), must return either `Expr` (infallible) or `(Result Expr (Vec MacroError))` (fallible), and their bodies are statically type-checked at definition time just like `defn`. Build output AST forms using classic `(...)` inside quasiquote templates; the expanded output is then statically type-checked as well.
 
 ```clojure
 defmacro unless [condition ..body]
@@ -62,4 +62,31 @@ defmacro with_loc [expr]
 
 def r (with_loc (20.+ 22))
 :val r ; => 42
+```
+
+## Custom Macro Errors (`MacroError`)
+
+Fallible macros return `(Result Expr (Vec MacroError))` using the prelude `struct MacroError {:msg Str :at Expr}` (which implements `Eq` and `ToStr`):
+
+- Return `(Ok expanded_expr)` on success.
+- Return `(Error [(MacroError {:msg "..." :at offending_node}) ...])` to report one or more Phase 1 diagnostics at once (CLI prints each error line; `sero lsp` shows a separate squiggle spanning each `:at` node).
+- Omitting `:at` (`MacroError {:msg "..."}`) defaults to `Nil` and pins the diagnostic to the macro call site (`&form`).
+- Helper `defn`s returning `(Result a (Vec MacroError))` compose with `try` inside `defmacro` and can be unit-tested directly in `sero test`.
+
+```clojure
+defmacro pair_ints [a b]
+    match [a b]
+        [(Int x) (Int y)]
+            Ok `[~x ~y]
+        [(Int _) bad]
+            Error [(MacroError {:msg "second argument must be an Int literal" :at bad})]
+        [bad (Int _)]
+            Error [(MacroError {:msg "first argument must be an Int literal" :at bad})]
+        [bad1 bad2]
+            Error [
+                (MacroError {:msg "first argument must be an Int literal" :at bad1})
+                (MacroError {:msg "second argument must be an Int literal" :at bad2})
+            ]
+
+pair_ints 10 20 ; => [ 10 20 ]
 ```

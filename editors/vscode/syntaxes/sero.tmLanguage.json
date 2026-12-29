@@ -195,7 +195,7 @@
     },
     "builtin-types": {
       "name": "support.type.builtin.sero",
-      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:Int|Float|Str|Bytes|Bool|Symbol|Keyword|Expr|List|Vec|Map|Struct|Union|Fn|Option|Result|Ordering|Utf8Error|Eq|Ord|Hash|ToStr|Empty)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:Int|Float|Str|Bytes|Bool|Symbol|Keyword|Expr|List|Vec|Map|Struct|Union|Fn|Option|Result|Ordering|Utf8Error|MacroError|Eq|Ord|Hash|ToStr|Empty)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
     },
     "prelude-variants": {
       "name": "constant.other.enum.sero",

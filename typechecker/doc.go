@@ -15,7 +15,7 @@
 // evaluator/eval.go evalRuntime and evaluator/macro_expand.go macroExpandRec.
 //
 // It validates: anno/defn signatures and bodies, defmacro bodies (implicitly typed
-// over Expr / (List Expr) -> Expr), fn (bidirectional parameter inference),
+// over Expr / (List Expr) -> Expr or (Result Expr (Vec MacroError))), fn (bidirectional parameter inference),
 // struct/type/alias definitions, protocol/impl completeness and coherence
 // (including blanket impls with where constraints), Elm-style rank-1 generics via
 // unification, dot selectors (methods, static methods, protocol methods, module

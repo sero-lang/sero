@@ -19,7 +19,6 @@ func TestCoreJson(t *testing.T) {
 			"__json_quote_str",
 			"__json_stringify",
 			"__json_stringify_pretty",
-			"__json_macro_error",
 		} {
 			_, exported := mod.Exports[hidden]
 			assert.False(t, exported, "private shim %s must not be exported", hidden)

@@ -38,6 +38,7 @@
 //	quasiquote.go    evalSyntaxQuote (quasiquote lowering for lists, vectors, and structs)
 //	match.go         matchPattern, evalMatch
 //	macro_expand.go  Phase 1: MacroExpand, defmacro registration, macro application
+//	macro_error.go   MultiEvalError, Phase 1 Result/MacroError unwrapping, span calculation, MacroError Eq/ToStr handlers
 //	sandbox.go       Pure capability sandbox for LSP Phase 1 macro expansion & pure declaration loading
 //	dispatch.go      applyFn (TCO trampoline) / applyBuiltIn / applyProtocolFn / applyCallable
 //	task_ctx.go      TaskCtx, ErrTaskCancelled, EvalWithTaskCtx (per-task cancellation & shielding)
@@ -49,7 +50,7 @@
 //	eq.go            Go handlers for the built-in Eq protocol, MergeModuleProtocols, core preset isolation
 //	ord.go           Go handlers for the built-in Ord protocol (`cmp` + defaulted `<`/`<=`/`>`/`>=`/`min`/`max`)
 //	hash.go          Go handlers for the built-in Hash protocol (per-process random-seeded maphash) and `hash_combine`
-//	tostr.go         Go handlers for the built-in ToStr protocol and core private __macro_error preloader
+//	tostr.go         Go handlers for the built-in ToStr protocol
 //	list.go          Go handlers for built-in List methods (count, nth, first, rest, last, conj, peek, pop, concat, reverse, take, drop, to_vec, map, filter, reduce, each)
 //	vec.go           Go handlers for built-in Vec methods (count, nth, assoc, conj, first, rest, last, peek, pop, concat, reverse, take, drop, subvec, to_list, map, filter, reduce, each, sort, sort_by)
 //	map.go           Go handlers for built-in immutable Map methods & static methods (empty, from, get, has?, assoc, dissoc, entries, keys, values, count, merge)
@@ -74,7 +75,7 @@
 //	http_server.go   Native module preloader and Go net/http server bridge (__http_serve, __http_serve_listener, panic isolation, graceful TaskCtx shutdown)
 //	io.go            Native module preloader for core/io (print, println, eprint, eprintln, __io_concat_bytes)
 //	io_errors.go     Shared Go I/O & network error classifier mapping OS/net errors to core/io.IoError tags
-//	json.go          Native module preloader for core/json (__json_parse_bytes, __json_quote_str, __json_stringify, __json_stringify_pretty, __json_macro_error)
+//	json.go          Native module preloader for core/json (__json_parse_bytes, __json_quote_str, __json_stringify, __json_stringify_pretty)
 //	json_parse.go    RFC 8259 byte scanner constructing untagged Sero JSON AST values with exact line/col ParseError reporting
 //	net.go           Native module preloader for core/net (TcpListener, TcpConn, absolute deadlines, TaskCtx cancellation)
 //	os.go            ProcessContext, ExitSignal, and native module preloader for core/os (args, env, on_signal, exit)

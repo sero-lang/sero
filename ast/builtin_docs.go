@@ -27,6 +27,7 @@ var BuiltinTypeDocs = map[string]string{
 	"Equal":      "`Ordering` variant indicating two values are equal.",
 	"Greater":    "`Ordering` variant indicating the left value is greater than the right.",
 	"Utf8Error":  "Error returned by `Bytes.to_utf8` when input contains invalid UTF-8 bytes.",
+	"MacroError": "Compile-time diagnostic (`struct MacroError {:msg Str :at Expr}`) returned inside `(Error [(MacroError ...) ...])` from a `defmacro`.",
 	"Scope":      "Structured concurrency task scope (`(Scope e)`).",
 	"Task":       "Handle to a concurrently spawned task (`(Task a)`).",
 	"Chan":       "Typed concurrent channel (`(Chan a)`).",

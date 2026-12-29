@@ -23,7 +23,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
 
 ## 3-Phase Execution Pipeline
 
-1. **Phase 1 — Macro expansion (`evaluator/macro_expand.go`):** `defmacro` bodies are macro-expanded once at definition time, statically checked and lowered over `Expr` / `(List Expr) -> Expr`, and executed via internal `evalRuntime` to expand macro calls into core forms.
+1. **Phase 1 — Macro expansion (`evaluator/macro_expand.go`):** `defmacro` bodies are macro-expanded once at definition time, statically checked and lowered over `Expr` / `(List Expr) -> Expr` or `(Result Expr (Vec MacroError))` (supporting single or multiple span-targeted diagnostics via prelude `struct MacroError {:msg Str :at Expr}`), and executed via internal `evalRuntime` to expand macro calls into core forms.
 2. **Phase 2 — Static type checking & AST lowering (`typechecker/`):** A separate static evaluator maps bindings to static types, validates `anno`, `defn`/`defmacro` bodies/returns, `protocol`/`impl`, `if` branches, `match`, struct fields, and calls without side effects, and lowers dot selectors (`3.+ 2`, `Int.+ 3 2`, `Map.from [...]`, `u.greet "hi"`, `Printable.show x`, bare-indented `xs.count`) and immutable module exports (`mod/fn`) via single-pass copy-on-write into uniform `*ast.ResolvedRef` / `*ast.PartialExpr` nodes.
 3. **Phase 3 — Lean runtime evaluation (`evaluator/`):** Evaluates the lowered AST in a single unified `Environment.store` with no per-call type validation, no runtime `.` dispatch, and no runtime macro expansion.
 
@@ -176,7 +176,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - `import module/path alias` (`alias/name`, `alias/Type.fn`, `alias/macro`)
   - `import module/path [add sub]`
   - Using `/` for module members keeps `.` strictly for methods and protocol methods (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`:name user`).
-- **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `get_in`, `assoc_in`, `update`, `update_in`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
+- **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `get_in`, `assoc_in`, `update`, `update_in`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`MacroError`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 
 ---

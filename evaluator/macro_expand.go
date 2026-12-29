@@ -525,5 +525,5 @@ func expandMacroOnce(macro *ast.Macro, callForm *ast.List, params *ast.List, cal
 		}
 		return nil, err
 	}
-	return res, nil
+	return unwrapMacroResult(macro.Name.String(), res, errTok)
 }

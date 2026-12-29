@@ -187,7 +187,7 @@ sum_list (list 1 2 3 4) ; => 10
 
 ## 7. Macros (`defmacro`)
 
-Macros expand before type checking. Use classic `(...)` inside quasiquote `` `(...) `` templates (`~x` unquotes, `~..xs` splices lists/vecs, `&form` holds the call list, `&doc` holds any preceding `;;` doc as `(Option Str)`, `source_loc` gives `{:line :col}`, `gensym` makes unique symbols).
+Macros expand before type checking and return either `Expr` (infallible) or `(Result Expr (Vec MacroError))` (fallible, returning `(Ok expr)` or `(Error [(MacroError {:msg Str :at Expr}) ...])`; omitting `:at` pins the call site `&form`). Use classic `(...)` inside quasiquote `` `(...) `` templates (`~x` unquotes, `~..xs` splices lists/vecs, `&form` holds the call list, `&doc` holds any preceding `;;` doc as `(Option Str)`, `source_loc` gives `{:line :col}`, `gensym` makes unique symbols).
 
 ```clojure
 defmacro unless [cond_expr ..body]
@@ -231,7 +231,7 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 - **Globals:** `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
 - **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr ...]` (open dispatcher: unknown `Proto` / `mod/Proto` calls `__derive_Proto` / `mod/__derive_Proto`), `format`, `try`
 - **Protocols:** `Eq` (`=`), `Ord` (`cmp`, defaulted `<`/`<=`/`>`/`>=`/`min`/`max`), `Hash` (`hash`), `ToStr` (`to_str`), `Empty` (`empty?`)
-- **Prelude Enums:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Ordering` (`Less`, `Equal`, `Greater`), plus `Utf8Error` (`:offset`, `.message`)
+- **Prelude Enums & Error Structs:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Ordering` (`Less`, `Equal`, `Greater`), `Utf8Error` (`:offset`, `.message`), `MacroError` (`:msg`, `:at`)
 - **`Int`:** `.+`, `.-`, `.*`, `.quot`, `.rem`, `.mod` (`Option Int`), `.<`, `.<=`, `.>`, `.>=`, `.abs`, `.neg`, `.to_float`
 - **`Float`:** `.+`, `.-`, `.*`, `./`, `.abs`, `.neg`, `.floor`, `.ceil`, `.round`, `.nan?`, `.inf?`, `.to_int` (`Option Int`)
 - **`Bool`:** `.not`

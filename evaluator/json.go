@@ -92,27 +92,7 @@ func preloadCoreJson(modEnv *ast.Environment) error {
 	); err != nil {
 		return err
 	}
-	if err := reg(
-		"__json_macro_error",
-		nil,
-		[]ast.TypeAsserter{ast.AStrType},
-		ast.ExpType,
-		jsonMacroErrorBuiltin,
-	); err != nil {
-		return err
-	}
 	return nil
-}
-
-func jsonMacroErrorBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {
-	if len(args) != 1 {
-		return nil, &EvalError{ErrorMsg: fmt.Sprintf("__json_macro_error: expected 1 argument, got %d", len(args))}
-	}
-	msg, ok := args[0].(*ast.String)
-	if !ok {
-		return nil, &EvalError{ErrorMsg: fmt.Sprintf("__json_macro_error: expected Str, got %s", ast.DescribeValueType(args[0]))}
-	}
-	return nil, &EvalError{ErrorMsg: msg.Value}
 }
 
 func jsonParseBytesBuiltin(args []ast.Node, _ *ast.Environment) (ast.Node, error) {

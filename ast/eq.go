@@ -6,21 +6,22 @@ import "github.com/sero-lang/sero/tokens"
 // `Eq` protocol. When nil (e.g. standalone static typechecker environments),
 // only static signatures and impl rules are registered.
 type BuiltinEqHandlers struct {
-	Int       ProtocolNativeFn
-	Float     ProtocolNativeFn
-	Str       ProtocolNativeFn
-	Bytes     ProtocolNativeFn
-	Bool      ProtocolNativeFn
-	Nil       ProtocolNativeFn
-	Symbol    ProtocolNativeFn
-	Keyword   ProtocolNativeFn
-	List      ProtocolNativeFn
-	Vec       ProtocolNativeFn
-	Map       ProtocolNativeFn
-	Struct    ProtocolNativeFn
-	Option    ProtocolNativeFn
-	Result    ProtocolNativeFn
-	Utf8Error ProtocolNativeFn
+	Int        ProtocolNativeFn
+	Float      ProtocolNativeFn
+	Str        ProtocolNativeFn
+	Bytes      ProtocolNativeFn
+	Bool       ProtocolNativeFn
+	Nil        ProtocolNativeFn
+	Symbol     ProtocolNativeFn
+	Keyword    ProtocolNativeFn
+	List       ProtocolNativeFn
+	Vec        ProtocolNativeFn
+	Map        ProtocolNativeFn
+	Struct     ProtocolNativeFn
+	Option     ProtocolNativeFn
+	Result     ProtocolNativeFn
+	Utf8Error  ProtocolNativeFn
+	MacroError ProtocolNativeFn
 }
 
 // NewBuiltinEqProtocol constructs a fresh built-in `Eq` protocol:
@@ -98,6 +99,7 @@ func NewBuiltinEqProtocol(handlers *BuiltinEqHandlers) *Protocol {
 	registerConcrete(AKeywordType, h.Keyword)
 	registerConcrete(AAnyStructType, h.Struct)
 	registerConcrete(Utf8ErrorType(), h.Utf8Error)
+	registerConcrete(MacroErrorType(), h.MacroError)
 
 	registerBlanket := func(container TypeAsserter, elemVar *TypeVar, native ProtocolNativeFn) {
 		constraint := &TypeConstraint{

@@ -213,7 +213,76 @@ defmacro bad_ret [x]
 `
 		_, _, err := checkAndLowerCode(t, code, nil)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "defmacro bad_ret: return type mismatch: expected Expr, got (Fn [] Int)")
+		assert.Contains(t, err.Error(), "defmacro bad_ret: return type mismatch: expected Expr or (Result Expr (Vec MacroError)), got (Fn [] Int)")
+	})
+
+	t.Run("accepts defmacro returning (Result Expr (Vec MacroError))", func(t *testing.T) {
+		code := `
+defmacro checked [x]
+    match x
+        (Int n)
+            Ok n
+        (Symbol s)
+            Ok ` + "`(list ~s)" + `
+        other
+            Error [(MacroError {:msg "expected Int or Symbol" :at other})]
+
+defmacro ok_only [x]
+    Ok x
+
+defmacro err_only [x]
+    Error [(MacroError {:msg "always fails"})]
+`
+		lowered, _, err := checkAndLowerCode(t, code, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 0, countUnloweredDots(lowered))
+	})
+
+	t.Run("rejects defmacro mixing bare Expr with Error or returning bare MacroError", func(t *testing.T) {
+		tests := []struct {
+			name string
+			code string
+		}{
+			{
+				name: "mixed bare Expr and Error vec (forgot Ok)",
+				code: `
+defmacro forgot_ok [x]
+    if (x.= 'a)
+        1
+        Error [(MacroError {:msg "bad" :at x})]
+`,
+			},
+			{
+				name: "bare MacroError without Vec brackets",
+				code: `
+defmacro bare_err [x]
+    if (x.= 'a)
+        Ok x
+        Error (MacroError {:msg "bad" :at x})
+`,
+			},
+			{
+				name: "Ok wrapping non-Expr value",
+				code: `
+defmacro ok_fn [x]
+    Ok (fn [] 1)
+`,
+			},
+			{
+				name: "Error vec with wrong element type",
+				code: `
+defmacro wrong_err_elem [x]
+    Error ["not a MacroError"]
+`,
+			},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				_, _, err := checkAndLowerCode(t, tc.code, nil)
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "return type mismatch: expected Expr or (Result Expr (Vec MacroError))")
+			})
+		}
 	})
 
 	t.Run("rejects non-exhaustive match inside defmacro", func(t *testing.T) {

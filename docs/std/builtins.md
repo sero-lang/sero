@@ -27,10 +27,10 @@ Everything on this page is **available automatically in every `.sr` file and the
 
 | Protocol | Methods | Pre-implemented For |
 |---|---|---|
-| `Eq [a]` | `= [a a] Bool` | `Int`, `Float` (IEEE 754: `NaN = NaN` is `false`), `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, `(Map k v)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `Expr`, `Eq`-only `Union`s; opt in via `impl Eq` or `derive [Eq]` |
+| `Eq [a]` | `= [a a] Bool` | `Int`, `Float` (IEEE 754: `NaN = NaN` is `false`), `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, `(Map k v)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `MacroError`, `Expr`, `Eq`-only `Union`s; opt in via `impl Eq` or `derive [Eq]` |
 | `Ord [a]` *(where `Eq a`)* | `cmp [a a] Ordering`, defaulted `<`, `<=`, `>`, `>=` (`[a a] Bool`), `min`, `max` (`[a a] a`) | `Int`, `Float` (total order: `NaN < -Inf`, `NaN.cmp NaN = Equal`), `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `Expr`, `Ord`-only `Union`s; opt in via `impl Ord` or `derive [Ord]` |
 | `Hash [a]` *(where `Eq a`)* | `hash [a] Int` | `Int`, `Str`, `Bytes`, `Bool`, `Nil`, `Symbol`, `Keyword`, `(List a)`, `(Vec a)`, unnamed `Struct`, `Ordering`, `Option`, `Result`, `Utf8Error`, `Hash`-only `Union`s (not `Float` or `Map`); opt in via `impl Hash` or `derive [Hash]` |
-| `ToStr [a]` | `to_str [a] Str` | All built-ins above plus `Map` (`Map{...}` sorted display) and `ToStr`-only `Union`s (`Str.to_str` is identity/unquoted); opt in via `impl ToStr` or `derive [ToStr]` |
+| `ToStr [a]` | `to_str [a] Str` | All built-ins above (including `MacroError`) plus `Map` (`Map{...}` sorted display) and `ToStr`-only `Union`s (`Str.to_str` is identity/unquoted); opt in via `impl ToStr` or `derive [ToStr]` |
 | `Empty [a]` | `empty? [a] Bool` | `(List a)`, `(Vec a)`, `(Map k v)`, `Str`, `Bytes`, unnamed `Struct` |
 
 ## `Option`, `Result` & `Ordering`
@@ -88,9 +88,10 @@ All indices and `.count` operate on **Unicode runes**.
 | `Str.from_codepoint` | `[Int] (Option Str)` | Static method: single-rune string from Unicode scalar (`None` on surrogate / out-of-range) |
 | `to_bytes` | `[Str] Bytes` | UTF-8 byte sequence |
 
-## `Bytes` & `Utf8Error`
+## `Bytes`, `Utf8Error` & `MacroError`
 
-`Utf8Error` is a prelude `struct Utf8Error {:offset Int}` with `Utf8Error.message : [Utf8Error] Str`.
+- `Utf8Error` is a prelude `struct Utf8Error {:offset Int}` with `Utf8Error.message : [Utf8Error] Str`.
+- `MacroError` is a prelude `struct MacroError {:msg Str :at Expr}` (with built-in `Eq` and `ToStr`) returned inside `(Error [(MacroError ...) ...])` from fallible `defmacro` definitions (`(Result Expr (Vec MacroError))`); omitting `:at` defaults to `Nil` and pins the macro call site (`&form`).
 
 | Method | Signature | Behavior |
 |---|---|---|
