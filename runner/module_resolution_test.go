@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
+	"github.com/sero-lang/sero/evaluator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,4 +55,40 @@ println (format "{} exists={}" (greet target) (exists? "localmod/local.sr"))
 	assert.Equal(t, 0, code, "stderr=%s", stderr.String())
 	assert.Equal(t, "", stderr.String())
 	assert.Equal(t, "hello world exists=true\n", stdout.String())
+}
+
+func TestRunSourceWithEmbeddedModuleAndRelativeImport(t *testing.T) {
+	workDir := t.TempDir()
+	helperDir := filepath.Join(workDir, "helpers")
+	require.NoError(t, os.MkdirAll(helperDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(helperDir, "h.sr"), []byte(`def who "embedded"
+`), 0o644))
+
+	fsys := fstest.MapFS{
+		"demo/mod.sr": &fstest.MapFile{
+			Data: []byte(`anno shout [Str] Str
+defn shout [s]
+    (s.upper_case).concat "!"
+`),
+		},
+		"demo/mod_test.sr": &fstest.MapFile{
+			Data: []byte(`; test files in embedded modules must be skipped
+def should_not_load 1
+`),
+		},
+	}
+	evaluator.RegisterEmbeddedModule("demo", fsys, "demo")
+	defer evaluator.UnregisterEmbeddedModule("demo")
+
+	src := `import demo [shout]
+import "./helpers" [who]
+import core/io [println]
+import core/os [args]
+println (format "{} {}" (shout who) ((args).count))
+`
+	var stdout, stderr bytes.Buffer
+	code := RunSource(src, workDir, []string{"a", "b"}, &stdout, &stderr)
+	assert.Equal(t, 0, code, "stderr=%s", stderr.String())
+	assert.Equal(t, "", stderr.String())
+	assert.Equal(t, "EMBEDDED! 2\n", stdout.String())
 }

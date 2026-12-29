@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,8 @@ type resolvedModuleTarget struct {
 	DisplayName  string // human-readable name for Module.String() and diagnostics
 	PreloadKey   string // key for NativeModulePreloader lookup
 	DiskDir      string // filesystem directory when loaded from disk
-	EmbedDir     string // embedded core.FS subdir when IsCore is true
+	EmbedFS      fs.FS  // non-nil when loaded from a registered embedded module fs.FS
+	EmbedDir     string // embedded subdir inside core.FS or EmbedFS
 	IsCore       bool
 }
 
@@ -122,6 +124,16 @@ func resolveModuleTarget(rawPath string, caller ModuleContext) (*resolvedModuleT
 	}
 	if rawPath == "core" || strings.HasPrefix(rawPath, "core/") {
 		return resolveCoreModule(rawPath, caller)
+	}
+	if spec, ok := lookupEmbeddedModule(rawPath); ok {
+		return &resolvedModuleTarget{
+			CanonicalKey: "embed:" + rawPath,
+			PackageID:    "embed:" + rawPath,
+			DisplayName:  rawPath,
+			PreloadKey:   rawPath,
+			EmbedFS:      spec.fsys,
+			EmbedDir:     spec.dir,
+		}, nil
 	}
 	if caller.Graph != nil && caller.CurrentPkg != "" {
 		if curPkg, ok := caller.Graph.Packages[caller.CurrentPkg]; ok {

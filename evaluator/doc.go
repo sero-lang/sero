@@ -33,7 +33,7 @@
 //	apply.go         Apply, applyForm, applyResolved, type construction
 //	field_access.go  keyword-first struct field access (`(:k s)` get and `(:k s v)` immutable shallow copy-on-update)
 //	eval_defs.go     anno, unwrap, fn, defn, defmacro, struct, type, enum, alias runtime definitions
-//	module.go        GetProjectRoot, LoadModule, LoadModuleWithContext, RegisterNativeModulePreloader, WithIsolatedModules, import
+//	module.go        GetProjectRoot, LoadModule, LoadModuleWithContext, RegisterNativeModulePreloader, RegisterEmbeddedModule, WithIsolatedModules, import
 //	module_resolve.go ModuleContext, LoadProjectGraph, MakeModuleLoader, caller-scoped / relative / internal/ module resolution
 //	quasiquote.go    evalSyntaxQuote (quasiquote lowering for lists, vectors, and structs)
 //	match.go         matchPattern, evalMatch

@@ -25,11 +25,17 @@ type moduleLoadCall struct {
 	err  error
 }
 
+type embeddedModuleSpec struct {
+	fsys fs.FS
+	dir  string
+}
+
 var (
 	moduleMu             sync.RWMutex
 	moduleRegistery      map[string]*ast.Module
 	moduleInFlight       map[string]*moduleLoadCall
 	nativeModulePreloads = make(map[string]NativeModulePreloader)
+	embeddedModules      = make(map[string]embeddedModuleSpec)
 )
 
 func init() {
@@ -44,6 +50,33 @@ func RegisterNativeModulePreloader(moduleName string, fn NativeModulePreloader) 
 	moduleMu.Lock()
 	nativeModulePreloads[moduleName] = fn
 	moduleMu.Unlock()
+}
+
+// RegisterEmbeddedModule registers an fs.FS containing `.sr` files for moduleName
+// (e.g. a Go `embed.FS` with dir `"chore"`), allowing standalone Go binaries built
+// on Sero to serve bundled Sero modules without requiring `.sr` files on disk.
+// Stored separately from moduleRegistery so WithIsolatedModules preserves it.
+func RegisterEmbeddedModule(moduleName string, fsys fs.FS, dir string) {
+	if dir == "" {
+		dir = "."
+	}
+	moduleMu.Lock()
+	embeddedModules[moduleName] = embeddedModuleSpec{fsys: fsys, dir: dir}
+	moduleMu.Unlock()
+}
+
+// UnregisterEmbeddedModule removes a previously registered embedded module.
+func UnregisterEmbeddedModule(moduleName string) {
+	moduleMu.Lock()
+	delete(embeddedModules, moduleName)
+	moduleMu.Unlock()
+}
+
+func lookupEmbeddedModule(moduleName string) (embeddedModuleSpec, bool) {
+	moduleMu.RLock()
+	spec, ok := embeddedModules[moduleName]
+	moduleMu.RUnlock()
+	return spec, ok
 }
 
 // GetProjectRoot walks up from the current working directory until it finds pkg.xdn.
@@ -99,6 +132,32 @@ func readDiskModuleFiles(diskDir string) ([]moduleSourceFile, error) {
 	return sources, nil
 }
 
+func readFSModuleFiles(fsys fs.FS, embedDir, pathPrefix string) ([]moduleSourceFile, error) {
+	entries, err := fs.ReadDir(fsys, embedDir)
+	if err != nil {
+		return nil, err
+	}
+	sources := make([]moduleSourceFile, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sr") && !strings.HasSuffix(entry.Name(), "_test.sr") {
+			relPath := entry.Name()
+			if embedDir != "." && embedDir != "" {
+				relPath = embedDir + "/" + entry.Name()
+			}
+			content, err := fs.ReadFile(fsys, relPath)
+			if err != nil {
+				return nil, fmt.Errorf("error reading embedded file %s: %w", relPath, err)
+			}
+			sources = append(sources, moduleSourceFile{
+				name:    entry.Name(),
+				path:    pathPrefix + relPath,
+				content: content,
+			})
+		}
+	}
+	return sources, nil
+}
+
 func readTargetFiles(target *resolvedModuleTarget) ([]moduleSourceFile, error) {
 	if target.IsCore {
 		coreDir, err := pkgmgr.FindCoreDiskDir("")
@@ -116,29 +175,19 @@ func readTargetFiles(target *resolvedModuleTarget) ([]moduleSourceFile, error) {
 			}
 		}
 
-		entries, embedErr := fs.ReadDir(core.FS, target.EmbedDir)
+		sources, embedErr := readFSModuleFiles(core.FS, target.EmbedDir, "core/")
 		if embedErr == nil {
-			sources := make([]moduleSourceFile, 0, len(entries))
-			for _, entry := range entries {
-				if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sr") && !strings.HasSuffix(entry.Name(), "_test.sr") {
-					relPath := entry.Name()
-					if target.EmbedDir != "." {
-						relPath = target.EmbedDir + "/" + entry.Name()
-					}
-					content, err := fs.ReadFile(core.FS, relPath)
-					if err != nil {
-						return nil, fmt.Errorf("error reading embedded file %s: %w", relPath, err)
-					}
-					sources = append(sources, moduleSourceFile{
-						name:    entry.Name(),
-						path:    "core/" + relPath,
-						content: content,
-					})
-				}
-			}
 			return sources, nil
 		}
 		return nil, fmt.Errorf("cannot load module %s: %w", target.DisplayName, embedErr)
+	}
+
+	if target.EmbedFS != nil {
+		sources, embedErr := readFSModuleFiles(target.EmbedFS, target.EmbedDir, target.DisplayName+"/")
+		if embedErr != nil {
+			return nil, fmt.Errorf("cannot load module %s: %w", target.DisplayName, embedErr)
+		}
+		return sources, nil
 	}
 
 	sources, err := readDiskModuleFiles(target.DiskDir)

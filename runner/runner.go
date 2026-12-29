@@ -151,15 +151,25 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "cannot read file %s: %v\n", filePath, err)
 		return 1
 	}
+	return RunSource(string(content), resolveScriptDir(filePath), scriptArgs, stdout, stderr)
+}
 
-	scriptDir := resolveScriptDir(filePath)
+// RunSource parses, typechecks, and executes inline sero source code with scriptDir
+// (used for relative imports and pkg.xdn discovery; defaults to cwd when empty),
+// scriptArgs, stdout, and stderr wired into evaluator.ProcessContext.
+func RunSource(source, scriptDir string, scriptArgs []string, stdout, stderr io.Writer) int {
+	if scriptDir == "" {
+		if wd, err := os.Getwd(); err == nil {
+			scriptDir = wd
+		}
+	}
 	pkgGraph, _, err := evaluator.LoadProjectGraph(scriptDir, false)
 	if err != nil {
 		writeLine(stderr, err.Error())
 		return 1
 	}
 
-	p := parser.NewParser(string(content))
+	p := parser.NewParser(source)
 	p.Parse()
 	if len(p.Errors) > 0 {
 		for _, pe := range p.Errors {
