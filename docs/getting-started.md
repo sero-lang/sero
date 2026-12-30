@@ -8,7 +8,23 @@ Sero compiles into a single self-contained Go binary with all `core/*` standard 
 
 ## Install
 
-### Prebuilt binaries (Linux & macOS)
+### Quick install script (Linux & macOS)
+
+Download, SHA-256 verify, and install the latest standalone binary to `~/.local/bin/sero` (no `sudo` required; downloading via `curl` avoids macOS browser quarantine prompts):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | sh
+```
+
+Optional overrides:
+
+```bash
+# Pin a specific release tag or choose a custom install directory
+curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | \
+  SERO_VERSION=v0.1.0-alpha.1 SERO_INSTALL_DIR="$HOME/bin" sh
+```
+
+### Manual prebuilt archives (Linux & macOS)
 
 Download the archive for your OS and architecture (`linux`/`darwin`, `amd64`/`arm64`) from the [GitHub Releases](https://github.com/sero-lang/sero/releases) page, extract `sero`, and place it on your `PATH`:
 
@@ -18,7 +34,7 @@ chmod +x sero
 mv sero ~/.local/bin/sero
 ```
 
-On macOS, prebuilt alpha binaries are ad-hoc signed (not Apple-notarized). If downloaded through a browser, clear the quarantine attribute before running:
+On macOS, prebuilt alpha binaries are ad-hoc signed (not Apple-notarized). If downloaded through a web browser (rather than `curl`), clear the quarantine attribute before running:
 
 ```bash
 xattr -d com.apple.quarantine ~/.local/bin/sero

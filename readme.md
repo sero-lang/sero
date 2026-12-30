@@ -52,14 +52,6 @@ Sero puts four pieces together in one standalone binary:
 3. **Static types *after* macro expansion, *before* execution:** `MacroExpand → TypeCheck → Eval`. Wrong field names, bad types, or unhandled `enum` cases fail at check time — before a single shell command, HTTP request, or deploy runs.
 4. **Batteries for real tooling + built-in LSP:** `core/cmd` (injection-free `$` & concurrent OS pipes), `core/http` + `core/json` (`derive`), `core/conc` (structured concurrency), `core/testing`, `core/cli`, `sero pkg` offline MVS packages, and `sero lsp` (live diagnostics, hover docs, and completion inside your DSL).
 
-### What Sero Shines At
-
-- **Type-safe Makefile / task runners** — declarative tasks with typed modes, flags, dependencies, and `$` / OS pipes.
-- **HTTP API testing (Postman / Bruno alternatives)** — declarative endpoint specs with `core/http` and derived JSON codecs.
-- **BDD specification tools** — readable `feature` / `scenario` / `given` / `when` / `then` blocks with typed state and zero regex step glue.
-- **CI/CD pipelines** — reusable, parallel (`core/conc`) stages validated before executing a single job.
-- **IaC / Terraform-like tools** — declarative resource stacks with closed `enum`/`struct` schemas and exhaustive plan diffs.
-
 ## Language Highlights
 
 - **Indentation = lists:** 4 spaces open a nested list; inline `(...)` is always allowed.
@@ -72,13 +64,21 @@ Sero puts four pieces together in one standalone binary:
 
 > **Supported platforms:** Linux and macOS (`amd64`/`arm64`). Windows is not yet supported.
 
-Download a prebuilt standalone binary from [GitHub Releases](https://github.com/sero-lang/sero/releases), or install from source with Go 1.24+:
+Install the standalone `sero` binary (with embedded `core/*` stdlib) to `~/.local/bin` (SHA-256 verified; no `sudo` and no macOS Gatekeeper warning when installed via `curl`):
 
 ```bash
-# Install `sero` onto PATH (single standalone binary with embedded stdlib)
-go install github.com/sero-lang/sero@latest
+curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | sh
+```
 
-# Run installed `sero`
+Or install from source with Go 1.24+:
+
+```bash
+go install github.com/sero-lang/sero@latest
+```
+
+Then run `sero`:
+
+```bash
 sero                             # interactive multi-line REPL
 sero script.sr arg1              # run a script directly
 sero run                         # run pkg.xdn's `main` entrypoint
@@ -87,7 +87,7 @@ sero pkg sync                    # sync dependencies in pkg.xdn / pkg.lock.xdn
 sero lsp                         # start the built-in LSP server (VS Code, Neovim, Helix, Zed, Emacs)
 ```
 
-Or run directly from a local checkout with `go run .` (e.g. `go run . test`). See [Getting Started](docs/getting-started.md) for prebuilt archives, macOS quarantine clearing, cross-compiling, shebang scripts, REPL tips, editor setup, and package setup.
+Or run directly from a local checkout with `go run .` (e.g. `go run . test`). See [Getting Started](docs/getting-started.md) for manual [GitHub Releases](https://github.com/sero-lang/sero/releases) downloads, pinning `SERO_VERSION` / `SERO_INSTALL_DIR`, cross-compiling, shebang scripts, REPL tips, editor setup, and package setup.
 
 ## Documentation
 
