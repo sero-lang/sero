@@ -8,36 +8,61 @@ A statically typed Lisp in Go where **4-space indentation replaces outer parenth
 import core/io [println]
 
 derive [Eq ToStr]
-    enum Stage
-        Build
-        Deploy
+    enum Shape
+        Point
+        Circle Int
+        Rect Int Int
 
-struct Step {:name Str :stage Stage :run (Fn [] (Result Str Str))}
-struct Pipeline {:name Str :steps (Vec Step)}
+anno describe [Shape] Str
+defn describe [s]
+    match s
+        Point
+            "point"
+        (Circle r)
+            format "circle(r={})" r
+        (Rect w h)
+            format "rect({}x{})" w h
 
-defmacro pipeline [name ..steps]
-    `(Pipeline {:name ~name :steps [~..steps]})
-
-defmacro step [name stage ..body]
-    `(Step {:name ~name :stage ~stage :run (fn [] ~..body)})
-
-def ci
-    pipeline "web-app"
-        step "compile" Build
-            Ok "dist/app"
-        step "publish" Deploy
-            Ok "live"
-
-anno run_step [Step] Nil
-defn run_step [s]
-    match ((:run s))
-        (Ok out)
-            println (format "[{}] {} -> {}" (:stage s) (:name s) out)
-        (Error err)
-            println (format "[{}] {} FAILED: {}" (:stage s) (:name s) err)
-
-(:steps ci).each run_step
+-> [Point (Circle 5) (Rect 3 4)]
+    .map describe
+    .each println
 ```
+
+## Building a Type-Safe DSL: `chore`
+
+Sero's macros (`defmacro`), `;;` doc capture (`&doc`), compile-time diagnostics (`MacroError`), and injection-free `$` commands let you build standalone, type-safe DSLs without writing a parser. For example, [`chore`](https://github.com/sero-lang/chore) is a `Makefile` alternative written in Sero where `defchore` generates typed CLI options, `--help`/`--list` output, and regular callable functions from a `chores.sr` file:
+
+<!-- doc:skip -->
+```sero
+import chore [defchore $]
+
+;; Build the executable
+defchore build [
+    [out Str {:short "o" :default "app" :desc "Output binary path"}]]
+    $ go build -o ~out main.go
+
+;; Run tests
+defchore test [
+    [verbose Bool {:short "v" :desc "Verbose test output"}]]
+    if verbose
+        $ go test -v "./..."
+        $ go test "./..."
+
+;; Build and run tests
+defchore check []
+    try [_ (build "app")
+         _ (test true)]
+        Ok Nil
+```
+
+```bash
+chore --list           # list chores and their ;; doc comments
+chore build -o ./mybin # typed -o/--out Str option
+chore test -v          # typed -v/--verbose Bool flag
+chore check            # invokes build and test as typed Sero functions
+```
+
+See the [`chore`](https://github.com/sero-lang/chore) repository for the full `defchore` macro implementation and standalone binary setup.
 
 ## Why Sero? Built for Type-Safe DSLs
 
@@ -51,14 +76,6 @@ Sero puts four pieces together in one standalone binary:
 2. **Hygienic Lisp macros (`defmacro`):** Define custom domain syntax in a few lines with quasiquote (`` ` `` / `~` / `~..`), without writing a parser.
 3. **Static types *after* macro expansion, *before* execution:** `MacroExpand → TypeCheck → Eval`. Wrong field names, bad types, or unhandled `enum` cases fail at check time — before a single shell command, HTTP request, or deploy runs.
 4. **Batteries for real tooling + built-in LSP:** `core/cmd` (injection-free `$` & concurrent OS pipes), `core/http` + `core/json` (`derive`), `core/conc` (structured concurrency), `core/testing`, `core/cli`, `sero pkg` offline MVS packages, and `sero lsp` (live diagnostics, hover docs, and completion inside your DSL).
-
-## Language Highlights
-
-- **Indentation = lists:** 4 spaces open a nested list; inline `(...)` is always allowed.
-- **Static types, no `Any`, no nulls:** `struct`, `enum`, nominal `type`, `alias`, `Option`/`Result`, strict `Bool` `if`, and exhaustive `match`.
-- **Clean namespaces:** struct fields use keyword-first `:keyword` (`(:name u)`), methods & protocol methods use `.` (`u.greet`), and modules use `/` (`os/args`).
-- **Protocols & erased generics:** `protocol`/`impl` with blanket impls, coherence checking, and `where` constraints — zero OOP inheritance.
-- **Immutable by default:** Bindings, structs, `Vec`, `List`, `Map`, `Str`, and `Bytes` never mutate in place; shared state uses explicit `(Atom a)` / `(Chan a)`.
 
 ## Quickstart
 
