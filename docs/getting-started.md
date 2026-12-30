@@ -23,9 +23,9 @@ Optional overrides:
 curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | \
   SERO_INSTALL_DIR="$HOME/bin" sh
 
-# Pin a specific release tag (e.g. v0.1.0-alpha.2)
+# Pin a specific release tag
 curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | \
-  SERO_VERSION=v0.1.0-alpha.2 sh
+  SERO_VERSION=<tag> sh
 ```
 
 ### Manual prebuilt archives (Linux & macOS)

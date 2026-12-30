@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | sh
 #
 # Optional environment variables:
-#   SERO_VERSION      Release tag to install (e.g. v0.1.0-alpha.2). Defaults to latest release (including alpha).
+#   SERO_VERSION      Specific release tag to install (e.g. <tag>). Defaults to latest release (including alpha).
 #   SERO_INSTALL_DIR  Destination directory (default: $HOME/.local/bin).
 #   SERO_REPO         GitHub repository owner/name (default: sero-lang/sero).
 
@@ -83,7 +83,7 @@ resolve_latest_tag() {
     ')
 
     if [ -z "$tag" ]; then
-        err "no published releases found for ${SERO_REPO} (set SERO_VERSION=v0.1.0-alpha.2 to pin a version)"
+        err "no published releases found for ${SERO_REPO} (set SERO_VERSION=<tag> to pin a specific release)"
     fi
     printf '%s' "$tag"
 }
