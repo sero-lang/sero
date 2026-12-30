@@ -58,9 +58,9 @@ func TestInstallScript(t *testing.T) {
 		switch r.URL.Path {
 		case "/repos/sero-lang/sero/releases":
 			w.Header().Set("Content-Type", "application/json")
-			// Include a newer draft release first to verify install.sh skips drafts
-			// and picks the first published alpha prerelease.
-			_, _ = fmt.Fprintf(w, `[{"tag_name":"v9.9.9","draft":true,"prerelease":false},{"tag_name":"%s","draft":false,"prerelease":true}]`, tag)
+			// Include a newer draft release first and an older published alpha after
+			// to verify install.sh skips drafts and picks only the newest published release.
+			_, _ = fmt.Fprintf(w, `[{"tag_name":"v9.9.9","draft":true,"prerelease":false},{"tag_name":"%s","draft":false,"prerelease":true},{"tag_name":"v0.1.0-alpha.1","draft":false,"prerelease":true}]`, tag)
 		case fmt.Sprintf("/sero-lang/sero/releases/download/%s/%s", tag, archiveName):
 			_, _ = w.Write(archiveBytes)
 		case fmt.Sprintf("/sero-lang/sero/releases/download/%s/checksums.txt", tag):
@@ -110,6 +110,15 @@ func TestInstallScript(t *testing.T) {
 		out, err := runInstall(t, installDir, ver)
 		require.NoError(t, err, "install.sh output:\n%s", string(out))
 		assert.Contains(t, string(out), "Installed "+filepath.Join(installDir, "sero"))
+	})
+
+	t.Run("treats SERO_VERSION=latest as auto-resolved latest release", func(t *testing.T) {
+		corruptChecksum.Store(false)
+		installDir := filepath.Join(t.TempDir(), "bin")
+
+		out, err := runInstall(t, installDir, "latest")
+		require.NoError(t, err, "install.sh output:\n%s", string(out))
+		assert.Contains(t, string(out), "Downloading Sero "+tag)
 	})
 
 	t.Run("aborts on SHA-256 mismatch without installing binary", func(t *testing.T) {

@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/sero-lang/sero/main/install.sh | sh
 #
 # Optional environment variables:
-#   SERO_VERSION      Release tag to install (e.g. v0.1.0-alpha.1). Defaults to latest release (including alpha).
+#   SERO_VERSION      Release tag to install (e.g. v0.1.0-alpha.2). Defaults to latest release (including alpha).
 #   SERO_INSTALL_DIR  Destination directory (default: $HOME/.local/bin).
 #   SERO_REPO         GitHub repository owner/name (default: sero-lang/sero).
 
@@ -62,9 +62,9 @@ resolve_latest_tag() {
         || err "failed to query GitHub releases for ${SERO_REPO}"
 
     tag=$(printf '%s\n' "$api_json" | tr ',' '\n' | awk '
-        BEGIN { tag = ""; draft = 0 }
+        BEGIN { tag = ""; draft = 0; printed = 0 }
         /^[[:space:]{[]*"tag_name"[[:space:]]*:/ {
-            if (tag != "" && draft == 0) { print tag; exit }
+            if (tag != "" && draft == 0) { print tag; printed = 1; exit }
             line = $0
             sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", line)
             sub(/".*/, "", line)
@@ -74,13 +74,16 @@ resolve_latest_tag() {
         /^[[:space:]]*"draft"[[:space:]]*:[[:space:]]*true/ {
             draft = 1
         }
+        /^[[:space:]]*"draft"[[:space:]]*:[[:space:]]*false/ {
+            if (tag != "") { print tag; printed = 1; exit }
+        }
         END {
-            if (tag != "" && draft == 0) { print tag }
+            if (!printed && tag != "" && draft == 0) { print tag }
         }
     ')
 
     if [ -z "$tag" ]; then
-        err "no published releases found for ${SERO_REPO} (set SERO_VERSION=v0.1.0-alpha.1 to pin a version)"
+        err "no published releases found for ${SERO_REPO} (set SERO_VERSION=v0.1.0-alpha.2 to pin a version)"
     fi
     printf '%s' "$tag"
 }
@@ -94,7 +97,7 @@ main() {
     os=$(detect_os)
     arch=$(detect_arch)
 
-    if [ -n "$SERO_VERSION" ]; then
+    if [ -n "$SERO_VERSION" ] && [ "$SERO_VERSION" != "latest" ]; then
         ver="${SERO_VERSION#v}"
         tag="v${ver}"
     else

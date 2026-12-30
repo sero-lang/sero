@@ -1,0 +1,47 @@
+import core/cmd [$! ExecError]
+import chore [defchore $]
+
+;; Build the sero binary
+defchore build [
+    [out Str {:short "o" :default "sero" :desc "Output binary path"}]]
+    $ go build -trimpath -o ~out "."
+
+;; Start the Sero REPL
+defchore run []
+    $ go run main.go
+
+;; Run Go tests
+defchore test []
+    $ go test "./..."
+
+;; Run self-hosted Sero test suites
+defchore test-sero []
+    $ go run main.go test
+
+;; Format Go source files
+defchore fmt []
+    $ go fmt "./..."
+
+;; Run go vet
+defchore vet []
+    $ go vet "./..."
+
+;; Check formatting, vet, and run Go and Sero tests
+defchore check []
+    try [out (($! gofmt -l ".").map_err ExecError.message)]
+        def unformatted (((:stdout out).to_utf8_lossy).trim)
+        if ((unformatted.empty?).not)
+            Error (format "Unformatted Go files:\n{}" unformatted)
+            try [_ (vet)
+                 _ (test)
+                 _ (test-sero)]
+                Ok Nil
+
+;; Build a local GoReleaser snapshot
+defchore release-snapshot []
+    $ goreleaser release --snapshot --clean
+
+;; Remove built sero binary
+defchore clean [
+    [out Str {:short "o" :default "sero" :desc "Binary path to remove"}]]
+    $ rm -f ~out

@@ -10,13 +10,13 @@ An interpreter (Go) for **Sero**, a statically typed Lisp where **indentation re
 ## Commands
 | Task | Command |
 |---|---|
-| REPL | `go run main.go` / `make run` |
-| Build | `go build -o sero main.go` / `make build` |
-| Tests | `go test ./...` / `make test` |
-| Self-hosted tests | `go run main.go test` / `make test-sero` |
+| REPL | `go run main.go` / `chore run` |
+| Build | `go build -o sero main.go` / `chore build` |
+| Tests | `go test ./...` / `chore test` |
+| Self-hosted tests | `go run main.go test` / `chore test-sero` |
 | Single test | `go test ./evaluator -run 'TestEval/quote'` |
-| Format | `go fmt ./...` / `make fmt` |
-| Full check | `make check` (`gofmt` + `go vet` + `go test` + `sero test`) |
+| Format | `go fmt ./...` / `chore fmt` |
+| Full check | `chore check` (`gofmt` + `go vet` + `go test` + `sero test`) |
 | Package overview | `go doc ./typechecker` (any package) |
 
 **Test baseline:** all packages (`ast`, `lexer`, `parser`, `pkgmgr`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.sr` suites pass `go run main.go test`.
