@@ -6,7 +6,7 @@ Sero ships a pure-functional testing library in `core/testing` and a built-in ru
 
 Return a `TestCase` (`test`) or `Suite` (`describe`) as the last expression of the file. Assertion macros (`eq`, `neq`, `ok`, `is_false`, `is_none`, `fail`) automatically record their call-site `line:col`.
 
-```clojure
+```sero
 import core/testing [describe test all eq neq ok is_false is_none run]
 
 anno clamp [Int Int Int] Int

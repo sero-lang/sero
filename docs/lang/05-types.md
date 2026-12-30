@@ -14,7 +14,7 @@ Sero intentionally has **no `Any` top type** and **no nullability**:
 
 `enum` defines a nominal algebraic data type (concrete or parameterized). Variants are **module-scoped** (unique within their module, constructed directly as `Point` / `(Circle 5)`, or qualified via `m/Point`), checked for **exhaustiveness** in `match`, and support `impl` and `derive [Eq ToStr]`.
 
-```clojure
+```sero
 derive [Eq ToStr]
     enum Shape
         Point
@@ -41,7 +41,7 @@ area (Rect 3 4) ; => 12
 
 `Option [a]` (`None`, `Some a`) and `Result [t e]` (`Ok t`, `Error e`) are built in everywhere without imports, with built-in combinators:
 
-```clojure
+```sero
 (Some 42).some?                      ; => true
 None.none?                           ; => true
 None.unwrap_or 0                     ; => 0
@@ -60,7 +60,7 @@ None.ok_or "missing"                 ; => (Error "missing")
 
 `type` creates a distinct nominal single-value wrapper (like a Rust newtype). Wrappers never auto-coerce or implicitly unwrap. Extract the inner value via pattern destructuring (`(UserId n)`) or `(unwrap x)`.
 
-```clojure
+```sero
 type UserId Int
 type Tag [a] a
 
@@ -78,7 +78,7 @@ def explicit ((Tag Int) 7)   ; explicit instantiation
 
 `alias` creates a transparent, compile-time-only name for any type expression — including function types, unnamed structs, and guarded recursive unions:
 
-```clojure
+```sero
 alias Predicate (Fn [Int] Bool)
 alias Tree [a] (Union a (List (Tree a)))
 
@@ -97,7 +97,7 @@ sum_tree (list 1 (list 2 3) 4) ; => 10
 
 ## Collection & Tuple Types
 
-```clojure
+```sero
 type Names (List Str)
 type Scores (Vec Int)
 type Counts (Map Str Int)

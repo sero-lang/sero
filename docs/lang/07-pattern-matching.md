@@ -22,7 +22,7 @@
 
 Matching a variant narrows the remaining union type for later clauses:
 
-```clojure
+```sero
 alias Value (Union Int Str Bool)
 
 anno describe_val [Value] Str
@@ -46,7 +46,7 @@ defn describe_val [v]
 
 `(list)` + `(list h ..t)` proves full exhaustiveness over `(List T)`. Non-empty quoted list patterns like `'(1 2)` are rejected — use `(list 1 2)` instead.
 
-```clojure
+```sero
 anno sum_list [(List Int)] Int
 defn sum_list [xs]
     match xs
@@ -71,7 +71,7 @@ defn classify_form [form]
 
 ## Enums, Vectors & Structs
 
-```clojure
+```sero
 struct Response {:code Int :body Str}
 
 anno handle_result [(Result Response Str)] Str

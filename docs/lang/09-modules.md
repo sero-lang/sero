@@ -9,7 +9,7 @@ Top-level `def`, `defn`, `struct`, `type`, `enum` (plus its variants), `alias`, 
 An unaliased `import` binds the **final path segment** into the current scope:
 
 <!-- doc:skip -->
-```clojure
+```sero
 import core/os                       ; binds `os` (os/args)
 import web/router                    ; binds `router` (router/get)
 import core/os sys                   ; explicit alias `sys` (sys/args)
@@ -25,7 +25,7 @@ import core/testing [describe test eq]
 Use quoted paths starting with `./` or `../` to import relative to the current file's directory:
 
 <!-- doc:skip -->
-```clojure
+```sero
 import "./utils"                     ; binds `utils` from <current-dir>/utils
 import "../shared" s                 ; binds `s` from <parent-dir>/shared
 import "./helpers" [fmt_err]         ; selective relative import
@@ -51,7 +51,7 @@ Import cycles (`a -> b -> a`) are rejected at compile time.
 Packages use **XDN** (*Expressive Data Notation*, `.xdn`) manifests parsed as pure AST data (never evaluated):
 
 <!-- doc:skip -->
-```clojure
+```sero
 package "github.com/alice/my_web_app"
 main "cmd/app.sr"
 

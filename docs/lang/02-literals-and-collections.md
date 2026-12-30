@@ -21,7 +21,7 @@ All values in Sero are **immutable**. Operations on collections, strings, bytes,
 
 Strings are UTF-8; indexing and `.count` operate on **Unicode runes**. Use `format` for compile-time-checked `{}` interpolation (every argument must implement `ToStr`; escape literal braces with `{{` / `}}`).
 
-```clojure
+```sero
 def s "café"
 s.count                      ; => 4 (runes)
 "--dry-run".starts_with? "--" ; => true
@@ -36,7 +36,7 @@ format "user={} count={} {{raw}}" "alice" 3 ; => "user=alice count=3 {raw}"
 
 `Bytes` is an immutable, zero-copy-sliceable byte sequence (used for binary data and `core/cmd` stdio). Convert to/from `Str` explicitly with `.to_bytes`, `.to_utf8`, or `.to_utf8_lossy`.
 
-```clojure
+```sero
 def b ("hello".to_bytes)
 b.count                      ; => 5
 b.nth 0                      ; => (Some 104)
@@ -50,7 +50,7 @@ Bytes.from_vec [72 105]      ; => (Ok <"Hi">) — errors on values outside 0..25
 
 Vectors (`[...]`) are immutable, O(1)-indexed sequences. `.conj` **appends** to the end; `.peek` / `.pop` operate on the end.
 
-```clojure
+```sero
 def v [10 20 30]
 v.count                      ; => 3
 v.empty?                     ; => false
@@ -68,7 +68,7 @@ v.to_list                    ; => ( 10 20 30 )
 
 Lists are immutable sequential collections used for head/tail recursion and Lisp ASTs. `.conj` **prepends** to the front; `.peek` / `.pop` operate on the front.
 
-```clojure
+```sero
 def xs (list 10 20 30)
 xs.count                     ; => 3
 xs.first                     ; => (Some 10)
@@ -84,7 +84,7 @@ xs.to_vec                    ; => [ 10 20 30 ]
 
 Maps (`(Map K V)`) are immutable hash-bucketed key/value collections requiring `Hash K` (which implies `Eq K`). Construct them with `Map.empty`, `((Map K V).empty)`, or `Map.from`:
 
-```clojure
+```sero
 def m (Map.from [["a" 1] ["b" 2]])
 def m2 (m.assoc "c" 3)
 def m3 (m2.dissoc "a")
@@ -95,7 +95,7 @@ def m3 (m2.dissoc "a")
 
 Arithmetic, equality (`Eq.=`), ordering (`Ord`), and boolean negation live as methods and protocol methods (use value-first dot sugar like `a.+ b` and `a.= b`, or qualified `Int.+` / `Eq.=` in higher-order positions). Float literals require digits on both sides of `.` (`0.5`, `3.0`) or scientific notation (`1e5`, `-1.5e-3`):
 
-```clojure
+```sero
 10.- 3                       ; => 7  (also +, *, <, <=, >, >=, abs, neg, to_float)
 10.quot 3                    ; => (Some 3) — None on divide-by-zero (also rem, mod)
 (3.5./ 2.0).to_int           ; => (Some 1) (None on NaN / Inf / out-of-range)

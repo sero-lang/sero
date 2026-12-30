@@ -4,7 +4,7 @@
 
 Binds a symbol or **irrefutable pattern** in the current lexical scope. Top-level `def` bindings export automatically from a module; inside functions or blocks, `def` stays strictly lexical (like Janet's `def` or Scheme's `define` — never global mutation). Supported patterns: symbols, `_`, struct patterns (`{:k pat}`), fixed-length tuples (`[a b]`), and exact nominal wrappers (`(Tag x)`).
 
-```clojure
+```sero
 struct Profile {:city Str}
 struct User {:name Str :profile Profile}
 type Tag Str
@@ -24,7 +24,7 @@ Refutable patterns (literals, `enum` variants, dynamic `Vec`, `(list ...)`) are 
 
 Opens a fresh child scope with sequential `[pat expr ...]` bindings and evaluates one or more body expressions, returning the last value. Outer bindings may be shadowed; bindings do not leak outside `let`.
 
-```clojure
+```sero
 def x 100
 def result
     let [x 10
@@ -39,7 +39,7 @@ def result
 
 Evaluates expressions in order and returns the last value. `do` does **not** open a new scope (so macros can expand into multiple top-level declarations).
 
-```clojure
+```sero
 do
     def a 10
     a.+ 5 ; => 15
@@ -51,7 +51,7 @@ do
 - **`cond`** evaluates `Bool` conditions in order, with an optional `else` catch-all (or `Nil` fallthrough if all branches return `Nil`).
 - **`and` / `or`** are variadic, short-circuiting macros requiring strict `Bool` on every operand (`(and)` is `true`, `(or)` is `false`).
 
-```clojure
+```sero
 import core/io [println]
 
 def debug false
@@ -74,7 +74,7 @@ classify 5 ; => "small"
 - **`->>` (thread-last)** inserts the previous value as the last argument (works with regular functions, `Type.fn`, `Protocol.fn`, `val.fn`, `fn`, and 1-arg `:field` reads).
 - Every pipeline step must be a call list: indented multiline steps (like `:age 31`, `.count`, `Str.upper_case`) automatically parse as lists; inline steps must be wrapped in parentheses (`(-> u (:profile) (:city))`, `(-> xs (.count))`, `(->> s (Str.upper_case))`).
 
-```clojure
+```sero
 struct User {:name Str :age Int}
 
 impl User
@@ -114,7 +114,7 @@ def tagged
 
 `try [pat expr ...] body...` mirrors `let`, unwrapping each `(Ok pat)` and returning `(Error e)` immediately on the first failure. All error types in the chain must match the return type (use `.map_err` to unify different errors).
 
-```clojure
+```sero
 anno parse_port [Str] (Result Int Str)
 defn parse_port [raw]
     try [n ((raw.parse_int).ok_or "not an integer")]

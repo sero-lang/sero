@@ -41,7 +41,7 @@ func collectDocFiles(t *testing.T) []string {
 	return files
 }
 
-func extractClojureBlocks(file string, content string) []docBlock {
+func extractSeroBlocks(file string, content string) []docBlock {
 	lines := strings.Split(content, "\n")
 	var blocks []docBlock
 
@@ -64,7 +64,7 @@ func extractClojureBlocks(file string, content string) []docBlock {
 			continue
 		}
 
-		if strings.HasPrefix(trimmed, "```clojure") {
+		if strings.HasPrefix(trimmed, "```sero") {
 			startLine := i + 2 // 1-based first code line
 			var body []string
 			for i++; i < len(lines); i++ {
@@ -94,7 +94,7 @@ func extractClojureBlocks(file string, content string) []docBlock {
 	return blocks
 }
 
-// TestDocExamples verifies that every runnable ```clojure code block in
+// TestDocExamples verifies that every runnable ```sero code block in
 // readme.md and docs/ parses, macro-expands, type-checks, and evaluates cleanly.
 func TestDocExamples(t *testing.T) {
 	files := collectDocFiles(t)
@@ -104,7 +104,7 @@ func TestDocExamples(t *testing.T) {
 	for _, file := range files {
 		raw, err := os.ReadFile(file)
 		require.NoError(t, err)
-		blocks := extractClojureBlocks(file, string(raw))
+		blocks := extractSeroBlocks(file, string(raw))
 
 		for idx, b := range blocks {
 			if b.mode == "skip" {

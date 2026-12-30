@@ -2,41 +2,71 @@
 
 > **Status: Alpha** — Sero is in active early development. Language syntax, standard library modules, and CLI APIs are not yet stable and may change between `v0.x.y-alpha.N` releases.
 
-A statically typed Lisp in Go where **4-space indentation replaces outer parentheses** — named after *serotonin*. Source files use `.sr`; data manifests (`pkg.xdn`) use **XDN** (*Expressive Data Notation*).
+A statically typed Lisp in Go where **4-space indentation replaces outer parentheses** — designed for building **type-safe internal DSLs, automation tools, and scripts** (named after *serotonin*). Source files use `.sr`; pure data manifests (`pkg.xdn`) use **XDN** (*Expressive Data Notation*).
 
-```clojure
+```sero
 import core/io [println]
 
 derive [Eq ToStr]
-    enum Shape
-        Point
-        Circle Int
-        Rect Int Int
+    enum Stage
+        Build
+        Deploy
 
-anno describe_shape [Shape] Str
-defn describe_shape [s]
-    match s
-        Point
-            "point"
-        (Circle r)
-            format "circle(r={})" r
-        (Rect w h)
-            format "rect({}x{})" w h
+struct Step {:name Str :stage Stage :run (Fn [] (Result Str Str))}
+struct Pipeline {:name Str :steps (Vec Step)}
 
-def shapes [Point (Circle 5) (Rect 3 4)]
--> shapes
-    .map describe_shape
-    .each println
+defmacro pipeline [name ..steps]
+    `(Pipeline {:name ~name :steps [~..steps]})
+
+defmacro step [name stage ..body]
+    `(Step {:name ~name :stage ~stage :run (fn [] ~..body)})
+
+def ci
+    pipeline "web-app"
+        step "compile" Build
+            Ok "dist/app"
+        step "publish" Deploy
+            Ok "live"
+
+anno run_step [Step] Nil
+defn run_step [s]
+    match ((:run s))
+        (Ok out)
+            println (format "[{}] {} -> {}" (:stage s) (:name s) out)
+        (Error err)
+            println (format "[{}] {} FAILED: {}" (:stage s) (:name s) err)
+
+(:steps ci).each run_step
 ```
 
-## Highlights
+## Why Sero? Built for Type-Safe DSLs
+
+Config and automation tools usually force a trade-off:
+- **YAML, Make, HCL, and Gherkin** read cleanly, until you need real abstraction, reuse, or type safety — and a typo fails 10 minutes into a CI run or deploy.
+- **General-purpose languages** give you types, but bury declarative specs in boilerplate builders and noisy syntax.
+
+Sero puts four pieces together in one standalone binary:
+
+1. **Config-clean syntax:** 4-space indentation replaces outer parentheses — DSL blocks read like YAML, Makefiles, or HCL while still being plain Lisp lists.
+2. **Hygienic Lisp macros (`defmacro`):** Define custom domain syntax in a few lines with quasiquote (`` ` `` / `~` / `~..`), without writing a parser.
+3. **Static types *after* macro expansion, *before* execution:** `MacroExpand → TypeCheck → Eval`. Wrong field names, bad types, or unhandled `enum` cases fail at check time — before a single shell command, HTTP request, or deploy runs.
+4. **Batteries for real tooling + built-in LSP:** `core/cmd` (injection-free `$` & concurrent OS pipes), `core/http` + `core/json` (`derive`), `core/conc` (structured concurrency), `core/testing`, `core/cli`, `sero pkg` offline MVS packages, and `sero lsp` (live diagnostics, hover docs, and completion inside your DSL).
+
+### What Sero Shines At
+
+- **Type-safe Makefile / task runners** — declarative tasks with typed modes, flags, dependencies, and `$` / OS pipes.
+- **HTTP API testing (Postman / Bruno alternatives)** — declarative endpoint specs with `core/http` and derived JSON codecs.
+- **BDD specification tools** — readable `feature` / `scenario` / `given` / `when` / `then` blocks with typed state and zero regex step glue.
+- **CI/CD pipelines** — reusable, parallel (`core/conc`) stages validated before executing a single job.
+- **IaC / Terraform-like tools** — declarative resource stacks with closed `enum`/`struct` schemas and exhaustive plan diffs.
+
+## Language Highlights
 
 - **Indentation = lists:** 4 spaces open a nested list; inline `(...)` is always allowed.
 - **Static types, no `Any`, no nulls:** `struct`, `enum`, nominal `type`, `alias`, `Option`/`Result`, strict `Bool` `if`, and exhaustive `match`.
 - **Clean namespaces:** struct fields use keyword-first `:keyword` (`(:name u)`), methods & protocol methods use `.` (`u.greet`), and modules use `/` (`os/args`).
 - **Protocols & erased generics:** `protocol`/`impl` with blanket impls, coherence checking, and `where` constraints — zero OOP inheritance.
-- **Hygienic Lisp macros:** `defmacro` with quasiquote (`` ` `` / `~` / `~..`), expanded before static type checking.
-- **Batteries included:** single standalone Go binary with embedded `core/*` stdlib (`core/conc` structured concurrency, `core/cmd` OS pipes, `core/testing`, `core/cli`, `sero pkg` offline MVS packages).
+- **Immutable by default:** Bindings, structs, `Vec`, `List`, `Map`, `Str`, and `Bytes` never mutate in place; shared state uses explicit `(Atom a)` / `(Chan a)`.
 
 ## Quickstart
 

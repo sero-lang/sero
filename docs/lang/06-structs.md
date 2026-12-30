@@ -2,7 +2,7 @@
 
 Declare named records with `struct` (concrete or parameterized) using `:keyword` fields. Bare `{:field Type}` describes an unnamed structural record.
 
-```clojure
+```sero
 struct User {
     :name Str
     :age Int
@@ -25,7 +25,7 @@ def b (Box {:value 42})
 
 Four prelude macros make nested reads and immutable transforms concise while staying fully type-checked and evaluating each intermediate struct once:
 
-```clojure
+```sero
 struct Address {:city Str}
 struct Profile {:name Str :age Int :address Address}
 
@@ -44,7 +44,7 @@ def p2
 
 Omitted primitive and collection fields initialize to their zero values (`0`, `0.0`, `""`, `false`, `Nil`, `[]`, `()`, `Map{}`). **`enum` fields (including `Option`, `Result`, `Ordering`) and existential protocol fields have no zero value** and must always be passed explicitly.
 
-```clojure
+```sero
 struct Config {
     :name Str
     :port Int
@@ -62,7 +62,7 @@ def cfg (Config {:name "app" :env None})
 - `{:x Int :y Int}` matches unnamed struct literals with the exact same field set and is assignable to bare `Struct` / `Expr` (when all field types are `Expr`).
 - Nominal `struct` values only match their own type (or protocols they implement). Use `(unwrap u)` to unpack a nominal `struct` into its underlying immutable unnamed record in O(1) without copying:
 
-```clojure
+```sero
 struct User {:name Str :age Int}
 
 def u (User {:name "alice" :age 30})
@@ -75,7 +75,7 @@ def rebuilt (User raw)       ; User
 
 Nominal `struct`s, `type`s, and `enum`s do not inherit `Eq`, `Hash`, `Ord`, or `ToStr` automatically. Wrap any definition in `derive [...]` with any subset of `Eq`, `Hash`, `Ord`, `ToStr` (in any order — `Eq` is emitted first when present so `Hash`/`Ord` super-constraints are satisfied) to generate structural implementations with automatic `where` constraints for generic types:
 
-```clojure
+```sero
 derive [Eq Hash Ord ToStr]
     struct Output {
         :code Int

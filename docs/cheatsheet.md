@@ -11,7 +11,7 @@ A complete, single-page reference for writing idiomatic Sero (`.sr`) — built f
 - **Leading `,`** continues the previous logical line without opening a new list (free alignment). Mid-line `,` is whitespace. `,` between digits groups numbers (`1,000,000`).
 - **`;`** starts a line comment (swallows to EOL, including closing parens). **`;;`** (exact double semicolon at line start) is a **doc comment** attached to the next declaration or struct field.
 
-```clojure
+```sero
 ;; Greets a person by name.
 anno greet [Str] Str
 defn greet [name]
@@ -40,7 +40,7 @@ greet "alice" ; => "Yo, alice!"
 
 Capitalized names are types/protocols (`User`, `Option`, `Eq`); lowercase names in `anno` are generic type variables (`a`, `t`).
 
-```clojure
+```sero
 ;; Nominal struct (derive [Eq ToStr] generates structural Eq & ToStr impls)
 derive [Eq ToStr]
     struct User {:name Str :age Int}
@@ -77,7 +77,7 @@ format "{} {}" (:age u2) n
 
 ## 4. Bindings, Control Flow & Pipelines
 
-```clojure
+```sero
 ;; def: irrefutable lexical binding in current scope (exports at module top level)
 def [x y] [10 20]
 def {:name n} {:name "sero"}
@@ -109,7 +109,7 @@ format "{} {} {} {}" n sign label v
 
 **`try` — short-circuiting `Result` bindings (same `[pat expr ...]` shape as `let`):**
 
-```clojure
+```sero
 anno parse_sum [Str Str] (Result Int Str)
 defn parse_sum [a b]
     try [x ((a.parse_int).ok_or "bad a")
@@ -129,7 +129,7 @@ parse_sum "10" "32" ; => (Ok 42)
 - `fn` infers parameter types bidirectionally from context (callbacks, return types, `->`).
 - Parameter destructuring works uniformly in `def`, `let`, `defn`, `fn`: `_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`.
 
-```clojure
+```sero
 struct Counter {:n Int}
 
 ; Methods & static methods (anno + defn; receiver at arg 0 = method)
@@ -171,7 +171,7 @@ Compile-time exhaustive on `enum`, `Union`, `Bool`, `List`, and open types (open
 | `{:k v}`, `{:code 0 :stdout s}` | Partial struct matching (nominal or unnamed) |
 | `_` / `x` | Wildcard / catch-all (narrows residual `Union` type) |
 
-```clojure
+```sero
 anno sum_list [(List Int)] Int
 defn sum_list [xs]
     match xs
@@ -189,7 +189,7 @@ sum_list (list 1 2 3 4) ; => 10
 
 Macros expand before type checking and return either `Expr` (infallible) or `(Result Expr (Vec MacroError))` (fallible, returning `(Ok expr)` or `(Error [(MacroError {:msg Str :at Expr}) ...])`; omitting `:at` pins the call site `&form`). Use classic `(...)` inside quasiquote `` `(...) `` templates (`~x` unquotes, `~..xs` splices lists/vecs, `&form` holds the call list, `&doc` holds any preceding `;;` doc as `(Option Str)`, `source_loc` gives `{:line :col}`, `gensym` makes unique symbols).
 
-```clojure
+```sero
 defmacro unless [cond_expr ..body]
     `(if ~cond_expr Nil (do ~..body))
 
@@ -201,7 +201,7 @@ unless true Nil
 ## 8. Modules & Packages
 
 <!-- doc:skip -->
-```clojure
+```sero
 import core/io [println]             ; selective import
 import core/os                       ; binds final segment `os` -> os/args
 import core/os sys                   ; explicit alias `sys` -> sys/args
@@ -211,7 +211,7 @@ import "./helpers" [fmt_err]         ; file-relative import (quoted ./ or ../)
 `pkg.xdn` (pure XDN data, never evaluated):
 
 <!-- doc:skip -->
-```clojure
+```sero
 package "github.com/alice/my_app"
 main "cmd/app.sr"
 

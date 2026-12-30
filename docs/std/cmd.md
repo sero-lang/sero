@@ -10,7 +10,7 @@
 - Bare unquoted `|` creates a concurrent OS pipeline (quoted `"a|b"` stays literal).
 - `~expr` interpolates any `ToStr` value; `~..expr` splices a `(Vec Str)`.
 
-```clojure
+```sero
 import core/cmd [$! ExecError]
 
 def word "sero"
@@ -27,7 +27,7 @@ match res
 Concurrent OS pipelines with bare `|`:
 
 <!-- doc:check -->
-```clojure
+```sero
 import core/cmd [$ $!]
 
 $ ls -la
@@ -39,7 +39,7 @@ filtered
 
 Use `command` + `->` when you need working directory, environment variables, custom stdin, timeouts, or `:allow_nonzero true`:
 
-```clojure
+```sero
 import core/cmd [command]
 
 def res
@@ -58,7 +58,7 @@ match res
 Chain stages programmatically with `.pipe`:
 
 <!-- doc:check -->
-```clojure
+```sero
 import core/cmd [command]
 
 def pipeline

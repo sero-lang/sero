@@ -12,7 +12,7 @@ A `scope` **never returns** until every spawned child finishes or cleans up.
 - **`spawn_ok expr`** runs an infallible expression and returns `(Task a)`.
 - **`scope [s]`** binds the explicit `(Scope e)` handle so you can pass it to helpers or stop background tasks via `s.cancel` without returning an `Error`.
 
-```clojure
+```sero
 import core/conc [scope spawn try_spawn spawn_ok]
 
 derive [Eq]
@@ -40,7 +40,7 @@ load_dashboard 7 ; => (Ok [ "user-7" 21 ])
 
 Explicit `Scope` cancellation:
 
-```clojure
+```sero
 import core/conc [scope spawn_ok]
 
 def res
@@ -59,7 +59,7 @@ res ; => (Ok 42)
 
 Pass `{:timeout_ms ms}` (alone or with `[s]`) to enforce a deadline. Timed scopes return `(Result a (TimeoutError e))`, where `enum TimeoutError [e]` has `TimedOut` and `Failed e`.
 
-```clojure
+```sero
 import core/conc [scope spawn TimedOut Failed]
 
 anno fetch [] (Result Str Str)
@@ -88,7 +88,7 @@ Cancellation is delivered cooperatively at blocking points (`Task.await`, `Chan.
 
 If a spawned child task panics unexpectedly (e.g., an unhandled runtime failure), the scope catches the panic at the task boundary, runs `ensure` cleanups, cancels and drains siblings, and surfaces an `EvalError` rather than crashing the host process (`core/os` `exit` drains siblings and preserves its exit code).
 
-```clojure
+```sero
 import core/conc [scope spawn_ok ensure Chan]
 
 def ch ((Chan Str) 1)
@@ -112,7 +112,7 @@ Create channels with `((Chan T) cap)` or `(chan cap)` when an expected `(Chan T)
 - `ch.close` is idempotent.
 - `select` multiplexes `recv`, `send`, and `after` timers (binding on `recv`/`send` is optional).
 
-```clojure
+```sero
 import core/conc [Chan ChannelClosed select]
 
 def inbox ((Chan Str) 1)
@@ -138,7 +138,7 @@ Use `(Atom a)` for read-heavy shared concurrent state (counters, caches, config 
 - `a.reset val` atomically replaces the snapshot with `val`.
 - `a.swap f` runs `f` outside any lock and applies a compare-and-swap (CAS) loop, retrying if another task updated the atom concurrently (keep `f` pure).
 
-```clojure
+```sero
 import core/conc [atom scope spawn_ok]
 
 def counter (atom 0)
@@ -157,7 +157,7 @@ res ; => (Ok 42)
 
 Tail-call optimization and immutable values let long-running typed actors run in O(1) stack with zero data races:
 
-```clojure
+```sero
 import core/conc [Chan scope spawn_ok]
 
 enum CounterMsg
@@ -202,7 +202,7 @@ res ; => (Ok 15)
 | `retry` | `[Int Int (Fn [] (Result a e))] (Result a e)` | Retry up to `max_attempts` with `delay_ms` cancellation-aware `sleep` |
 | `pmap` | `[Int (Vec a) (Fn [a] (Result b e))] (Result (Vec b) e)` | Bounded `workers`-parallel map preserving order, fail-fast on first `Error` |
 
-```clojure
+```sero
 import core/conc [pmap]
 
 pmap 4 [1 2 3 4] (fn [n] (Ok (n.* 10))) ; => (Ok [ 10 20 30 40 ])

@@ -142,7 +142,7 @@ Both are immutable. `Vec.conj` **appends** (and `peek`/`pop` work on the end); `
 | `count` | `[(Map k v)] Int` | Entry count |
 | `merge` | `[(Map k v) (Map k v)] (Map k v) where (Hash k)` | Merge two maps (right-hand map wins on key conflict) |
 
-```clojure
+```sero
 def m (Map.from [["a" 1] ["b" 2]])
 def m2 (m.assoc "c" 3)
 [ (m2.count) (m2.get "b") (m2.has? "z") ] ; => [ 3 (Some 2) false ]
@@ -156,6 +156,6 @@ def m2 (m.assoc "c" 3)
 | `Struct.entries` / `Struct.count` | `[Struct] (List [Keyword Expr])` / `[Struct] Int` | Sorted `[key val]` pairs and field count on unnamed `Struct` |
 | `Symbol` / `Keyword` / `Struct` | `[Str] Symbol` / `[Str] Keyword` / `[(List [Keyword Expr])] Struct` | Dynamic AST constructors (for macros) |
 
-```clojure
+```sero
 [ ('foo.name) (:bar.name) ({:b 2 :a 1}.count) ] ; => [ "foo" "bar" 2 ]
 ```

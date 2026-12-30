@@ -72,7 +72,7 @@ Run `sero` with no arguments for a multi-line terminal REPL:
 
 Make any `.sr` file directly executable with a shebang:
 
-```clojure
+```sero
 #!/usr/bin/env sero
 import core/io [println]
 import core/cli [parse_args]

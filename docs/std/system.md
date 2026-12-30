@@ -4,7 +4,7 @@
 
 Plain `[Str] Nil` writers (`print`/`println`/`eprint`/`eprintln`) plus pull-based stream protocols (`Reader`, `Writer`, `Closer`), `IoError`, bounded pure-Sero stream helpers (`read_all`, `write_all`, `copy`), and in-memory streams (`BytesReader`, `BytesWriter`).
 
-```clojure
+```sero
 import core/io [print println eprint eprintln BytesReader BytesWriter copy read_all]
 
 println (format "ready on port {}" 8080)
@@ -29,7 +29,7 @@ copy src dst
 
 ## `core/os` — Arguments, Environment, Signals & Exit
 
-```clojure
+```sero
 import core/os [args env exit Signal SigInt SigTerm on_signal]
 
 def argv (args)
@@ -53,7 +53,7 @@ format "mode={} argc={}" mode (argv.count)
 
 All fallible filesystem operations return `core/io.IoError` (`NotFound`, `PermissionDenied`, etc.).
 
-```clojure
+```sero
 import core/fs [exists? read_file stat]
 
 def has_readme (exists? "readme.md")
@@ -87,7 +87,7 @@ def readme_size
 
 `core/time` keeps wall-clock timestamps (`Instant`) and monotonic readings (`Mono`) strictly separate at compile time with zero hidden state. All three types (`Duration`, `Instant`, `Mono`) implement `Eq`, `Hash`, `Ord`, and `ToStr`.
 
-```clojure
+```sero
 import core/time [Duration Instant Mono now monotonic_now]
 
 def start (monotonic_now)
@@ -113,7 +113,7 @@ def elapsed (start.elapsed)
 
 Security-critical CSPRNG, hashing, HMAC, and constant-time comparison backed by Go's `crypto/*`.
 
-```clojure
+```sero
 import core/crypto [CryptoError InvalidLength random_bytes sha256 sha1 hmac_sha256 constant_time_eq]
 
 def digest (sha256 ("hello".to_bytes))
@@ -138,7 +138,7 @@ def rand_ok ((random_bytes 16).ok?)
 
 Unix/GNU flag parser built on `core/os`. Splits argv into positional args, bare flags (`Flags`), and key-value options (`Kwargs`). Preserves flag names verbatim (e.g. `"dry-run"`), expands `-abc` clusters into bare flags, treats `-` and negative numbers (`-5`) as values/positionals, and stops flag parsing at `--`.
 
-```clojure
+```sero
 import core/cli [parse_args]
 
 def raw ["deploy" "--env" "prod" "-vv" "--tag=web" "--tag" "api" "--" "--extra"]
@@ -165,7 +165,7 @@ def {:args pos :flags fl :kwargs kw} (parse_args raw)
 
 Parses Sero source text into its top-level `(do ...)` AST list while preserving original `line:col` tokens.
 
-```clojure
+```sero
 import core/parser [parse]
 
 match (parse "1.+ 2")

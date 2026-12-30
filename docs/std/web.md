@@ -6,7 +6,7 @@ All networking and HTTP primitives honor enclosing `core/conc` `TaskCtx` cancell
 
 `TcpListener` implements `Closer`; `TcpConn` implements `Reader`, `Writer`, and `Closer` with `(Option Instant)` absolute deadlines (`None` clears).
 
-```clojure
+```sero
 import core/conc [scope spawn ensure]
 import core/io [read_all write_all]
 import core/net [listen dial]
@@ -59,7 +59,7 @@ TLS configuration takes PEM-encoded `Bytes` (decoupled from filesystem paths, co
 
 Minimal, framework-free HTTP transport. Handlers are pure `Request -> Response` functions; each request's `r.Context()` links to its `TaskCtx`, panics/`EvalError`s are isolated as HTTP `500` (notifying `:on_error`), and cancelling the enclosing `core/conc` scope triggers graceful server shutdown.
 
-```clojure
+```sero
 import core/conc [scope spawn]
 import core/http [
     Headers Body EmptyBody BytesBody StreamBody
@@ -103,7 +103,7 @@ res ; => (Ok [ 200 "GET /hi" ])
 
 Backed by native Go RFC 8259 scanning and string escaping behind a pure-Sero API (`alias Json`, `protocol ToJson`, `protocol FromJson`, and `derive [json/ToJson json/FromJson]`). Supports full RFC 8259 string escapes (including UTF-16 surrogate pairs), strict UTF-8 validation, exact `Int` (`int64`) vs `Float` fidelity, max nesting depth 512, and deterministic sorted-key serialization (`NaN`/`Inf` serialize as `null`).
 
-```clojure
+```sero
 import core/json
 import core/json [Json Null DecodeError parse decode]
 

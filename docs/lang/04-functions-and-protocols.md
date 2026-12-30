@@ -8,7 +8,7 @@ Every `defn` requires an immediately preceding `anno` declaring its parameter an
 - **Uniform parameter destructuring:** `defn` and `fn` accept the same irrefutable patterns as `def` and `let` (`_`, `{:k pat}`, `[a b]`, `(Wrapper pat)`). Never write inline types on parameters.
 - **Tail-call optimization (TCO):** tail-recursive `defn` calls run in O(1) stack space.
 
-```clojure
+```sero
 struct User {:first Str :last Str}
 
 anno full_name [User] Str
@@ -22,7 +22,7 @@ full_name (User {:first "Ada" :last "Lovelace"}) ; => "Ada Lovelace"
 
 Both `defn` and `fn` capture their lexical environment. `fn` infers parameter types bidirectionally from context (return types, higher-order calls like `.map`/`.reduce`, or `->` steps).
 
-```clojure
+```sero
 anno make_adder [Int] (Fn [Int] Int)
 defn make_adder [n]
     fn [x] (x.+ n)
@@ -36,7 +36,7 @@ nums.map add5 ; => [ 6 7 8 ]
 
 Prefix the last parameter type and name with `..` to accept zero or more trailing arguments as a `(List T)`:
 
-```clojure
+```sero
 anno join_tagged [Str ..Str] Str
 defn join_tagged [tag ..parts]
     format "{}: {}" tag (", ".join (parts.to_vec))
@@ -63,7 +63,7 @@ Methods and protocol methods are invoked or referenced with `.` (strictly separa
 - **0-arg calls:** `xs.count` at line start or `(xs.count)` inline **calls** the method. Bare `xs.count` in argument/value position creates a first-class `(Fn [] Int)` closure (evaluating `xs` once eagerly).
 - **First-class partials & unbound methods:** `u.greet : (Fn [Str] Str)`, `1.= : (Fn [Int] Bool)`, `User.label : (Fn [User] Str)`, `Printable.show`.
 
-```clojure
+```sero
 def xs [1 2 3]
 def get_count xs.count       ; (Fn [] Int)
 def eq1 1.=                  ; (Fn [Int] Bool)
@@ -74,7 +74,7 @@ def eq1 1.=                  ; (Fn [Int] Bool)
 
 Attach **methods** or **static methods** directly to any nominal `struct`, `type`, or `enum` (concrete or generic). Each definition needs `anno` + `defn`: when parameter 0 is the target type, it is a **method** callable on a value (`u.greet "Hello"`) or qualified (`User.greet u "Hello"`); otherwise it is a **static method** called only via `Type.fn` or `((Type Args...).fn)` (never on a value).
 
-```clojure
+```sero
 struct User {:name Str :age Int}
 
 impl User
@@ -100,7 +100,7 @@ def users [u]
 
 `protocol` declares polymorphic signatures (primary dispatch type at argument 0), and may optionally include **default method implementations** (`defn` directly after an `anno` inside `protocol`). `impl Protocol Type` implements every required method with `defn` (without repeating `anno`) and inherits defaults unless overridden.
 
-```clojure
+```sero
 protocol Printable [a]
     anno show [a] Str
     anno describe [a Str] Str
@@ -123,7 +123,7 @@ impl Printable Str
 
 Multi-parameter protocols dispatch on all positions referencing protocol type parameters:
 
-```clojure
+```sero
 protocol Merge [a b out]
     anno merge [a b] out
 
@@ -141,7 +141,7 @@ impl Merge Str Int Str
 - **Disambiguation:** If two protocols define the same method name on one type, qualify with `ProtoA.fn x`.
 - **Existential 1-parameter protocols:** Use a 1-parameter protocol directly as a type in `anno` or `match` for single-dispatch methods (multi-position methods like `combine [a a] a` require a `where`-constrained generic).
 
-```clojure
+```sero
 struct Box [t] {:value t}
 
 protocol Render [a]
@@ -167,7 +167,7 @@ show_any (Box {:value 7}) ; => "Box(7)"
 
 Types and protocols start with an uppercase letter (`A-Z`); lowercase symbols (`a-z`) in `anno` introduce rank-1 erased generic type variables. Constrain them with `where`. Protocols also support super-constraints (`where`) and method-level generics.
 
-```clojure
+```sero
 anno id [a] a
 defn id [x]
     x
@@ -195,7 +195,7 @@ protocol Sortable [a]
 
 1-parameter protocols can also declare **static protocol methods** whose argument list does not mention the protocol type parameter `a` (for example `Default` or `core/json.FromJson`). Invoke them via `Type.fn`, `(Container Arg).fn`, or `a.fn` inside `where`-constrained generics and blanket `impl`s (Phase 2 automatically passes witness dictionaries to Phase 3):
 
-```clojure
+```sero
 derive [Eq ToStr]
     struct Box [a] {:val a}
 

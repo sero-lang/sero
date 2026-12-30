@@ -4,7 +4,7 @@
 
 A line starting at column 1 begins a top-level expression (no outer parentheses). Each **4-space indentation level** opens a nested list. Tabs outside strings are rejected, and indentation may only increase by one level at a time.
 
-```clojure
+```sero
 anno greet [Str] Str
 defn greet [name]
     def greeting
@@ -17,7 +17,7 @@ greet "alice" ; => "Yo alice"
 That code parses equivalently to:
 
 <!-- doc:skip -->
-```clojure
+```sero
 (anno greet [Str] Str)
 (defn greet [name]
   (def greeting
@@ -29,7 +29,7 @@ That code parses equivalently to:
 
 Classic Lisp parentheses `(...)` work anywhere inline:
 
-```clojure
+```sero
 1.+ (2.* 3) ; => 7
 ```
 
@@ -42,7 +42,7 @@ Classic Lisp parentheses `(...)` work anywhere inline:
 - **Between digits:** Groups digits in integer literals (`1,000,000` is `1000000`, `[1,2,3]` is `[123]`).
 - **Inside delimiters:** Leading spaces on subsequent lines inside `(...)`, `[...]`, `{...}` are whitespace for free alignment.
 
-```clojure
+```sero
 alias Atom
     Union Int
                , Str
@@ -65,7 +65,7 @@ def grid
 - **`;`** starts a comment to the end of the line (including any closing delimiters on that line). Comment-only lines act like blank lines and never change indentation.
 - **`#!...`** on line 1, column 1 is skipped so standalone scripts can start with `#!/usr/bin/env sero`.
 
-```clojure
+```sero
 ; Full-line comment
 anno add [Int Int] Int ; trailing comment
 defn add [x y]
@@ -86,7 +86,7 @@ A line-leading **exact `;;`** (not `;` and not `;;;`+) attaches Markdown documen
 - Supported targets: `defn` (above `anno` or `defn`), `defmacro`, `struct` (and `:keyword` fields), `enum` (and variants), `type`, `alias`, `protocol` (and method `anno`s), `impl Type` methods, `impl Protocol Type` methods, `def` bindings, and `derive [...]` wrappers.
 - Duplicate, dangling, or misplaced `;;` comments (e.g. above `impl`, `if`, or calls) are compile-time errors — use single `;` for ordinary comments.
 
-```clojure
+```sero
 ;; Adds two integers.
 ;;
 ;;   add 1 2 ; => 3
