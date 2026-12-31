@@ -139,6 +139,11 @@ func AnalyzeXDN(filePath, content string) *FileIndex {
 		if _, err := pkgmgr.ParseLockfile(content, filePath); err != nil {
 			idx.Diagnostics = append(idx.Diagnostics, parseXDNErrorToDiags(filePath, err)...)
 		}
+
+	case pkgmgr.AppFile:
+		if _, err := pkgmgr.ParseAppManifest(content, filePath); err != nil {
+			idx.Diagnostics = append(idx.Diagnostics, parseXDNErrorToDiags(filePath, err)...)
+		}
 	}
 
 	return idx

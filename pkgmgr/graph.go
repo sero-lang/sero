@@ -32,6 +32,10 @@ type ResolveOptions struct {
 	// RemoteSource loads transitive manifests for remote git packages.
 	// May be nil for local-only (:path / local replace) projects.
 	RemoteSource ManifestSource
+	// RootCanonicalOverride, when non-empty, overrides rootManifest.CanonicalID()
+	// as the root package's CanonicalPath (used for installed remote packages
+	// whose manifest may omit `uri`).
+	RootCanonicalOverride string
 }
 
 // ResolvedPackage describes a single package in the resolved dependency graph.
@@ -176,8 +180,12 @@ func ResolveGraph(rootDir string, rootManifest *Manifest, opts ResolveOptions) (
 			}
 		}
 
+		rootCanon := rootManifest.CanonicalID()
+		if opts.RootCanonicalOverride != "" {
+			rootCanon = opts.RootCanonicalOverride
+		}
 		rootPkg := &ResolvedPackage{
-			CanonicalPath:    rootManifest.Package,
+			CanonicalPath:    rootCanon,
 			Dir:              absRootDir,
 			IsRoot:           true,
 			IsLocal:          true,

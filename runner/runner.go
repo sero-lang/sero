@@ -38,6 +38,7 @@ func parseFlagValue(args []string, i int, flagName string) (val string, nextIdx 
 // arguments (including --help, -p, and --) are passed verbatim to the script via core/os.args.
 func RunCLI(args []string, stdout, stderr io.Writer) int {
 	var filePath string
+	var appDir string
 	var scriptArgs []string
 	var profCfg profileConfig
 
@@ -51,7 +52,9 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 		if arg == "--" {
 			i++
 			if i < len(args) {
-				if looksLikeExplicitFile(args[i]) {
+				if appDir != "" {
+					scriptArgs = args[i:]
+				} else if looksLikeExplicitFile(args[i]) {
 					filePath = args[i]
 					scriptArgs = args[i+1:]
 				} else {
@@ -59,6 +62,16 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 				}
 			}
 			break
+		}
+		if val, next, matched, err := parseFlagValue(args, i, "app"); matched {
+			if err != nil {
+				fmt.Fprintf(stderr, "%v\n\n", err)
+				printUsage(stderr)
+				return 2
+			}
+			appDir = val
+			i = next
+			continue
 		}
 		if val, next, matched, err := parseFlagValue(args, i, "cpuprofile"); matched {
 			if err != nil {
@@ -95,9 +108,24 @@ func RunCLI(args []string, stdout, stderr io.Writer) int {
 			printUsage(stderr)
 			return 2
 		}
+		if appDir != "" {
+			scriptArgs = args[i:]
+			break
+		}
 		filePath = arg
 		scriptArgs = args[i+1:]
 		break
+	}
+
+	if appDir != "" {
+		stopProf, err := startProfiling(profCfg, stderr)
+		if err != nil {
+			fmt.Fprintf(stderr, "%v\n", err)
+			return 1
+		}
+		defer stopProf()
+
+		return RunInstalledApp(appDir, scriptArgs, stdout, stderr)
 	}
 
 	if filePath == "" {
@@ -154,6 +182,22 @@ func RunFile(filePath string, scriptArgs []string, stdout, stderr io.Writer) int
 	return RunSource(string(content), resolveScriptDir(filePath), scriptArgs, stdout, stderr)
 }
 
+// RunInstalledApp loads, verifies strictly offline, and executes an installed
+// Sero application bundle stored at appDir with scriptArgs passed via core/os.args.
+func RunInstalledApp(appDir string, scriptArgs []string, stdout, stderr io.Writer) int {
+	mainFile, pkgGraph, err := pkgmgr.LoadInstalledAppOffline(appDir, "")
+	if err != nil {
+		writeLine(stderr, err.Error())
+		return 1
+	}
+	content, err := os.ReadFile(mainFile)
+	if err != nil {
+		fmt.Fprintf(stderr, "cannot read file %s: %v\n", mainFile, err)
+		return 1
+	}
+	return runSourceWithGraph(string(content), resolveScriptDir(mainFile), pkgGraph, scriptArgs, stdout, stderr)
+}
+
 // RunSource parses, typechecks, and executes inline sero source code with scriptDir
 // (used for relative imports and pkg.xdn discovery; defaults to cwd when empty),
 // scriptArgs, stdout, and stderr wired into evaluator.ProcessContext.
@@ -168,7 +212,10 @@ func RunSource(source, scriptDir string, scriptArgs []string, stdout, stderr io.
 		writeLine(stderr, err.Error())
 		return 1
 	}
+	return runSourceWithGraph(source, scriptDir, pkgGraph, scriptArgs, stdout, stderr)
+}
 
+func runSourceWithGraph(source, scriptDir string, pkgGraph *pkgmgr.PackageGraph, scriptArgs []string, stdout, stderr io.Writer) int {
 	p := parser.NewParser(source)
 	p.Parse()
 	if len(p.Errors) > 0 {

@@ -101,6 +101,7 @@ sero script.sr arg1              # run a script directly
 sero run                         # run pkg.xdn's `main` entrypoint
 sero test                        # run *_test.sr suites
 sero pkg sync                    # sync dependencies in pkg.xdn / pkg.lock.xdn
+sero install .                   # install a package's `main` executable into ~/.local/bin
 sero lsp                         # start the built-in LSP server (VS Code, Neovim, Helix, Zed, Emacs)
 ```
 

@@ -46,6 +46,21 @@ func NewOfflineManifestSourceWithCache(pkgRoot, cacheDir string) ManifestSource 
 	}
 }
 
+// NewOfflineManifestSourceWithLockDir constructs a strictly offline ManifestSource
+// loading pkg.lock.xdn from lockDir and verifying cached trees under cacheDir
+// (defaulting to CacheRoot() when cacheDir is empty). Used by installed apps whose
+// lockfile lives in the app bundle directory rather than inside the immutable cache tree.
+func NewOfflineManifestSourceWithLockDir(lockDir, cacheDir string) ManifestSource {
+	s := &OfflineManifestSource{
+		pkgRoot:  filepath.Clean(lockDir),
+		verified: make(map[string]verifiedOfflineEntry),
+	}
+	if cacheDir != "" {
+		s.cacheDir = filepath.Clean(cacheDir)
+	}
+	return s
+}
+
 func (s *OfflineManifestSource) ensureLockfile(canonicalPath string) (*Lockfile, error) {
 	if !s.lockLoaded {
 		lf, err := LoadLockfile(s.pkgRoot)

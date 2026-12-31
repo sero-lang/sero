@@ -76,6 +76,8 @@ sero run [file.sr] [args...]      # execute a file, or pkg.xdn's `main` entrypoi
 sero run -- --port 8080           # pass flags directly to pkg.xdn's `main` entrypoint
 sero test [-v] [-run re] [paths]  # discover and run *_test.sr suites
 sero pkg <cmd> [args...]          # init | add | remove | sync | update | list
+sero install <target> [--name c]  # install a Sero package executable into ~/.local/bin
+sero uninstall <name>             # remove a Sero-installed executable from ~/.local/bin
 sero lsp [--stdio] [--log <file>] # start the Language Server Protocol (LSP) server
 sero version                      # print version and build metadata
 ```
@@ -113,17 +115,18 @@ chmod +x hello.sr
 
 ```bash
 mkdir my_app && cd my_app
-sero pkg init github.com/alice/my_app
+sero pkg init my_app --uri https://github.com/alice/my_app
 ```
 
-Add a `main "main.sr"` line to `pkg.xdn`, write `main.sr` and `main_test.sr`, then run:
+Add a `main "main.sr"` line to `pkg.xdn`, write `main.sr` and `main_test.sr`, then run or install it into `~/.local/bin`:
 
 ```bash
 sero run
 sero test -v
+sero install .
 ```
 
-See [9. Modules & Packages](lang/09-modules.md) for `pkg.xdn`, git dependencies, and offline lockfile verification.
+See [9. Modules & Packages](lang/09-modules.md) for `pkg.xdn`, git dependencies, `sero install`, and offline lockfile verification.
 
 ## Editor Support & LSP (`sero lsp`)
 

@@ -122,12 +122,12 @@ func TestSessionRecoversFromLexerParserAndRuntimePanics(t *testing.T) {
 func TestSessionLoadsPackageDepsAndDevDeps(t *testing.T) {
 	ws := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(ws, "mocklib"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "pkg.xdn"), []byte("package \"github.com/org/mocklib\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "pkg.xdn"), []byte("name \"mocklib\"\nuri \"https://github.com/org/mocklib\"\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(ws, "mocklib", "m.sr"), []byte("def magic 123\n"), 0o644))
 
 	appDir := filepath.Join(ws, "app")
 	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "localmod"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(appDir, "pkg.xdn"), []byte("package \"my_app\"\ndev_deps\n    mock {:path \"../mocklib\"}\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "pkg.xdn"), []byte("name \"my_app\"\ndev_deps\n    mock {:path \"../mocklib\"}\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(appDir, "localmod", "l.sr"), []byte("def extra 7\n"), 0o644))
 
 	orig, err := os.Getwd()

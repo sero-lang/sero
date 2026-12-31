@@ -53,7 +53,7 @@ func TestSessionPackageName(t *testing.T) {
 
 	t.Run("inside pkg.xdn project", func(t *testing.T) {
 		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"github.com/alice/demo\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"demo\"\nuri \"https://github.com/alice/demo\"\n"), 0o644))
 
 		orig, err := os.Getwd()
 		require.NoError(t, err)

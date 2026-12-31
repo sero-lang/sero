@@ -72,7 +72,8 @@ const (
 )
 
 var xdnSectionKeywords = map[string]bool{
-	"package":      true,
+	"name":         true,
+	"uri":          true,
 	"main":         true,
 	"deps":         true,
 	"dev_deps":     true,
@@ -80,6 +81,8 @@ var xdnSectionKeywords = map[string]bool{
 	"lock_version": true,
 	"packages":     true,
 	"pkg":          true,
+	"app_version":  true,
+	"source":       true,
 }
 
 type semTokenSpan struct {

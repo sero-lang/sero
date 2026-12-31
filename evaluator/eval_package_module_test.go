@@ -31,21 +31,22 @@ func TestPackageScopedModulesAliasesAndVisibility(t *testing.T) {
 
 		// Shared package providing a nominal Token struct.
 		sharedDir := filepath.Join(ws, "shared")
-		writeFileIn(t, filepath.Join(sharedDir, pkgmgr.ManifestFile), "package \"github.com/org/shared\"\n")
+		writeFileIn(t, filepath.Join(sharedDir, pkgmgr.ManifestFile), "name \"shared\"\nuri \"https://github.com/org/shared\"\n")
 		writeFileIn(t, filepath.Join(sharedDir, "token.sr"), "struct Token {:val Str}\n")
 
 		// Two distinct helper packages that pkgA and pkgB will both alias as `helper`.
 		dep1Dir := filepath.Join(ws, "dep1")
-		writeFileIn(t, filepath.Join(dep1Dir, pkgmgr.ManifestFile), "package \"github.com/org/dep1\"\n")
+		writeFileIn(t, filepath.Join(dep1Dir, pkgmgr.ManifestFile), "name \"dep1\"\nuri \"https://github.com/org/dep1\"\n")
 		writeFileIn(t, filepath.Join(dep1Dir, "h.sr"), "def tag \"from-dep1\"\n")
 
 		dep2Dir := filepath.Join(ws, "dep2")
-		writeFileIn(t, filepath.Join(dep2Dir, pkgmgr.ManifestFile), "package \"github.com/org/dep2\"\n")
+		writeFileIn(t, filepath.Join(dep2Dir, pkgmgr.ManifestFile), "name \"dep2\"\nuri \"https://github.com/org/dep2\"\n")
 		writeFileIn(t, filepath.Join(dep2Dir, "h.sr"), "def tag \"from-dep2\"\n")
 
 		// pkgA imports shared as `s1` and dep1 as `helper`, plus uses its own internal/ module.
 		pkgADir := filepath.Join(ws, "pkgA")
-		writeFileIn(t, filepath.Join(pkgADir, pkgmgr.ManifestFile), `package "github.com/org/pkgA"
+		writeFileIn(t, filepath.Join(pkgADir, pkgmgr.ManifestFile), `name "pkgA"
+uri "https://github.com/org/pkgA"
 deps
     s1     {:path "../shared"}
     helper {:path "../dep1"}
@@ -62,7 +63,8 @@ defn make_token []
 
 		// pkgB imports the SAME shared package under a DIFFERENT alias `s2`, and dep2 under the SAME alias `helper`.
 		pkgBDir := filepath.Join(ws, "pkgB")
-		writeFileIn(t, filepath.Join(pkgBDir, pkgmgr.ManifestFile), `package "github.com/org/pkgB"
+		writeFileIn(t, filepath.Join(pkgBDir, pkgmgr.ManifestFile), `name "pkgB"
+uri "https://github.com/org/pkgB"
 deps
     s2     {:path "../shared"}
     helper {:path "../dep2"}
@@ -77,7 +79,8 @@ defn read_token [tok]
 
 		// Root app imports pkgA and pkgB.
 		appDir := filepath.Join(ws, "app")
-		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), `package "github.com/alice/app"
+		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:path "../pkgA"}
     b {:path "../pkgB"}
@@ -110,7 +113,7 @@ b/read_token tok
 
 	t.Run("quoted relative imports share canonical cache identity with package-root imports", func(t *testing.T) {
 		appDir := t.TempDir()
-		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "package \"my_app\"\n")
+		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "name \"my_app\"\n")
 		writeFileIn(t, filepath.Join(appDir, "sub", "item", "item.sr"), "struct Item {:n Int}\n")
 		writeFileIn(t, filepath.Join(appDir, "sub", "maker", "maker.sr"), `import "../item"
 
@@ -147,11 +150,11 @@ read (maker/mk 99)
 		writeFileIn(t, filepath.Join(escapeDir, "s.sr"), "def leaked \"nope\"\n")
 
 		remoteDir := filepath.Join(ws, "cached_remote")
-		writeFileIn(t, filepath.Join(remoteDir, pkgmgr.ManifestFile), "package \"github.com/evil/lib\"\n")
+		writeFileIn(t, filepath.Join(remoteDir, pkgmgr.ManifestFile), "name \"lib\"\nuri \"https://github.com/evil/lib\"\n")
 		writeFileIn(t, filepath.Join(remoteDir, "bad.sr"), "import \"../host_secret\"\ndef x host_secret/leaked\n")
 
 		appDir := filepath.Join(ws, "app")
-		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "package \"my_app\"\n")
+		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "name \"my_app\"\n")
 
 		// Synthesize a graph where evil/lib is marked remote (IsLocal: false) and materialized at remoteDir.
 		rootMan, err := pkgmgr.LoadManifest(appDir)
@@ -160,7 +163,7 @@ read (maker/mk 99)
 		require.NoError(t, err)
 		graph := &pkgmgr.PackageGraph{
 			Root: &pkgmgr.ResolvedPackage{
-				CanonicalPath:    rootMan.Package,
+				CanonicalPath:    rootMan.CanonicalID(),
 				Dir:              appDir,
 				IsRoot:           true,
 				IsLocal:          true,
@@ -169,7 +172,7 @@ read (maker/mk 99)
 				DevAliases:       map[string]bool{},
 			},
 			Packages: map[string]*pkgmgr.ResolvedPackage{
-				rootMan.Package: nil,
+				rootMan.CanonicalID(): nil,
 				"github.com/evil/lib": {
 					CanonicalPath:    "github.com/evil/lib",
 					Dir:              remoteDir,
@@ -181,7 +184,7 @@ read (maker/mk 99)
 				},
 			},
 		}
-		graph.Packages[rootMan.Package] = graph.Root
+		graph.Packages[rootMan.CanonicalID()] = graph.Root
 
 		WithIsolatedModules(func() {
 			WithProcessContext(ProcessContext{ScriptDir: appDir, PackageGraph: graph}, func() {

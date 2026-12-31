@@ -47,6 +47,8 @@ func TestDispatchCLI(t *testing.T) {
 		assert.Contains(t, stdout.String(), "alpha")
 		assert.Contains(t, stdout.String(), "sero <file> [args...]")
 		assert.Contains(t, stdout.String(), "sero pkg <cmd>")
+		assert.Contains(t, stdout.String(), "sero install <target>")
+		assert.Contains(t, stdout.String(), "sero uninstall <name>")
 		assert.Contains(t, stdout.String(), "sero version")
 	})
 
@@ -113,14 +115,14 @@ func TestDispatchCLI(t *testing.T) {
 		require.NoError(t, err)
 		runGit(workDir, "remote", "add", "origin", gitURL)
 
-		require.NoError(t, os.WriteFile(filepath.Join(workDir, pkgmgr.ManifestFile), []byte("package \""+canon+"\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(workDir, pkgmgr.ManifestFile), []byte("name \"greet\"\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(workDir, "greet.sr"), []byte("anno hello [Str] Str\ndefn hello [name]\n    \"hello \".concat name\n"), 0o644))
 		runGit(workDir, "add", "-A")
 		runGit(workDir, "commit", "-q", "-m", "v0.1.0")
 		runGit(workDir, "tag", "v0.1.0")
 		runGit(workDir, "push", "-q", "origin", "HEAD", "refs/tags/v0.1.0")
 
-		// Create app project and run `sero pkg init` + `sero pkg add`.
+		// Create app project and run `sero pkg init` + `sero pkg add` (default alias from remote `name`).
 		appDir := filepath.Join(ws, "app")
 		require.NoError(t, os.MkdirAll(appDir, 0o755))
 
@@ -131,11 +133,11 @@ func TestDispatchCLI(t *testing.T) {
 
 		evaluator.WithIsolatedModules(func() {
 			var stdout, stderr bytes.Buffer
-			require.Equal(t, 0, dispatchCLI([]string{"pkg", "init", "github.com/alice/app"}, &stdout, &stderr), "stderr: %s", stderr.String())
+			require.Equal(t, 0, dispatchCLI([]string{"pkg", "init", "app", "--uri", "https://github.com/alice/app"}, &stdout, &stderr), "stderr: %s", stderr.String())
 
 			stdout.Reset()
 			stderr.Reset()
-			require.Equal(t, 0, dispatchCLI([]string{"pkg", "add", "greet", gitURL + "@v0.1.0"}, &stdout, &stderr), "stderr: %s", stderr.String())
+			require.Equal(t, 0, dispatchCLI([]string{"pkg", "add", gitURL + "@v0.1.0"}, &stdout, &stderr), "stderr: %s", stderr.String())
 
 			// Declare main entrypoint and write app + self-hosted test importing the remote package.
 			m, err := pkgmgr.LoadManifest(appDir)
@@ -187,4 +189,166 @@ test "remote git dependency works offline"
 			assert.True(t, strings.Contains(stderr.String(), "run 'sero pkg sync'"), "stderr: %s", stderr.String())
 		})
 	})
+}
+
+func TestInstallAndUninstallEndToEnd(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git binary not available")
+	}
+
+	ws := t.TempDir()
+	fakeHome := filepath.Join(ws, "home")
+	cacheDir := filepath.Join(ws, "cache")
+	seroBinDir := filepath.Join(ws, "serobin")
+	require.NoError(t, os.MkdirAll(fakeHome, 0o755))
+	require.NoError(t, os.MkdirAll(seroBinDir, 0o755))
+
+	// Build a real `sero` binary so generated launchers execute this exact build.
+	seroExe := filepath.Join(seroBinDir, "sero")
+	buildCmd := exec.Command("go", "build", "-o", seroExe, ".")
+	buildOut, err := buildCmd.CombinedOutput()
+	require.NoError(t, err, "go build failed:\n%s", string(buildOut))
+
+	localBinDir := filepath.Join(fakeHome, ".local", "bin")
+	baseEnv := func() []string {
+		return append(os.Environ(),
+			"HOME="+fakeHome,
+			pkgmgr.EnvCacheDir+"="+cacheDir,
+			"PATH="+seroBinDir+string(os.PathListSeparator)+localBinDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+		)
+	}
+
+	runCmd := func(dir, bin string, args ...string) (string, error) {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = dir
+		cmd.Env = baseEnv()
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	runGit := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_TERMINAL_PROMPT=0",
+			"GIT_AUTHOR_NAME=Sero Test",
+			"GIT_AUTHOR_EMAIL=test@sero.dev",
+			"GIT_COMMITTER_NAME=Sero Test",
+			"GIT_COMMITTER_EMAIL=test@sero.dev",
+		)
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v failed:\n%s", args, string(out))
+	}
+
+	// 1. Create bare git library repo (`lib`) and executable app repo (`sero-chore`, name "chore")
+	//    depending on `lib` WITHOUT committing pkg.lock.xdn.
+	reposDir := filepath.Join(ws, "repos")
+	libBare := filepath.Join(reposDir, "lib.git")
+	libWork := filepath.Join(reposDir, "lib-work")
+	require.NoError(t, os.MkdirAll(libBare, 0o755))
+	require.NoError(t, os.MkdirAll(libWork, 0o755))
+	runGit(libBare, "init", "--bare", "-q")
+	runGit(libWork, "init", "-q")
+	libURL := "file://" + libBare
+	runGit(libWork, "remote", "add", "origin", libURL)
+	require.NoError(t, os.WriteFile(filepath.Join(libWork, pkgmgr.ManifestFile), []byte("name \"lib\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(libWork, "lib.sr"), []byte("anno banner [Str] Str\ndefn banner [s]\n    \"[lib] \".concat s\n"), 0o644))
+	runGit(libWork, "add", "-A")
+	runGit(libWork, "commit", "-q", "-m", "v0.1.0")
+	runGit(libWork, "tag", "v0.1.0")
+	runGit(libWork, "push", "-q", "origin", "HEAD", "refs/tags/v0.1.0")
+
+	appBare := filepath.Join(reposDir, "sero-chore.git")
+	appWork := filepath.Join(reposDir, "sero-chore-work")
+	require.NoError(t, os.MkdirAll(appBare, 0o755))
+	require.NoError(t, os.MkdirAll(appWork, 0o755))
+	runGit(appBare, "init", "--bare", "-q")
+	runGit(appWork, "init", "-q")
+	appURL := "file://" + appBare
+	runGit(appWork, "remote", "add", "origin", appURL)
+	require.NoError(t, os.WriteFile(filepath.Join(appWork, pkgmgr.ManifestFile), []byte(`name "chore"
+main "cmd/chore.sr"
+deps
+    lib {:git "`+libURL+`" :version "v0.1.0"}
+`), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(appWork, "cmd"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(appWork, "cmd", "chore.sr"), []byte(`import core [format]
+import core/io [println]
+import core/os [args]
+import lib
+
+println (format "{} args={}" (lib/banner "ready") (args))
+`), 0o644))
+	runGit(appWork, "add", "-A")
+	runGit(appWork, "commit", "-q", "-m", "v0.1.0")
+	runGit(appWork, "tag", "v0.1.0")
+	runGit(appWork, "push", "-q", "origin", "HEAD", "refs/tags/v0.1.0")
+
+	// 2. Install remote app into ~/.local/bin/chore and delete all upstream git repos.
+	out, err := runCmd(ws, seroExe, "install", appURL+"@v0.1.0")
+	require.NoError(t, err, "sero install failed:\n%s", out)
+	assert.Contains(t, out, "Installed chore")
+	require.NoError(t, os.RemoveAll(reposDir))
+
+	// 3. Run `chore` from an unrelated directory that has its own pkg.xdn, passing
+	//    flags and a `.sr` filename argument to verify all args flow verbatim to core/os.args.
+	otherDir := filepath.Join(ws, "other_proj")
+	require.NoError(t, os.MkdirAll(otherDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(otherDir, pkgmgr.ManifestFile), []byte("name \"unrelated\"\n"), 0o644))
+
+	choreBin := filepath.Join(localBinDir, "chore")
+	out, err = runCmd(otherDir, choreBin, "--help", "build", "task.sr")
+	require.NoError(t, err, "installed chore failed:\n%s", out)
+	assert.Equal(t, "[lib] ready args=[ --help build task.sr ]\n", out)
+
+	// 4. Tamper with cached root file -> strictly offline verification must reject execution.
+	appCanon, err := pkgmgr.CanonicalPackagePath(appURL)
+	require.NoError(t, err)
+	cachedAppDir := pkgmgr.CacheDirFor(filepath.Join(cacheDir, "pkg"), appCanon, "v0.1.0", "")
+	require.NoError(t, os.WriteFile(filepath.Join(cachedAppDir, "cmd", "chore.sr"), []byte("println \"tampered\"\n"), 0o644))
+	out, err = runCmd(otherDir, choreBin)
+	require.Error(t, err)
+	assert.Contains(t, out, "checksum mismatch")
+
+	// 5. Uninstall `chore`.
+	out, err = runCmd(otherDir, seroExe, "uninstall", "chore")
+	require.NoError(t, err, "sero uninstall failed:\n%s", out)
+	assert.Contains(t, out, "Uninstalled chore")
+	_, statErr := os.Stat(choreBin)
+	assert.True(t, os.IsNotExist(statErr))
+
+	// 6. Local `sero install .` with a local `:path` dep creates an independent snapshot.
+	localWs := filepath.Join(ws, "local_ws")
+	helperDir := filepath.Join(localWs, "helper")
+	cliDir := filepath.Join(localWs, "mycli")
+	require.NoError(t, os.MkdirAll(helperDir, 0o755))
+	require.NoError(t, os.MkdirAll(cliDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(helperDir, pkgmgr.ManifestFile), []byte("name \"helper\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(helperDir, "h.sr"), []byte("def greeting \"local-v1\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cliDir, pkgmgr.ManifestFile), []byte(`name "mycli"
+main "main.sr"
+deps
+    helper {:path "../helper"}
+`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cliDir, "main.sr"), []byte(`import core/io [println]
+import helper
+
+println helper/greeting
+`), 0o644))
+
+	out, err = runCmd(cliDir, seroExe, "install", ".")
+	require.NoError(t, err, "local sero install failed:\n%s", out)
+	assert.Contains(t, out, "Installed mycli")
+
+	// Delete the entire original workspace -> installed snapshot must keep working.
+	require.NoError(t, os.RemoveAll(localWs))
+
+	mycliBin := filepath.Join(localBinDir, "mycli")
+	out, err = runCmd(otherDir, mycliBin)
+	require.NoError(t, err, "installed mycli failed:\n%s", out)
+	assert.Equal(t, "local-v1\n", out)
+
+	out, err = runCmd(otherDir, seroExe, "uninstall", "mycli")
+	require.NoError(t, err, "sero uninstall mycli failed:\n%s", out)
 }

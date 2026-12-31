@@ -87,7 +87,7 @@ func TestHashDirDeterminism(t *testing.T) {
 
 	for _, d := range []string{dirA, dirB} {
 		require.NoError(t, os.MkdirAll(filepath.Join(d, "sub"), 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(d, "pkg.xdn"), []byte("package \"a\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(d, "pkg.xdn"), []byte("name \"a\"\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(d, "sub", "mod.sr"), []byte("let x 1\n"), 0o644))
 	}
 	// .git directory must be ignored by HashDir.
@@ -123,6 +123,7 @@ func TestSplitRepoTarget(t *testing.T) {
 	}{
 		{"github.com/bob/sero-web@v0.2.1", "github.com/bob/sero-web", "v0.2.1"},
 		{"github.com/bob/sero-web@a1b2c3d", "github.com/bob/sero-web", "a1b2c3d"},
+		{"github.com/bob/sero-web@latest", "github.com/bob/sero-web", "latest"},
 		{"github.com/bob/sero-web", "github.com/bob/sero-web", ""},
 		{"https://github.com/bob/sero-web.git@v1.0.0", "https://github.com/bob/sero-web.git", "v1.0.0"},
 		{"git@github.com:bob/sero-web@v0.1.0", "git@github.com:bob/sero-web", "v0.1.0"},
@@ -151,19 +152,19 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	// 1. Create `leaf` repo with annotated v0.1.0, lightweight v0.2.0, and incompatible v2.0.0.
 	leaf := newTestBareRepo(t, reposDir, "leaf")
 	leafRev1 := leaf.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile: "package \"" + leaf.canon + "\"\n",
+		ManifestFile: "name \"leaf\"\n",
 		"leaf.sr":    "let version \"v0.1.0\"\n",
 	})
 	leaf.tag(t, "v0.1.0", true)
 
 	leafRev2 := leaf.commitFiles(t, "v0.2.0", map[string]string{
-		ManifestFile: "package \"" + leaf.canon + "\"\n",
+		ManifestFile: "name \"leaf\"\n",
 		"leaf.sr":    "let version \"v0.2.0\"\n",
 	})
 	leaf.tag(t, "v0.2.0", false)
 
 	leaf.commitFiles(t, "v2.0.0", map[string]string{
-		ManifestFile: "package \"" + leaf.canon + "\"\n",
+		ManifestFile: "name \"leaf\"\n",
 		"leaf.sr":    "let version \"v2.0.0\"\n",
 	})
 	leaf.tag(t, "v2.0.0", false)
@@ -171,14 +172,14 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	// 2. Create `mid_a@v0.1.0` (requires leaf@v0.1.0) and `mid_b@v0.1.0` (requires leaf@v0.2.0) for diamond MVS.
 	midA := newTestBareRepo(t, reposDir, "mid_a")
 	midA.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile: "package \"" + midA.canon + "\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.1.0\"}\n",
+		ManifestFile: "name \"mid_a\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.1.0\"}\n",
 		"a.sr":       "import leaf\nlet a_ver leaf/version\n",
 	})
 	midA.tag(t, "v0.1.0", false)
 
 	midB := newTestBareRepo(t, reposDir, "mid_b")
 	midB.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile: "package \"" + midB.canon + "\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.2.0\"}\n",
+		ManifestFile: "name \"mid_b\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.2.0\"}\n",
 		"b.sr":       "import leaf\nlet b_ver leaf/version\n",
 	})
 	midB.tag(t, "v0.1.0", true)
@@ -186,24 +187,24 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	// 3. Create an untagged repo (for HEAD resolution and short-SHA pin testing).
 	untagged := newTestBareRepo(t, reposDir, "untagged")
 	untaggedHead := untagged.commitFiles(t, "initial", map[string]string{
-		ManifestFile: "package \"" + untagged.canon + "\"\n",
+		ManifestFile: "name \"untagged_pkg\"\n",
 		"u.sr":       "let tag \"from-head\"\n",
 	})
 
 	// 4. Create a local sibling package for `--path`.
 	localUtil := filepath.Join(ws, "local_util")
 	require.NoError(t, os.MkdirAll(localUtil, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(localUtil, ManifestFile), []byte("package \"local_util\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(localUtil, ManifestFile), []byte("name \"local_util\"\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(localUtil, "u.sr"), []byte("let n 1\n"), 0o644))
 
-	// 5. Initialize app via `sero pkg init`.
+	// 5. Initialize app via `sero pkg init` with name + optional https:// uri.
 	appDir := filepath.Join(ws, "myapp")
 	require.NoError(t, os.MkdirAll(appDir, 0o755))
 
 	var stdout, stderr bytes.Buffer
-	code := RunCLIInDir(appDir, []string{"init", "github.com/alice/myapp"}, &stdout, &stderr)
+	code := RunCLIInDir(appDir, []string{"init", "myapp", "--uri", "https://github.com/alice/myapp"}, &stdout, &stderr)
 	require.Equal(t, 0, code, "stderr: %s", stderr.String())
-	assert.Contains(t, stdout.String(), "Initialized pkg.xdn for github.com/alice/myapp")
+	assert.Contains(t, stdout.String(), "Initialized pkg.xdn for myapp (https://github.com/alice/myapp)")
 
 	// Duplicate init must fail cleanly.
 	stdout.Reset()
@@ -211,10 +212,10 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	assert.Equal(t, 1, RunCLIInDir(appDir, []string{"init"}, &stdout, &stderr))
 	assert.Contains(t, stderr.String(), "already exists")
 
-	// 6. Add leaf@v0.1.0, untagged (auto HEAD), dev dep (short rev), and local --path dep.
+	// 6. Add leaf@v0.1.0 WITHOUT explicit alias -> uses manifest `name` ("leaf").
 	stdout.Reset()
 	stderr.Reset()
-	code = RunCLIInDir(appDir, []string{"add", "leaf", leaf.url + "@v0.1.0"}, &stdout, &stderr)
+	code = RunCLIInDir(appDir, []string{"add", leaf.url + "@v0.1.0"}, &stdout, &stderr)
 	require.Equal(t, 0, code, "stderr: %s", stderr.String())
 	assert.Contains(t, stdout.String(), "Added leaf")
 
@@ -258,7 +259,9 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	require.Equal(t, 0, code, "stderr: %s", stderr.String())
 	assert.Contains(t, stdout.String(), "already up to date")
 
-	// 8. Add diamond deps (mid_a@v0.1.0 + mid_b@v0.1.0), untagged repo (auto-HEAD), short-rev dev dep, and local --path dep.
+	// 8. Add diamond deps (mid_a with explicit alias, mid_b with explicit alias),
+	//    untagged repo (default alias from pkg.xdn name "untagged_pkg" via @latest),
+	//    short-rev dev dep (explicit alias), and local --path dep (default alias "local_util").
 	stdout.Reset()
 	stderr.Reset()
 	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", "ma", midA.url}, &stdout, &stderr), "stderr: %s", stderr.String())
@@ -267,20 +270,23 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", "mb", midB.url + "@v0.1.0"}, &stdout, &stderr), "stderr: %s", stderr.String())
 	stdout.Reset()
 	stderr.Reset()
-	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", "ut", untagged.url}, &stdout, &stderr), "stderr: %s", stderr.String())
+	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", untagged.url + "@latest"}, &stdout, &stderr), "stderr: %s", stderr.String())
+	assert.Contains(t, stdout.String(), "Added untagged_pkg")
 	stdout.Reset()
 	stderr.Reset()
 	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", "devut", untagged.url + "@" + untaggedHead[:7], "--dev"}, &stdout, &stderr), "stderr: %s", stderr.String())
 	stdout.Reset()
 	stderr.Reset()
-	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", "util", "--path", "../local_util"}, &stdout, &stderr), "stderr: %s", stderr.String())
+	require.Equal(t, 0, RunCLIInDir(appDir, []string{"add", "--path", "../local_util"}, &stdout, &stderr), "stderr: %s", stderr.String())
+	assert.Contains(t, stdout.String(), "Added local_util")
 
 	// 9. `sero pkg list` works strictly offline and shows all resolved packages.
 	stdout.Reset()
 	stderr.Reset()
 	code = RunCLIInDir(appDir, []string{"list"}, &stdout, &stderr)
 	require.Equal(t, 0, code, "stderr: %s", stderr.String())
-	assert.Contains(t, stdout.String(), "package github.com/alice/myapp")
+	assert.Contains(t, stdout.String(), "name myapp")
+	assert.Contains(t, stdout.String(), "uri https://github.com/alice/myapp")
 	assert.Contains(t, stdout.String(), leaf.canon+" v0.2.0")
 	assert.Contains(t, stdout.String(), "local_util")
 	assert.Contains(t, stdout.String(), untaggedHead)
@@ -331,9 +337,7 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	require.NoError(t, os.WriteFile(lockPath, lockBytes, 0o644))
 
 	// 11. Removing all remote deps deletes pkg.lock.xdn (local-only project needs no lockfile).
-	// Removing `leaf` first still leaves the diamond `ma -> leaf@v0.1.0` + `mb -> leaf@v0.2.0`
-	// which resolves strictly offline to locked `leaf@v0.2.0` even though `reposDir` was deleted!
-	for _, alias := range []string{"leaf", "ma", "mb", "ut", "devut"} {
+	for _, alias := range []string{"leaf", "ma", "mb", "untagged_pkg", "devut"} {
 		stdout.Reset()
 		stderr.Reset()
 		code = RunCLIInDir(appDir, []string{"remove", alias}, &stdout, &stderr)
@@ -341,6 +345,37 @@ func TestGitFetcherSyncUpdateRemoveAndOfflineVerification(t *testing.T) {
 	}
 	_, lockStatErr := os.Stat(lockPath)
 	assert.True(t, os.IsNotExist(lockStatErr), "pkg.lock.xdn should be removed when zero remote deps remain")
+}
+
+func TestPkgInitVariants(t *testing.T) {
+	t.Run("default local init uses directory basename without uri", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "my_local_tool")
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 0, RunCLIInDir(dir, []string{"init"}, &stdout, &stderr), "stderr: %s", stderr.String())
+		m, err := LoadManifest(dir)
+		require.NoError(t, err)
+		assert.Equal(t, "my_local_tool", m.Name)
+		assert.Equal(t, "", m.URI)
+	})
+
+	t.Run("init with https uri derives default name", func(t *testing.T) {
+		dir := t.TempDir()
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, 0, RunCLIInDir(dir, []string{"init", "https://github.com/alice/sero-chore"}, &stdout, &stderr), "stderr: %s", stderr.String())
+		m, err := LoadManifest(dir)
+		require.NoError(t, err)
+		assert.Equal(t, "sero-chore", m.Name)
+		assert.Equal(t, "https://github.com/alice/sero-chore", m.URI)
+	})
+
+	t.Run("init rejects non-https uri", func(t *testing.T) {
+		dir := t.TempDir()
+		var stdout, stderr bytes.Buffer
+		assert.Equal(t, 1, RunCLIInDir(dir, []string{"init", "app", "--uri", "http://github.com/alice/app"}, &stdout, &stderr))
+		assert.Contains(t, stderr.String(), "must start with \"https://\"")
+	})
 }
 
 func TestOfflineDiamondConvergenceAndStaleLockRejection(t *testing.T) {
@@ -355,26 +390,26 @@ func TestOfflineDiamondConvergenceAndStaleLockRejection(t *testing.T) {
 
 	leaf := newTestBareRepo(t, reposDir, "leaf")
 	leaf.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile: "package \"" + leaf.canon + "\"\n",
+		ManifestFile: "name \"leaf\"\n",
 		"l.sr":       "let v 1\n",
 	})
 	leaf.tag(t, "v0.1.0", false)
 	leaf.commitFiles(t, "v0.2.0", map[string]string{
-		ManifestFile: "package \"" + leaf.canon + "\"\n",
+		ManifestFile: "name \"leaf\"\n",
 		"l.sr":       "let v 2\n",
 	})
 	leaf.tag(t, "v0.2.0", false)
 
 	midA := newTestBareRepo(t, reposDir, "mid_a")
 	midA.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile: "package \"" + midA.canon + "\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.1.0\"}\n",
+		ManifestFile: "name \"mid_a\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.1.0\"}\n",
 		"a.sr":       "import leaf\nlet x leaf/v\n",
 	})
 	midA.tag(t, "v0.1.0", false)
 
 	midB := newTestBareRepo(t, reposDir, "mid_b")
 	midB.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile: "package \"" + midB.canon + "\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.2.0\"}\n",
+		ManifestFile: "name \"mid_b\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.2.0\"}\n",
 		"b.sr":       "import leaf\nlet y leaf/v\n",
 	})
 	midB.tag(t, "v0.1.0", false)
@@ -382,7 +417,8 @@ func TestOfflineDiamondConvergenceAndStaleLockRejection(t *testing.T) {
 	appDir := filepath.Join(ws, "app")
 	require.NoError(t, os.MkdirAll(appDir, 0o755))
 	require.NoError(t, WriteManifest(appDir, &Manifest{
-		Package: "github.com/alice/diamond",
+		Name: "diamond",
+		URI:  "https://github.com/alice/diamond",
 		Deps: []DepSpec{
 			{Alias: "a", Kind: DepGitVersion, Git: midA.url, Version: "v0.1.0"},
 			{Alias: "b", Kind: DepGitVersion, Git: midB.url, Version: "v0.1.0"},

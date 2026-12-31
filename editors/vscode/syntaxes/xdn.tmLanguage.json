@@ -103,7 +103,7 @@
     },
     "xdn-sections": {
       "name": "keyword.other.xdn",
-      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:package|main|deps|dev_deps|replace|lock_version|packages|pkg)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:name|uri|main|deps|dev_deps|replace|lock_version|packages|pkg|app_version|source)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
     },
     "delimiters": {
       "patterns": [

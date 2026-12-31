@@ -23,7 +23,7 @@ func TestFindPackageRoot(t *testing.T) {
 		assert.Equal(t, "", got)
 
 		// Adding pkg.xdn makes goProject the package root.
-		require.NoError(t, os.WriteFile(filepath.Join(goProject, ManifestFile), []byte("package \"my_app\"\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(goProject, ManifestFile), []byte("name \"my_app\"\n"), 0o644))
 		got, err = FindPackageRoot(nested)
 		require.NoError(t, err)
 		assert.Equal(t, goProject, got)
@@ -158,4 +158,62 @@ func TestNormalizeGitURLAndCanonicalPath(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestValidatePackageNameAndManifestURI(t *testing.T) {
+	for _, valid := range []string{"app", "my_app", "sero-chore", "_priv", "Tool2"} {
+		assert.NoError(t, ValidatePackageName(valid), "name=%q", valid)
+	}
+	for _, invalid := range []string{"", "core", "Nil", "true", "false", "2fa", "-flag", "foo.bar", "a/b", "my app", "foo?"} {
+		assert.Error(t, ValidatePackageName(invalid), "name=%q", invalid)
+	}
+
+	for _, valid := range []string{
+		"https://github.com/alice/sero-chore",
+		"https://github.com/alice/sero-chore/v2",
+		"https://git.internal.example/team/pkg",
+	} {
+		assert.NoError(t, ValidateManifestURI(valid), "uri=%q", valid)
+	}
+	for _, invalid := range []string{
+		"",
+		"http://github.com/alice/sero-chore",
+		"github.com/alice/sero-chore",
+		"file:///tmp/repo",
+		"git@github.com:alice/sero-chore",
+		"https://github.com",
+		"https://github.com/",
+		"https://github.com/alice/repo/",
+		"https://user:pass@github.com/alice/repo",
+		"https://github.com/alice/repo?x=1",
+		"https://github.com/alice/repo#frag",
+		"https://github.com/alice/../repo",
+		"https://github.com/alice/repo name",
+	} {
+		assert.Error(t, ValidateManifestURI(invalid), "uri=%q", invalid)
+	}
+
+	got, err := DeriveNameFromURI("https://github.com/alice/sero-chore")
+	require.NoError(t, err)
+	assert.Equal(t, "sero-chore", got)
+
+	gotV2, err := DeriveNameFromURI("https://github.com/alice/chore/v2")
+	require.NoError(t, err)
+	assert.Equal(t, "chore", gotV2)
+
+	_, err = DeriveNameFromURI("https://github.com/alice/2fa")
+	require.Error(t, err)
+}
+
+func TestBinDirAndAppsRoot(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	binDir, err := BinDir()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(home, ".local", "bin"), binDir)
+
+	appsRoot, err := AppsRoot()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(home, ".local", "share", "sero", "apps"), appsRoot)
 }

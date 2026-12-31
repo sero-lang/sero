@@ -11,7 +11,8 @@ import (
 
 func TestParseAndFormatManifest(t *testing.T) {
 	src := `; Example Sero manifest in XDN
-package "github.com/alice/my_web_app"
+name "my_web_app"
+uri "https://github.com/alice/my_web_app"
 main "cmd/app.sr"
 
 deps
@@ -27,14 +28,16 @@ replace
     web "../sero-web"
     ; Transitive dep by canonical path -> {:path ...}
     "github.com/carol/sero-util" {:path "../sero-util"}
-    ; Git fork replacement
-    "github.com/carol/sero-fork" {:git "github.com/alice/sero-fork" :rev "9876543"}
+    ; Git fork replacement using https:// URI key
+    "https://github.com/carol/sero-fork" {:git "github.com/alice/sero-fork" :rev "9876543"}
 `
 
 	m, err := ParseManifest(src, "pkg.xdn")
 	require.NoError(t, err)
 
-	assert.Equal(t, "github.com/alice/my_web_app", m.Package)
+	assert.Equal(t, "my_web_app", m.Name)
+	assert.Equal(t, "https://github.com/alice/my_web_app", m.URI)
+	assert.Equal(t, "github.com/alice/my_web_app", m.CanonicalID())
 	assert.Equal(t, "cmd/app.sr", m.Main)
 	require.Len(t, m.Deps, 3)
 	assert.Equal(t, DepSpec{Alias: "web", Kind: DepGitVersion, Git: "github.com/bob/sero-web", Version: "v0.2.1"}, m.Deps[0])
@@ -47,19 +50,28 @@ replace
 	require.Len(t, m.Replace, 3)
 	assert.Equal(t, ReplaceRule{Key: "web", KeyIsAlias: true, Target: DepSpec{Kind: DepPath, Path: "../sero-web"}}, m.Replace[0])
 	assert.Equal(t, ReplaceRule{Key: "github.com/carol/sero-util", KeyIsAlias: false, Target: DepSpec{Kind: DepPath, Path: "../sero-util"}}, m.Replace[1])
-	assert.Equal(t, ReplaceRule{Key: "github.com/carol/sero-fork", KeyIsAlias: false, Target: DepSpec{Kind: DepGitRev, Git: "github.com/alice/sero-fork", Rev: "9876543"}}, m.Replace[2])
+	assert.Equal(t, ReplaceRule{Key: "https://github.com/carol/sero-fork", KeyIsAlias: false, Target: DepSpec{Kind: DepGitRev, Git: "github.com/alice/sero-fork", Rev: "9876543"}}, m.Replace[2])
 
 	// Canonical formatting round-trips deterministically.
 	formatted := FormatManifest(m)
 	reparsed, err := ParseManifest(formatted, "pkg.xdn")
 	require.NoError(t, err)
 	assert.Equal(t, formatted, FormatManifest(reparsed))
-	assert.Equal(t, m.Package, reparsed.Package)
+	assert.Equal(t, m.Name, reparsed.Name)
+	assert.Equal(t, m.URI, reparsed.URI)
 	assert.Equal(t, m.Main, reparsed.Main)
 	assert.Len(t, reparsed.Deps, 3)
 	assert.Equal(t, "pg", reparsed.Deps[0].Alias)
 	assert.Equal(t, "util", reparsed.Deps[1].Alias)
 	assert.Equal(t, "web", reparsed.Deps[2].Alias)
+
+	// Local-only manifest omits uri and falls back to Name for CanonicalID.
+	localMan, err := ParseManifest("name \"local_tool\"\n", "pkg.xdn")
+	require.NoError(t, err)
+	assert.Equal(t, "local_tool", localMan.Name)
+	assert.Equal(t, "", localMan.URI)
+	assert.Equal(t, "local_tool", localMan.CanonicalID())
+	assert.Equal(t, "name \"local_tool\"\n", FormatManifest(localMan))
 }
 
 func TestParseManifestValidationErrors(t *testing.T) {
@@ -69,84 +81,119 @@ func TestParseManifestValidationErrors(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "missing package declaration",
+			name:    "missing name declaration",
 			src:     "main \"app.sr\"\n",
-			wantErr: "missing required `package` declaration",
+			wantErr: "missing required `name` declaration",
 		},
 		{
-			name:    "reserved core package path",
-			src:     "package \"core/foo\"\n",
+			name:    "reserved core package name",
+			src:     "name \"core\"\n",
 			wantErr: "reserved for the standard library",
 		},
 		{
+			name:    "package name starting with digit rejected",
+			src:     "name \"2fa\"\n",
+			wantErr: "must start with a letter",
+		},
+		{
+			name:    "package name with dot rejected",
+			src:     "name \"foo.bar\"\n",
+			wantErr: "must contain only letters",
+		},
+		{
+			name:    "non-https uri rejected",
+			src:     "name \"app\"\nuri \"http://github.com/alice/app\"\n",
+			wantErr: "must start with \"https://\"",
+		},
+		{
+			name:    "schemeless uri rejected",
+			src:     "name \"app\"\nuri \"github.com/alice/app\"\n",
+			wantErr: "must start with \"https://\"",
+		},
+		{
+			name:    "file uri rejected",
+			src:     "name \"app\"\nuri \"file:///tmp/app\"\n",
+			wantErr: "must start with \"https://\"",
+		},
+		{
+			name:    "legacy package section rejected",
+			src:     "package \"github.com/alice/app\"\n",
+			wantErr: "unknown manifest section \"package\"",
+		},
+		{
 			name:    "unknown top-level section",
-			src:     "package \"app\"\nscripts\n    build \"go build\"\n",
+			src:     "name \"app\"\nscripts\n    build \"go build\"\n",
 			wantErr: "unknown manifest section \"scripts\"",
 		},
 		{
 			name:    "duplicate deps section",
-			src:     "package \"app\"\ndeps\n    a {:path \"../a\"}\ndeps\n    b {:path \"../b\"}\n",
+			src:     "name \"app\"\ndeps\n    a {:path \"../a\"}\ndeps\n    b {:path \"../b\"}\n",
 			wantErr: "duplicate \"deps\" section",
 		},
 		{
 			name:    "absolute main entrypoint rejected",
-			src:     "package \"app\"\nmain \"/etc/passwd\"\n",
+			src:     "name \"app\"\nmain \"/etc/passwd\"\n",
 			wantErr: "must be a relative path",
 		},
 		{
 			name:    "escaping main entrypoint rejected",
-			src:     "package \"app\"\nmain \"../outside.sr\"\n",
+			src:     "name \"app\"\nmain \"../outside.sr\"\n",
 			wantErr: "must stay within the package root",
 		},
 		{
 			name:    "reserved core alias rejected",
-			src:     "package \"app\"\ndeps\n    core {:path \"../c\"}\n",
+			src:     "name \"app\"\ndeps\n    core {:path \"../c\"}\n",
 			wantErr: "reserved for the standard library",
 		},
 		{
 			name:    "multi-segment alias with slash rejected",
-			src:     "package \"app\"\ndeps\n    web/router {:path \"../w\"}\n",
+			src:     "name \"app\"\ndeps\n    web/router {:path \"../w\"}\n",
 			wantErr: "must be a single segment",
 		},
 		{
 			name:    "duplicate alias across deps and dev_deps rejected",
-			src:     "package \"app\"\ndeps\n    web {:path \"../w\"}\ndev_deps\n    web {:path \"../w2\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:path \"../w\"}\ndev_deps\n    web {:path \"../w2\"}\n",
 			wantErr: "duplicate dependency alias \"web\"",
 		},
 		{
 			name:    "unknown spec field rejected",
-			src:     "package \"app\"\ndeps\n    web {:git \"github.com/org/web\" :branch \"main\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:git \"github.com/org/web\" :branch \"main\"}\n",
 			wantErr: "unknown dependency spec field :branch",
 		},
 		{
 			name:    "mixing :path and :git rejected",
-			src:     "package \"app\"\ndeps\n    web {:path \"../w\" :git \"github.com/org/web\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:path \"../w\" :git \"github.com/org/web\"}\n",
 			wantErr: ":path cannot be combined",
 		},
 		{
 			name:    "mixing :version and :rev rejected",
-			src:     "package \"app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"v1.0.0\" :rev \"a1b2c3d\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"v1.0.0\" :rev \"a1b2c3d\"}\n",
 			wantErr: "cannot specify both :version and :rev",
 		},
 		{
 			name:    "missing :version and :rev on :git rejected",
-			src:     "package \"app\"\ndeps\n    web {:git \"github.com/org/web\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:git \"github.com/org/web\"}\n",
 			wantErr: "must specify either :version or :rev",
 		},
 		{
 			name:    "invalid semver rejected",
-			src:     "package \"app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"1.0.0\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"1.0.0\"}\n",
 			wantErr: "invalid semver",
 		},
 		{
 			name:    "invalid rev rejected",
-			src:     "package \"app\"\ndeps\n    web {:git \"github.com/org/web\" :rev \"not-hex\"}\n",
+			src:     "name \"app\"\ndeps\n    web {:git \"github.com/org/web\" :rev \"not-hex\"}\n",
 			wantErr: "invalid :rev",
 		},
 		{
 			name:    "duplicate replace key rejected",
-			src:     "package \"app\"\ndeps\n    web {:path \"../w\"}\nreplace\n    web \"../a\"\n    web \"../b\"\n",
+			src:     "name \"app\"\ndeps\n    web {:path \"../w\"}\nreplace\n    web \"../a\"\n    web \"../b\"\n",
 			wantErr: "duplicate replace rule for alias \"web\"",
+		},
+		{
+			name:    "duplicate replace canonical path across https and schemeless rejected",
+			src:     "name \"app\"\nreplace\n    \"github.com/org/w\" \"../a\"\n    \"https://github.com/org/w\" \"../b\"\n",
+			wantErr: "duplicate replace rule for package",
 		},
 	}
 
@@ -161,7 +208,7 @@ func TestParseManifestValidationErrors(t *testing.T) {
 
 func TestValidateManifestOnDir(t *testing.T) {
 	t.Run("rejects :path dependency in remote package", func(t *testing.T) {
-		m, err := ParseManifest("package \"github.com/org/lib\"\ndeps\n    local {:path \"../local\"}\n", "")
+		m, err := ParseManifest("name \"lib\"\nuri \"https://github.com/org/lib\"\ndeps\n    local {:path \"../local\"}\n", "")
 		require.NoError(t, err)
 
 		err = ValidateManifestOnDir(m, "", false, false)
@@ -177,7 +224,7 @@ func TestValidateManifestOnDir(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "web"), 0o755))
 
-		m, err := ParseManifest("package \"my_app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"v0.1.0\"}\n", "")
+		m, err := ParseManifest("name \"my_app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"v0.1.0\"}\n", "")
 		require.NoError(t, err)
 
 		err = ValidateManifestOnDir(m, dir, true, false)

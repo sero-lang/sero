@@ -20,17 +20,18 @@ func TestRunCLIPackageMainAndDevDepsIsolation(t *testing.T) {
 	ws := t.TempDir()
 
 	// Local runtime dep and dev-only dep.
-	writePkgFile(t, filepath.Join(ws, "greeter", "pkg.xdn"), "package \"github.com/org/greeter\"\n")
+	writePkgFile(t, filepath.Join(ws, "greeter", "pkg.xdn"), "name \"greeter\"\nuri \"https://github.com/org/greeter\"\n")
 	writePkgFile(t, filepath.Join(ws, "greeter", "greet.sr"), `anno hi [Str] Str
 defn hi [who]
     "hi ".concat who
 `)
 
-	writePkgFile(t, filepath.Join(ws, "mocklib", "pkg.xdn"), "package \"github.com/org/mocklib\"\n")
+	writePkgFile(t, filepath.Join(ws, "mocklib", "pkg.xdn"), "name \"mocklib\"\nuri \"https://github.com/org/mocklib\"\n")
 	writePkgFile(t, filepath.Join(ws, "mocklib", "m.sr"), "def fake \"mocked\"\n")
 
 	appDir := filepath.Join(ws, "app")
-	writePkgFile(t, filepath.Join(appDir, "pkg.xdn"), `package "github.com/alice/app"
+	writePkgFile(t, filepath.Join(appDir, "pkg.xdn"), `name "app"
+uri "https://github.com/alice/app"
 main "cmd/app.sr"
 
 deps
@@ -88,7 +89,7 @@ println (format "{} args={}" (greeter/hi "sero") (os/args))
 
 	t.Run("sero run without main in pkg.xdn exits 2 with clear diagnostic", func(t *testing.T) {
 		noMainDir := t.TempDir()
-		writePkgFile(t, filepath.Join(noMainDir, "pkg.xdn"), "package \"lib_only\"\n")
+		writePkgFile(t, filepath.Join(noMainDir, "pkg.xdn"), "name \"lib_only\"\n")
 
 		orig, err := os.Getwd()
 		require.NoError(t, err)

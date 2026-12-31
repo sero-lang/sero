@@ -217,7 +217,7 @@ def matched
 
 func TestDefinitionLocalCrossModuleCoreAndBuiltins(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/nav\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"nav\"\nuri \"https://example.com/nav\"\n"), 0o644))
 
 	mathDir := filepath.Join(dir, "math")
 	require.NoError(t, os.MkdirAll(mathDir, 0o755))
@@ -261,7 +261,7 @@ def ys ([1 2].map (fn [x] x))
 
 func TestCompletionDotSlashColonImportAndGeneral(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/comp\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"comp\"\nuri \"https://example.com/comp\"\n"), 0o644))
 
 	utilDir := filepath.Join(dir, "util")
 	require.NoError(t, os.MkdirAll(utilDir, 0o755))
@@ -379,7 +379,7 @@ def r (sum3 1 2 3)
 
 func TestReferencesAndWorkspaceRename(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/ren\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"ren\"\nuri \"https://example.com/ren\"\n"), 0o644))
 
 	modelDir := filepath.Join(dir, "model")
 	appDir := filepath.Join(dir, "app")
@@ -473,7 +473,7 @@ func completionLabels(list protocol.CompletionList) []string {
 
 func TestPipelineCompletionDotMethodSigHelpAndReadOnlyProtocolRename(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/edge\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"edge\"\nuri \"https://example.com/edge\"\n"), 0o644))
 
 	code := `struct Item {
     :title Str
@@ -537,7 +537,7 @@ def labeled (it.label "item: ")
 
 func TestSymlinkedWorkspaceDefinitionCompletionAndRename(t *testing.T) {
 	realDir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("package \"example.com/symfeat\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("name \"symfeat\"\nuri \"https://example.com/symfeat\"\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "math"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(realDir, "math", "ops.sr"), []byte("anno add [Int Int] Int\ndefn add [a b]\n    a.+ b\n"), 0o644))
 

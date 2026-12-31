@@ -13,6 +13,8 @@ const (
 	ManifestFile = "pkg.xdn"
 	// LockFile is the reproducible dependency lockfile filename (XDN data).
 	LockFile = "pkg.lock.xdn"
+	// AppFile is the installed executable metadata filename (XDN data).
+	AppFile = "app.xdn"
 	// EnvCacheDir overrides the global Sero cache directory ($SERO_CACHE/pkg).
 	EnvCacheDir = "SERO_CACHE"
 	// EnvCoreDir overrides the disk directory used to load core/... modules.
@@ -84,6 +86,25 @@ func CacheRoot() (string, error) {
 		return "", fmt.Errorf("cannot determine user cache directory: %w", err)
 	}
 	return filepath.Join(base, "sero", "pkg"), nil
+}
+
+// BinDir returns the default executable installation directory (~/.local/bin).
+func BinDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("cannot determine home directory: %w", err)
+	}
+	return filepath.Join(home, ".local", "bin"), nil
+}
+
+// AppsRoot returns the directory storing installed Sero application bundles
+// and lockfiles (~/.local/share/sero/apps).
+func AppsRoot() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("cannot determine home directory: %w", err)
+	}
+	return filepath.Join(home, ".local", "share", "sero", "apps"), nil
 }
 
 func resolveStartDir(startDir string) (string, error) {
@@ -224,7 +245,112 @@ func CanonicalPackagePath(raw string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
-// ValidatePackagePath validates a canonical package path declared in `package "..."`
+// ValidatePackageName checks that name is a valid single-segment package and
+// command name safe for both Sero imports and CLI executables:
+// matches [a-zA-Z_][a-zA-Z0-9_-]* and excludes reserved names (core, Nil, true, false).
+func ValidatePackageName(name string) error {
+	if name == "" {
+		return fmt.Errorf("package name must not be empty")
+	}
+	if name == "core" {
+		return fmt.Errorf("package name %q is reserved for the standard library", name)
+	}
+	if name == "Nil" || name == "true" || name == "false" {
+		return fmt.Errorf("package name %q is a reserved literal", name)
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 {
+			if !isLetter && c != '_' {
+				return fmt.Errorf("package name %q must start with a letter or '_' and contain only letters, digits, '_', or '-'", name)
+			}
+		} else if !isLetter && !isDigit && c != '_' && c != '-' {
+			return fmt.Errorf("package name %q must contain only letters, digits, '_', or '-'", name)
+		}
+	}
+	return nil
+}
+
+// ValidateManifestURI checks that uri is a canonical https:// web URL identifying
+// a package (e.g. "https://github.com/alice/sero-chore").
+func ValidateManifestURI(raw string) error {
+	if raw == "" {
+		return fmt.Errorf("package uri must not be empty")
+	}
+	if strings.ContainsAny(raw, " \t\r\n\\") {
+		return fmt.Errorf("package uri %q must not contain whitespace or backslashes", raw)
+	}
+	if !strings.HasPrefix(raw, "https://") {
+		return fmt.Errorf("package uri %q must start with \"https://\"", raw)
+	}
+	if strings.HasSuffix(raw, "/") {
+		return fmt.Errorf("package uri %q must not end with '/'", raw)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid package uri %q: %w", raw, err)
+	}
+	if u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("invalid package uri %q: expected https://<host>/<path>", raw)
+	}
+	if u.User != nil {
+		return fmt.Errorf("package uri %q must not contain user credentials", raw)
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("package uri %q must not contain query parameters or fragments", raw)
+	}
+	p := strings.TrimPrefix(u.Path, "/")
+	if p == "" {
+		return fmt.Errorf("invalid package uri %q: missing repository path", raw)
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("package uri %q contains invalid path segment %q", raw, seg)
+		}
+	}
+	if _, err := CanonicalPackagePath(raw); err != nil {
+		return fmt.Errorf("invalid package uri %q: %w", raw, err)
+	}
+	return nil
+}
+
+// DeriveNameFromURI extracts a default package name from the final non-vN path
+// segment of a valid https:// package URI (stripping a trailing ".git").
+func DeriveNameFromURI(rawURI string) (string, error) {
+	if err := ValidateManifestURI(rawURI); err != nil {
+		return "", err
+	}
+	canon, err := CanonicalPackagePath(rawURI)
+	if err != nil {
+		return "", err
+	}
+	segs := strings.Split(canon, "/")
+	idx := len(segs) - 1
+	if idx > 1 && isMajorVersionSegment(segs[idx]) {
+		idx--
+	}
+	candidate := segs[idx]
+	if err := ValidatePackageName(candidate); err != nil {
+		return "", fmt.Errorf("cannot derive valid package name from %q: %w", rawURI, err)
+	}
+	return candidate, nil
+}
+
+func isMajorVersionSegment(seg string) bool {
+	if len(seg) < 2 || seg[0] != 'v' {
+		return false
+	}
+	for i := 1; i < len(seg); i++ {
+		if seg[i] < '0' || seg[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidatePackagePath validates a canonical package path used in lockfiles
 // or referenced as a canonical replace key.
 func ValidatePackagePath(p string) error {
 	if p == "" {

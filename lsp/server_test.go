@@ -76,7 +76,7 @@ func jsonInt(n int) string {
 
 func TestServerEndToEndJSONRPC(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/e2e\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"e2e\"\nuri \"https://example.com/e2e\"\n"), 0o644))
 
 	clientToSrvR, clientToSrvW := io.Pipe()
 	srvToClientR, srvToClientW := io.Pipe()
@@ -182,7 +182,7 @@ func TestServerEndToEndJSONRPC(t *testing.T) {
 
 func TestServerSymlinkedWorkspaceDiagnostics(t *testing.T) {
 	realDir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("package \"example.com/sym_e2e\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("name \"sym_e2e\"\nuri \"https://example.com/sym_e2e\"\n"), 0o644))
 
 	linkBase := t.TempDir()
 	linkDir := filepath.Join(linkBase, "sym-root")

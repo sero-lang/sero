@@ -14,7 +14,7 @@
 //
 //	doc.go                      package overview
 //	profile.go                  --cpuprofile, --memprofile, and --pprof-addr runtime/pprof wiring
-//	runner.go                   RunCLI, RunFile, RunSource, symlink-aware script-dir resolution, pkg.xdn main entrypoint, usage output
+//	runner.go                   RunCLI, RunFile, RunInstalledApp, RunSource, symlink-aware script-dir resolution, pkg.xdn main entrypoint, usage output
 //	runner_test.go              unit tests and end-to-end mini defcmd macro integration test
 //	module_resolution_test.go   script-dir, symlink, cwd, and embedded core/ module resolution tests
 //	package_runner_test.go      pkg.xdn main entrypoint and dev_deps runtime isolation tests

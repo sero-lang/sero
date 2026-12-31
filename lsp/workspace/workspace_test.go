@@ -57,7 +57,7 @@ def y (evil_io 42)
 
 func TestMacroSandboxAllowsCoreMacrosDeriveAndPureLiteralConsts(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/app\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"app\"\nuri \"https://example.com/app\"\n"), 0o644))
 
 	// Helper module with a trivially pure literal constant referenced AT EXPAND TIME by its macro.
 	constDir := filepath.Join(dir, "consts")
@@ -158,7 +158,7 @@ def still_ok (ok_sum.+ 10)
 
 func TestDirectoryModuleOverlaysAndCrossModuleSaveDiagnostics(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("package \"example.com/proj\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"proj\"\nuri \"https://example.com/proj\"\n"), 0o644))
 
 	libDir := filepath.Join(dir, "lib")
 	appDir := filepath.Join(dir, "app")
@@ -233,7 +233,8 @@ func TestXDNDignosticsManifestAndLockfile(t *testing.T) {
 	manifestPath := filepath.Join(dir, "pkg.xdn")
 
 	// Valid manifest with missing main & missing local dep path -> 2 warnings.
-	src := `package "example.com/demo"
+	src := `name "demo"
+uri "https://example.com/demo"
 main "cmd/missing.sr"
 deps
     local_lib {:path "./nope"}
@@ -254,7 +255,7 @@ deps
 
 func TestSymlinkedWorkspaceUnsavedOverlayAndClientPath(t *testing.T) {
 	realDir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("package \"example.com/sym\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("name \"sym\"\nuri \"https://example.com/sym\"\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "sub"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(realDir, "sub", "lib.sr"), []byte("anno two [] Int\ndefn two []\n    2\n"), 0o644))
 

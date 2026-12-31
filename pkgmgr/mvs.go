@@ -139,11 +139,12 @@ func buildRequirement(cur *ResolvedPackage, dep DepSpec, loadLocal func(string) 
 		if err != nil {
 			return pkgSelection{}, "", fmt.Errorf("cannot load local :path dependency %q (%s) from %q: %w", dep.Alias, dir, cur.CanonicalPath, err)
 		}
+		targetCanon := targetManifest.CanonicalID()
 		return pkgSelection{
-			CanonicalPath: targetManifest.Package,
+			CanonicalPath: targetCanon,
 			IsLocal:       true,
 			Dir:           dir,
-		}, targetManifest.Package, nil
+		}, targetCanon, nil
 
 	case DepGitVersion:
 		canon, err := CanonicalPackagePath(dep.Git)
@@ -197,7 +198,7 @@ func depCanonicalPath(baseDir string, dep DepSpec, loadLocal func(string) (*Mani
 		if err != nil {
 			return "", err
 		}
-		return m.Package, nil
+		return m.CanonicalID(), nil
 	}
 	return CanonicalPackagePath(dep.Git)
 }

@@ -212,7 +212,8 @@ import "./helpers" [fmt_err]         ; file-relative import (quoted ./ or ../)
 
 <!-- doc:skip -->
 ```sero
-package "github.com/alice/my_app"
+name "my_app"
+uri "https://github.com/alice/my_app"
 main "cmd/app.sr"
 
 deps
@@ -220,7 +221,7 @@ deps
     util {:path "../util"}
 ```
 
-CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero test [-v] [-run re]` · `sero pkg init|add|remove|sync|update|list`.
+CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero test [-v] [-run re]` · `sero pkg init|add|remove|sync|update|list` · `sero install <target>` · `sero uninstall <name>`.
 
 ---
 

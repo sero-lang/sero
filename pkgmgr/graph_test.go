@@ -47,26 +47,29 @@ func writePkg(t *testing.T, dir, manifestSrc string) string {
 
 func TestResolveGraphMVSDiamondAndPruning(t *testing.T) {
 	t.Run("selects highest compatible version across diamond (v1.x and v0.x)", func(t *testing.T) {
-		root := mustParseManifest(t, `package "github.com/alice/app"
+		root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
 `)
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
+uri "https://github.com/org/a"
 deps
     c {:git "github.com/org/c" :version "v1.1.0"}
     z {:git "github.com/org/z" :version "v0.1.0"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
+uri "https://github.com/org/b"
 deps
     c {:git "github.com/org/c" :version "v1.3.0"}
     z {:git "github.com/org/z" :version "v0.4.2"}
 `,
-			"github.com/org/c@v1.1.0": `package "github.com/org/c"`,
-			"github.com/org/c@v1.3.0": `package "github.com/org/c"`,
-			"github.com/org/z@v0.1.0": `package "github.com/org/z"`,
-			"github.com/org/z@v0.4.2": `package "github.com/org/z"`,
+			"github.com/org/c@v1.1.0": `name "c"`,
+			"github.com/org/c@v1.3.0": `name "c"`,
+			"github.com/org/z@v0.1.0": `name "z"`,
+			"github.com/org/z@v0.4.2": `name "z"`,
 		}}
 
 		g, err := ResolveGraph("", root, ResolveOptions{RemoteSource: remote})
@@ -87,35 +90,36 @@ deps
 		// a -> c@v1.0.0 -> {d@v1.1.0, legacy@v1.0.0 -> d@v1.5.0}
 		// b -> c@v1.2.0 -> {d@v1.1.0} (drops legacy!)
 		// Expected: c=v1.2.0, d=v1.1.0, legacy pruned completely.
-		root := mustParseManifest(t, `package "github.com/alice/app"
+		root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
 `)
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
 deps
     c {:git "github.com/org/c" :version "v1.0.0"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
 deps
     c {:git "github.com/org/c" :version "v1.2.0"}
 `,
-			"github.com/org/c@v1.0.0": `package "github.com/org/c"
+			"github.com/org/c@v1.0.0": `name "c"
 deps
     d      {:git "github.com/org/d" :version "v1.1.0"}
     legacy {:git "github.com/org/legacy" :version "v1.0.0"}
 `,
-			"github.com/org/legacy@v1.0.0": `package "github.com/org/legacy"
+			"github.com/org/legacy@v1.0.0": `name "legacy"
 deps
     d {:git "github.com/org/d" :version "v1.5.0"}
 `,
-			"github.com/org/c@v1.2.0": `package "github.com/org/c"
+			"github.com/org/c@v1.2.0": `name "c"
 deps
     d {:git "github.com/org/d" :version "v1.1.0"}
 `,
-			"github.com/org/d@v1.1.0": `package "github.com/org/d"`,
-			"github.com/org/d@v1.5.0": `package "github.com/org/d"`,
+			"github.com/org/d@v1.1.0": `name "d"`,
+			"github.com/org/d@v1.5.0": `name "d"`,
 		}}
 
 		g, err := ResolveGraph("", root, ResolveOptions{RemoteSource: remote})
@@ -128,22 +132,23 @@ deps
 
 func TestResolveGraphConflicts(t *testing.T) {
 	t.Run("rejects incompatible major versions on same package path", func(t *testing.T) {
-		root := mustParseManifest(t, `package "github.com/alice/app"
+		root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
 `)
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
 deps
     c {:git "github.com/org/c" :version "v1.2.0"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
 deps
     c {:git "github.com/org/c" :version "v2.0.0"}
 `,
-			"github.com/org/c@v1.2.0": `package "github.com/org/c"`,
-			"github.com/org/c@v2.0.0": `package "github.com/org/c"`,
+			"github.com/org/c@v1.2.0": `name "c"`,
+			"github.com/org/c@v2.0.0": `name "c"`,
 		}}
 
 		_, err := ResolveGraph("", root, ResolveOptions{RemoteSource: remote})
@@ -153,22 +158,23 @@ deps
 	})
 
 	t.Run("rejects conflicting transitive :rev pins", func(t *testing.T) {
-		root := mustParseManifest(t, `package "github.com/alice/app"
+		root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
 `)
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
 deps
     c {:git "github.com/org/c" :rev "1111111"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
 deps
     c {:git "github.com/org/c" :rev "2222222"}
 `,
-			"github.com/org/c@1111111": `package "github.com/org/c"`,
-			"github.com/org/c@2222222": `package "github.com/org/c"`,
+			"github.com/org/c@1111111": `name "c"`,
+			"github.com/org/c@2222222": `name "c"`,
 		}}
 
 		_, err := ResolveGraph("", root, ResolveOptions{RemoteSource: remote})
@@ -177,23 +183,24 @@ deps
 	})
 
 	t.Run("reconciles short and full matching SHA prefix", func(t *testing.T) {
-		root := mustParseManifest(t, `package "github.com/alice/app"
+		root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
 `)
 		fullSHA := "a1b2c3d4e5f6789012345678901234567890abcd"
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
 deps
     c {:git "github.com/org/c" :rev "a1b2c3d"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
 deps
     c {:git "github.com/org/c" :rev "` + fullSHA + `"}
 `,
-			"github.com/org/c@a1b2c3d":    `package "github.com/org/c"`,
-			"github.com/org/c@" + fullSHA: `package "github.com/org/c"`,
+			"github.com/org/c@a1b2c3d":    `name "c"`,
+			"github.com/org/c@" + fullSHA: `name "c"`,
 		}}
 
 		g, err := ResolveGraph("", root, ResolveOptions{RemoteSource: remote})
@@ -203,19 +210,20 @@ deps
 
 	t.Run("rejects mixed transitive :version and :rev unless pinned by root", func(t *testing.T) {
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
 deps
     c {:git "github.com/org/c" :version "v1.0.0"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
 deps
     c {:git "github.com/org/c" :rev "abcdef1"}
 `,
-			"github.com/org/c@v1.0.0":  `package "github.com/org/c"`,
-			"github.com/org/c@abcdef1": `package "github.com/org/c"`,
+			"github.com/org/c@v1.0.0":  `name "c"`,
+			"github.com/org/c@abcdef1": `name "c"`,
 		}}
 
-		unpinnedRoot := mustParseManifest(t, `package "github.com/alice/app"
+		unpinnedRoot := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
@@ -225,7 +233,8 @@ deps
 		assert.Contains(t, err.Error(), "conflicting :version and :rev")
 
 		// Pinning :rev directly in root resolves the conflict cleanly.
-		pinnedRoot := mustParseManifest(t, `package "github.com/alice/app"
+		pinnedRoot := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
     b {:git "github.com/org/b" :version "v1.0.0"}
@@ -242,23 +251,26 @@ func TestResolveGraphReplaceAndLocalPaths(t *testing.T) {
 	t.Run("applies root replace by direct alias (local path), transitive canonical path (local path), and git fork", func(t *testing.T) {
 		ws := t.TempDir()
 		appDir := filepath.Join(ws, "app")
-		webLocalDir := writePkg(t, filepath.Join(ws, "sero-web"), `package "github.com/bob/sero-web"
+		webLocalDir := writePkg(t, filepath.Join(ws, "sero-web"), `name "web"
+uri "https://github.com/bob/sero-web"
 deps
     util {:git "github.com/carol/sero-util" :version "v1.0.0"}
     fork {:git "github.com/carol/sero-fork" :version "v1.0.0"}
 `)
-		utilLocalDir := writePkg(t, filepath.Join(ws, "sero-util"), `package "github.com/carol/sero-util"
+		utilLocalDir := writePkg(t, filepath.Join(ws, "sero-util"), `name "util"
+uri "https://github.com/carol/sero-util"
 ; Non-root replace should be ignored with a warning.
 replace
     "github.com/carol/sero-fork" "../ignored"
 `)
-		rootSrc := `package "github.com/alice/app"
+		rootSrc := `name "app"
+uri "https://github.com/alice/app"
 deps
     web {:git "github.com/bob/sero-web" :version "v0.2.1"}
 
 replace
     web "../sero-web"
-    "github.com/carol/sero-util" {:path "../sero-util"}
+    "https://github.com/carol/sero-util" {:path "../sero-util"}
     "github.com/carol/sero-fork" {:git "github.com/alice/sero-fork-patched" :rev "9876543"}
 `
 		writePkg(t, appDir, rootSrc)
@@ -266,7 +278,7 @@ replace
 		require.NoError(t, err)
 
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"https://github.com/alice/sero-fork-patched.git@9876543": `package "github.com/carol/sero-fork"`,
+			"https://github.com/alice/sero-fork-patched.git@9876543": `name "fork"`,
 		}}
 
 		g, err := ResolveGraph(appDir, rootManifest, ResolveOptions{RemoteSource: remote})
@@ -296,7 +308,7 @@ replace
 	})
 
 	t.Run("rejects unknown replace alias and duplicate replace targeting same canonical package", func(t *testing.T) {
-		badAlias := mustParseManifest(t, `package "app"
+		badAlias := mustParseManifest(t, `name "app"
 replace
     ghost "../ghost"
 `)
@@ -304,7 +316,7 @@ replace
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "does not match any direct dependency")
 
-		dupTarget := mustParseManifest(t, `package "app"
+		dupTarget := mustParseManifest(t, `name "app"
 deps
     web {:git "github.com/bob/sero-web" :version "v0.1.0"}
 replace
@@ -317,12 +329,12 @@ replace
 	})
 
 	t.Run("rejects :path dependency inside remote package", func(t *testing.T) {
-		root := mustParseManifest(t, `package "app"
+		root := mustParseManifest(t, `name "app"
 deps
     lib {:git "github.com/org/lib" :version "v0.1.0"}
 `)
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/lib@v0.1.0": `package "github.com/org/lib"
+			"github.com/org/lib@v0.1.0": `name "lib"
 deps
     secret {:path "../host_secret"}
 `,
@@ -336,18 +348,19 @@ deps
 }
 
 func TestResolveGraphDevDepsIsolation(t *testing.T) {
-	root := mustParseManifest(t, `package "github.com/alice/app"
+	root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     lib {:git "github.com/org/lib" :version "v1.0.0"}
 dev_deps
     mock {:git "github.com/org/mock" :version "v0.1.0"}
 `)
 	remote := &fakeRemoteSource{manifests: map[string]string{
-		"github.com/org/lib@v1.0.0": `package "github.com/org/lib"
+		"github.com/org/lib@v1.0.0": `name "lib"
 dev_deps
     never_loaded {:git "github.com/org/missing" :version "v9.9.9"}
 `,
-		"github.com/org/mock@v0.1.0": `package "github.com/org/mock"`,
+		"github.com/org/mock@v0.1.0": `name "mock"`,
 	}}
 
 	// Without IncludeDevDeps (sero run): mock is not loaded.
@@ -367,16 +380,17 @@ dev_deps
 
 func TestResolveGraphCycleDetection(t *testing.T) {
 	t.Run("detects remote transitive cycle", func(t *testing.T) {
-		root := mustParseManifest(t, `package "github.com/alice/app"
+		root := mustParseManifest(t, `name "app"
+uri "https://github.com/alice/app"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
 `)
 		remote := &fakeRemoteSource{manifests: map[string]string{
-			"github.com/org/a@v1.0.0": `package "github.com/org/a"
+			"github.com/org/a@v1.0.0": `name "a"
 deps
     b {:git "github.com/org/b" :version "v1.0.0"}
 `,
-			"github.com/org/b@v1.0.0": `package "github.com/org/b"
+			"github.com/org/b@v1.0.0": `name "b"
 deps
     a {:git "github.com/org/a" :version "v1.0.0"}
 `,
@@ -390,11 +404,11 @@ deps
 
 	t.Run("detects local :path cycle back to root", func(t *testing.T) {
 		ws := t.TempDir()
-		appDir := writePkg(t, filepath.Join(ws, "app"), `package "my_app"
+		appDir := writePkg(t, filepath.Join(ws, "app"), `name "my_app"
 deps
     helper {:path "../helper"}
 `)
-		writePkg(t, filepath.Join(ws, "helper"), `package "my_helper"
+		writePkg(t, filepath.Join(ws, "helper"), `name "my_helper"
 deps
     back {:path "../app"}
 `)

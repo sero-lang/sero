@@ -19,9 +19,10 @@ This document specifies Sero's package system (`pkg.xdn` / `pkg.lock.xdn`), git-
 ### Non-Goals (v1)
 - Central package registry / index server.
 - Multiple independent packages inside a single git repository (v1 assumes 1 package per git repo root; monorepo sub-packages may be added later).
-- Installing global executable binaries onto `PATH` (`sero pkg install`).
 - Multi-version diamond coexistence (npm/Cargo style).
 - Custom build scripts or arbitrary code execution inside manifests.
+
+*(Note: Global executable installation into `~/.local/bin` was subsequently implemented via `sero install` / `sero uninstall` with self-contained app bundles in `~/.local/share/sero/apps/<name>/`.)*
 
 ---
 
@@ -35,7 +36,8 @@ Both `pkg.xdn` and `pkg.lock.xdn` use **XDN** (*Expressive Data Notation*, `.xdn
 Indented top-level forms (zero outer braces):
 
 ```lisp
-package "github.com/alice/my_web_app"
+name "my_web_app"
+uri "https://github.com/alice/my_web_app"
 main "cmd/app.sr"
 
 deps
@@ -49,15 +51,16 @@ dev_deps
 replace
     ; Direct dep by alias -> local checkout (string shorthand or {:path ...})
     web "../sero-web"
-    ; Transitive dep by canonical path -> local checkout
-    "github.com/carol/sero-util" {:path "../sero-util"}
+    ; Transitive dep by canonical path or https:// URI -> local checkout
+    "https://github.com/carol/sero-util" {:path "../sero-util"}
     ; Or override an upstream dep with a git fork
     ; "github.com/carol/sero-util" {:git "github.com/alice/sero-util-fork" :rev "9876543"}
 ```
 
 Rules:
-- **`package "<canonical-path>"` (required):** Identifies the package (e.g. `"github.com/alice/my_web_app"` for published packages, or a simple name like `"my_app"` for local-only apps).
-- **`main "<relative-file.sr>"` (optional):** Declares the default runnable entrypoint for `sero run` (with no file path, or `sero run -- args...`).
+- **`name "<id>"` (required):** Short package name (`[a-zA-Z_][a-zA-Z0-9_-]*`, excluding `core`/`Nil`/`true`/`false`). Used as the default import alias when registered via `sero pkg add <target>` and the default command name when installed via `sero install`.
+- **`uri "https://..."` (optional):** Canonical `https://` web URL for published packages (e.g. `"https://github.com/alice/my_web_app"`). Omitted for local-only packages, whose canonical ID defaults to `name`.
+- **`main "<relative-file.sr>"` (optional):** Declares the default runnable entrypoint for `sero run` (with no file path, or `sero run -- args...`) and `sero install`.
 - **`deps` (optional):** Declares direct runtime dependencies as `<alias> <spec>` entries:
   - **Tagged semver git dependency:** `{:git "<repo>" :version "vX.Y.Z"}`
   - **Pinned commit git dependency:** `{:git "<repo>" :rev "<commit-sha>"}`
@@ -200,12 +203,14 @@ Add a single `pkg` subcommand to [`main.go`](../../main.go) backed by a dedicate
 
 | Command | Behavior |
 |---|---|
-| `sero pkg init [package-path]` | Creates a starter `pkg.xdn` in the current directory (defaults to directory basename if omitted). |
-| `sero pkg add <alias> <target> [--dev] [--path <dir>]` | Adds/updates a dependency in `pkg.xdn` (`<repo>`, `<repo>@v0.2.1`, `<repo>@<sha>`, or `--path ../dir`), resolves MVS, fetches into cache, and updates `pkg.lock.xdn`. When no version/rev is given for a git repo, resolves the latest semver tag (or HEAD commit if untagged). |
+| `sero pkg init [name] [--uri <https://...>]` | Creates a starter `pkg.xdn` in the current directory (defaults `name` to directory basename or URI segment). |
+| `sero pkg add [alias] <target> [--dev] [--path <dir>]` | Adds/updates a dependency in `pkg.xdn` (`<repo>`, `<repo>@latest`, `<repo>@v0.2.1`, `<repo>@<sha>`, or `--path ../dir`), resolves MVS, fetches into cache, and updates `pkg.lock.xdn`. When `alias` is omitted, uses the target package's `name`. When no version/rev is given for a git repo, resolves the latest semver tag (or HEAD commit if untagged). |
 | `sero pkg remove <alias>` | Removes `<alias>` from `deps`/`dev_deps` (and any alias-keyed `replace`), prunes unused entries from `pkg.lock.xdn`. |
 | `sero pkg sync` | Reads `pkg.xdn`, resolves MVS across direct + transitive deps (applying root `replace`), fetches any missing packages into cache, verifies SHA-256 hashes, and writes/updates `pkg.lock.xdn`. |
 | `sero pkg update [alias...]` | Queries remote tags for the specified aliases (or all git deps if omitted), updates `pkg.xdn` to the latest compatible semver tags, re-runs MVS, fetches, and updates `pkg.lock.xdn`. |
 | `sero pkg list` | Prints the active package, resolved dependency graph (versions/commits), and any active `replace` overrides. |
+| `sero install <target> [--name <cmd>]` | Installs a local (`.`) or remote (`<repo>[@latest\|@version\|@rev]`) package declaring `main` into `~/.local/bin/<cmd>` with an offline-verified bundle in `~/.local/share/sero/apps/<cmd>/`. |
+| `sero uninstall <name>` | Verifies the Sero-managed launcher header and removes `~/.local/bin/<name>` and its app bundle. |
 
 ---
 

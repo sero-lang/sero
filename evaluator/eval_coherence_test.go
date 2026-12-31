@@ -15,13 +15,14 @@ func TestCrossPackageTypeIdentityAndProtocolCoherence(t *testing.T) {
 		ws := t.TempDir()
 
 		sharedDir := filepath.Join(ws, "shared")
-		writeFileIn(t, filepath.Join(sharedDir, pkgmgr.ManifestFile), "package \"github.com/org/shared\"\n")
+		writeFileIn(t, filepath.Join(sharedDir, pkgmgr.ManifestFile), "name \"shared\"\nuri \"https://github.com/org/shared\"\n")
 		writeFileIn(t, filepath.Join(sharedDir, "render.sr"), `protocol Render [a]
     anno render [a] Str
 `)
 
 		pkgADir := filepath.Join(ws, "pkg_a")
-		writeFileIn(t, filepath.Join(pkgADir, pkgmgr.ManifestFile), `package "github.com/org/pkg_a"
+		writeFileIn(t, filepath.Join(pkgADir, pkgmgr.ManifestFile), `name "pkg_a"
+uri "https://github.com/org/pkg_a"
 deps
     shared {:path "../shared"}
 `)
@@ -67,7 +68,8 @@ impl Tag Int
 `)
 
 		pkgBDir := filepath.Join(ws, "pkg_b")
-		writeFileIn(t, filepath.Join(pkgBDir, pkgmgr.ManifestFile), `package "github.com/org/pkg_b"
+		writeFileIn(t, filepath.Join(pkgBDir, pkgmgr.ManifestFile), `name "pkg_b"
+uri "https://github.com/org/pkg_b"
 deps
     shared {:path "../shared"}
 `)
@@ -113,7 +115,8 @@ impl Tag Str
 `)
 
 		appDir := filepath.Join(ws, "app")
-		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), `package "github.com/alice/app"
+		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), `name "app"
+uri "https://github.com/alice/app"
 deps
     shared {:path "../shared"}
     a      {:path "../pkg_a"}
@@ -160,14 +163,15 @@ def sb b/Ready
 		ws := t.TempDir()
 
 		libDir := filepath.Join(ws, "lib")
-		writeFileIn(t, filepath.Join(libDir, pkgmgr.ManifestFile), "package \"github.com/bob/lib\"\n")
+		writeFileIn(t, filepath.Join(libDir, pkgmgr.ManifestFile), "name \"lib\"\nuri \"https://github.com/bob/lib\"\n")
 		writeFileIn(t, filepath.Join(libDir, "lib.sr"), `struct Item {:n Int}
 protocol Format [a]
     anno fmt [a] Str
 `)
 
 		appDir := filepath.Join(ws, "app")
-		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), `package "github.com/alice/app"
+		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), `name "app"
+uri "https://github.com/alice/app"
 deps
     lib {:path "../lib"}
 `)

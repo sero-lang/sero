@@ -52,12 +52,12 @@ func printPkgUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage: sero pkg <command> [args...]")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Commands:")
-	fmt.Fprintln(w, "  init [package-path]                         Create a starter pkg.xdn in the current directory")
-	fmt.Fprintln(w, "  add <alias> <target> [--dev] [--path <dir>] Add or update a dependency and sync pkg.lock.xdn")
-	fmt.Fprintln(w, "  remove <alias>                              Remove a dependency and prune pkg.lock.xdn")
-	fmt.Fprintln(w, "  sync                                        Resolve MVS, fetch missing packages, and update pkg.lock.xdn")
-	fmt.Fprintln(w, "  update [alias...]                           Update git semver deps to latest compatible tags and sync")
-	fmt.Fprintln(w, "  list                                        Print the resolved dependency graph and active replaces")
+	fmt.Fprintln(w, "  init [name] [--uri <https://...>]             Create a starter pkg.xdn in the current directory")
+	fmt.Fprintln(w, "  add [alias] <target> [--dev] [--path <dir>]   Add or update a dependency and sync pkg.lock.xdn")
+	fmt.Fprintln(w, "  remove <alias>                                Remove a dependency and prune pkg.lock.xdn")
+	fmt.Fprintln(w, "  sync                                          Resolve MVS, fetch missing packages, and update pkg.lock.xdn")
+	fmt.Fprintln(w, "  update [alias...]                             Update git semver deps to latest compatible tags and sync")
+	fmt.Fprintln(w, "  list                                          Print the resolved dependency graph and active replaces")
 }
 
 func requirePackageRoot(startDir string) (string, error) {
@@ -72,10 +72,60 @@ func requirePackageRoot(startDir string) (string, error) {
 }
 
 func runPkgInit(startDir string, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 1 {
-		fmt.Fprintln(stderr, "Usage: sero pkg init [package-path]")
+	var pkgName string
+	var pkgURI string
+	var positional []string
+
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--uri":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "Error: --uri requires an https:// URL argument")
+				return 2
+			}
+			i++
+			pkgURI = strings.TrimSpace(args[i])
+		case strings.HasPrefix(arg, "--uri="):
+			pkgURI = strings.TrimSpace(strings.TrimPrefix(arg, "--uri="))
+		case arg == "--name":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "Error: --name requires a package name argument")
+				return 2
+			}
+			i++
+			pkgName = strings.TrimSpace(args[i])
+		case strings.HasPrefix(arg, "--name="):
+			pkgName = strings.TrimSpace(strings.TrimPrefix(arg, "--name="))
+		case strings.HasPrefix(arg, "-"):
+			fmt.Fprintf(stderr, "Error: unknown flag %q\n", arg)
+			return 2
+		default:
+			positional = append(positional, arg)
+		}
+	}
+
+	if len(positional) > 1 {
+		fmt.Fprintln(stderr, "Usage: sero pkg init [name] [--uri <https://...>]")
 		return 2
 	}
+	if len(positional) == 1 {
+		pos := strings.TrimSpace(positional[0])
+		if strings.HasPrefix(pos, "https://") {
+			if pkgURI != "" {
+				fmt.Fprintln(stderr, "Error: package uri specified twice")
+				return 2
+			}
+			pkgURI = pos
+		} else {
+			if pkgName != "" {
+				fmt.Fprintln(stderr, "Error: package name specified twice")
+				return 2
+			}
+			pkgName = pos
+		}
+	}
+
 	absDir, err := filepath.Abs(startDir)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -87,21 +137,39 @@ func runPkgInit(startDir string, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	pkgPath := filepath.Base(absDir)
-	if len(args) == 1 {
-		pkgPath = strings.TrimSpace(args[0])
+	if pkgURI != "" {
+		if err := ValidateManifestURI(pkgURI); err != nil {
+			fmt.Fprintf(stderr, "Error: invalid package uri: %v\n", err)
+			return 1
+		}
 	}
-	if err := ValidatePackagePath(pkgPath); err != nil {
-		fmt.Fprintf(stderr, "Error: invalid package path: %v\n", err)
+	if pkgName == "" {
+		if pkgURI != "" {
+			derived, err := DeriveNameFromURI(pkgURI)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v (pass an explicit name: sero pkg init <name> --uri %s)\n", err, pkgURI)
+				return 1
+			}
+			pkgName = derived
+		} else {
+			pkgName = filepath.Base(absDir)
+		}
+	}
+	if err := ValidatePackageName(pkgName); err != nil {
+		fmt.Fprintf(stderr, "Error: invalid package name: %v\n", err)
 		return 1
 	}
 
-	m := &Manifest{Package: pkgPath}
+	m := &Manifest{Name: pkgName, URI: pkgURI}
 	if err := WriteManifest(absDir, m); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Initialized %s for %s\n", ManifestFile, pkgPath)
+	if pkgURI != "" {
+		fmt.Fprintf(stdout, "Initialized %s for %s (%s)\n", ManifestFile, pkgName, pkgURI)
+	} else {
+		fmt.Fprintf(stdout, "Initialized %s for %s\n", ManifestFile, pkgName)
+	}
 	return 0
 }
 
@@ -135,20 +203,34 @@ func runPkgAdd(startDir string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	var alias string
+	var target string
 	if hasPath {
-		if len(positional) != 1 {
-			fmt.Fprintln(stderr, "Usage: sero pkg add <alias> --path <dir> [--dev]")
+		if len(positional) > 1 {
+			fmt.Fprintln(stderr, "Usage: sero pkg add [alias] --path <dir> [--dev]")
 			return 2
 		}
-	} else if len(positional) != 2 {
-		fmt.Fprintln(stderr, "Usage: sero pkg add <alias> <repo>[@version|@rev] [--dev]")
-		return 2
+		if len(positional) == 1 {
+			alias = positional[0]
+		}
+	} else {
+		switch len(positional) {
+		case 1:
+			target = positional[0]
+		case 2:
+			alias = positional[0]
+			target = positional[1]
+		default:
+			fmt.Fprintln(stderr, "Usage: sero pkg add [alias] <repo>[@version|@rev|@latest] [--dev]")
+			return 2
+		}
 	}
 
-	alias := positional[0]
-	if err := ValidateImportAlias(alias); err != nil {
-		fmt.Fprintf(stderr, "Error: %v\n", err)
-		return 1
+	if alias != "" {
+		if err := ValidateImportAlias(alias); err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
+			return 1
+		}
 	}
 
 	pkgRoot, err := requirePackageRoot(startDir)
@@ -169,16 +251,61 @@ func runPkgAdd(startDir string, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Error: --path directory must not be empty")
 			return 1
 		}
+		if alias == "" {
+			localDir, err := resolveLocalPath(pkgRoot, pathTarget)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			depManifest, err := LoadManifest(localDir)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: cannot determine default alias from %s: %v\n", localDir, err)
+				return 1
+			}
+			alias = depManifest.Name
+			if err := ValidateImportAlias(alias); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+		}
 		spec = DepSpec{
 			Alias: alias,
 			Kind:  DepPath,
 			Path:  pathTarget,
 		}
 	} else {
-		spec, err = buildGitDepSpec(alias, positional[1], fetcher)
+		spec, err = buildGitDepSpec(alias, target, fetcher)
 		if err != nil {
 			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return 1
+		}
+		if alias == "" {
+			canon, err := CanonicalPackagePath(spec.Git)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			gitURL, err := NormalizeGitURL(spec.Git)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			fp, err := fetcher.Fetch(canon, gitURL, spec.Version, spec.Rev, "")
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			depManifest, err := LoadManifest(fp.Dir)
+			if err != nil {
+				fmt.Fprintf(stderr, "Error: remote package %q has no valid %s: %v\n", target, ManifestFile, err)
+				return 1
+			}
+			alias = depManifest.Name
+			if err := ValidateImportAlias(alias); err != nil {
+				fmt.Fprintf(stderr, "Error: %v\n", err)
+				return 1
+			}
+			spec.Alias = alias
 		}
 	}
 
@@ -391,7 +518,10 @@ func runPkgList(startDir string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Warning: %s\n", w)
 	}
 
-	fmt.Fprintf(stdout, "package %s (%s)\n", graph.Root.CanonicalPath, graph.Root.Dir)
+	fmt.Fprintf(stdout, "name %s (%s)\n", manifest.Name, graph.Root.Dir)
+	if manifest.URI != "" {
+		fmt.Fprintf(stdout, "uri %s\n", manifest.URI)
+	}
 	if manifest.Main != "" {
 		fmt.Fprintf(stdout, "main %s\n", manifest.Main)
 	}
@@ -462,7 +592,7 @@ func buildGitDepSpec(alias, target string, fetcher *GitFetcher) (DepSpec, error)
 		return DepSpec{}, err
 	}
 
-	if ref != "" {
+	if ref != "" && ref != "latest" {
 		if _, err := ParseSemver(ref); err == nil {
 			return DepSpec{
 				Alias:   alias,

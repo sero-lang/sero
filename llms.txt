@@ -18,7 +18,7 @@
 ## Start Here
 
 - [Sero Cheat Sheet (Single-Page Reference)](docs/cheatsheet.md): Complete syntax, types, patterns, stdlib APIs, and common mistakes in one compact file.
-- [Getting Started](docs/getting-started.md): Installation, CLI (`sero`, `sero run`, `sero test`, `sero pkg`), REPL, and shebang scripts.
+- [Getting Started](docs/getting-started.md): Installation, CLI (`sero`, `sero run`, `sero test`, `sero pkg`, `sero install`, `sero uninstall`), REPL, and shebang scripts.
 
 ## Language Reference
 

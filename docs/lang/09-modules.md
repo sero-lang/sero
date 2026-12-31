@@ -52,7 +52,8 @@ Packages use **XDN** (*Expressive Data Notation*, `.xdn`) manifests parsed as pu
 
 <!-- doc:skip -->
 ```sero
-package "github.com/alice/my_web_app"
+name "my_web_app"
+uri "https://github.com/alice/my_web_app"
 main "cmd/app.sr"
 
 deps
@@ -65,33 +66,51 @@ dev_deps
 
 replace
     web "../sero-web"
-    "github.com/carol/sero-util" {:path "../sero-util"}
+    "https://github.com/carol/sero-util" {:path "../sero-util"}
 ```
 
 | Field | Purpose |
 |---|---|
-| `package` *(required)* | Canonical package path |
-| `main` *(optional)* | Default entrypoint for `sero run` / `sero run -- [args...]` |
+| `name` *(required)* | Package name (`[a-zA-Z_][a-zA-Z0-9_-]*`, excluding `core`/`Nil`/`true`/`false`); default dependency alias and installed executable name |
+| `uri` *(optional)* | Canonical `https://` web URL for published packages (omit for local-only packages, which default to `name`) |
+| `main` *(optional)* | Default entrypoint for `sero run` / `sero run -- [args...]` and `sero install` |
 | `deps` *(optional)* | Runtime dependencies: `:version` (semver tag), `:rev` (commit SHA), or local `:path` (local packages only) |
 | `dev_deps` *(optional)* | Root-only dependencies available in `sero test` and the REPL (never transitive) |
-| `replace` *(optional)* | Root-only override by alias symbol or canonical package path string |
+| `replace` *(optional)* | Root-only override by alias symbol, canonical package path string, or `https://` URI string |
 
 ### MVS, Lockfile & Strictly Offline Execution
 
 - **Minimal Version Selection (MVS):** Every canonical package resolves to a single version across the graph (highest requested compatible semver in the same major series; incompatible major versions fail explicitly).
 - **`pkg.lock.xdn`:** Records each remote git dependency's 40-char commit `:rev` and deterministic `.git`-stripped directory `:sha256`. Local-only projects need no lockfile.
-- **Strictly offline runtime:** `sero run`, `sero test`, and the REPL never run `git`, touch the network, or modify manifests. They verify `pkg.lock.xdn` and cached SHA-256 digests in `$SERO_CACHE/pkg` (default `<UserCacheDir>/sero/pkg`), failing with `run 'sero pkg sync'` on any mismatch.
+- **Strictly offline runtime:** `sero run`, `sero test`, installed commands, and the REPL never run `git`, touch the network, or modify manifests. They verify `pkg.lock.xdn` and cached SHA-256 digests in `$SERO_CACHE/pkg` (default `<UserCacheDir>/sero/pkg`), failing with `run 'sero pkg sync'` on any mismatch.
 
 ### `sero pkg` Commands
 
 | Command | Action |
 |---|---|
-| `sero pkg init [package-path]` | Create a starter `pkg.xdn` |
-| `sero pkg add <alias> <target> [--dev] [--path <dir>]` | Add/update dependency (`<repo>`, `<repo>@v0.2.1`, `<repo>@<sha>`, or `--path`) and sync lockfile |
+| `sero pkg init [name] [--uri <https://...>]` | Create a starter `pkg.xdn` (defaults `name` to directory basename or URI segment) |
+| `sero pkg add [alias] <target> [--dev] [--path <dir>]` | Add/update dependency (`<repo>`, `<repo>@latest`, `<repo>@v0.2.1`, `<repo>@<sha>`, or `--path`) and sync lockfile; omits `alias` to use the target package's `name` |
 | `sero pkg remove <alias>` | Remove dependency and prune `pkg.lock.xdn` |
 | `sero pkg sync` | Resolve MVS, fetch/repair cache, and write `pkg.lock.xdn` |
 | `sero pkg update [alias...]` | Bump semver deps to latest compatible tag in same major series and sync |
 | `sero pkg list` | Print active package, dependency graph, and `replace` overrides offline |
+
+### Installing Executables (`sero install` / `sero uninstall`)
+
+Packages declaring a `main` entrypoint can be installed globally into `~/.local/bin`:
+
+```bash
+sero install https://github.com/alice/sero-chore@v0.1.0  # install tagged release
+sero install github.com/alice/sero-chore@latest          # install latest semver tag (or HEAD)
+sero install .                                           # snapshot & install current local package
+sero install . --name mytool                             # override installed command name
+sero uninstall chore                                     # remove Sero-managed executable and bundle
+```
+
+- Command name defaults to the package's `name` in `pkg.xdn` (overridable with `--name`).
+- Remote installs resolve MVS transitive dependencies into `$SERO_CACHE/pkg` and store verified metadata + `pkg.lock.xdn` under `~/.local/share/sero/apps/<name>/`.
+- Local installs (`sero install .`) snapshot the package (and any local `:path`/`replace` dependencies) into `~/.local/share/sero/apps/<name>/` so installed commands stay self-contained and strictly offline from any directory.
+- `sero uninstall <name>` verifies the Sero-managed launcher header before deleting anything so it cannot remove unrelated executables in `~/.local/bin`.
 
 ---
 

@@ -39,11 +39,28 @@ type ReplaceRule struct {
 
 // Manifest represents a parsed and validated pkg.xdn package manifest.
 type Manifest struct {
-	Package string
+	Name    string
+	URI     string // optional https:// web URL for canonical package identity
 	Main    string
 	Deps    []DepSpec
 	DevDeps []DepSpec
 	Replace []ReplaceRule
+}
+
+// CanonicalID returns the package's canonical identity path: the normalized
+// canonical path derived from URI when present (e.g. "github.com/alice/chore"),
+// or Name for local-only packages.
+func (m *Manifest) CanonicalID() string {
+	if m == nil {
+		return ""
+	}
+	if m.URI != "" {
+		if canon, err := CanonicalPackagePath(m.URI); err == nil {
+			return canon
+		}
+		return m.URI
+	}
+	return m.Name
 }
 
 // LoadManifest reads, parses, and validates <dir>/pkg.xdn.
@@ -81,15 +98,25 @@ func ParseManifest(src, filePath string) (*Manifest, error) {
 		seenSection[head.Value] = true
 
 		switch head.Value {
-		case "package":
+		case "name":
 			if len(list.Value) != 2 {
-				return nil, xdnErr(filePath, list, "`package` expects exactly 1 string argument")
+				return nil, xdnErr(filePath, list, "`name` expects exactly 1 string argument")
 			}
 			strNode, ok := list.Value[1].(*ast.String)
 			if !ok {
-				return nil, xdnErr(filePath, list.Value[1], "`package` path must be a string")
+				return nil, xdnErr(filePath, list.Value[1], "`name` must be a string")
 			}
-			m.Package = strNode.Value
+			m.Name = strNode.Value
+
+		case "uri":
+			if len(list.Value) != 2 {
+				return nil, xdnErr(filePath, list, "`uri` expects exactly 1 string argument")
+			}
+			strNode, ok := list.Value[1].(*ast.String)
+			if !ok {
+				return nil, xdnErr(filePath, list.Value[1], "`uri` must be a string")
+			}
+			m.URI = strNode.Value
 
 		case "main":
 			if len(list.Value) != 2 {
@@ -123,7 +150,7 @@ func ParseManifest(src, filePath string) (*Manifest, error) {
 			m.Replace = rules
 
 		default:
-			return nil, xdnErr(filePath, head, "unknown manifest section %q (allowed: package, main, deps, dev_deps, replace)", head.Value)
+			return nil, xdnErr(filePath, head, "unknown manifest section %q (allowed: name, uri, main, deps, dev_deps, replace)", head.Value)
 		}
 	}
 
@@ -142,11 +169,16 @@ func ValidateManifest(m *Manifest) error {
 	if m == nil {
 		return fmt.Errorf("manifest is nil")
 	}
-	if m.Package == "" {
-		return fmt.Errorf("missing required `package` declaration")
+	if m.Name == "" {
+		return fmt.Errorf("missing required `name` declaration")
 	}
-	if err := ValidatePackagePath(m.Package); err != nil {
+	if err := ValidatePackageName(m.Name); err != nil {
 		return err
+	}
+	if m.URI != "" {
+		if err := ValidateManifestURI(m.URI); err != nil {
+			return err
+		}
 	}
 	if m.Main != "" {
 		if err := ValidateMainPath(m.Main); err != nil {
@@ -192,13 +224,21 @@ func ValidateManifest(m *Manifest) error {
 			}
 			seenReplaceAlias[rule.Key] = true
 		} else {
-			if err := ValidatePackagePath(rule.Key); err != nil {
+			if strings.HasPrefix(rule.Key, "https://") {
+				if err := ValidateManifestURI(rule.Key); err != nil {
+					return fmt.Errorf("replace %q: %w", rule.Key, err)
+				}
+			} else if err := ValidatePackagePath(rule.Key); err != nil {
 				return fmt.Errorf("replace %q: %w", rule.Key, err)
 			}
-			if seenReplacePath[rule.Key] {
+			canon, err := CanonicalPackagePath(rule.Key)
+			if err != nil {
+				return fmt.Errorf("replace %q: %w", rule.Key, err)
+			}
+			if seenReplacePath[canon] {
 				return fmt.Errorf("duplicate replace rule for package %q", rule.Key)
 			}
-			seenReplacePath[rule.Key] = true
+			seenReplacePath[canon] = true
 		}
 		if err := validateDepSpec(rule.Target); err != nil {
 			return fmt.Errorf("replace %q: %w", rule.Key, err)
@@ -212,10 +252,11 @@ func ValidateManifest(m *Manifest) error {
 //  1. Remote packages (isLocal == false) cannot declare :path dependencies.
 //  2. No dependency alias may collide with a local directory name at dir/<alias>.
 func ValidateManifestOnDir(m *Manifest, dir string, isLocal bool, checkDevDeps bool) error {
+	pkgID := m.CanonicalID()
 	if !isLocal {
 		for _, dep := range m.Deps {
 			if dep.Kind == DepPath {
-				return fmt.Errorf("remote package %q cannot declare local :path dependency %q", m.Package, dep.Alias)
+				return fmt.Errorf("remote package %q cannot declare local :path dependency %q", pkgID, dep.Alias)
 			}
 		}
 	}
@@ -227,7 +268,7 @@ func ValidateManifestOnDir(m *Manifest, dir string, isLocal bool, checkDevDeps b
 		for _, dep := range deps {
 			candidate := filepath.Join(dir, dep.Alias)
 			if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-				return fmt.Errorf("%s alias %q collides with local directory %q in package %q", section, dep.Alias, dep.Alias, m.Package)
+				return fmt.Errorf("%s alias %q collides with local directory %q in package %q", section, dep.Alias, dep.Alias, pkgID)
 			}
 		}
 		return nil
@@ -323,9 +364,14 @@ func (m *Manifest) HasRemoteDeps(includeDev bool) bool {
 // FormatManifest renders m in canonical, deterministically sorted XDN syntax.
 func FormatManifest(m *Manifest) string {
 	var b strings.Builder
-	b.WriteString("package ")
-	b.WriteString(formatXDNString(m.Package))
+	b.WriteString("name ")
+	b.WriteString(formatXDNString(m.Name))
 	b.WriteByte('\n')
+	if m.URI != "" {
+		b.WriteString("uri ")
+		b.WriteString(formatXDNString(m.URI))
+		b.WriteByte('\n')
+	}
 	if m.Main != "" {
 		b.WriteString("main ")
 		b.WriteString(formatXDNString(m.Main))

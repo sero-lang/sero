@@ -296,10 +296,11 @@ describe "cli"
 
 func TestRunFileLoadsPackageDevDepsAndRelativeImports(t *testing.T) {
 	ws := t.TempDir()
-	_ = writeTempTestFile(t, ws, "mocklib/pkg.xdn", "package \"github.com/org/mocklib\"\n")
+	_ = writeTempTestFile(t, ws, "mocklib/pkg.xdn", "name \"mocklib\"\nuri \"https://github.com/org/mocklib\"\n")
 	_ = writeTempTestFile(t, ws, "mocklib/mock.sr", "def stub_val 77\n")
 
-	_ = writeTempTestFile(t, ws, "app/pkg.xdn", `package "github.com/alice/app"
+	_ = writeTempTestFile(t, ws, "app/pkg.xdn", `name "app"
+uri "https://github.com/alice/app"
 dev_deps
     mock {:path "../mocklib"}
 `)
