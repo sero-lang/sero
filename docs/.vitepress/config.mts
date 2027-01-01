@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+import { seroOuterParensTransformer } from './seroParens'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../..')
@@ -69,6 +70,7 @@ export default defineConfig({
 
   markdown: {
     languages: [seroGrammar, xdnGrammar],
+    codeTransformers: [seroOuterParensTransformer()],
     config(md) {
       // Prevent Vue from interpreting Sero format brace escapes like `{{` / `}}`
       // inside inline code spans as Vue mustache interpolations.

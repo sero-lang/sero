@@ -1,4 +1,4 @@
-```sero
+```sero animate-parens
 import core/io [println]
 
 derive [Eq ToStr]
