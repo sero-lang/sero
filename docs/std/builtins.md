@@ -2,10 +2,12 @@
 
 Everything on this page is **available automatically in every `.sr` file and the REPL** — no `import` needed.
 
-## Global Built-in Functions
+## Global & Prelude Functions
 
 | Function | Signature | Behavior |
 |---|---|---|
+| `print` / `println` | `[a] Nil where (ToStr a)` | Write `x.to_str` to stdout without / with trailing newline (also re-exported from `core/io`) |
+| `eprint` / `eprintln` | `[a] Nil where (ToStr a)` | Write `x.to_str` to stderr without / with trailing newline (also re-exported from `core/io`) |
 | `hash_combine` | `(Fn [Int Int] Int)` | Mix two hash values (for manual `Hash` impls) |
 | `source_loc` | `(Fn [Expr] {:line Int :col Int})` | Source `{:line :col}` of an AST node (for macros) |
 | `gensym` | `(Fn [Str] Symbol)` | Unique lowercase symbol for macro hygiene |
@@ -22,6 +24,7 @@ Everything on this page is **available automatically in every `.sr` file and the
 | `derive` | Generate `Eq`, `Hash`, `Ord`, and/or `ToStr` impls (`derive [Eq Hash Ord ToStr]`) |
 | `format` | Compile-time `{}` string interpolation via `ToStr` (`{{`/`}}` escapes) |
 | `try` | Short-circuiting `Result` bindings (`try [x expr ...] body`) |
+| `dbg` | Evaluate `expr` once, print `[line:col] <label or expr> = <val>` to stderr via `ToStr`, and return `val` (`dbg expr` or `dbg expr label`) |
 
 ## Built-in & Prelude Protocols
 

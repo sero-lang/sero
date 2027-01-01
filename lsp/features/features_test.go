@@ -233,6 +233,7 @@ def flag
         (total.> 0) 1
         true 0
 def ys ([1 2].map (fn [x] x))
+def _ (println (dbg total "sum"))
 `
 	mainFile := filepath.Join(dir, "main.sr")
 	require.NoError(t, os.WriteFile(mainFile, []byte(mainCode), 0o644))
@@ -253,6 +254,15 @@ def ys ([1 2].map (fn [x] x))
 	defCond := Definition(context.Background(), ws, fi, posOf(t, mainCode, "cond"))
 	require.NotNil(t, defCond)
 	assert.True(t, strings.HasSuffix(protocol.URIToPath(defCond.URI), "macros.sr"), "got %s", defCond.URI)
+
+	// Go-to-Def on unqualified prelude `println` and `dbg` -> jumps to core/print.sr!
+	defPrintln := Definition(context.Background(), ws, fi, posOf(t, mainCode, "println"))
+	require.NotNil(t, defPrintln)
+	assert.True(t, strings.HasSuffix(protocol.URIToPath(defPrintln.URI), "print.sr"), "got %s", defPrintln.URI)
+
+	defDbg := Definition(context.Background(), ws, fi, posOf(t, mainCode, "dbg"))
+	require.NotNil(t, defDbg)
+	assert.True(t, strings.HasSuffix(protocol.URIToPath(defDbg.URI), "print.sr"), "got %s", defDbg.URI)
 
 	// Go-to-Def on Go-backed builtin `map` -> nil (hover-only as designed)!
 	defMap := Definition(context.Background(), ws, fi, posOf(t, mainCode, "map (fn"))

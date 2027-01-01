@@ -8,10 +8,11 @@ import (
 )
 
 func init() {
+	RegisterNativeModulePreloader("core", preloadCorePrint)
 	RegisterNativeModulePreloader("core/io", preloadCoreIO)
 }
 
-func preloadCoreIO(modEnv *ast.Environment) error {
+func preloadCorePrint(modEnv *ast.Environment) error {
 	sig := func(name string) *ast.FnType {
 		return &ast.FnType{
 			Token:      &tokens.Token{Type: "builtin", Literal: name},
@@ -30,7 +31,10 @@ func preloadCoreIO(modEnv *ast.Environment) error {
 	register("__io_println", ioPrintlnBuiltin)
 	register("__io_eprint", ioEprintBuiltin)
 	register("__io_eprintln", ioEprintlnBuiltin)
+	return nil
+}
 
+func preloadCoreIO(modEnv *ast.Environment) error {
 	concatTok := &tokens.Token{Type: "builtin", Literal: "__io_concat_bytes"}
 	modEnv.Set("__io_concat_bytes", &ast.BuiltIn{
 		Token:  concatTok,
@@ -44,6 +48,23 @@ func preloadCoreIO(modEnv *ast.Environment) error {
 		},
 	})
 	return nil
+}
+
+// attachCoreIOPrintExports re-exports the prelude print writers on `core/io`
+// so `import core/io [println]` and `io/println` resolve to the exact same
+// `[a] Nil where (ToStr a)` functions as the universal prelude.
+func attachCoreIOPrintExports(module *ast.Module, modEnv *ast.Environment) {
+	if module == nil || modEnv == nil {
+		return
+	}
+	for _, name := range []string{"print", "println", "eprint", "eprintln"} {
+		if val, ok := modEnv.GetLocal(name); ok {
+			module.Exports[name] = val
+			if doc, hasDoc := modEnv.GetBindingDoc(name); hasDoc {
+				module.Docs[name] = doc
+			}
+		}
+	}
 }
 
 func ioPrintBuiltin(l *ast.List) (ast.Node, error) {

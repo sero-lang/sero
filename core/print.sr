@@ -1,0 +1,52 @@
+; Standard output, standard error, and expression-debugging writers.
+; Backed by module-private Go primitives injected by evaluator/io.go.
+
+;; Writes `x` (converted via `ToStr.to_str`) to standard output without a trailing newline.
+anno print [a] Nil
+    where (ToStr a)
+defn print [x]
+    __io_print (x.to_str)
+
+;; Writes `x` (converted via `ToStr.to_str`) to standard output followed by a newline.
+anno println [a] Nil
+    where (ToStr a)
+defn println [x]
+    __io_println (x.to_str)
+
+;; Writes `x` (converted via `ToStr.to_str`) to standard error without a trailing newline.
+anno eprint [a] Nil
+    where (ToStr a)
+defn eprint [x]
+    __io_eprint (x.to_str)
+
+;; Writes `x` (converted via `ToStr.to_str`) to standard error followed by a newline.
+anno eprintln [a] Nil
+    where (ToStr a)
+defn eprintln [x]
+    __io_eprintln (x.to_str)
+
+;; Evaluates `expr` once, prints `[line:col] <label or expr> = <val>` to stderr
+;; via `ToStr`, and returns the value transparently. Accepts an optional second
+;; `Str` label (`(dbg x "step")`, or `dbg "step"` inside `->` pipelines).
+defmacro dbg [..args]
+    match args
+        (list expr)
+            def loc (source_loc &form)
+            def tmp (gensym "dbg")
+            def prefix ("".join ["[" ((:line loc).to_str) ":" ((:col loc).to_str) "] " (expr.to_str) " = "])
+            Ok `(let [~tmp ~expr]
+                (~eprintln ("".join [~prefix ((. ToStr to_str) ~tmp)]))
+                ~tmp)
+        (list expr label)
+            def loc (source_loc &form)
+            def tmp (gensym "dbg")
+            def lbl (gensym "dbg_lbl")
+            def loc_prefix ("".join ["[" ((:line loc).to_str) ":" ((:col loc).to_str) "] "])
+            Ok `(let [~tmp ~expr
+                      ~lbl ~label]
+                (~eprintln ("".join [~loc_prefix ~lbl " = " ((. ToStr to_str) ~tmp)]))
+                ~tmp)
+        (list)
+            Error [(MacroError {:msg "dbg: expected 1 or 2 arguments (dbg expr) or (dbg expr label)" :at &form})]
+        (list _ _ extra .._)
+            Error [(MacroError {:msg "dbg: expected 1 or 2 arguments (dbg expr) or (dbg expr label)" :at extra})]

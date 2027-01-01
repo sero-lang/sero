@@ -55,6 +55,37 @@ def y (evil_io 42)
 	assert.True(t, foundBlocked, "expected sandbox diagnostic for I/O macro, got: %+v", fi.Diagnostics)
 }
 
+func TestPureMacroSandboxBlocksPreludePrintlnAndDbg(t *testing.T) {
+	dir := t.TempDir()
+	code := `defmacro loud_print [x]
+    println "should not write to stdout"
+    x
+
+defmacro loud_dbg [x]
+    dbg x "macro_val"
+
+def a (loud_print 1)
+def b (loud_dbg 2)
+`
+	filePath := filepath.Join(dir, "main.sr")
+	require.NoError(t, os.WriteFile(filePath, []byte(code), 0o644))
+
+	ws := New(dir)
+	ws.DidOpen(context.Background(), filePath, 1, code)
+	fi := ws.FileIndex(context.Background(), filePath)
+	require.NotNil(t, fi)
+
+	var blockedMsgs []string
+	for _, d := range fi.Diagnostics {
+		if d.Source == "sero-macro" {
+			blockedMsgs = append(blockedMsgs, d.Message)
+		}
+	}
+	require.Len(t, blockedMsgs, 2, "expected sandbox diagnostics for both println and dbg macros, got: %+v", fi.Diagnostics)
+	assert.Contains(t, blockedMsgs[0], "core/__io_println is disabled during LSP macro expansion")
+	assert.Contains(t, blockedMsgs[1], "core/__io_eprintln is disabled during LSP macro expansion")
+}
+
 func TestMacroSandboxAllowsCoreMacrosDeriveAndPureLiteralConsts(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"app\"\nuri \"https://example.com/app\"\n"), 0o644))

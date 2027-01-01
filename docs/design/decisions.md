@@ -70,7 +70,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - `protocol ToStr [a]` with `anno to_str [a] Str`, Go-backed built-in impls for all built-in primitives and containers (including `Float` and sorted `Map{...}` display), `Expr`, and `ToStr`-only `Union`s.
   - Nominal `struct`/`type`/`enum` opt in explicitly via `impl` or `derive [Eq Hash Ord ToStr]` (in any order — `derive` emits `Eq` first when present).
   - Pure `format` macro in `core/macros.sr` (auto-imported in REPL) validates `{}` placeholder counts at Phase 1 and expands to static `(arg.to_str)` calls + `"".join`.
-  - Explicit I/O writers (`print`, `println`, `eprint`, `eprintln : (Fn [Str] Nil)`) live in `core/io`, replacing global variadic `str`/`print`/`println` and `core/os` `eprint`/`eprintln`.
+  - First-class prelude writers (`print`, `println`, `eprint`, `eprintln : [a] Nil where (ToStr a)`, also re-exported from `core/io`) and the `dbg` debugging macro (`dbg expr` / `dbg expr label` -> stderr `[line:col] ... = val`, returning `val`) replace global variadic `str`/`print`/`println` while remaining statically typed (no `Any`) and blocked in the LSP Phase 1 macro sandbox.
 
 ---
 
@@ -176,7 +176,7 @@ Core architectural decisions, trade-offs, and open TODOs behind Sero (`sero`, `.
   - `import module/path alias` (`alias/name`, `alias/Type.fn`, `alias/macro`)
   - `import module/path [add sub]`
   - Using `/` for module members keeps `.` strictly for methods and protocol methods (`val.fn`, `Type.fn`, `Protocol.fn`) and `:keyword` strictly for struct fields (`:name user`).
-- **Universal `core` prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `get_in`, `assoc_in`, `update`, `update_in`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`MacroError`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` remains idempotent.
+- **Universal `core` prelude:** `print`, `println`, `eprint`, `eprintln`, `dbg`, `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `get_in`, `assoc_in`, `update`, `update_in`, and `Empty` (plus built-in `Option`/`Result`/`Ordering`/`Utf8Error`/`MacroError`/`Eq`/`Ord`/`Hash`/`ToStr`/`hash_combine`) are auto-imported into the REPL, `sero run`, `sero test`, and non-`core` modules; explicit `import core [...]` and `import core/io [println ...]` remain idempotent.
 - **Naming conventions:** `snake_case` for variables and functions; `Capitalized` for types and protocols.
 
 ---

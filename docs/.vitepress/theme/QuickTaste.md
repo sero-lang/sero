@@ -1,6 +1,4 @@
 ```sero animate-parens
-import core/io [println]
-
 derive [Eq ToStr]
     enum Shape
         Point

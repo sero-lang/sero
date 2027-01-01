@@ -2,10 +2,10 @@
 
 ## `core/io` — Standard Output, Error & Byte Streams
 
-Plain `[Str] Nil` writers (`print`/`println`/`eprint`/`eprintln`) plus pull-based stream protocols (`Reader`, `Writer`, `Closer`), `IoError`, bounded pure-Sero stream helpers (`read_all`, `write_all`, `copy`), and in-memory streams (`BytesReader`, `BytesWriter`).
+Pull-based stream protocols (`Reader`, `Writer`, `Closer`), `IoError`, bounded pure-Sero stream helpers (`read_all`, `write_all`, `copy`), and in-memory streams (`BytesReader`, `BytesWriter`). Also re-exports the prelude `ToStr` writers (`print`/`println`/`eprint`/`eprintln`) for qualified `io/println` or explicit imports.
 
 ```sero
-import core/io [print println eprint eprintln BytesReader BytesWriter copy read_all]
+import core/io [BytesReader BytesWriter copy read_all]
 
 println (format "ready on port {}" 8080)
 eprintln "warning: using defaults"
@@ -18,8 +18,8 @@ copy src dst
 
 | Export | Signature / Definition | Behavior |
 |---|---|---|
-| `print` / `println` | `(Fn [Str] Nil)` | Write to stdout without / with trailing newline |
-| `eprint` / `eprintln` | `(Fn [Str] Nil)` | Write to stderr without / with trailing newline |
+| `print` / `println` | `[a] Nil where (ToStr a)` | Write `x.to_str` to stdout without / with trailing newline (also in universal prelude) |
+| `eprint` / `eprintln` | `[a] Nil where (ToStr a)` | Write `x.to_str` to stderr without / with trailing newline (also in universal prelude) |
 | `IoError` | `enum IoError` (`Eof`, `UnexpectedEof`, `BrokenPipe`, `TimedOut`, `PermissionDenied`, `NotFound`, `TooLarge Int`, `Closed`, `InvalidInput Str`, `ConnectionRefused`, `ConnectionReset`, `AddrInUse`, `Other Str`) | `Eq`, `ToStr`, and `IoError.message : [IoError] Str` |
 | `Reader` / `Writer` / `Closer` | `read [r Int] (Result Bytes IoError)` / `write [w Bytes] (Result Int IoError)` / `close [c] (Result Nil IoError)` | Universal stream protocols (empty `Bytes` signals EOF) |
 | `read_all` / `write_all` / `copy` | `[r Int] (Result Bytes IoError)` / `[w Bytes] (Result Nil IoError)` / `[r w] (Result Int IoError)` | Bounded read (returns `TooLarge` on overflow), full write, and `copy src dst` |

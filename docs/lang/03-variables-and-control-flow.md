@@ -52,8 +52,6 @@ do
 - **`and` / `or`** are variadic, short-circuiting macros requiring strict `Bool` on every operand (`(and)` is `true`, `(or)` is `false`).
 
 ```sero
-import core/io [println]
-
 def debug false
 if debug (println "debug on")
 

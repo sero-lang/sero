@@ -21,6 +21,7 @@
     { "include": "#dot-selector" },
     { "include": "#special-forms" },
     { "include": "#prelude-macros" },
+    { "include": "#prelude-functions" },
     { "include": "#builtin-types" },
     { "include": "#prelude-variants" },
     { "include": "#type-name" },
@@ -191,7 +192,11 @@
     },
     "prelude-macros": {
       "name": "support.function.macro.sero",
-      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:cond|->>|->|and|or|derive|format|try|get_in|assoc_in|update_in|update)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:cond|->>|->|and|or|derive|format|try|dbg|get_in|assoc_in|update_in|update)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
+    },
+    "prelude-functions": {
+      "name": "support.function.builtin.sero",
+      "match": "(?<=^|[\\s,()\\[\\]{}\"'`~:;])(?:eprintln|eprint|println|print)(?=$|[\\s,()\\[\\]{}\"'`~.:;])"
     },
     "builtin-types": {
       "name": "support.type.builtin.sero",

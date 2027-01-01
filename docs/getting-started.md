@@ -88,7 +88,7 @@ Run `sero` with no arguments for a multi-line terminal REPL:
 
 - **4-space auto-indentation** with cumulative line prompts (`[1] `, `[2] `, ...) matching diagnostic `line:col` numbers.
 - **Top-level redefinition:** unlike `.sr` files, the REPL lets you redefine `def`, `defn`, `struct`, `enum`, `type`, `alias`, `protocol`, and `impl` interactively (and rolls back cleanly if an expression fails type-checking).
-- **Universal prelude:** `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `Empty`, `Option`, `Result`, `Eq`, and `ToStr` are available immediately — the same prelude loaded into every `.sr` file.
+- **Universal prelude:** `print`, `println`, `eprint`, `eprintln`, `dbg`, `cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`, `Empty`, `Option`, `Result`, `Eq`, and `ToStr` are available immediately — the same prelude loaded into every `.sr` file.
 
 ## Standalone Executable Scripts
 
@@ -96,7 +96,6 @@ Make any `.sr` file directly executable with a shebang:
 
 ```sero
 #!/usr/bin/env sero
-import core/io [println]
 import core/cli [parse_args]
 import core/os [args]
 

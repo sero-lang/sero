@@ -7,8 +7,6 @@ A statically typed Lisp in Go where **4-space indentation replaces outer parenth
 **[Documentation](https://sero-lang.github.io/sero/)** · **[Getting Started](https://sero-lang.github.io/sero/getting-started)** · **[Cheat Sheet](https://sero-lang.github.io/sero/cheatsheet)** · **[`llms.txt`](https://sero-lang.github.io/sero/llms.txt)**
 
 ```sero
-import core/io [println]
-
 derive [Eq ToStr]
     enum Shape
         Point

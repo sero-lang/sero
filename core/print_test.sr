@@ -1,0 +1,17 @@
+import core/testing [describe test all eq]
+
+describe "core/print"
+    test "prelude print/println/eprint/eprintln work without import and accept any ToStr type"
+        anno empty_ints [] (Vec Int)
+        defn empty_ints []
+            []
+        anno empty_strs [] (Vec Str)
+        defn empty_strs []
+            []
+        all
+            eq (print "") Nil
+            eq (eprint "") Nil
+            eq ((empty_ints).each println) Nil
+            eq ((empty_strs).each println) Nil
+            eq ((empty_ints).each eprintln) Nil
+            eq ((empty_strs).each eprintln) Nil

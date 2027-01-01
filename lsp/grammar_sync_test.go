@@ -131,7 +131,7 @@ func TestSeroGrammarSyncedWithSpecialFormsAndPrelude(t *testing.T) {
 	assert.True(t, specialFormWords["where"], "sero.tmLanguage.json special-forms missing contextual keyword 'where'")
 
 	preludeCovered := make(map[string]bool)
-	for _, key := range []string{"prelude-macros", "builtin-types", "prelude-variants"} {
+	for _, key := range []string{"prelude-macros", "prelude-functions", "builtin-types", "prelude-variants"} {
 		for w := range collectAlternatives(g.Repository[key]) {
 			preludeCovered[w] = true
 		}

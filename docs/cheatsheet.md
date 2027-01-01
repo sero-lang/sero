@@ -229,8 +229,8 @@ CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero tes
 
 ### Always in Scope (Every `.sr` File & REPL)
 
-- **Globals:** `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
-- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr ...]` (open dispatcher: unknown `Proto` / `mod/Proto` calls `__derive_Proto` / `mod/__derive_Proto`), `format`, `try`
+- **Globals & Printing:** `print`/`println`/`eprint`/`eprintln [a] Nil where (ToStr a)` (also re-exported from `core/io`), `hash_combine [Int Int] Int`, `source_loc [Expr] {:line Int :col Int}`, `gensym [Str] Symbol`
+- **Macros:** `cond`, `->`, `->>`, `and`, `or`, `derive [Eq Hash Ord ToStr ...]` (open dispatcher: unknown `Proto` / `mod/Proto` calls `__derive_Proto` / `mod/__derive_Proto`), `format`, `try`, `dbg` (`dbg expr` or `dbg expr label` -> stderr `[line:col] ... = val`, returns `val`)
 - **Protocols:** `Eq` (`=`), `Ord` (`cmp`, defaulted `<`/`<=`/`>`/`>=`/`min`/`max`), `Hash` (`hash`), `ToStr` (`to_str`), `Empty` (`empty?`)
 - **Prelude Enums & Error Structs:** `Option` (`None`, `Some`), `Result` (`Ok`, `Error`), `Ordering` (`Less`, `Equal`, `Greater`), `Utf8Error` (`:offset`, `.message`), `MacroError` (`:msg`, `:at`)
 - **`Int`:** `.+`, `.-`, `.*`, `.quot`, `.rem`, `.mod` (`Option Int`), `.<`, `.<=`, `.>`, `.>=`, `.abs`, `.neg`, `.to_float`

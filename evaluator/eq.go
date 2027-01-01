@@ -287,7 +287,8 @@ func MergeModuleProtocols(env *ast.Environment, mod *ast.Module) {
 // session, `.sr` entrypoint (`sero run`), test file (`sero test`), and
 // non-`core` module.
 var CorePreludeNames = []string{
-	"cond", "->", "->>", "and", "or", "derive", "format", "try",
+	"cond", "->", "->>", "and", "or", "derive", "format", "try", "dbg",
+	"print", "println", "eprint", "eprintln",
 	"get_in", "assoc_in", "update", "update_in",
 	"Option", "Result", "Error", "Utf8Error", "MacroError", "Empty",
 }

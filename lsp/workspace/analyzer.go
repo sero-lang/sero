@@ -395,7 +395,7 @@ func (s *analysisSession) analyzeSources(
 		}
 	}
 
-	evaluator.AttachBuiltinModuleExports(moduleKey, mod)
+	evaluator.AttachBuiltinModuleExports(moduleKey, mod, modEnv)
 	if !isCore {
 		typechecker.ExportStaticModule(mod, typeEnv)
 	}

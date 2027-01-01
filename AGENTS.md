@@ -42,7 +42,7 @@ source → lexer → parser → (do ...) AST
 | `typechecker/` | Phase 2 static checker: `TypeEnv`, unification, generics + `where`, protocols/coherence, selectors, `match` |
 | `evaluator/` | Phase 1 macro expansion, Phase 3 runtime, builtins, modules, runtime protocol dispatch |
 | `repl/` | Raw-terminal multi-line REPL + piped mode; staged top-level redefinition |
-| `core/*.sr` | Lisp stdlib: `macros.sr` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`), `types.sr` (re-export doc for prelude `Option`/`Result`), `empty.sr` / `vec.sr` / `list.sr` / `str.sr` / `struct.sr` (`Empty`, `empty?`, `get_in`, `assoc_in`, `update`, `update_in`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`). `evaluator.LoadCorePrelude` auto-imports `CorePreludeNames` into the REPL, `sero run`, `sero test`, and non-`core` modules. |
+| `core/*.sr` | Lisp stdlib: `macros.sr` (`cond`, `->`, `->>`, `and`, `or`, `derive`, `format`, `try`), `print.sr` (`print`, `println`, `eprint`, `eprintln`, `dbg`), `types.sr` (re-export doc for prelude `Option`/`Result`), `empty.sr` / `vec.sr` / `list.sr` / `str.sr` / `struct.sr` (`Empty`, `empty?`, `get_in`, `assoc_in`, `update`, `update_in`), plus submodules (`core/io`, `core/os`, `core/fs`, `core/cmd`, `core/cli`, `core/conc`, `core/parser`, `core/testing`). `evaluator.LoadCorePrelude` auto-imports `CorePreludeNames` into the REPL, `sero run`, `sero test`, and non-`core` modules. |
 
 ## Core design constraints (do not violate)
 - **Clean up parentheses `()` so code reads like Python or Ruby.**

@@ -214,8 +214,8 @@ func PreloadSandboxedNativeModule(moduleKey string, modEnv *ast.Environment) err
 }
 
 // AttachBuiltinModuleExports mirrors evaluator/module.go's special built-in re-exports
-// for `core` and `core/conc` on isolated LSP-loaded modules.
-func AttachBuiltinModuleExports(canonicalKey string, module *ast.Module) {
+// for `core`, `core/io`, and `core/conc` on isolated LSP-loaded modules.
+func AttachBuiltinModuleExports(canonicalKey string, module *ast.Module, modEnv *ast.Environment) {
 	if module == nil {
 		return
 	}
@@ -228,6 +228,9 @@ func AttachBuiltinModuleExports(canonicalKey string, module *ast.Module) {
 		module.Exports["Error"] = ast.ErrorConstructor()
 		module.Exports["Utf8Error"] = ast.Utf8ErrorType()
 		module.Exports["MacroError"] = ast.MacroErrorType()
+	}
+	if canonicalKey == "core/io" {
+		attachCoreIOPrintExports(module, modEnv)
 	}
 	if canonicalKey == "core/conc" {
 		attachCoreConcExports(module)
@@ -244,6 +247,9 @@ func InstallCorePreludeIntoEnv(env *ast.Environment, coreMod *ast.Module) {
 		if exported, ok := coreMod.Exports[name]; ok {
 			if _, exists := env.GetLocal(name); !exists {
 				_, _ = env.Set(name, exported)
+				if doc, hasDoc := coreMod.Docs[name]; hasDoc {
+					env.SetBindingDoc(name, doc)
+				}
 			}
 		}
 	}
