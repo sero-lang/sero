@@ -48,8 +48,8 @@ func CoreDigest() string {
 }
 
 // ResolveCoreDir returns the filesystem directory containing `core/*.sr`:
-//  1. If a local on-disk `core/` exists (`SERO_CORE_DIR` or walking up from
-//     workspaceRoot for `core/embed.go`), returns that directory (isCache=false).
+//  1. If a local on-disk `core/` exists (walking up from workspaceRoot for
+//     `core/embed.go`, i.e., inside the Sero repo), returns that directory (isCache=false).
 //  2. Otherwise lazily extracts embedded `core.FS` read-only (`0444`/`0555`) into
 //     `<pkgmgr.CacheRoot()>/core/<sha256-prefix>/` and returns it (isCache=true).
 func ResolveCoreDir(workspaceRoot string) (dir string, isCache bool, err error) {

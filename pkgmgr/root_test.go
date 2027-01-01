@@ -38,17 +38,7 @@ func TestFindPackageRoot(t *testing.T) {
 }
 
 func TestFindCoreDiskDir(t *testing.T) {
-	t.Run("SERO_CORE_DIR overrides discovery", func(t *testing.T) {
-		custom := filepath.Join(t.TempDir(), "custom_core")
-		t.Setenv(EnvCoreDir, custom)
-
-		got, err := FindCoreDiskDir(t.TempDir())
-		require.NoError(t, err)
-		assert.Equal(t, custom, got)
-	})
-
-	t.Run("walks up to core/embed.go when SERO_CORE_DIR is unset", func(t *testing.T) {
-		t.Setenv(EnvCoreDir, "")
+	t.Run("walks up to core/embed.go inside interpreter repo", func(t *testing.T) {
 		repo := t.TempDir()
 		coreDir := filepath.Join(repo, "core")
 		nested := filepath.Join(repo, "sub", "dir")
@@ -62,7 +52,6 @@ func TestFindCoreDiskDir(t *testing.T) {
 	})
 
 	t.Run("returns empty string outside interpreter repo even if main.go exists", func(t *testing.T) {
-		t.Setenv(EnvCoreDir, "")
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o644))
 

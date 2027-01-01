@@ -144,7 +144,7 @@ func (w *Workspace) IsReadOnly(filePath string) bool {
 	if w.cacheRoot != "" && IsPathWithin(clean, w.cacheRoot) {
 		return true
 	}
-	// If workspace roots are known, files outside all workspace roots (e.g. external core/ via SERO_CORE_DIR) are read-only.
+	// If workspace roots are known, files outside all workspace roots are read-only.
 	if len(w.rootDirs) > 0 {
 		inWorkspace := false
 		for _, r := range w.rootDirs {

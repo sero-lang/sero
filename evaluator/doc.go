@@ -18,9 +18,10 @@
 // module-private native primitives) and caches the result in moduleRegistery.
 // Non-core imports search (1) the active script's symlink-resolved directory
 // (ProcessContext.ScriptDir), (2) GetProjectRoot() (walking up from cwd to
-// pkg.xdn), and (3) cwd. core/... imports check SERO_CORE_DIR / core/embed.go
-// on disk first and fall back to embedded core/ sources. WithIsolatedModules runs a
-// callback with a fresh temporary cache.
+// pkg.xdn), and (3) cwd. core/... imports always load from embedded core.FS so
+// compiled binaries stay self-contained (while `go run`/`go test` automatically
+// re-embed local core/*.sr). WithIsolatedModules runs a callback with a fresh
+// temporary cache.
 //
 // Errors are *EvalError, printed as "Eval: L:C: msg\n". match panics when no
 // clause matches.

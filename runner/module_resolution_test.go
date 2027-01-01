@@ -92,3 +92,34 @@ println (format "{} {}" (shout who) ((args).count))
 	assert.Equal(t, "", stderr.String())
 	assert.Equal(t, "EMBEDDED! 2\n", stdout.String())
 }
+
+func TestRunSourceAlwaysUsesEmbeddedCoreFS(t *testing.T) {
+	// Even when cwd contains a repo-like `core/embed.go` with broken `.sr` files,
+	// runtime evaluation must stay self-contained and load `core/...` from its
+	// compiled-in embedded `core.FS` (never hijacked by on-disk `core/`).
+	fakeRepo := t.TempDir()
+	fakeCore := filepath.Join(fakeRepo, "core")
+	require.NoError(t, os.MkdirAll(fakeCore, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(fakeCore, "embed.go"), []byte("package core\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(fakeCore, "macros.sr"), []byte("broken_unclosed ((\n"), 0o644))
+
+	origWd, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(fakeRepo))
+	t.Cleanup(func() { _ = os.Chdir(origWd) })
+
+	evaluator.WithIsolatedModules(func() {
+		src := `import core/io [println]
+def x
+    cond
+        (1.= 2) "no"
+        true "ok"
+println x
+`
+		var stdout, stderr bytes.Buffer
+		code := RunSource(src, fakeRepo, nil, &stdout, &stderr)
+		assert.Equal(t, 0, code, "stderr=%s", stderr.String())
+		assert.Equal(t, "", stderr.String())
+		assert.Equal(t, "ok\n", stdout.String())
+	})
+}

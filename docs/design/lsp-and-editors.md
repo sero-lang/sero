@@ -111,7 +111,7 @@ To avoid duplicating type inference, generic unification, dot-selector resolutio
 
 #### B. Pure Capability Sandbox for Phase 1 Macro Expansion (`evaluator/`)
 When analyzing user code in the LSP, we **never execute Phase 3 (`evalRuntime`) on user files or workspace-imported user modules**. Instead:
-1. **`core/*` standard library modules:** Loaded from disk (if inside the Sero repo / `SERO_CORE_DIR`) or `core.FS` via a dedicated isolated LSP module loader (never mutating the global `moduleRegistery`). All `core/*` modules are pure definitions with no top-level side effects.
+1. **`core/*` standard library modules:** Loaded from disk (if the open editor workspace is the Sero repo itself) or `core.FS` via a dedicated isolated LSP module loader (never mutating the global `moduleRegistery`). All `core/*` modules are pure definitions with no top-level side effects.
 2. **User files & imported workspace modules:**
    - **Declarations-only + pure literal constants macro environment:** Walk top-level forms and register `defmacro` definitions, helper `defn` definitions (registering a `defn` binds an `*ast.Fn` closure without executing its body), type/enum/struct/protocol declarations, and trivially pure literal/constant top-level `def`s (Int/Float/Str/Bool/Nil/Keyword, quoted forms, and literal Vec/Struct/List containers with no function calls) so macros referencing module constants work — skip evaluating non-literal `def` initializers and bare side-effecting expressions completely (Phase 2 exports non-literal `def` types via `*ast.StaticValue`).
    - **Capability-blocked native builtins:** In the LSP's macro-expansion runtime environment (`evaluator/sandbox.go`), pure native preloaders (`core`, `core/json`, `core/parser`, `core/io.__io_concat_bytes`, `core/crypto` hashing) remain enabled so macros like `core/json/__derive_ToJson` work seamlessly, while every side-effecting native preloader (`core/fs`, `core/os`, `core/cmd`, `core/net`, `core/http`, `core/tls`, `core/time`, `core/conc`, `core/io` stdio writers) runs to register identical static signatures and then replaces its `*ast.BuiltIn`s with stubs returning `EvalError("I/O builtin <name> is disabled during LSP macro expansion")` if invoked during Phase 1!
@@ -159,7 +159,7 @@ In Sero, every `.sr` file in a directory (excluding `*_test.sr`) belongs to the 
 
 #### Embedded `core/` Read-Only Materialization
 When a user triggers Go-to-Definition on a `core` or `core/*` symbol:
-1. If a local on-disk `core/` exists (`SERO_CORE_DIR` or walking up for `core/embed.go`, e.g., when developing inside the Sero compiler repo itself), return `file://` URIs pointing directly to those workspace files.
+1. If a local on-disk `core/` exists (walking up from the workspace root for `core/embed.go`, e.g., when developing inside the Sero compiler repo itself), return `file://` URIs pointing directly to those workspace files.
 2. Otherwise (standalone `sero` binary used in an external project), lazily extract `core.FS` into `<pkgmgr.CacheRoot()>/core/<sha256-prefix>/` with read-only permissions (`0444` files / `0555` dirs), keyed by a SHA-256 digest of the embedded `core.FS` contents so upgrades automatically refresh cleanly.
 3. Return standard `file://` URIs into that cache directory — works uniformly in VS Code, Neovim, Zed, Helix, and Emacs without custom virtual URI schemes.
 4. Both `core/` cache files and `pkgmgr.CacheRoot()` git dependency files are marked **read-only** in the workspace index so `prepareRename` / `rename` refuses to edit stdlib or third-party dependencies.

@@ -160,21 +160,6 @@ func readFSModuleFiles(fsys fs.FS, embedDir, pathPrefix string) ([]moduleSourceF
 
 func readTargetFiles(target *resolvedModuleTarget) ([]moduleSourceFile, error) {
 	if target.IsCore {
-		coreDir, err := pkgmgr.FindCoreDiskDir("")
-		if err != nil {
-			return nil, err
-		}
-		if coreDir != "" {
-			diskDir := coreDir
-			if target.EmbedDir != "." {
-				diskDir = filepath.Join(coreDir, filepath.FromSlash(target.EmbedDir))
-			}
-			if sources, diskErr := readDiskModuleFiles(diskDir); diskErr == nil && len(sources) > 0 {
-				target.DiskDir = cleanRealPath(diskDir)
-				return sources, nil
-			}
-		}
-
 		sources, embedErr := readFSModuleFiles(core.FS, target.EmbedDir, "core/")
 		if embedErr == nil {
 			return sources, nil

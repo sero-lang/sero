@@ -109,7 +109,7 @@ chmod +x hello.sr
 ./hello.sr world -v
 ```
 
-> **Tip:** When running inside the Sero repo itself (where `core/embed.go` exists), `sero` reads `core/` from disk; everywhere else it loads `core/` from the embedded binary.
+> **Tip:** `core/` is embedded directly inside the `sero` binary via `core/embed.go`, so standalone scripts and compiled binaries run self-contained from any directory.
 
 ## Your First Package
 

@@ -21,7 +21,7 @@ An interpreter (Go) for **Sero**, a statically typed Lisp where **indentation re
 
 **Test baseline:** all packages (`ast`, `lexer`, `parser`, `pkgmgr`, `typechecker`, `evaluator`, `repl`, `runner`, `testrunner`) pass `go test ./...` and all `*_test.sr` suites pass `go run main.go test`.
 
-**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `pkg.xdn`), and (3) `os.Getwd()`. `core/...` checks `SERO_CORE_DIR` or walking up for `core/embed.go` on disk first and falls back to embedded `core.FS` (`core/embed.go`) so standalone `#!/usr/bin/env sero` scripts run from any directory.
+**Module resolution:** Non-`core` imports search (1) the active script's symlink-resolved directory (`ProcessContext.ScriptDir`), (2) `evaluator.GetProjectRoot()` (walks up from cwd to `pkg.xdn`), and (3) `os.Getwd()`. `core/...` always loads from embedded `core.FS` (`core/embed.go`) at runtime so binaries and standalone `#!/usr/bin/env sero` scripts stay self-contained from any directory (while `go run`/`go test` auto-re-embed local `core/*.sr`, and `sero lsp` checks `core/embed.go` inside the Sero workspace for editable Go-to-Definition).
 
 ## Pipeline & layout
 ```

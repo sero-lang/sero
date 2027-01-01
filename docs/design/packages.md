@@ -138,9 +138,9 @@ import "./helpers" [fmt_err] ; selective import
   - `sero run <file.sr>`, `sero test`, and `sero` (REPL) walk up from the target file's directory (or `cwd`) looking for `pkg.xdn`.
   - If `pkg.xdn` is found, that directory is the active root package.
   - If no `pkg.xdn` exists up to the filesystem root, run in standalone mode (script-dir / `cwd` fallback).
-- **Decouple `core/` disk-override from `main.go`:**
-  - When developing Sero itself, `core/...` disk loading checks (1) optional `SERO_CORE_DIR` environment variable, then (2) walking up from `cwd` for `core/embed.go` (present only in the Sero interpreter repo), and otherwise falls back to embedded `core.FS`.
-  - User repositories containing a Go `main.go` will never accidentally hijack Sero project root discovery.
+- **Self-contained embedded `core/` at runtime:**
+  - Runtime evaluation always loads `core/...` from the binary's compiled-in embedded `core.FS` (`core/embed.go`), so compiled binaries (including downstream tools like `chore`) never accidentally pick up mismatched on-disk `core/*.sr` files from `cwd`, while `go run`/`go test` automatically re-embed local `core/*.sr` during interpreter development.
+  - LSP workspace tooling walks up from the open workspace root for `core/embed.go` so Go-to-Definition inside the Sero repo opens editable `core/*.sr` files; user repositories containing a Go `main.go` never hijack project root or `core/` discovery.
 - **`sero run` entrypoints:**
   - `sero run <file.sr> [args...]` runs `<file.sr>` verbatim (unchanged).
   - `sero run` or `sero run -- [args...]` finds the nearest `pkg.xdn`, reads its `main "<path>"` field, and executes that file with `[args...]`. Errors clearly if no `pkg.xdn` or `main` field is declared.

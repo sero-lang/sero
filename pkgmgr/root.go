@@ -17,8 +17,6 @@ const (
 	AppFile = "app.xdn"
 	// EnvCacheDir overrides the global Sero cache directory ($SERO_CACHE/pkg).
 	EnvCacheDir = "SERO_CACHE"
-	// EnvCoreDir overrides the disk directory used to load core/... modules.
-	EnvCoreDir = "SERO_CORE_DIR"
 )
 
 // FindPackageRoot walks up from startDir (defaulting to os.Getwd() when empty)
@@ -44,18 +42,12 @@ func FindPackageRoot(startDir string) (string, error) {
 	return "", nil
 }
 
-// FindCoreDiskDir returns the on-disk `core/` directory when developing Sero
-// itself, or ("", nil) to signal falling back to embedded core.FS.
-//
-// Resolution order:
-//  1. SERO_CORE_DIR environment variable (if set and non-empty).
-//  2. Walk up from startDir (or os.Getwd() when empty) for `core/embed.go`
-//     (present only in the Sero interpreter repository).
+// FindCoreDiskDir walks up from startDir (defaulting to os.Getwd() when empty)
+// looking for `core/embed.go` (present only in the Sero interpreter repository).
+// Used by LSP workspace tooling so Go-to-Definition inside the Sero repo opens
+// editable on-disk `core/*.sr` files; runtime evaluation always uses embedded
+// `core.FS`. Returns ("", nil) outside the Sero repository.
 func FindCoreDiskDir(startDir string) (string, error) {
-	if envDir := strings.TrimSpace(os.Getenv(EnvCoreDir)); envDir != "" {
-		return filepath.Clean(envDir), nil
-	}
-
 	dir, err := resolveStartDir(startDir)
 	if err != nil {
 		return "", err
