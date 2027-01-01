@@ -67,7 +67,7 @@ defn classify [n]
     cond
         (n.= 0) "zero"
         (n.= 1) "one"
-        else "many"
+        true "many"
 
 anno map [(Fn [a] b) (List a)] (List b)
 defn map [f xs]
@@ -105,26 +105,53 @@ describe "core/macros"
                     (1.= 2) "first"
                     (2.= 2) "second"
                     (3.= 3) "third"
-                    else "none"
+                    true "none"
             eq res "second"
-        test "falls through to Nil when no clause matches and no else is provided"
-            def res
+        test "falls through to Nil when no clause matches and all branches return Nil"
+            def res_multi
                 cond
                     (1.= 2) Nil
                     false Nil
-            eq res Nil
-        test "supports else and true catch-all branches with clean non-Union return type"
-            def r_else
+            def res_single
                 cond
-                    (1.= 2) "nope"
-                    else "fallback"
+                    (1.= 2) Nil
+            all
+                eq res_multi Nil
+                eq res_single Nil
+        test "supports final true catch-all branch with clean non-Union return type"
             def r_true
                 cond
                     (1.= 2) "nope"
                     true "fallback-true"
+            def r_only_true
+                cond
+                    true "only-true"
             all
-                eq r_else "fallback"
                 eq r_true "fallback-true"
+                eq r_only_true "only-true"
+        test "treats else as an ordinary Bool variable"
+            def res_false
+                let [else false]
+                    cond
+                        else "picked-else"
+                        true "picked-default"
+            def res_true
+                let [else true]
+                    cond
+                        else "picked-else"
+                        true "picked-default"
+            all
+                eq res_false "picked-default"
+                eq res_true "picked-else"
+        test "supports multi-expression clause bodies"
+            def res
+                cond
+                    (2.= 2)
+                        def a 20
+                        a.+ 22
+                    true
+                        0
+            eq res 42
         test "works inside defn, anonymous fn, and nested cond"
             def tags
                 map
@@ -133,8 +160,8 @@ describe "core/macros"
                             (n.= 10)
                                 cond
                                     (1.= 1) "ten"
-                                    else "never"
-                            else "other"
+                                    true "never"
+                            true "other"
                     list 10 3
             all
                 eq (classify 0) "zero"

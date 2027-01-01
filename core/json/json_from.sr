@@ -267,5 +267,5 @@ defmacro __derive_FromJson [proto_sym def_form]
                         Error [(MacroError {:msg "derive [FromJson]: nominal type definition missing wrapped type" :at def_form})]
         (kind.= 'enum)
             Error [(MacroError {:msg ("".join ["derive [FromJson]: cannot auto-derive FromJson for enum " (name.to_str) "; write an explicit `impl json/FromJson` to define its JSON wire format"]) :at def_form})]
-        else
+        true
             Error [(MacroError {:msg "derive [FromJson]: expected nominal struct or type definition" :at def_form})]

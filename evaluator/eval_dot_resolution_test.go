@@ -256,7 +256,7 @@ defmacro describe_lit [x]
     cond
         (x.= 'yes)
             "YES"
-        else
+        true
             "lit:".concat (x.to_str)
 
 "|".join [(describe_lit yes) (describe_lit 42)]

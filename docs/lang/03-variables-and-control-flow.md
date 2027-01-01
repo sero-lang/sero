@@ -48,7 +48,7 @@ do
 ## `if`, `cond`, `and`, `or`
 
 - **`if`** requires a **strict `Bool`** condition (there is no truthiness coercion). The `else` branch may be omitted only when the `then` branch has type `Nil`.
-- **`cond`** evaluates `Bool` conditions in order, with an optional `else` catch-all (or `Nil` fallthrough if all branches return `Nil`).
+- **`cond`** evaluates strict `Bool` conditions in order, with an optional final `true` catch-all (omitting `true` is allowed only when every branch has type `Nil`, returning `Nil` on fallthrough).
 - **`and` / `or`** are variadic, short-circuiting macros requiring strict `Bool` on every operand (`(and)` is `true`, `(or)` is `false`).
 
 ```sero
@@ -63,7 +63,7 @@ defn classify [n]
         (n.< 0) "negative"
         (n.= 0) "zero"
         (and (n.> 0) (n.< 10)) "small"
-        else "large"
+        true "large"
 
 classify 5 ; => "small"
 ```

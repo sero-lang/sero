@@ -14,7 +14,7 @@ Everything on this page is **available automatically in every `.sr` file and the
 
 | Macro | Purpose |
 |---|---|
-| `cond` | Multi-way `Bool` conditional with optional `else` |
+| `cond` | Multi-way strict `Bool` conditional with optional final `true` default |
 | `and` / `or` | Variadic, short-circuiting logical ops over strict `Bool` |
 | `->` / `->>` | Thread-first (call lists, `.fn` steps) and thread-last pipelines |
 | `get_in` / `assoc_in` | Nested struct field read and immutable update along a literal `[:a :b]` path |

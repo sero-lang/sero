@@ -91,7 +91,7 @@ anno labeler [Int] (Option Str)
 defn labeler [n]
     cond
         (n.= 22) (Some "ok")
-        else (Some "nope")
+        true (Some "nope")
 
 def nums (list 1 2 3 4)
 def kept (filter (fn [x] (if (x.= 2) false true)) nums)

@@ -96,7 +96,7 @@ def sign
 def label
     cond
         (and (sum.> 0) (sum.< 100)) "small"
-        else "other"
+        true "other"
 
 def v
     -> [1 2]

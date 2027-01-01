@@ -1,22 +1,69 @@
 ;; Multi-way conditional expression.
-;; Evaluates test clauses in order and runs the body of the first truthy clause
-;; (or an `else` / `true` default clause). Returns Nil if no clause matches.
+;; Evaluates strict `Bool` test clauses in order and runs the body of the first
+;; matching clause (with an optional final `true` default clause). Omitting
+;; `true` is allowed only when every branch has type `Nil`, returning `Nil` if
+;; no clause matches.
 defmacro cond [..body]
+    anno validate [(List Expr) (Vec MacroError)] [(Vec MacroError) Bool]
+    defn validate [cs errs]
+        match cs
+            (list)
+                [errs false]
+            (list clause ..rest)
+                match clause
+                    (list)
+                        validate rest (errs.conj (MacroError {:msg "cond: empty clause; expected (test expr...)" :at clause}))
+                    (list _)
+                        validate rest (errs.conj (MacroError {:msg "cond: clause requires a test and at least one body expression" :at clause}))
+                    (list true _ .._)
+                        match rest
+                            (list)
+                                [errs true]
+                            _
+                                validate rest (errs.conj (MacroError {:msg "cond: 'true' default clause must be the final clause" :at clause}))
+                    (list _ _ .._)
+                        validate rest errs
+                    _
+                        validate rest (errs.conj (MacroError {:msg "cond: each clause must be a (test expr...) list" :at clause}))
+
+    anno body_expr [(List Expr)] Expr
+    defn body_expr [exprs]
+        match exprs
+            (list single)
+                single
+            _
+                `(do ~..exprs)
+
+    anno build_with_default [(List Expr)] Expr
+    defn build_with_default [cs]
+        match cs
+            (list (list true ..exprs))
+                body_expr exprs
+            (list (list test ..exprs) ..rest)
+                `(if ~test ~(body_expr exprs) ~(build_with_default rest))
+            _
+                'Nil
+
+    anno build_no_default [(List Expr)] Expr
+    defn build_no_default [cs]
+        match cs
+            (list (list test ..exprs))
+                `(if ~test ~(body_expr exprs))
+            (list (list test ..exprs) ..rest)
+                `(if ~test (if true ~(body_expr exprs)) ~(build_no_default rest))
+            _
+                'Nil
+
     match body
         (list)
-            Ok Nil
-        (list (list) .._)
-            Ok Nil
-        (list (list 'else ..exprs) .._)
-            Ok `(do ~..exprs)
-        (list (list true ..exprs) .._)
-            Ok `(do ~..exprs)
-        (list (list test ..exprs))
-            Ok `(if ~test (do ~..exprs) Nil)
-        (list (list test ..exprs) ..rest)
-            Ok `(if ~test (do ~..exprs) (cond ~..rest))
-        (list bad .._)
-            Error [(MacroError {:msg "cond: each clause must be a (test expr...) list" :at bad})]
+            Error [(MacroError {:msg "cond: requires at least one (test expr...) clause" :at &form})]
+        _
+            def [errs has_default] (validate body [])
+            if ((errs.count).= 0)
+                if has_default
+                    Ok (build_with_default body)
+                    Ok (build_no_default body)
+                Error errs
 
 ;; Thread-first pipeline macro.
 ;; Inserts x as the first argument (or receiver for `.fn` steps) into each
@@ -281,7 +328,7 @@ defmacro derive [protos def_form]
                                     `("".join [~..all_parts])
                     _
                         ("".join ["(" type_label " {})"])
-            else
+            true
                 `("".join [~("".join ["(" type_label " "]) ((. ToStr to_str) (unwrap ~a)) ")"])
 
     anno build_hash_chain [Expr (List Expr)] Expr
@@ -421,7 +468,7 @@ defmacro derive [protos def_form]
                         Ok `(impl ToStr ~target ~fn_form)
                         let [where_form ((map_constraints 'ToStr param_list).conj 'where)]
                             Ok `(impl ToStr ~target ~where_form ~fn_form)
-            else
+            true
                 match proto
                     (Symbol sym)
                         let [raw (sym.name)
@@ -502,13 +549,13 @@ defmacro format [tmpl ..args]
                                                 let [p1 (if (buf.= "") parts (parts.conj buf))
                                                        p2 (p1.conj `((. ToStr to_str) ~arg))]
                                                     scan (i.+ 2) "" p2 rest_args
-                                    else
+                                    true
                                         Error [(MacroError {:msg "format: unmatched '{' in format string (use '{{' for a literal '{')" :at tmpl})]
                             (ch.= "}")
                                 if (next_ch.= "}")
                                     scan (i.+ 2) (buf.concat "}") parts rem_args
                                     Error [(MacroError {:msg "format: unmatched '}' in format string (use '}}' for a literal '}')" :at tmpl})]
-                            else
+                            true
                                 scan (i.+ 1) (buf.concat ch) parts rem_args
             scan 0 "" '() args
         _

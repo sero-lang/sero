@@ -14,7 +14,7 @@ defn clamp [n lo hi]
     cond
         (n.< lo) lo
         (n.> hi) hi
-        else n
+        true n
 
 def suite
     describe "clamp"

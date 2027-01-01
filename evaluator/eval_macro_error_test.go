@@ -255,6 +255,75 @@ get_in u [:a 42 "nope"]
 			assert.Equal(t, "Eval: 2:6: cond: each clause must be a (test expr...) list\n", err.Error())
 		})
 
+		t.Run("cond rejects empty cond, empty clause, bodyless clause, and non-final true", func(t *testing.T) {
+			_, err := evalMacroErrCode(t, `(cond)`)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "cond: requires at least one (test expr...) clause")
+
+			_, err = evalMacroErrCode(t, `(cond () (true 1))`)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "cond: empty clause; expected (test expr...)")
+
+			_, err = evalMacroErrCode(t, `cond
+    (1.= 1)
+    "forgot-indent"
+`)
+			require.Error(t, err)
+			var multi *MultiEvalError
+			require.ErrorAs(t, err, &multi)
+			require.Len(t, multi.Errors, 2)
+			assert.Contains(t, multi.Errors[0].Error(), "cond: clause requires a test and at least one body expression")
+			assert.Contains(t, multi.Errors[1].Error(), "cond: clause requires a test and at least one body expression")
+
+			_, err = evalMacroErrCode(t, `cond
+    (1.= 2) "a"
+    true "b"
+    (1.= 1) "c"
+`)
+			require.Error(t, err)
+			assert.Equal(t, "Eval: 3:5: cond: 'true' default clause must be the final clause\n", err.Error())
+		})
+
+		t.Run("cond without trailing true rejects non-Nil branches and unbound else", func(t *testing.T) {
+			// Single non-Nil branch without `true`
+			_, err := evalMacroErrCode(t, `cond
+    (1.= 1) "str"
+`)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "1-armed if body must have type Nil, got Str")
+
+			// Non-Nil first branch, Nil second branch without `true`
+			_, err = evalMacroErrCode(t, `cond
+    (1.= 2) "str"
+    (1.= 1) Nil
+`)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "1-armed if body must have type Nil, got Str")
+
+			// Nil first branch, non-Nil second branch without `true`
+			_, err = evalMacroErrCode(t, `cond
+    (1.= 2) Nil
+    (1.= 1) 42
+`)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "1-armed if body must have type Nil, got Int")
+
+			// Bare `else` is no longer special-cased by `cond`
+			_, err = evalMacroErrCode(t, `cond
+    (1.= 2) Nil
+    else Nil
+`)
+			require.Error(t, err)
+			assert.Equal(t, "TypeError: 3:5: Undeclared symbol else\n", err.Error())
+
+			_, err = evalMacroErrCode(t, `cond
+    else "a"
+    true "b"
+`)
+			require.Error(t, err)
+			assert.Equal(t, "TypeError: 2:5: Undeclared symbol else\n", err.Error())
+		})
+
 		t.Run("core private __macro_error is completely removed", func(t *testing.T) {
 			mod, err := LoadModule("core")
 			require.NoError(t, err)

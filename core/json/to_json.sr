@@ -124,5 +124,5 @@ defmacro __derive_ToJson [proto_sym def_form]
                 Ok (build_impl_form a `((. ~proto_sym to_json) (unwrap ~a)))
         (kind.= 'enum)
             Error [(MacroError {:msg ("".join ["derive [ToJson]: cannot auto-derive ToJson for enum " (name.to_str) "; write an explicit `impl json/ToJson` to define its JSON wire format"]) :at def_form})]
-        else
+        true
             Error [(MacroError {:msg "derive [ToJson]: expected nominal struct or type definition" :at def_form})]

@@ -513,7 +513,7 @@ defn describe_item [it]
         cond
             (and ((:qty it).= 0) (((:name it).empty?).not)) "out"
             (or ((:qty it).> 0) false) "in"
-            else "empty"
+            true "empty"
     -> it
         :name
         (fn [n] (format "{}:{}({})" n (:qty it) status))

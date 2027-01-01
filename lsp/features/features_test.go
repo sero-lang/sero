@@ -230,8 +230,8 @@ import core/fs
 def total (math/add 1 2)
 def flag
     cond
-        true 1
-        else 0
+        (total.> 0) 1
+        true 0
 def ys ([1 2].map (fn [x] x))
 `
 	mainFile := filepath.Join(dir, "main.sr")

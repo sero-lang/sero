@@ -136,6 +136,7 @@ cond
     (1.= 2) "it is false"
     (1.= 3) "it is false"
     (1.= 1) "it is true"
+    true "fallback"
 `
 		tests := []struct {
 			code     string
