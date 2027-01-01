@@ -1,5 +1,147 @@
 import core/cmd [$! ExecError]
+import core/io [println]
 import chore [defchore $]
+
+struct Semver {:major Int :minor Int :patch Int :pre_label Str :pre_num Int :has_pre Bool}
+
+anno parse_pre [Str] (Option [Str Int])
+defn parse_pre [pre_str]
+    if (pre_str.empty?)
+        None
+        match (pre_str.split_once ".")
+            (Some [label num_s])
+                if (label.empty?)
+                    None
+                    match (num_s.parse_int)
+                        (Some n)
+                            if (n.< 0) None (Some [label n])
+                        None
+                            None
+            None
+                Some [pre_str 0]
+
+anno parse_semver [Str] (Option Semver)
+defn parse_semver [raw]
+    if ((raw.starts_with? "v").not)
+        None
+        do
+            def body (raw.trim_prefix "v")
+            def without_build
+                match (body.split_once "+")
+                    (Some [core_and_pre _]) core_and_pre
+                    None body
+            def [core_str pre_str has_pre]
+                match (without_build.split_once "-")
+                    (Some [c p]) [c p true]
+                    None [without_build "" false]
+            match (core_str.split ".")
+                [maj_s min_s pat_s]
+                    match [(maj_s.parse_int) (min_s.parse_int) (pat_s.parse_int)]
+                        [(Some maj) (Some min) (Some pat)]
+                            if (or (maj.< 0) (min.< 0) (pat.< 0))
+                                None
+                                if has_pre
+                                    match (parse_pre pre_str)
+                                        (Some [label num])
+                                            Some (Semver {:major maj :minor min :patch pat :pre_label label :pre_num num :has_pre true})
+                                        None
+                                            None
+                                    Some (Semver {:major maj :minor min :patch pat :pre_label "" :pre_num 0 :has_pre false})
+                        _
+                            None
+                _
+                    None
+
+anno format_semver [Semver] Str
+defn format_semver [v]
+    def base (format "v{}.{}.{}" (:major v) (:minor v) (:patch v))
+    if (:has_pre v)
+        format "{}-{}.{}" base (:pre_label v) (:pre_num v)
+        base
+
+anno semver_gt [Semver Semver] Bool
+defn semver_gt [a b]
+    cond
+        ((:major a).> (:major b)) true
+        ((:major a).< (:major b)) false
+        ((:minor a).> (:minor b)) true
+        ((:minor a).< (:minor b)) false
+        ((:patch a).> (:patch b)) true
+        ((:patch a).< (:patch b)) false
+        (and ((:has_pre a).not) (:has_pre b)) true
+        (and (:has_pre a) ((:has_pre b).not)) false
+        (and ((:has_pre a).not) ((:has_pre b).not)) false
+        ((:pre_label a).> (:pre_label b)) true
+        ((:pre_label a).< (:pre_label b)) false
+        true ((:pre_num a).> (:pre_num b))
+
+anno pick_newer_semver [(Option Semver) Str] (Option Semver)
+defn pick_newer_semver [best line]
+    match (parse_semver (line.trim))
+        None
+            best
+        (Some cand)
+            match best
+                None
+                    Some cand
+                (Some cur)
+                    if (semver_gt cand cur) (Some cand) best
+
+anno latest_semver_tag [(Vec Str)] (Option Semver)
+defn latest_semver_tag [lines]
+    def init None
+    lines.reduce init pick_newer_semver
+
+anno validate_pre_label [Str] (Result Str Str)
+defn validate_pre_label [raw]
+    def clean (raw.trim)
+    cond
+        (clean.empty?)
+            Ok ""
+        (or (clean.starts_with? "-") (clean.includes? " ") (clean.includes? "\t") (clean.includes? ".") (clean.includes? "/") (clean.includes? "+"))
+            Error (format "Invalid --pre identifier '{}': use a simple label like 'alpha', 'beta', or 'rc'" raw)
+        true
+            Ok clean
+
+anno bump_semver [Semver Str Str] (Result Semver Str)
+defn bump_semver [cur raw_part raw_pre]
+    try [pre (validate_pre_label raw_pre)]
+        def trimmed_part (raw_part.trim)
+        def part
+            if (trimmed_part.empty?)
+                if (:has_pre cur) "prerelease" "patch"
+                trimmed_part
+        cond
+            (part.= "prerelease")
+                def label
+                    if (pre.empty?)
+                        if (:has_pre cur) (:pre_label cur) "alpha"
+                        pre
+                if (:has_pre cur)
+                    cond
+                        (label.= (:pre_label cur))
+                            Ok (Semver {:major (:major cur) :minor (:minor cur) :patch (:patch cur) :pre_label label :pre_num ((:pre_num cur).+ 1) :has_pre true})
+                        (label.> (:pre_label cur))
+                            Ok (Semver {:major (:major cur) :minor (:minor cur) :patch (:patch cur) :pre_label label :pre_num 1 :has_pre true})
+                        true
+                            Error (format "Cannot move prerelease label backwards from '{}' to '{}' on same version; bump patch/minor/major instead" (:pre_label cur) label)
+                    Ok (Semver {:major (:major cur) :minor (:minor cur) :patch ((:patch cur).+ 1) :pre_label label :pre_num 1 :has_pre true})
+            (part.= "patch")
+                if (pre.empty?)
+                    if (:has_pre cur)
+                        Ok (Semver {:major (:major cur) :minor (:minor cur) :patch (:patch cur) :pre_label "" :pre_num 0 :has_pre false})
+                        Ok (Semver {:major (:major cur) :minor (:minor cur) :patch ((:patch cur).+ 1) :pre_label "" :pre_num 0 :has_pre false})
+                    Ok (Semver {:major (:major cur) :minor (:minor cur) :patch ((:patch cur).+ 1) :pre_label pre :pre_num 1 :has_pre true})
+            (part.= "minor")
+                if (pre.empty?)
+                    Ok (Semver {:major (:major cur) :minor ((:minor cur).+ 1) :patch 0 :pre_label "" :pre_num 0 :has_pre false})
+                    Ok (Semver {:major (:major cur) :minor ((:minor cur).+ 1) :patch 0 :pre_label pre :pre_num 1 :has_pre true})
+            (part.= "major")
+                if (pre.empty?)
+                    Ok (Semver {:major ((:major cur).+ 1) :minor 0 :patch 0 :pre_label "" :pre_num 0 :has_pre false})
+                    Ok (Semver {:major ((:major cur).+ 1) :minor 0 :patch 0 :pre_label pre :pre_num 1 :has_pre true})
+            true
+                Error (format "Invalid version part '{}': expected prerelease, patch, minor, or major" part)
 
 ;; Build the sero binary
 defchore build [
@@ -40,6 +182,49 @@ defchore check []
 ;; Build a local GoReleaser snapshot
 defchore release-snapshot []
     $ goreleaser release --snapshot --clean
+
+;; Bump semver and create an annotated git tag
+defchore bump [
+    [part Str {:short "p" :default "" :desc "Version part: prerelease, patch, minor, major (auto: prerelease on pre-tags, else patch)"}]
+    [pre Str {:short "r" :default "" :desc "Prerelease label (e.g. alpha, beta, rc)"}]
+    [dry_run Bool {:short "n" :desc "Preview next tag without running checks, tagging, or pushing"}]
+    [push Bool {:short "P" :desc "Push created tag to origin (triggers Release workflow)"}]]
+    try [tags_out (($! git tag --list "v*").map_err ExecError.message)
+         status_out (($! git status --porcelain).map_err ExecError.message)]
+        def raw_tags (((:stdout tags_out).to_utf8_lossy).split_lines)
+        def status_str (((:stdout status_out).to_utf8_lossy).trim)
+        def dirty ((status_str.empty?).not)
+        def [cur cur_label]
+            match (latest_semver_tag raw_tags)
+                (Some v) [v (format_semver v)]
+                None [(Semver {:major 0 :minor 0 :patch 0 :pre_label "" :pre_num 0 :has_pre false}) "none"]
+        try [next (bump_semver cur part pre)]
+            def next_tag (format_semver next)
+            def exists
+                raw_tags.reduce false (fn [found t] (or found ((t.trim).= next_tag)))
+            if exists
+                Error (format "Tag {} already exists" next_tag)
+                if dry_run
+                    do
+                        println (format "Bump: {} -> {} (dry-run)" cur_label next_tag)
+                        if dirty
+                            println "Note: working tree has uncommitted changes (would block non-dry-run bump)"
+                        if push
+                            println (format "Would run: check, git tag -a {} -m {}, git push origin {}" next_tag next_tag next_tag)
+                            println (format "Would run: check, git tag -a {} -m {}" next_tag next_tag)
+                        Ok Nil
+                    if dirty
+                        Error "Working tree has uncommitted changes; commit or stash before bumping"
+                        try [_ (check)
+                             _ ($ git tag -a ~next_tag -m ~next_tag)]
+                            println (format "Created tag {} (from {})" next_tag cur_label)
+                            if push
+                                try [_ ($ git push origin ~next_tag)]
+                                    println (format "Pushed tag {} to origin" next_tag)
+                                    Ok Nil
+                                do
+                                    println (format "Run `git push origin {}` to trigger the release workflow." next_tag)
+                                    Ok Nil
 
 ;; Remove built sero binary
 defchore clean [
