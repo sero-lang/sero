@@ -1,0 +1,62 @@
+/* Render the hero code snippet beside the hero text on desktop, below on mobile */
+.VPHero.has-image .container {
+  align-items: center;
+  gap: 32px;
+}
+
+.VPHero.has-image .main {
+  order: 1;
+}
+
+.VPHero.has-image .image {
+  order: 2;
+  margin: 0;
+  width: 100%;
+  min-height: auto;
+}
+
+.VPHero.has-image .image-container {
+  width: 100%;
+  height: auto;
+  transform: none;
+  display: block;
+}
+
+.VPHero.has-image .image-bg {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .VPHero.has-image .container {
+    gap: 48px;
+  }
+
+  .VPHero.has-image .main {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 560px;
+  }
+
+  .VPHero.has-image .image {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 544px;
+  }
+}
+
+.sero-hero-code {
+  width: 100%;
+  text-align: left;
+}
+
+.sero-hero-code div[class*='language-'] {
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: var(--vp-shadow-3);
+}
+
+.sero-hero-code pre code {
+  font-size: 13.5px;
+  line-height: 1.55;
+}

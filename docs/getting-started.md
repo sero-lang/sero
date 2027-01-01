@@ -132,8 +132,8 @@ See [9. Modules & Packages](lang/09-modules.md) for `pkg.xdn`, git dependencies,
 
 Sero ships with a built-in LSP 3.17 language server (`sero lsp`) providing live diagnostics, semantic highlighting, hover (`;;` docs & inferred types), go-to-definition (including `core/*` stdlib), completion (`.`, `/`, `:`, `import`), signature help, document symbols, document highlight, inferred-type inlay hints, find references, and workspace-wide rename for `.sr` and `.xdn` files.
 
-- **VS Code / Cursor / VSCodium:** see [`editors/vscode/README.md`](../editors/vscode/README.md)
-- **Neovim:** see [`editors/neovim/README.md`](../editors/neovim/README.md)
-- **Helix:** see [`editors/helix/languages.toml`](../editors/helix/languages.toml)
-- **Zed:** see [`editors/zed/README.md`](../editors/zed/README.md)
-- **Emacs:** see [`editors/emacs/README.md`](../editors/emacs/README.md)
+- **VS Code / Cursor / VSCodium:** see [`editors/vscode/README.md`](https://github.com/sero-lang/sero/blob/main/editors/vscode/README.md)
+- **Neovim:** see [`editors/neovim/README.md`](https://github.com/sero-lang/sero/blob/main/editors/neovim/README.md)
+- **Helix:** see [`editors/helix/languages.toml`](https://github.com/sero-lang/sero/blob/main/editors/helix/languages.toml)
+- **Zed:** see [`editors/zed/README.md`](https://github.com/sero-lang/sero/blob/main/editors/zed/README.md)
+- **Emacs:** see [`editors/emacs/README.md`](https://github.com/sero-lang/sero/blob/main/editors/emacs/README.md)

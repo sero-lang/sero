@@ -27,7 +27,7 @@ type docBlock struct {
 func collectDocFiles(t *testing.T) []string {
 	t.Helper()
 	var files []string
-	for _, p := range []string{"readme.md", "docs/getting-started.md", "docs/cheatsheet.md"} {
+	for _, p := range []string{"readme.md", "docs/index.md", "docs/.vitepress/theme/QuickTaste.md", "docs/getting-started.md", "docs/cheatsheet.md"} {
 		if _, err := os.Stat(p); err == nil {
 			files = append(files, p)
 		}
