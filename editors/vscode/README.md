@@ -1,4 +1,4 @@
-# Sero for VS Code (Cursor / VSCodium)
+# Sero for VS Code
 
 Official VS Code extension for **Sero** (`.sr`) and **XDN** (`.xdn`) powered by the built-in `sero lsp` language server.
 
@@ -9,9 +9,17 @@ Official VS Code extension for **Sero** (`.sr`) and **XDN** (`.xdn`) powered by 
 - Automatic `sero` binary discovery (`sero.server.path` -> `PATH` -> workspace `./sero` -> globalStorage) with optional SHA-256 verified download from GitHub Releases (`sero-lang/sero`)
 - Default 4-space indentation settings for `[sero]` and `[xdn]`
 
+## Install
+
+Install from the [Visual Studio Code Marketplace](https://marketplace.visualstudio.com/items?itemName=surensth.sero) or via the CLI:
+
+```bash
+code --install-extension surensth.sero
+```
+
 ## Install Locally (from Source)
 
-Until the extension is published to the VS Code Marketplace and Open VSX, you can package and install it locally:
+To package and install a local `.vsix` build directly from source:
 
 ```bash
 cd editors/vscode
@@ -19,13 +27,13 @@ npm ci
 npm test
 
 # Verify the exact file list going into the .vsix
-npx @vscode/vsce ls
+npx vsce ls
 
-# Package sero-0.1.0.vsix
-npx @vscode/vsce package
+# Package into a .vsix
+npx vsce package
 
-# Install locally into VS Code (or `cursor --install-extension ...`) to smoke test
-code --install-extension sero-0.1.0.vsix
+# Install locally into VS Code (or `cursor --install-extension ...`)
+code --install-extension sero-*.vsix
 ```
 
 ## Development

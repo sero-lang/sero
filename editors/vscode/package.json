@@ -3,12 +3,24 @@
   "displayName": "Sero",
   "description": "Language support and LSP client for Sero (.sr) and XDN (.xdn)",
   "version": "0.1.0",
-  "publisher": "sero-lang",
+  "publisher": "surensth",
   "license": "MIT",
+  "icon": "icon.png",
+  "homepage": "https://sero-lang.github.io/sero",
+  "bugs": {
+    "url": "https://github.com/sero-lang/sero/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/sero-lang/sero"
   },
+  "keywords": [
+    "sero",
+    "xdn",
+    "lisp",
+    "lsp",
+    "language-server"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -131,6 +143,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.7.0"
   }
 }

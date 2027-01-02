@@ -1,0 +1,137 @@
+name: Publish VS Code Extension
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'editors/vscode/package.json'
+  workflow_dispatch:
+    inputs:
+      pre_release:
+        description: 'Publish as a Marketplace pre-release'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'Run tests and package VSIX without publishing to Marketplace'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: vscode-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check Version Change
+    runs-on: ubuntu-latest
+    outputs:
+      should_publish: ${{ steps.version.outputs.should_publish }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Inspect package.json version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          NEW_VERSION=$(jq -er '.version' editors/vscode/package.json)
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+
+          if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VS Code Marketplace requires numeric MAJOR.MINOR.PATCH version, got '$NEW_VERSION'"
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "Manual dispatch requested for version $NEW_VERSION."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          OLD_VERSION=""
+          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${BEFORE_SHA}:editors/vscode/package.json" 2>/dev/null; then
+            OLD_VERSION=$(git show "${BEFORE_SHA}:editors/vscode/package.json" | jq -er '.version')
+          fi
+
+          if [ "$NEW_VERSION" != "$OLD_VERSION" ]; then
+            echo "Version changed: '${OLD_VERSION:-<none>}' -> '$NEW_VERSION'."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "editors/vscode/package.json version unchanged ($NEW_VERSION); skipping publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    name: Build & Publish (${{ needs.check.outputs.version }})
+    needs: check
+    if: needs.check.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile and test
+        run: npm test
+
+      - name: Package VSIX
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          PRE_RELEASE: ${{ inputs.pre_release == true }}
+        run: |
+          set -euo pipefail
+          VSIX_PATH="$RUNNER_TEMP/sero-${VERSION}.vsix"
+          ARGS=(--out "$VSIX_PATH")
+          if [ "$PRE_RELEASE" = "true" ]; then
+            ARGS+=(--pre-release)
+          fi
+          npx --no-install vsce package "${ARGS[@]}"
+
+      - name: Upload VSIX artifact (dry run)
+        if: inputs.dry_run == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sero-${{ needs.check.outputs.version }}-vsix
+          path: ${{ runner.temp }}/sero-${{ needs.check.outputs.version }}.vsix
+          retention-days: 7
+
+      - name: Publish to VS Code Marketplace (OIDC)
+        if: inputs.dry_run != true
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          PRE_RELEASE: ${{ inputs.pre_release == true }}
+        run: |
+          set -euo pipefail
+          VSIX_PATH="$RUNNER_TEMP/sero-${VERSION}.vsix"
+          ARGS=(--oidc --skip-duplicate --packagePath "$VSIX_PATH")
+          if [ "$PRE_RELEASE" = "true" ]; then
+            ARGS+=(--pre-release)
+          fi
+          npx --no-install vsce publish "${ARGS[@]}"

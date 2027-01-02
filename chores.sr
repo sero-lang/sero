@@ -1,5 +1,7 @@
-import core/cmd [$! ExecError]
-import core/io [println]
+import core/cmd [$! ExecError command]
+import core/fs [read_file]
+import core/io [println IoError]
+import core/json [parse ParseError]
 import chore [defchore $]
 
 struct Semver {:major Int :minor Int :patch Int :pre_label Str :pre_num Int :has_pre Bool}
@@ -230,3 +232,90 @@ defchore bump [
 defchore clean [
     [out Str {:short "o" :default "sero" :desc "Binary path to remove"}]]
     $ rm -f ~out
+
+anno exec_in [Str Str (Vec Str)] (Result Nil Str)
+defn exec_in [dir prog cmd_args]
+    ((:dir (command prog cmd_args) (Some dir)).exec).map_err ExecError.message
+
+anno parse_plain_semver [Str] (Option [Int Int Int])
+defn parse_plain_semver [raw]
+    match ((raw.trim).split ".")
+        [maj_s min_s pat_s]
+            match [(maj_s.parse_int) (min_s.parse_int) (pat_s.parse_int)]
+                [(Some maj) (Some min) (Some pat)]
+                    if (or (maj.< 0) (min.< 0) (pat.< 0))
+                        None
+                        Some [maj min pat]
+                _
+                    None
+        _
+            None
+
+anno bump_plain_semver [[Int Int Int] Str] (Result Str Str)
+defn bump_plain_semver [[maj min pat] raw_part]
+    def trimmed (raw_part.trim)
+    def part (if (trimmed.empty?) "patch" trimmed)
+    cond
+        (part.= "patch")
+            Ok (format "{}.{}.{}" maj min (pat.+ 1))
+        (part.= "minor")
+            Ok (format "{}.{}.0" maj (min.+ 1))
+        (part.= "major")
+            Ok (format "{}.0.0" (maj.+ 1))
+        true
+            Error (format "Invalid version part '{}': expected patch, minor, or major" part)
+
+anno read_vscode_version [] (Result Str Str)
+defn read_vscode_version []
+    try [raw ((read_file "editors/vscode/package.json").map_err IoError.message)
+         parsed ((parse raw).map_err ParseError.message)]
+        match parsed
+            (Map m)
+                match (m.get "version")
+                    (Some (Str v))
+                        Ok v
+                    _
+                        Error "editors/vscode/package.json is missing a string \"version\" field"
+            _
+                Error "editors/vscode/package.json is not a JSON object"
+
+;; Bump VS Code extension version and commit (pushes trigger Marketplace publish on main)
+defchore vscode-bump [
+    [part Str {:short "p" :default "patch" :desc "Version part: patch, minor, or major"}]
+    [dry_run Bool {:short "n" :desc "Preview next version without running checks, committing, or pushing"}]
+    [push Bool {:short "P" :desc "Push commit to origin (triggers Publish VS Code Extension workflow on main)"}]]
+    try [cur_ver (read_vscode_version)
+         status_out (($! git status --porcelain).map_err ExecError.message)]
+        def status_str (((:stdout status_out).to_utf8_lossy).trim)
+        def dirty ((status_str.empty?).not)
+        match (parse_plain_semver cur_ver)
+            None
+                Error (format "Invalid editors/vscode/package.json version '{}': expected numeric MAJOR.MINOR.PATCH" cur_ver)
+            (Some cur_parts)
+                try [next_ver (bump_plain_semver cur_parts part)]
+                    def commit_msg (format "chore(vscode): bump version to {}" next_ver)
+                    if dry_run
+                        do
+                            println (format "VS Code bump: {} -> {} (dry-run)" cur_ver next_ver)
+                            if dirty
+                                println "Note: working tree has uncommitted changes (would block non-dry-run vscode-bump)"
+                            if push
+                                println (format "Would run: npm test, vsce package, npm version {} --no-git-tag-version, git commit -m \"{}\", git push" next_ver commit_msg)
+                                println (format "Would run: npm test, vsce package, npm version {} --no-git-tag-version, git commit -m \"{}\"" next_ver commit_msg)
+                            Ok Nil
+                        if dirty
+                            Error "Working tree has uncommitted changes; commit or stash before bumping"
+                            try [_ (exec_in "editors/vscode" "npm" ["test"])
+                                 _ (exec_in "editors/vscode" "npx" ["--no-install" "vsce" "package" "--out" "/tmp/sero-vscode-check.vsix"])
+                                 _ ($ rm -f "/tmp/sero-vscode-check.vsix")
+                                 _ (exec_in "editors/vscode" "npm" ["version" next_ver "--no-git-tag-version"])
+                                 _ ($ git add "editors/vscode/package.json" "editors/vscode/package-lock.json")
+                                 _ ($ git commit -m ~commit_msg)]
+                                println (format "Committed VS Code extension bump: {} -> {}" cur_ver next_ver)
+                                if push
+                                    try [_ ($ git push)]
+                                        println "Pushed commit to origin."
+                                        Ok Nil
+                                    do
+                                        println "Run `git push` on main to trigger the Publish VS Code Extension workflow."
+                                        Ok Nil
