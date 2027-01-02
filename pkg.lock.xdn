@@ -1,0 +1,10 @@
+lock_version 1
+
+packages
+    pkg {
+        :name "github.com/sero-lang/chore"
+        :version "v0.2.0"
+        :git "https://github.com/sero-lang/chore.git"
+        :rev "01e66d60311fc0e9242ef567292a5d1f0410641d"
+        :sha256 "322ce639378ef8bcafe80863229504ae9a7325781815c50d2859e95ca45826ac"
+    }

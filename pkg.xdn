@@ -1,0 +1,5 @@
+name "sero"
+uri "https://github.com/sero-lang/sero"
+
+dev_deps
+    chore {:git "github.com/sero-lang/chore" :version "v0.2.0"}
