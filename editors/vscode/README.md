@@ -2,6 +2,8 @@
 
 Official VS Code extension for **Sero** (`.sr`) and **XDN** (`.xdn`) powered by the built-in `sero lsp` language server.
 
+**[Website](https://sero-lang.github.io/sero/)** · **[GitHub](https://github.com/sero-lang/sero)** · **[Getting Started](https://sero-lang.github.io/sero/getting-started)** · **[Issues](https://github.com/sero-lang/sero/issues)**
+
 ## Features
 
 - Zero-latency TextMate syntax highlighting for `.sr` and `.xdn` (`pkg.xdn`, `pkg.lock.xdn`)
