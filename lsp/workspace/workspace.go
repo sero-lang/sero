@@ -397,7 +397,11 @@ func (w *Workspace) LocalImportableModules(filePath string) []string {
 	defer w.mu.Unlock()
 	clean := cleanPath(filePath)
 	dir := filepath.Dir(clean)
-	includeDev := strings.HasSuffix(clean, "_test.sr")
+	pkgRoot, _ := pkgmgr.FindPackageRoot(dir)
+	if pkgRoot != "" {
+		pkgRoot = cleanPath(pkgRoot)
+	}
+	includeDev := strings.HasSuffix(clean, "_test.sr") || (pkgRoot != "" && pkgmgr.IsDevScopeFile(clean, pkgRoot))
 	graph, pkgRoot := w.projectGraphForDirLocked(dir, includeDev)
 
 	seen := make(map[string]bool)
@@ -409,11 +413,14 @@ func (w *Workspace) LocalImportableModules(filePath string) []string {
 			seen[alias] = true
 		}
 	}
-	searchRoot := pkgRoot
-	if searchRoot == "" && len(w.rootDirs) > 0 {
+	searchRoot := ""
+	if pkgRoot != "" {
+		searchRoot = cleanPath(pkgmgr.PackageSrcDir(pkgRoot))
+	} else if len(w.rootDirs) > 0 {
 		searchRoot = w.rootDirs[0]
 	}
 	if searchRoot != "" {
+		hasRootSrcFiles := false
 		_ = filepath.WalkDir(searchRoot, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
@@ -427,12 +434,19 @@ func (w *Workspace) LocalImportableModules(filePath string) []string {
 			}
 			if strings.HasSuffix(d.Name(), ".sr") && !strings.HasSuffix(d.Name(), "_test.sr") {
 				relDir, relErr := filepath.Rel(searchRoot, filepath.Dir(p))
-				if relErr == nil && relDir != "." && relDir != "" && !strings.HasPrefix(relDir, "..") {
-					seen[filepath.ToSlash(relDir)] = true
+				if relErr == nil && !strings.HasPrefix(relDir, "..") {
+					if relDir == "." || relDir == "" {
+						hasRootSrcFiles = true
+					} else {
+						seen[filepath.ToSlash(relDir)] = true
+					}
 				}
 			}
 			return nil
 		})
+		if hasRootSrcFiles && pkgRoot != "" && graph != nil && graph.Root != nil && graph.Root.Manifest != nil && graph.Root.Manifest.Name != "" {
+			seen[graph.Root.Manifest.Name] = true
+		}
 	}
 	out := make([]string, 0, len(seen))
 	for m := range seen {
@@ -657,8 +671,9 @@ func (w *Workspace) moduleKeyForFileLocked(clean string) string {
 	if mk, ok := w.fileToModKey[clean]; ok && mk != "" {
 		return mk
 	}
+	dir := filepath.Dir(clean)
+	coreDir := w.ensureCoreDirLocked()
 	if strings.HasSuffix(clean, "_test.sr") {
-		dir := filepath.Dir(clean)
 		graph, pkgRoot := w.projectGraphForDirLocked(dir, true)
 		if pkgRoot != "" && graph != nil && graph.Root != nil {
 			if rel, err := filepath.Rel(pkgRoot, clean); err == nil && !strings.HasPrefix(rel, "..") {
@@ -667,9 +682,24 @@ func (w *Workspace) moduleKeyForFileLocked(clean string) string {
 		}
 		return "file:" + clean
 	}
-	dir := filepath.Dir(clean)
+	if coreKey, isCore := coreModuleKeyForDir(dir, coreDir); isCore {
+		return coreKey
+	}
+	pkgRoot, _ := pkgmgr.FindPackageRoot(dir)
+	if pkgRoot != "" {
+		pkgRoot = cleanPath(pkgRoot)
+		if pkgmgr.IsPackageMainFile(clean, pkgRoot) || !pkgmgr.IsWithinSrc(clean, pkgRoot) {
+			includeDev := pkgmgr.IsDevScopeFile(clean, pkgRoot)
+			graph, _ := w.projectGraphForDirLocked(dir, includeDev)
+			if graph != nil && graph.Root != nil {
+				if rel, err := filepath.Rel(pkgRoot, clean); err == nil && !strings.HasPrefix(rel, "..") {
+					return "file:" + graph.Root.CanonicalPath + "/" + filepath.ToSlash(rel)
+				}
+			}
+			return "file:" + clean
+		}
+	}
 	graph, pkgRoot := w.projectGraphForDirLocked(dir, false)
-	coreDir := w.ensureCoreDirLocked()
 	mk, _, _, _, _ := moduleIdentityForDir(dir, graph, pkgRoot, coreDir)
 	return mk
 }
@@ -696,28 +726,48 @@ func (w *Workspace) analyzeFileWithSessionLocked(sess *analysisSession, clean st
 	}
 
 	dir := filepath.Dir(clean)
-	graph, pkgRoot := w.projectGraphForDirLocked(dir, false)
 	coreDir := w.ensureCoreDirLocked()
-
-	// Standalone script outside any pkg.xdn project and outside core/: if the directory
-	// has only this file or no pkg.xdn, check if it's a script vs directory module.
-	// Note: in Sero, non-test `.sr` files in the same directory form a directory module!
-	// Exception: root-level loose scripts when no pkg.xdn exists? Keep consistent with
-	// evaluator.LoadModule: if inside pkg.xdn or core/, analyze directory module;
-	// if standalone (no pkg.xdn and not core/), analyze as single script file so unrelated
-	// scratch `.sr` files in /tmp or ~/scripts don't collide with each other!
 	_, isCore := coreModuleKeyForDir(dir, coreDir)
-	if !isCore && pkgRoot == "" {
-		am, err := sess.analyzeSingleFile(clean, false)
-		if err != nil {
-			return nil
+	if !isCore {
+		pkgRoot, _ := pkgmgr.FindPackageRoot(dir)
+		if pkgRoot == "" {
+			// Standalone script outside any pkg.xdn project and outside core/.
+			am, err := sess.analyzeSingleFile(clean, false)
+			if err != nil {
+				return nil
+			}
+			if !sess.hasTransient {
+				w.storeAnalyzedModuleLocked(am)
+			}
+			return am
 		}
-		if !sess.hasTransient {
-			w.storeAnalyzedModuleLocked(am)
+		pkgRoot = cleanPath(pkgRoot)
+		if pkgmgr.IsPackageMainFile(clean, pkgRoot) {
+			// Root main.sr is a standalone runtime entrypoint (no dev_deps).
+			am, err := sess.analyzeSingleFile(clean, false)
+			if err != nil {
+				return nil
+			}
+			if !sess.hasTransient {
+				w.storeAnalyzedModuleLocked(am)
+			}
+			return am
 		}
-		return am
+		if !pkgmgr.IsWithinSrc(clean, pkgRoot) {
+			// Any other .sr outside src/ (e.g. root chores.sr, scripts/*.sr) is an
+			// isolated dev script with deps + dev_deps + own src/ access.
+			am, err := sess.analyzeSingleFile(clean, true)
+			if err != nil {
+				return nil
+			}
+			if !sess.hasTransient {
+				w.storeAnalyzedModuleLocked(am)
+			}
+			return am
+		}
 	}
 
+	graph, pkgRoot := w.projectGraphForDirLocked(dir, false)
 	moduleKey, displayName, packageID, preloadKey, isCore := moduleIdentityForDir(dir, graph, pkgRoot, coreDir)
 	sources, err := sess.collectDirSources(dir)
 	if err != nil {

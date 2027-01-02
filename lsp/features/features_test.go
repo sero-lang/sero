@@ -219,7 +219,7 @@ func TestDefinitionLocalCrossModuleCoreAndBuiltins(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"nav\"\nuri \"https://example.com/nav\"\n"), 0o644))
 
-	mathDir := filepath.Join(dir, "math")
+	mathDir := filepath.Join(dir, "src", "math")
 	require.NoError(t, os.MkdirAll(mathDir, 0o755))
 	mathFile := filepath.Join(mathDir, "ops.sr")
 	require.NoError(t, os.WriteFile(mathFile, []byte("anno add [Int Int] Int\ndefn add [a b]\n    a.+ b\n"), 0o644))
@@ -273,7 +273,7 @@ func TestCompletionDotSlashColonImportAndGeneral(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"comp\"\nuri \"https://example.com/comp\"\n"), 0o644))
 
-	utilDir := filepath.Join(dir, "util")
+	utilDir := filepath.Join(dir, "src", "util")
 	require.NoError(t, os.MkdirAll(utilDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(utilDir, "util.sr"), []byte(";; Helper function.\nanno helper [Int] Int\ndefn helper [x]\n    x.+ 1\n"), 0o644))
 
@@ -391,8 +391,8 @@ func TestReferencesAndWorkspaceRename(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"ren\"\nuri \"https://example.com/ren\"\n"), 0o644))
 
-	modelDir := filepath.Join(dir, "model")
-	appDir := filepath.Join(dir, "app")
+	modelDir := filepath.Join(dir, "src", "model")
+	appDir := filepath.Join(dir, "src", "app")
 	require.NoError(t, os.MkdirAll(modelDir, 0o755))
 	require.NoError(t, os.MkdirAll(appDir, 0o755))
 
@@ -548,14 +548,14 @@ def labeled (it.label "item: ")
 func TestSymlinkedWorkspaceDefinitionCompletionAndRename(t *testing.T) {
 	realDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("name \"symfeat\"\nuri \"https://example.com/symfeat\"\n"), 0o644))
-	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "math"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(realDir, "math", "ops.sr"), []byte("anno add [Int Int] Int\ndefn add [a b]\n    a.+ b\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "src", "math"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "src", "math", "ops.sr"), []byte("anno add [Int Int] Int\ndefn add [a b]\n    a.+ b\n"), 0o644))
 
 	linkBase := t.TempDir()
 	linkDir := filepath.Join(linkBase, "ws-link")
 	require.NoError(t, os.Symlink(realDir, linkDir))
 
-	mathLinkPath := filepath.Join(linkDir, "math", "ops.sr")
+	mathLinkPath := filepath.Join(linkDir, "src", "math", "ops.sr")
 	mainLinkPath := filepath.Join(linkDir, "main.sr")
 	mainCode := "import math\n\ndef total (math/add 1 2)\n"
 

@@ -38,7 +38,6 @@ Indented top-level forms (zero outer braces):
 ```lisp
 name "my_web_app"
 uri "https://github.com/alice/my_web_app"
-main "cmd/app.sr"
 
 deps
     web  {:git "github.com/bob/sero-web" :version "v0.2.1"}
@@ -58,15 +57,18 @@ replace
 ```
 
 Rules:
-- **`name "<id>"` (required):** Short package name (`[a-zA-Z_][a-zA-Z0-9_-]*`, excluding `core`/`Nil`/`true`/`false`). Used as the default import alias when registered via `sero pkg add <target>` and the default command name when installed via `sero install`.
+- **`name "<id>"` (required):** Short package name (`[a-zA-Z_][a-zA-Z0-9_-]*`, excluding `core`/`Nil`/`true`/`false`). Used as the default import alias when registered via `sero pkg add <target>`, the self-package import name for `<pkgRoot>/src/`, and the default command name when installed via `sero install`.
 - **`uri "https://..."` (optional):** Canonical `https://` web URL for published packages (e.g. `"https://github.com/alice/my_web_app"`). Omitted for local-only packages, whose canonical ID defaults to `name`.
-- **`main "<relative-file.sr>"` (optional):** Declares the default runnable entrypoint for `sero run` (with no file path, or `sero run -- args...`) and `sero install`.
+- **Convention-based layout (`src/` + root `main.sr`):**
+  - `<pkgRoot>/src/` is the library source root (`import <alias>` loads `<dep>/src/`, `import <alias>/<sub>` loads `<dep>/src/<sub>/`; inside the package, `import <name>` loads `src/` and `import <sub>` / `import <name>/<sub>` loads `src/<sub>/`).
+  - `<pkgRoot>/main.sr` is the default executable entrypoint for `sero run` / `sero run -- [args...]`, `sero run <alias> [args...]`, and `sero install` (runtime `deps` + own `src/` only).
+  - Any `*_test.sr` file anywhere and any `.sr` file outside `src/` other than `<pkgRoot>/main.sr` (such as root `chores.sr` or `scripts/*.sr`) runs/analyzes as an isolated dev file with `deps` + `dev_deps` + own `src/`.
 - **`deps` (optional):** Declares direct runtime dependencies as `<alias> <spec>` entries:
   - **Tagged semver git dependency:** `{:git "<repo>" :version "vX.Y.Z"}`
   - **Pinned commit git dependency:** `{:git "<repo>" :rev "<commit-sha>"}`
   - **Local path dependency:** `{:path "<dir>"}` — permitted only in local packages (root package or locally replaced/path-linked packages); **rejected** in remote/cached packages so published dependencies cannot read arbitrary host paths.
-  - `<alias>` must be a valid single-segment Sero symbol (no `/`, no `.`), must not be `core`, must be unique across `deps` + `dev_deps`, and must not collide with a local directory name in the package root.
-- **`dev_deps` (optional):** Same entry format as `deps`. Active only in the **root** package during `sero test` (and interactive REPL); never loaded during `sero run` and never propagated transitively to downstream consumers.
+  - `<alias>` must be a valid single-segment Sero symbol (no `/`, no `.`), must not be `core`, must be unique across `deps` + `dev_deps`, and must not collide with a local directory name under `<pkgRoot>/src/<alias>`.
+- **`dev_deps` (optional):** Same entry format as `deps`. Active only in the **root** package for `*_test.sr`, the interactive REPL, dev scripts outside `src/` (other than root `main.sr`), and project tool invocations (`sero run <alias>` / delegated `sero install` apps); never propagated transitively to downstream consumers.
 - **`replace` (optional, root package only):** Ignored (or warned) when encountered in transitive dependencies so dependencies cannot hijack the host filesystem or redirect unrelated packages.
   - Key may be either a **direct dependency alias** (symbol, e.g. `web`, resolving to that dep's canonical path) or a **canonical package path** (string, e.g. `"github.com/carol/sero-util"` — works for both direct and transitive dependencies).
   - Target may be a local path string shorthand (`"../sero-web"`), `{:path "../sero-web"}`, or a git replacement (`{:git "<fork-repo>" :version "v..." | :rev "<sha>"}`).
@@ -111,9 +113,9 @@ Unaliased `import` binds the **final path segment (directory name)** into the cu
 
 #### Bare Import Resolution (Caller-Scoped)
 Every `import` resolves relative to the **importing file's package context**, never a global flat namespace:
-1. **`core` / `core/...`:** Reserved for the standard library. Checks disk override only when developing Sero itself (see §3), otherwise loads from embedded `core.FS`.
-2. **Dependency alias match:** If the first path segment matches an alias in the importing package's `deps` (or `dev_deps` when testing/REPL in the root package), resolve the remaining sub-path inside that resolved dependency package. If a local directory with the same name also exists at the package root, fail with an explicit ambiguity error.
-3. **Local package module:** Otherwise resolve the path relative to the importing package's root directory.
+1. **`core` / `core/...`:** Reserved for the standard library. Always loads from embedded `core.FS` at runtime (`sero lsp` uses on-disk `core/` when `core/embed.go` is present).
+2. **Dependency alias match:** If the first path segment matches an alias in the importing package's `deps` (or `dev_deps` in root tests, REPL, dev files outside `src/`, or project tool invocations), resolve `<dep>/src/` (or `<dep>/src/<subpath>/`). If `<pkgRoot>/src/<alias>` also exists locally, fail with an explicit ambiguity error.
+3. **Self-package & local library module:** `import <name>` resolves to `<pkgRoot>/src/`; `import <name>/<sub>` or `import <sub>` resolves to `<pkgRoot>/src/<sub>/`.
 4. **Standalone script fallback (no `pkg.xdn`):** When no `pkg.xdn` is found walking up from the running script/file, resolve bare imports relative to `ProcessContext.ScriptDir` (symlink-resolved) and `os.Getwd()`, preserving existing standalone script behavior.
 
 #### Explicit File-Relative Imports
@@ -142,8 +144,9 @@ import "./helpers" [fmt_err] ; selective import
   - Runtime evaluation always loads `core/...` from the binary's compiled-in embedded `core.FS` (`core/embed.go`), so compiled binaries (including downstream tools like `chore`) never accidentally pick up mismatched on-disk `core/*.sr` files from `cwd`, while `go run`/`go test` automatically re-embed local `core/*.sr` during interpreter development.
   - LSP workspace tooling walks up from the open workspace root for `core/embed.go` so Go-to-Definition inside the Sero repo opens editable `core/*.sr` files; user repositories containing a Go `main.go` never hijack project root or `core/` discovery.
 - **`sero run` entrypoints:**
-  - `sero run <file.sr> [args...]` runs `<file.sr>` verbatim (unchanged).
-  - `sero run` or `sero run -- [args...]` finds the nearest `pkg.xdn`, reads its `main "<path>"` field, and executes that file with `[args...]`. Errors clearly if no `pkg.xdn` or `main` field is declared.
+  - `sero run <file.sr> [args...]` runs `<file.sr>` verbatim (with `dev_deps` enabled automatically for `*_test.sr` and dev files outside `src/` other than root `main.sr`).
+  - `sero run <alias> [args...]` resolves a direct `deps`/`dev_deps` alias (or root package name) from the nearest `pkg.xdn` and runs its root `main.sr` within the project's `PackageGraph` (including `dev_deps`).
+  - `sero run` or `sero run -- [args...]` finds the nearest `pkg.xdn` and executes `<pkgRoot>/main.sr` with `[args...]` (`deps` + own `src/` only). Errors clearly if no `pkg.xdn` or root `main.sr` exists.
 
 ---
 

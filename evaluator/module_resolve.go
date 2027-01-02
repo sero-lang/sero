@@ -14,11 +14,13 @@ import (
 
 // ModuleContext carries caller-scoped resolution context for `import` forms:
 // the active package graph, importing package identity, importing directory
-// (for file-relative imports), and the active load stack for cycle detection.
+// (for file-relative imports), optional delegated tool package identity, and
+// the active load stack for cycle detection.
 type ModuleContext struct {
 	Graph        *pkgmgr.PackageGraph
 	CurrentPkg   string
 	CurrentDir   string
+	ToolPkg      string
 	CycleStack   []string
 	CycleDisplay []string
 }
@@ -80,6 +82,7 @@ func DefaultModuleContext() ModuleContext {
 	mc := ModuleContext{
 		Graph:      graph,
 		CurrentDir: cleanRealPath(dir),
+		ToolPkg:    currentToolPkg(),
 	}
 	if graph != nil && graph.Root != nil {
 		mc.CurrentPkg = graph.Root.CanonicalPath
@@ -98,6 +101,7 @@ func ModuleContextForModule(mod *ast.Module) ModuleContext {
 	if mod == nil {
 		return mc
 	}
+	mc.ToolPkg = ""
 	if mod.PackageID != "" {
 		mc.CurrentPkg = mod.PackageID
 	}
@@ -119,7 +123,7 @@ func MakeModuleLoader(caller ModuleContext) typechecker.ModuleLoader {
 }
 
 func resolveModuleTarget(rawPath string, caller ModuleContext) (*resolvedModuleTarget, error) {
-	if strings.HasPrefix(rawPath, "./") || strings.HasPrefix(rawPath, "../") {
+	if rawPath == "." || strings.HasPrefix(rawPath, "./") || strings.HasPrefix(rawPath, "../") {
 		return resolveRelativeModule(rawPath, caller)
 	}
 	if rawPath == "core" || strings.HasPrefix(rawPath, "core/") {
@@ -184,11 +188,16 @@ func resolveRelativeModule(rawPath string, caller ModuleContext) (*resolvedModul
 	if caller.Graph != nil && caller.CurrentPkg != "" {
 		if curPkg, ok := caller.Graph.Packages[caller.CurrentPkg]; ok && curPkg.Dir != "" {
 			pkgRoot := cleanRealPath(curPkg.Dir)
-			if rel, within := relPathWithin(targetDir, pkgRoot); within {
+			srcRoot := cleanRealPath(pkgmgr.PackageSrcDir(pkgRoot))
+			if rel, within := relPathWithin(targetDir, srcRoot); within {
 				canonKey := canonicalPackageModuleKey(curPkg, rel)
 				display := rel
 				if display == "" {
-					display = curPkg.CanonicalPath
+					if curPkg.Manifest != nil && curPkg.Manifest.Name != "" {
+						display = curPkg.Manifest.Name
+					} else {
+						display = curPkg.CanonicalPath
+					}
 				}
 				return &resolvedModuleTarget{
 					CanonicalKey: canonKey,
@@ -198,9 +207,18 @@ func resolveRelativeModule(rawPath string, caller ModuleContext) (*resolvedModul
 					DiskDir:      targetDir,
 				}, nil
 			}
-			// Escapes the importing package's root directory.
+			// Escapes the importing package's src/ directory.
 			if !curPkg.IsLocal {
 				return nil, fmt.Errorf("relative import %q escapes package root of remote package %q", rawPath, curPkg.CanonicalPath)
+			}
+			if _, within := relPathWithin(targetDir, pkgRoot); within {
+				return &resolvedModuleTarget{
+					CanonicalKey: "dir:" + targetDir,
+					PackageID:    curPkg.CanonicalPath,
+					DisplayName:  rawPath,
+					PreloadKey:   rawPath,
+					DiskDir:      targetDir,
+				}, nil
 			}
 		}
 	}
@@ -223,60 +241,127 @@ func resolveRelativeModule(rawPath string, caller ModuleContext) (*resolvedModul
 	}, nil
 }
 
+func resolveDepAliasTarget(rawPath, firstSeg, subPath string, ownerPkg *pkgmgr.ResolvedPackage, caller ModuleContext) (*resolvedModuleTarget, bool, error) {
+	depCanon, isAlias := ownerPkg.AliasToCanonical[firstSeg]
+	if !isAlias {
+		return nil, false, nil
+	}
+	// Enforce alias-vs-local-directory ambiguity check against src/<alias>.
+	if ownerPkg.Dir != "" {
+		localCandidate := filepath.Join(pkgmgr.PackageSrcDir(ownerPkg.Dir), firstSeg)
+		if info, err := os.Stat(localCandidate); err == nil && info.IsDir() {
+			return nil, true, fmt.Errorf("ambiguous import %q: %q matches both dependency alias in %s and local directory \"src/%s\"",
+				rawPath, firstSeg, pkgmgr.ManifestFile, firstSeg)
+		}
+	}
+
+	depPkg := caller.Graph.Packages[depCanon]
+	if depPkg == nil {
+		return nil, true, fmt.Errorf("cannot load module %s: dependency %q (%s) is missing from resolved package graph", rawPath, firstSeg, depCanon)
+	}
+	if hasInternalSegment(subPath) && depPkg.CanonicalPath != ownerPkg.CanonicalPath {
+		return nil, true, fmt.Errorf("cannot import internal module %q from package %q (internal modules are private to package %q)",
+			rawPath, ownerPkg.CanonicalPath, depPkg.CanonicalPath)
+	}
+	if depPkg.Dir == "" {
+		return nil, true, fmt.Errorf("cannot load module %s: package %q is not materialized in cache; run 'sero pkg sync'", rawPath, depPkg.CanonicalPath)
+	}
+
+	targetDir := cleanRealPath(pkgmgr.PackageSrcDir(depPkg.Dir))
+	if subPath != "" {
+		targetDir = cleanRealPath(filepath.Join(targetDir, filepath.FromSlash(subPath)))
+	}
+	return &resolvedModuleTarget{
+		CanonicalKey: canonicalPackageModuleKey(depPkg, subPath),
+		PackageID:    depPkg.CanonicalPath,
+		DisplayName:  rawPath,
+		PreloadKey:   rawPath,
+		DiskDir:      targetDir,
+	}, true, nil
+}
+
 func resolvePackageBareModule(rawPath string, curPkg *pkgmgr.ResolvedPackage, caller ModuleContext) (*resolvedModuleTarget, error) {
 	segs := strings.Split(rawPath, "/")
 	firstSeg := segs[0]
 	subPath := strings.Join(segs[1:], "/")
 
-	if depCanon, isAlias := curPkg.AliasToCanonical[firstSeg]; isAlias {
-		// Enforce alias-vs-local-directory ambiguity check at import time too.
-		if curPkg.Dir != "" {
-			localCandidate := filepath.Join(curPkg.Dir, firstSeg)
-			if info, err := os.Stat(localCandidate); err == nil && info.IsDir() {
-				return nil, fmt.Errorf("ambiguous import %q: %q matches both dependency alias in %s and local directory %q",
-					rawPath, firstSeg, pkgmgr.ManifestFile, firstSeg)
+	if target, matched, err := resolveDepAliasTarget(rawPath, firstSeg, subPath, curPkg, caller); matched {
+		return target, err
+	}
+
+	// Give a clear diagnostic when runtime code tries to import a dev_deps alias.
+	if curPkg.IsRoot && curPkg.Manifest != nil {
+		for _, devDep := range curPkg.Manifest.DevDeps {
+			if devDep.Alias == firstSeg {
+				return nil, fmt.Errorf("cannot import dev dependency %q (%s): dev_deps are only available in tests, REPL, and dev files outside src/", rawPath, firstSeg)
 			}
 		}
+	}
 
-		depPkg := caller.Graph.Packages[depCanon]
-		if depPkg == nil {
-			return nil, fmt.Errorf("cannot load module %s: dependency %q (%s) is missing from resolved package graph", rawPath, firstSeg, depCanon)
+	// Self-package import: `import <name>` -> <pkgRoot>/src, `import <name>/<sub>` -> <pkgRoot>/src/<sub>.
+	if curPkg.Manifest != nil && firstSeg == curPkg.Manifest.Name {
+		if curPkg.Dir == "" {
+			return nil, fmt.Errorf("cannot load module %s: package %q has no directory on disk", rawPath, curPkg.CanonicalPath)
 		}
-		if hasInternalSegment(subPath) && depPkg.CanonicalPath != curPkg.CanonicalPath {
-			return nil, fmt.Errorf("cannot import internal module %q from package %q (internal modules are private to package %q)",
-				rawPath, curPkg.CanonicalPath, depPkg.CanonicalPath)
-		}
-		if depPkg.Dir == "" {
-			return nil, fmt.Errorf("cannot load module %s: package %q is not materialized in cache; run 'sero pkg sync'", rawPath, depPkg.CanonicalPath)
-		}
-
-		targetDir := cleanRealPath(depPkg.Dir)
+		targetDir := cleanRealPath(pkgmgr.PackageSrcDir(curPkg.Dir))
 		if subPath != "" {
 			targetDir = cleanRealPath(filepath.Join(targetDir, filepath.FromSlash(subPath)))
 		}
 		return &resolvedModuleTarget{
-			CanonicalKey: canonicalPackageModuleKey(depPkg, subPath),
-			PackageID:    depPkg.CanonicalPath,
+			CanonicalKey: canonicalPackageModuleKey(curPkg, subPath),
+			PackageID:    curPkg.CanonicalPath,
 			DisplayName:  rawPath,
 			PreloadKey:   rawPath,
 			DiskDir:      targetDir,
 		}, nil
 	}
 
-	// Give a clear diagnostic when root code tries to import a dev_deps alias outside tests/REPL.
-	if curPkg.IsRoot && curPkg.Manifest != nil {
-		for _, devDep := range curPkg.Manifest.DevDeps {
-			if devDep.Alias == firstSeg {
-				return nil, fmt.Errorf("cannot import dev dependency %q (%s): dev_deps are only available in tests and REPL", rawPath, firstSeg)
+	// Delegated tool execution (`sero run <alias>` / `sero run --app`): allow the
+	// tool's root main.sr to resolve its own self-name, its own runtime deps, and
+	// its own src/ submodules even when running inside a consumer project's graph.
+	if caller.ToolPkg != "" && caller.ToolPkg != curPkg.CanonicalPath {
+		if toolPkg := caller.Graph.Packages[caller.ToolPkg]; toolPkg != nil && toolPkg.Dir != "" {
+			if toolPkg.Manifest != nil && firstSeg == toolPkg.Manifest.Name {
+				targetDir := cleanRealPath(pkgmgr.PackageSrcDir(toolPkg.Dir))
+				if subPath != "" {
+					targetDir = cleanRealPath(filepath.Join(targetDir, filepath.FromSlash(subPath)))
+				}
+				return &resolvedModuleTarget{
+					CanonicalKey: canonicalPackageModuleKey(toolPkg, subPath),
+					PackageID:    toolPkg.CanonicalPath,
+					DisplayName:  rawPath,
+					PreloadKey:   rawPath,
+					DiskDir:      targetDir,
+				}, nil
+			}
+			if target, matched, err := resolveDepAliasTarget(rawPath, firstSeg, subPath, toolPkg, caller); matched {
+				return target, err
+			}
+			// Fall back to toolPkg's own src/<rawPath> only if curPkg has no src/<rawPath>.
+			curCandidate := ""
+			if curPkg.Dir != "" {
+				curCandidate = filepath.Join(pkgmgr.PackageSrcDir(curPkg.Dir), filepath.FromSlash(rawPath))
+			}
+			if curCandidate == "" || !isExistingDir(curCandidate) {
+				toolCandidate := cleanRealPath(filepath.Join(pkgmgr.PackageSrcDir(toolPkg.Dir), filepath.FromSlash(rawPath)))
+				if isExistingDir(toolCandidate) {
+					return &resolvedModuleTarget{
+						CanonicalKey: canonicalPackageModuleKey(toolPkg, rawPath),
+						PackageID:    toolPkg.CanonicalPath,
+						DisplayName:  rawPath,
+						PreloadKey:   rawPath,
+						DiskDir:      toolCandidate,
+					}, nil
+				}
 			}
 		}
 	}
 
-	// Local module inside the importing package's root directory.
+	// Local module inside the importing package's src/ directory.
 	if curPkg.Dir == "" {
 		return nil, fmt.Errorf("cannot load module %s: package %q has no directory on disk", rawPath, curPkg.CanonicalPath)
 	}
-	targetDir := cleanRealPath(filepath.Join(curPkg.Dir, filepath.FromSlash(rawPath)))
+	targetDir := cleanRealPath(filepath.Join(pkgmgr.PackageSrcDir(curPkg.Dir), filepath.FromSlash(rawPath)))
 	return &resolvedModuleTarget{
 		CanonicalKey: canonicalPackageModuleKey(curPkg, rawPath),
 		PackageID:    curPkg.CanonicalPath,
@@ -284,6 +369,11 @@ func resolvePackageBareModule(rawPath string, curPkg *pkgmgr.ResolvedPackage, ca
 		PreloadKey:   rawPath,
 		DiskDir:      targetDir,
 	}, nil
+}
+
+func isExistingDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }
 
 func resolveStandaloneBareModule(rawPath string, caller ModuleContext) (*resolvedModuleTarget, error) {

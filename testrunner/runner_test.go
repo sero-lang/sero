@@ -297,22 +297,46 @@ describe "cli"
 func TestRunFileLoadsPackageDevDepsAndRelativeImports(t *testing.T) {
 	ws := t.TempDir()
 	_ = writeTempTestFile(t, ws, "mocklib/pkg.xdn", "name \"mocklib\"\nuri \"https://github.com/org/mocklib\"\n")
-	_ = writeTempTestFile(t, ws, "mocklib/mock.sr", "def stub_val 77\n")
+	_ = writeTempTestFile(t, ws, "mocklib/src/mock.sr", "def stub_val 77\n")
 
 	_ = writeTempTestFile(t, ws, "app/pkg.xdn", `name "app"
 uri "https://github.com/alice/app"
 dev_deps
     mock {:path "../mocklib"}
 `)
-	_ = writeTempTestFile(t, ws, "app/sub/helper/h.sr", "def bonus 3\n")
-	testPath := writeTempTestFile(t, ws, "app/sub/app_test.sr", `
+	_ = writeTempTestFile(t, ws, "app/src/root.sr", "def root_bonus 5\n")
+	_ = writeTempTestFile(t, ws, "app/src/sub/helper/h.sr", "def bonus 3\n")
+	testPath := writeTempTestFile(t, ws, "app/src/sub/app_test.sr", `
 import core/testing [describe test eq]
+import app
 import mock
 import "./helper"
 
 describe "pkg test"
-    test "uses dev_deps and relative import"
-        eq (mock/stub_val.+ helper/bonus) 80
+    test "uses dev_deps, self package import, and relative import"
+        eq ((mock/stub_val.+ helper/bonus).+ app/root_bonus) 85
+`)
+
+	report := RunFile(testPath, Options{})
+	require.Empty(t, report.Error)
+	assert.True(t, report.Passed())
+	assert.Equal(t, 1, report.PassedCount())
+}
+
+func TestCoreStdlibTestsIgnoreParentPkgManifest(t *testing.T) {
+	ws := t.TempDir()
+	// Parent repo has a pkg.xdn with an uncached remote dev_dep (like sero repo + chore).
+	_ = writeTempTestFile(t, ws, "pkg.xdn", `name "sero"
+dev_deps
+    chore {:git "github.com/sero-lang/chore" :version "v0.1.0"}
+`)
+	_ = writeTempTestFile(t, ws, "core/embed.go", "package core\n")
+	testPath := writeTempTestFile(t, ws, "core/sample_test.sr", `
+import core/testing [describe test eq]
+
+describe "core offline"
+    test "ignores parent repo pkg.xdn"
+        eq (1.+ 2) 3
 `)
 
 	report := RunFile(testPath, Options{})

@@ -115,7 +115,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  sero                         Start the interactive REPL")
 	fmt.Fprintln(w, "  sero <file> [args...]        Execute a sero script directly (supports #! shebang)")
-	fmt.Fprintln(w, "  sero run [file.sr] [args...] Execute a sero file or pkg.xdn main entrypoint")
+	fmt.Fprintln(w, "  sero run [file.sr|alias] [args...] Execute a sero file, pkg.xdn dep tool, or root main.sr")
 	fmt.Fprintln(w, "  sero test [flags] [paths...] Run self-hosted sero test files (*_test.sr)")
 	fmt.Fprintln(w, "  sero pkg <cmd> [args...]     Manage packages and dependencies (init/add/remove/sync/update/list)")
 	fmt.Fprintln(w, "  sero install <target>        Install a sero package executable into ~/.local/bin")

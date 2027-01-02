@@ -90,8 +90,8 @@ func TestMacroSandboxAllowsCoreMacrosDeriveAndPureLiteralConsts(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"app\"\nuri \"https://example.com/app\"\n"), 0o644))
 
-	// Helper module with a trivially pure literal constant referenced AT EXPAND TIME by its macro.
-	constDir := filepath.Join(dir, "consts")
+	// Helper module under src/ with a trivially pure literal constant referenced AT EXPAND TIME by its macro.
+	constDir := filepath.Join(dir, "src", "consts")
 	require.NoError(t, os.MkdirAll(constDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(constDir, "consts.sr"), []byte(`def tag "v1_"
 
@@ -191,8 +191,8 @@ func TestDirectoryModuleOverlaysAndCrossModuleSaveDiagnostics(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "pkg.xdn"), []byte("name \"proj\"\nuri \"https://example.com/proj\"\n"), 0o644))
 
-	libDir := filepath.Join(dir, "lib")
-	appDir := filepath.Join(dir, "app")
+	libDir := filepath.Join(dir, "src", "lib")
+	appDir := filepath.Join(dir, "src", "app")
 	require.NoError(t, os.MkdirAll(libDir, 0o755))
 	require.NoError(t, os.MkdirAll(appDir, 0o755))
 
@@ -263,19 +263,22 @@ func TestXDNDignosticsManifestAndLockfile(t *testing.T) {
 	dir := t.TempDir()
 	manifestPath := filepath.Join(dir, "pkg.xdn")
 
-	// Valid manifest with missing main & missing local dep path -> 2 warnings.
+	// Valid manifest with missing local dep path -> 1 warning.
 	src := `name "demo"
 uri "https://example.com/demo"
-main "cmd/missing.sr"
 deps
     local_lib {:path "./nope"}
 `
 	fi := AnalyzeXDN(manifestPath, src)
-	require.Len(t, fi.Diagnostics, 2)
+	require.Len(t, fi.Diagnostics, 1)
 	assert.Equal(t, protocol.SeverityWarning, fi.Diagnostics[0].Severity)
-	assert.Contains(t, fi.Diagnostics[0].Message, "cmd/missing.sr")
-	assert.Equal(t, protocol.SeverityWarning, fi.Diagnostics[1].Severity)
-	assert.Contains(t, fi.Diagnostics[1].Message, "./nope")
+	assert.Contains(t, fi.Diagnostics[0].Message, "./nope")
+
+	// Removed `main` section -> error diagnostic.
+	fiMain := AnalyzeXDN(manifestPath, "name \"demo\"\nmain \"main.sr\"\n")
+	require.NotEmpty(t, fiMain.Diagnostics)
+	assert.Equal(t, protocol.SeverityError, fiMain.Diagnostics[0].Severity)
+	assert.Contains(t, fiMain.Diagnostics[0].Message, "unknown manifest section \"main\"")
 
 	// Invalid pkg.lock.xdn -> error diagnostic.
 	lockPath := filepath.Join(dir, "pkg.lock.xdn")
@@ -287,8 +290,8 @@ deps
 func TestSymlinkedWorkspaceUnsavedOverlayAndClientPath(t *testing.T) {
 	realDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(realDir, "pkg.xdn"), []byte("name \"sym\"\nuri \"https://example.com/sym\"\n"), 0o644))
-	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "sub"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(realDir, "sub", "lib.sr"), []byte("anno two [] Int\ndefn two []\n    2\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(realDir, "src", "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "src", "sub", "lib.sr"), []byte("anno two [] Int\ndefn two []\n    2\n"), 0o644))
 
 	linkBase := t.TempDir()
 	linkDir := filepath.Join(linkBase, "ws-link")
@@ -310,6 +313,84 @@ func TestSymlinkedWorkspaceUnsavedOverlayAndClientPath(t *testing.T) {
 
 	// ClientPath preserves the symlinked client paths for both opened and unopened files.
 	assert.Equal(t, absCleanPath(unsavedPath), ws.ClientPath(fi.FilePath))
-	unopenedLib := filepath.Join(linkDir, "sub", "lib.sr")
-	assert.Equal(t, absCleanPath(unopenedLib), ws.ClientPath(filepath.Join(realDir, "sub", "lib.sr")))
+	unopenedLib := filepath.Join(linkDir, "src", "sub", "lib.sr")
+	assert.Equal(t, absCleanPath(unopenedLib), ws.ClientPath(filepath.Join(realDir, "src", "sub", "lib.sr")))
+}
+
+func TestRootDevFileAndMainIsolationInLSP(t *testing.T) {
+	wsDir := t.TempDir()
+
+	// External dev_dep DSL package (`chore`) with src/ library exporting a doc-capturing macro.
+	choreDir := filepath.Join(wsDir, "chore")
+	require.NoError(t, os.MkdirAll(filepath.Join(choreDir, "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(choreDir, "pkg.xdn"), []byte("name \"chore\"\nuri \"https://github.com/sero-lang/chore\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(choreDir, "src", "chore.sr"), []byte(`defmacro deftask [name body]
+    def _doc (&doc.unwrap_or "")
+    `+"`"+`(do
+        (anno ~name [] Str)
+        (defn ~name [] ~body))
+`), 0o644))
+
+	// Consumer project with root main.sr, root chores.sr, and src/ library.
+	appDir := filepath.Join(wsDir, "app")
+	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "src", "util"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "pkg.xdn"), []byte(`name "app"
+uri "https://example.com/app"
+dev_deps
+    chore {:path "../chore"}
+`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "src", "root.sr"), []byte("def root_val \"root\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "src", "util", "u.sr"), []byte("def tag \"util\"\n"), 0o644))
+
+	// Root chores.sr imports dev_dep `chore` (with ;; doc comment above macro) and own src/ modules -> 0 diagnostics!
+	choresCode := `import chore [deftask]
+import app
+import util
+
+;; Build task
+deftask build
+    app/root_val.concat util/tag
+`
+	choresPath := filepath.Join(appDir, "chores.sr")
+	require.NoError(t, os.WriteFile(choresPath, []byte(choresCode), 0o644))
+
+	// Root main.sr importing own src/ modules -> 0 diagnostics (and does not collide with chores.sr)!
+	mainOKCode := `import app
+import util
+
+def out (app/root_val.concat util/tag)
+`
+	mainPath := filepath.Join(appDir, "main.sr")
+	require.NoError(t, os.WriteFile(mainPath, []byte(mainOKCode), 0o644))
+
+	ws := New(appDir)
+	ws.DidOpen(context.Background(), choresPath, 1, choresCode)
+	fiChores := ws.FileIndex(context.Background(), choresPath)
+	require.NotNil(t, fiChores)
+	assert.Empty(t, fiChores.Diagnostics, "chores.sr should resolve dev_deps and expand doc-annotated macros cleanly: %+v", fiChores.Diagnostics)
+
+	ws.DidOpen(context.Background(), mainPath, 1, mainOKCode)
+	fiMain := ws.FileIndex(context.Background(), mainPath)
+	require.NotNil(t, fiMain)
+	assert.Empty(t, fiMain.Diagnostics, "main.sr should resolve own src/ modules cleanly: %+v", fiMain.Diagnostics)
+
+	// Root main.sr trying to import a dev_dep MUST report a diagnostic!
+	mainBadCode := "import chore [deftask]\n"
+	ws.DidChange(context.Background(), mainPath, 2, mainBadCode)
+	fiMainBad := ws.FileIndex(context.Background(), mainPath)
+	require.NotNil(t, fiMainBad)
+	require.NotEmpty(t, fiMainBad.Diagnostics)
+	assert.Contains(t, fiMainBad.Diagnostics[0].Message, "dev_deps are only available")
+
+	// Import completion in chores.sr includes dev_dep `chore`, self `app`, and `util`,
+	// whereas main.sr excludes dev_dep `chore` and includes `app` and `util`.
+	choresMods := ws.LocalImportableModules(choresPath)
+	assert.Contains(t, choresMods, "chore")
+	assert.Contains(t, choresMods, "app")
+	assert.Contains(t, choresMods, "util")
+
+	mainMods := ws.LocalImportableModules(mainPath)
+	assert.NotContains(t, mainMods, "chore")
+	assert.Contains(t, mainMods, "app")
+	assert.Contains(t, mainMods, "util")
 }

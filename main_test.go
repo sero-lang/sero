@@ -116,7 +116,8 @@ func TestDispatchCLI(t *testing.T) {
 		runGit(workDir, "remote", "add", "origin", gitURL)
 
 		require.NoError(t, os.WriteFile(filepath.Join(workDir, pkgmgr.ManifestFile), []byte("name \"greet\"\n"), 0o644))
-		require.NoError(t, os.WriteFile(filepath.Join(workDir, "greet.sr"), []byte("anno hello [Str] Str\ndefn hello [name]\n    \"hello \".concat name\n"), 0o644))
+		require.NoError(t, os.MkdirAll(filepath.Join(workDir, "src"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(workDir, "src", "greet.sr"), []byte("anno hello [Str] Str\ndefn hello [name]\n    \"hello \".concat name\n"), 0o644))
 		runGit(workDir, "add", "-A")
 		runGit(workDir, "commit", "-q", "-m", "v0.1.0")
 		runGit(workDir, "tag", "v0.1.0")
@@ -139,12 +140,7 @@ func TestDispatchCLI(t *testing.T) {
 			stderr.Reset()
 			require.Equal(t, 0, dispatchCLI([]string{"pkg", "add", gitURL + "@v0.1.0"}, &stdout, &stderr), "stderr: %s", stderr.String())
 
-			// Declare main entrypoint and write app + self-hosted test importing the remote package.
-			m, err := pkgmgr.LoadManifest(appDir)
-			require.NoError(t, err)
-			m.Main = "main.sr"
-			require.NoError(t, pkgmgr.WriteManifest(appDir, m))
-
+			// Write root main.sr entrypoint and self-hosted test importing the remote package.
 			require.NoError(t, os.WriteFile(filepath.Join(appDir, "main.sr"), []byte(`import core/io [println]
 import greet
 
@@ -179,7 +175,7 @@ test "remote git dependency works offline"
 			locked, found := lf.Find(canon)
 			require.True(t, found)
 			cachedDir := pkgmgr.CacheDirFor(filepath.Join(cacheDir, "pkg"), canon, locked.Version, locked.Rev)
-			require.NoError(t, os.WriteFile(filepath.Join(cachedDir, "greet.sr"), []byte("def corrupted true\n"), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(cachedDir, "src", "greet.sr"), []byte("def corrupted true\n"), 0o644))
 
 			stdout.Reset()
 			stderr.Reset()
@@ -253,7 +249,8 @@ func TestInstallAndUninstallEndToEnd(t *testing.T) {
 	libURL := "file://" + libBare
 	runGit(libWork, "remote", "add", "origin", libURL)
 	require.NoError(t, os.WriteFile(filepath.Join(libWork, pkgmgr.ManifestFile), []byte("name \"lib\"\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(libWork, "lib.sr"), []byte("anno banner [Str] Str\ndefn banner [s]\n    \"[lib] \".concat s\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(libWork, "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(libWork, "src", "lib.sr"), []byte("anno banner [Str] Str\ndefn banner [s]\n    \"[lib] \".concat s\n"), 0o644))
 	runGit(libWork, "add", "-A")
 	runGit(libWork, "commit", "-q", "-m", "v0.1.0")
 	runGit(libWork, "tag", "v0.1.0")
@@ -268,12 +265,10 @@ func TestInstallAndUninstallEndToEnd(t *testing.T) {
 	appURL := "file://" + appBare
 	runGit(appWork, "remote", "add", "origin", appURL)
 	require.NoError(t, os.WriteFile(filepath.Join(appWork, pkgmgr.ManifestFile), []byte(`name "chore"
-main "cmd/chore.sr"
 deps
     lib {:git "`+libURL+`" :version "v0.1.0"}
 `), 0o644))
-	require.NoError(t, os.MkdirAll(filepath.Join(appWork, "cmd"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(appWork, "cmd", "chore.sr"), []byte(`import core [format]
+	require.NoError(t, os.WriteFile(filepath.Join(appWork, "main.sr"), []byte(`import core [format]
 import core/io [println]
 import core/os [args]
 import lib
@@ -306,7 +301,7 @@ println (format "{} args={}" (lib/banner "ready") (args))
 	appCanon, err := pkgmgr.CanonicalPackagePath(appURL)
 	require.NoError(t, err)
 	cachedAppDir := pkgmgr.CacheDirFor(filepath.Join(cacheDir, "pkg"), appCanon, "v0.1.0", "")
-	require.NoError(t, os.WriteFile(filepath.Join(cachedAppDir, "cmd", "chore.sr"), []byte("println \"tampered\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cachedAppDir, "main.sr"), []byte("println \"tampered\"\n"), 0o644))
 	out, err = runCmd(otherDir, choreBin)
 	require.Error(t, err)
 	assert.Contains(t, out, "checksum mismatch")
@@ -322,12 +317,11 @@ println (format "{} args={}" (lib/banner "ready") (args))
 	localWs := filepath.Join(ws, "local_ws")
 	helperDir := filepath.Join(localWs, "helper")
 	cliDir := filepath.Join(localWs, "mycli")
-	require.NoError(t, os.MkdirAll(helperDir, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(helperDir, "src"), 0o755))
 	require.NoError(t, os.MkdirAll(cliDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(helperDir, pkgmgr.ManifestFile), []byte("name \"helper\"\n"), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(helperDir, "h.sr"), []byte("def greeting \"local-v1\"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(helperDir, "src", "h.sr"), []byte("def greeting \"local-v1\"\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(cliDir, pkgmgr.ManifestFile), []byte(`name "mycli"
-main "main.sr"
 deps
     helper {:path "../helper"}
 `), 0o644))

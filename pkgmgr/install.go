@@ -126,7 +126,7 @@ func printInstallUsage(w io.Writer) {
 	fmt.Fprintln(w, "  sero install <repo>[@version|@rev|@latest] [--name <cmd>]")
 	fmt.Fprintln(w, "  sero install . [--name <cmd>]")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "Installs a Sero package with a `main` entrypoint into ~/.local/bin.")
+	fmt.Fprintln(w, "Installs a Sero package with a root main.sr entrypoint into ~/.local/bin.")
 }
 
 func printUninstallUsage(w io.Writer) {
@@ -306,12 +306,9 @@ func installRemote(target, binDir, appsDir, cacheDir, cmdOverride, seroBin strin
 	if err := ValidateManifestOnDir(manifest, fp.Dir, false, false); err != nil {
 		return nil, err
 	}
-	if manifest.Main == "" {
-		return nil, fmt.Errorf("package %q does not declare a `main` entrypoint in %s", manifest.Name, ManifestFile)
-	}
-	mainPath := filepath.Join(fp.Dir, filepath.FromSlash(manifest.Main))
+	mainPath := PackageMainFile(fp.Dir)
 	if info, err := os.Stat(mainPath); err != nil || info.IsDir() {
-		return nil, fmt.Errorf("main entrypoint %q does not exist in package %q", manifest.Main, manifest.Name)
+		return nil, fmt.Errorf("package %q does not have a root %s entrypoint", manifest.Name, MainFile)
 	}
 
 	cmdName := manifest.Name
@@ -357,7 +354,6 @@ func installRemote(target, binDir, appsDir, cacheDir, cmdOverride, seroBin strin
 	app := &AppManifest{
 		Version:       AppVersion,
 		Name:          cmdName,
-		Main:          manifest.Main,
 		SourceKind:    AppSourceGit,
 		CanonicalPath: canon,
 		Git:           fp.GitURL,
@@ -422,12 +418,9 @@ func installLocal(localDir, binDir, appsDir, cacheDir, cmdOverride, seroBin stri
 	if err != nil {
 		return nil, err
 	}
-	if manifest.Main == "" {
-		return nil, fmt.Errorf("package %q does not declare a `main` entrypoint in %s", manifest.Name, ManifestFile)
-	}
-	mainPath := filepath.Join(localDir, filepath.FromSlash(manifest.Main))
+	mainPath := PackageMainFile(localDir)
 	if mainInfo, err := os.Stat(mainPath); err != nil || mainInfo.IsDir() {
-		return nil, fmt.Errorf("main entrypoint %q does not exist in %s", manifest.Main, localDir)
+		return nil, fmt.Errorf("package %q does not have a root %s entrypoint in %s", manifest.Name, MainFile, localDir)
 	}
 
 	cmdName := manifest.Name
@@ -480,7 +473,6 @@ func installLocal(localDir, binDir, appsDir, cacheDir, cmdOverride, seroBin stri
 	app := &AppManifest{
 		Version:       AppVersion,
 		Name:          cmdName,
-		Main:          manifest.Main,
 		SourceKind:    AppSourceLocal,
 		CanonicalPath: graph.Root.CanonicalPath,
 		SourcePath:    localDir,

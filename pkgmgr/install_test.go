@@ -16,7 +16,6 @@ func TestParseAndFormatAppManifest(t *testing.T) {
 	gitApp := &AppManifest{
 		Version:       AppVersion,
 		Name:          "chore",
-		Main:          "cmd/chore.sr",
 		SourceKind:    AppSourceGit,
 		CanonicalPath: "github.com/alice/sero-chore",
 		Git:           "https://github.com/alice/sero-chore.git",
@@ -33,7 +32,6 @@ func TestParseAndFormatAppManifest(t *testing.T) {
 	localApp := &AppManifest{
 		Version:       AppVersion,
 		Name:          "local_tool",
-		Main:          "main.sr",
 		SourceKind:    AppSourceLocal,
 		CanonicalPath: "local_tool",
 		SourcePath:    "/tmp/local_tool",
@@ -44,7 +42,7 @@ func TestParseAndFormatAppManifest(t *testing.T) {
 	assert.Equal(t, localApp, reparsedLocal)
 
 	// Invalid app version rejected.
-	_, err = ParseAppManifest("app_version 99\nname \"x\"\nmain \"m.sr\"\nsource {:kind \"local\" :canonical \"x\"}\n", AppFile)
+	_, err = ParseAppManifest("app_version 99\nname \"x\"\nsource {:kind \"local\" :canonical \"x\"}\n", AppFile)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported app_version")
 }
@@ -64,33 +62,33 @@ func TestInstallAndUninstallRemoteAndLocal(t *testing.T) {
 	leaf := newTestBareRepo(t, reposDir, "leaf")
 	leaf.commitFiles(t, "v0.1.0", map[string]string{
 		ManifestFile: "name \"leaf\"\n",
-		"l.sr":       "def ver \"0.1.0\"\n",
+		"src/l.sr":   "def ver \"0.1.0\"\n",
 	})
 	leaf.tag(t, "v0.1.0", false)
 
 	leaf.commitFiles(t, "v0.2.0", map[string]string{
 		ManifestFile: "name \"leaf\"\n",
-		"l.sr":       "def ver \"0.2.0\"\n",
+		"src/l.sr":   "def ver \"0.2.0\"\n",
 	})
 	leaf.tag(t, "v0.2.0", false)
 
 	mid := newTestBareRepo(t, reposDir, "mid")
 	mid.commitFiles(t, "v0.1.0", map[string]string{
 		ManifestFile: "name \"mid\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.2.0\"}\n",
-		"m.sr":       "import leaf\ndef val leaf/ver\n",
+		"src/m.sr":   "import leaf\ndef val leaf/ver\n",
 	})
 	mid.tag(t, "v0.1.0", false)
 
 	tool := newTestBareRepo(t, reposDir, "sero-tool")
 	tool.commitFiles(t, "v0.1.0", map[string]string{
-		ManifestFile:  "name \"tool\"\nmain \"cmd/tool.sr\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.1.0\"}\n    mid {:git \"" + mid.url + "\" :version \"v0.1.0\"}\n",
-		"cmd/tool.sr": "import mid\nmid/val\n",
+		ManifestFile: "name \"tool\"\ndeps\n    leaf {:git \"" + leaf.url + "\" :version \"v0.1.0\"}\n    mid {:git \"" + mid.url + "\" :version \"v0.1.0\"}\n",
+		MainFile:     "import mid\nmid/val\n",
 	})
 	tool.tag(t, "v0.1.0", false)
 
 	tool.commitFiles(t, "v0.2.0", map[string]string{
-		ManifestFile:  "name \"tool\"\nmain \"cmd/tool.sr\"\ndeps\n    mid {:git \"" + mid.url + "\" :version \"v0.1.0\"}\n",
-		"cmd/tool.sr": "import mid\nmid/val\n",
+		ManifestFile: "name \"tool\"\ndeps\n    mid {:git \"" + mid.url + "\" :version \"v0.1.0\"}\n",
+		MainFile:     "import mid\nmid/val\n",
 	})
 	tool.tag(t, "v0.2.0", false)
 
@@ -108,7 +106,7 @@ func TestInstallAndUninstallRemoteAndLocal(t *testing.T) {
 
 	mainFile, graph, err := LoadInstalledAppOffline(res.AppDir, cacheDir)
 	require.NoError(t, err)
-	assert.True(t, strings.HasSuffix(mainFile, filepath.Join("cmd", "tool.sr")))
+	assert.True(t, strings.HasSuffix(mainFile, MainFile))
 	assert.Equal(t, "v0.2.0", graph.Packages[leaf.canon].Version)
 
 	// 2. Upgrade in-place via @latest and also install with --name override.
@@ -143,16 +141,18 @@ func TestInstallAndUninstallRemoteAndLocal(t *testing.T) {
 	localApp := filepath.Join(localWs, "local_app")
 
 	writePkg(t, baseDep, "name \"base_dep\"\n")
-	require.NoError(t, os.WriteFile(filepath.Join(baseDep, "b.sr"), []byte("def b 1\n"), 0o644))
+	require.NoError(t, os.MkdirAll(PackageSrcDir(baseDep), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(PackageSrcDir(baseDep), "b.sr"), []byte("def b 1\n"), 0o644))
 
 	writePkg(t, midLocal, "name \"mid_local\"\ndeps\n    base {:path \"../base_dep\"}\n")
-	require.NoError(t, os.WriteFile(filepath.Join(midLocal, "m.sr"), []byte("import base\ndef m base/b\n"), 0o644))
+	require.NoError(t, os.MkdirAll(PackageSrcDir(midLocal), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(PackageSrcDir(midLocal), "m.sr"), []byte("import base\ndef m base/b\n"), 0o644))
 
 	writePkg(t, mockDev, "name \"mock_dev\"\n")
-	require.NoError(t, os.WriteFile(filepath.Join(mockDev, "d.sr"), []byte("def d 0\n"), 0o644))
+	require.NoError(t, os.MkdirAll(PackageSrcDir(mockDev), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(PackageSrcDir(mockDev), "d.sr"), []byte("def d 0\n"), 0o644))
 
 	writePkg(t, localApp, `name "my-local"
-main "main.sr"
 deps
     mid {:path "../mid_local"}
     leaf {:git "`+leaf.url+`" :version "v0.1.0"}
@@ -161,7 +161,7 @@ dev_deps
 replace
     mock "../mock_dev"
 `)
-	require.NoError(t, os.WriteFile(filepath.Join(localApp, "main.sr"), []byte("import mid\nimport leaf\nmid/m\n"), 0o644))
+	require.NoError(t, os.WriteFile(PackageMainFile(localApp), []byte("import mid\nimport leaf\nmid/m\n"), 0o644))
 
 	localOpts := opts
 	localOpts.WorkDir = localApp
@@ -195,23 +195,16 @@ func TestInstallAndUninstallSafetyGuards(t *testing.T) {
 		CacheDir: cacheDir,
 	}
 
-	t.Run("refuses package without main entrypoint", func(t *testing.T) {
+	t.Run("refuses package without root main.sr entrypoint", func(t *testing.T) {
 		libDir := writePkg(t, filepath.Join(ws, "lib_only"), "name \"lib_only\"\n")
 		_, err := Install(libDir, opts)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "does not declare a `main` entrypoint")
-	})
-
-	t.Run("refuses package whose main file does not exist", func(t *testing.T) {
-		badDir := writePkg(t, filepath.Join(ws, "missing_main"), "name \"bad\"\nmain \"nope.sr\"\n")
-		_, err := Install(badDir, opts)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "does not exist")
+		assert.Contains(t, err.Error(), "does not have a root main.sr entrypoint")
 	})
 
 	t.Run("refuses installing or uninstalling reserved name sero", func(t *testing.T) {
-		seroDir := writePkg(t, filepath.Join(ws, "fake_sero"), "name \"sero\"\nmain \"main.sr\"\n")
-		require.NoError(t, os.WriteFile(filepath.Join(seroDir, "main.sr"), []byte("1\n"), 0o644))
+		seroDir := writePkg(t, filepath.Join(ws, "fake_sero"), "name \"sero\"\n")
+		require.NoError(t, os.WriteFile(PackageMainFile(seroDir), []byte("1\n"), 0o644))
 
 		_, err := Install(seroDir, opts)
 		require.Error(t, err)
@@ -226,8 +219,8 @@ func TestInstallAndUninstallSafetyGuards(t *testing.T) {
 		foreignBin := filepath.Join(binDir, "foreign")
 		require.NoError(t, os.WriteFile(foreignBin, []byte("#!/bin/sh\necho external\n"), 0o755))
 
-		pkgDir := writePkg(t, filepath.Join(ws, "foreign_pkg"), "name \"foreign\"\nmain \"main.sr\"\n")
-		require.NoError(t, os.WriteFile(filepath.Join(pkgDir, "main.sr"), []byte("1\n"), 0o644))
+		pkgDir := writePkg(t, filepath.Join(ws, "foreign_pkg"), "name \"foreign\"\n")
+		require.NoError(t, os.WriteFile(PackageMainFile(pkgDir), []byte("1\n"), 0o644))
 
 		_, err := Install(pkgDir, opts)
 		require.Error(t, err)
@@ -240,8 +233,8 @@ func TestInstallAndUninstallSafetyGuards(t *testing.T) {
 	})
 
 	t.Run("CLI usage and PATH hint", func(t *testing.T) {
-		pkgDir := writePkg(t, filepath.Join(ws, "cli_hint"), "name \"hintcmd\"\nmain \"main.sr\"\n")
-		require.NoError(t, os.WriteFile(filepath.Join(pkgDir, "main.sr"), []byte("1\n"), 0o644))
+		pkgDir := writePkg(t, filepath.Join(ws, "cli_hint"), "name \"hintcmd\"\n")
+		require.NoError(t, os.WriteFile(PackageMainFile(pkgDir), []byte("1\n"), 0o644))
 
 		var stdout, stderr bytes.Buffer
 		code := RunInstallCLIInDir(pkgDir, []string{"."}, opts, &stdout, &stderr)

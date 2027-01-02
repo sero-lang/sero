@@ -16,7 +16,7 @@ func TestCrossPackageTypeIdentityAndProtocolCoherence(t *testing.T) {
 
 		sharedDir := filepath.Join(ws, "shared")
 		writeFileIn(t, filepath.Join(sharedDir, pkgmgr.ManifestFile), "name \"shared\"\nuri \"https://github.com/org/shared\"\n")
-		writeFileIn(t, filepath.Join(sharedDir, "render.sr"), `protocol Render [a]
+		writeFileIn(t, filepath.Join(sharedDir, "src", "render.sr"), `protocol Render [a]
     anno render [a] Str
 `)
 
@@ -26,7 +26,7 @@ uri "https://github.com/org/pkg_a"
 deps
     shared {:path "../shared"}
 `)
-		writeFileIn(t, filepath.Join(pkgADir, "types.sr"), `import shared
+		writeFileIn(t, filepath.Join(pkgADir, "src", "types.sr"), `import shared
 
 struct User {:id Int}
 
@@ -73,7 +73,7 @@ uri "https://github.com/org/pkg_b"
 deps
     shared {:path "../shared"}
 `)
-		writeFileIn(t, filepath.Join(pkgBDir, "types.sr"), `import shared
+		writeFileIn(t, filepath.Join(pkgBDir, "src", "types.sr"), `import shared
 
 struct User {:name Str}
 
@@ -164,7 +164,7 @@ def sb b/Ready
 
 		libDir := filepath.Join(ws, "lib")
 		writeFileIn(t, filepath.Join(libDir, pkgmgr.ManifestFile), "name \"lib\"\nuri \"https://github.com/bob/lib\"\n")
-		writeFileIn(t, filepath.Join(libDir, "lib.sr"), `struct Item {:n Int}
+		writeFileIn(t, filepath.Join(libDir, "src", "lib.sr"), `struct Item {:n Int}
 protocol Format [a]
     anno fmt [a] Str
 `)
@@ -175,7 +175,7 @@ uri "https://github.com/alice/app"
 deps
     lib {:path "../lib"}
 `)
-		writeFileIn(t, filepath.Join(appDir, "models", "models.sr"), `struct Account {:id Int}
+		writeFileIn(t, filepath.Join(appDir, "src", "models", "models.sr"), `struct Account {:id Int}
 `)
 
 		graph, _, err := LoadProjectGraph(appDir, false)

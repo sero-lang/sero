@@ -98,10 +98,10 @@ Then run `sero`:
 ```bash
 sero                             # interactive multi-line REPL
 sero script.sr arg1              # run a script directly
-sero run                         # run pkg.xdn's `main` entrypoint
+sero run                         # run the nearest pkg.xdn's root `main.sr` (or `sero run <alias>`)
 sero test                        # run *_test.sr suites
 sero pkg sync                    # sync dependencies in pkg.xdn / pkg.lock.xdn
-sero install .                   # install a package's `main` executable into ~/.local/bin
+sero install .                   # install a package's root `main.sr` executable into ~/.local/bin
 sero lsp                         # start the built-in LSP server (VS Code, Neovim, Helix, Zed, Emacs)
 ```
 

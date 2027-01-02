@@ -16,6 +16,7 @@ import (
 	"github.com/sero-lang/sero/ast"
 	"github.com/sero-lang/sero/evaluator"
 	"github.com/sero-lang/sero/parser"
+	"github.com/sero-lang/sero/pkgmgr"
 )
 
 const testingModuleName = "core/testing"
@@ -242,11 +243,15 @@ func runFileWithFilter(filePath, displayPath string, filter *regexp.Regexp) File
 	report.SourceLines = splitSourceLines(string(content))
 
 	scriptDir := resolveTestScriptDir(filePath)
-	pkgGraph, _, err := evaluator.LoadProjectGraph(scriptDir, true)
-	if err != nil {
-		report.Error = err.Error()
-		report.Duration = time.Since(start)
-		return report
+	var pkgGraph *pkgmgr.PackageGraph
+	if !isCoreStdlibDir(scriptDir) {
+		var err error
+		pkgGraph, _, err = evaluator.LoadProjectGraph(scriptDir, true)
+		if err != nil {
+			report.Error = err.Error()
+			report.Duration = time.Since(start)
+			return report
+		}
 	}
 
 	evaluator.WithIsolatedModules(func() {
@@ -534,4 +539,15 @@ func joinTestPath(prefix, name string) string {
 		return prefix
 	}
 	return prefix + "/" + name
+}
+
+// isCoreStdlibDir reports whether dir lies inside Sero's embedded core/ stdlib
+// directory (identified by core/embed.go) so core/*_test.sr runs stay strictly
+// offline even if the parent repo has a pkg.xdn with dev_deps.
+func isCoreStdlibDir(dir string) bool {
+	coreDir, err := pkgmgr.FindCoreDiskDir(dir)
+	if err != nil || coreDir == "" {
+		return false
+	}
+	return pkgmgr.IsPathWithinDir(dir, coreDir)
 }

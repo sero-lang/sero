@@ -15,9 +15,101 @@ const (
 	LockFile = "pkg.lock.xdn"
 	// AppFile is the installed executable metadata filename (XDN data).
 	AppFile = "app.xdn"
+	// SrcDir is the library source directory inside a pkg.xdn package.
+	SrcDir = "src"
+	// MainFile is the conventional executable entrypoint at the package root.
+	MainFile = "main.sr"
 	// EnvCacheDir overrides the global Sero cache directory ($SERO_CACHE/pkg).
 	EnvCacheDir = "SERO_CACHE"
 )
+
+// PackageSrcDir returns the library source root directory (<pkgRoot>/src).
+func PackageSrcDir(pkgRoot string) string {
+	return filepath.Join(pkgRoot, SrcDir)
+}
+
+// PackageMainFile returns the package executable entrypoint path (<pkgRoot>/main.sr).
+func PackageMainFile(pkgRoot string) string {
+	return filepath.Join(pkgRoot, MainFile)
+}
+
+// cleanCanonicalPath returns an absolute, symlink-resolved path when possible,
+// resolving the parent directory for not-yet-saved files (e.g. LSP overlays).
+func cleanCanonicalPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		return filepath.Clean(resolved)
+	}
+	dir := filepath.Dir(abs)
+	if resolvedDir, err := filepath.EvalSymlinks(dir); err == nil {
+		return filepath.Clean(filepath.Join(resolvedDir, filepath.Base(abs)))
+	}
+	return filepath.Clean(abs)
+}
+
+// IsPathWithinDir reports whether targetPath equals dir or lies inside dir.
+func IsPathWithinDir(targetPath, dir string) bool {
+	if targetPath == "" || dir == "" {
+		return false
+	}
+	t := cleanCanonicalPath(targetPath)
+	d := cleanCanonicalPath(dir)
+	if t == d {
+		return true
+	}
+	rel, err := filepath.Rel(d, t)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+// IsWithinSrc reports whether filePath lies inside <pkgRoot>/src.
+func IsWithinSrc(filePath, pkgRoot string) bool {
+	if filePath == "" || pkgRoot == "" {
+		return false
+	}
+	return IsPathWithinDir(filePath, PackageSrcDir(pkgRoot))
+}
+
+// IsPackageMainFile reports whether filePath is the package root entrypoint <pkgRoot>/main.sr.
+func IsPackageMainFile(filePath, pkgRoot string) bool {
+	if filePath == "" || pkgRoot == "" {
+		return false
+	}
+	return cleanCanonicalPath(filePath) == cleanCanonicalPath(PackageMainFile(pkgRoot))
+}
+
+// IsDevScopeFile reports whether filePath inside pkgRoot has access to dev_deps:
+//   - any *_test.sr file anywhere
+//   - any .sr file inside pkgRoot located outside <pkgRoot>/src other than <pkgRoot>/main.sr
+//     (e.g. root chores.sr, scripts/*.sr, examples/*.sr)
+//
+// Runtime code (<pkgRoot>/main.sr and non-test files inside <pkgRoot>/src) returns false.
+func IsDevScopeFile(filePath, pkgRoot string) bool {
+	if filePath == "" {
+		return false
+	}
+	if strings.HasSuffix(filepath.Base(filePath), "_test.sr") {
+		return true
+	}
+	if pkgRoot == "" {
+		return false
+	}
+	if !IsPathWithinDir(filePath, pkgRoot) {
+		return false
+	}
+	if IsPackageMainFile(filePath, pkgRoot) {
+		return false
+	}
+	return !IsWithinSrc(filePath, pkgRoot)
+}
 
 // FindPackageRoot walks up from startDir (defaulting to os.Getwd() when empty)
 // looking for a directory containing a regular pkg.xdn file.

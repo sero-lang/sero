@@ -41,7 +41,6 @@ type ReplaceRule struct {
 type Manifest struct {
 	Name    string
 	URI     string // optional https:// web URL for canonical package identity
-	Main    string
 	Deps    []DepSpec
 	DevDeps []DepSpec
 	Replace []ReplaceRule
@@ -118,16 +117,6 @@ func ParseManifest(src, filePath string) (*Manifest, error) {
 			}
 			m.URI = strNode.Value
 
-		case "main":
-			if len(list.Value) != 2 {
-				return nil, xdnErr(filePath, list, "`main` expects exactly 1 string argument")
-			}
-			strNode, ok := list.Value[1].(*ast.String)
-			if !ok {
-				return nil, xdnErr(filePath, list.Value[1], "`main` entrypoint must be a string")
-			}
-			m.Main = strNode.Value
-
 		case "deps":
 			deps, err := parseDepEntries(filePath, list.Value[1:])
 			if err != nil {
@@ -150,7 +139,7 @@ func ParseManifest(src, filePath string) (*Manifest, error) {
 			m.Replace = rules
 
 		default:
-			return nil, xdnErr(filePath, head, "unknown manifest section %q (allowed: name, uri, main, deps, dev_deps, replace)", head.Value)
+			return nil, xdnErr(filePath, head, "unknown manifest section %q (allowed: name, uri, deps, dev_deps, replace)", head.Value)
 		}
 	}
 
@@ -177,11 +166,6 @@ func ValidateManifest(m *Manifest) error {
 	}
 	if m.URI != "" {
 		if err := ValidateManifestURI(m.URI); err != nil {
-			return err
-		}
-	}
-	if m.Main != "" {
-		if err := ValidateMainPath(m.Main); err != nil {
 			return err
 		}
 	}
@@ -250,7 +234,7 @@ func ValidateManifest(m *Manifest) error {
 
 // ValidateManifestOnDir validates filesystem-dependent rules for a manifest:
 //  1. Remote packages (isLocal == false) cannot declare :path dependencies.
-//  2. No dependency alias may collide with a local directory name at dir/<alias>.
+//  2. No dependency alias may collide with a local directory name at dir/src/<alias>.
 func ValidateManifestOnDir(m *Manifest, dir string, isLocal bool, checkDevDeps bool) error {
 	pkgID := m.CanonicalID()
 	if !isLocal {
@@ -264,11 +248,12 @@ func ValidateManifestOnDir(m *Manifest, dir string, isLocal bool, checkDevDeps b
 	if dir == "" {
 		return nil
 	}
+	srcDir := PackageSrcDir(dir)
 	checkAliases := func(section string, deps []DepSpec) error {
 		for _, dep := range deps {
-			candidate := filepath.Join(dir, dep.Alias)
+			candidate := filepath.Join(srcDir, dep.Alias)
 			if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-				return fmt.Errorf("%s alias %q collides with local directory %q in package %q", section, dep.Alias, dep.Alias, pkgID)
+				return fmt.Errorf("%s alias %q collides with local directory \"src/%s\" in package %q", section, dep.Alias, dep.Alias, pkgID)
 			}
 		}
 		return nil
@@ -298,25 +283,6 @@ func ValidateImportAlias(alias string) error {
 	}
 	if !lexer.IsValidSymbol(alias) {
 		return fmt.Errorf("dependency alias %q is not a valid sero symbol", alias)
-	}
-	return nil
-}
-
-// ValidateMainPath verifies that a `main` entrypoint path is a clean relative
-// path inside the package root.
-func ValidateMainPath(p string) error {
-	if p == "" {
-		return fmt.Errorf("main entrypoint path must not be empty")
-	}
-	if strings.ContainsAny(p, "\r\n\t\\") {
-		return fmt.Errorf("main entrypoint %q contains invalid characters", p)
-	}
-	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
-		return fmt.Errorf("main entrypoint %q must be a relative path", p)
-	}
-	clean := filepath.ToSlash(filepath.Clean(p))
-	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
-		return fmt.Errorf("main entrypoint %q must stay within the package root", p)
 	}
 	return nil
 }
@@ -370,11 +336,6 @@ func FormatManifest(m *Manifest) string {
 	if m.URI != "" {
 		b.WriteString("uri ")
 		b.WriteString(formatXDNString(m.URI))
-		b.WriteByte('\n')
-	}
-	if m.Main != "" {
-		b.WriteString("main ")
-		b.WriteString(formatXDNString(m.Main))
 		b.WriteByte('\n')
 	}
 

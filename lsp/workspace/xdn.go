@@ -75,23 +75,7 @@ func AnalyzeXDN(filePath, content string) *FileIndex {
 			idx.Diagnostics = append(idx.Diagnostics, parseXDNErrorToDiags(filePath, err)...)
 			return idx
 		}
-		// Cross-check `main` entrypoint and relative `:path` dependency targets exist on disk.
-		if manifest.Main != "" {
-			target := filepath.Join(dir, filepath.FromSlash(manifest.Main))
-			if _, statErr := os.Stat(target); statErr != nil {
-				line, col, endCol := findStringTokenPos(toks, manifest.Main)
-				idx.Diagnostics = append(idx.Diagnostics, Diag{
-					FilePath: filePath,
-					Line:     line,
-					Col:      col,
-					EndLine:  line,
-					EndCol:   endCol,
-					Severity: protocol.SeverityWarning,
-					Source:   "sero-xdn",
-					Message:  fmt.Sprintf("main entrypoint %q does not exist on disk", manifest.Main),
-				})
-			}
-		}
+		// Cross-check relative `:path` dependency targets exist on disk.
 		checkDepPaths := func(deps []pkgmgr.DepSpec) {
 			for _, dep := range deps {
 				if dep.Path == "" {

@@ -208,20 +208,19 @@ import core/os sys                   ; explicit alias `sys` -> sys/args
 import "./helpers" [fmt_err]         ; file-relative import (quoted ./ or ../)
 ```
 
-`pkg.xdn` (pure XDN data, never evaluated):
+`pkg.xdn` (pure XDN data, never evaluated; library modules live in `src/`, CLI entrypoint is root `main.sr`):
 
 <!-- doc:skip -->
 ```sero
 name "my_app"
 uri "https://github.com/alice/my_app"
-main "cmd/app.sr"
 
 deps
     web {:git "github.com/bob/sero-web" :version "v0.2.1"}
     util {:path "../util"}
 ```
 
-CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr]` · `sero test [-v] [-run re]` · `sero pkg init|add|remove|sync|update|list` · `sero install <target>` · `sero uninstall <name>`.
+CLI: `sero` (REPL) · `sero file.sr [args]` · `sero run [file.sr|alias]` · `sero test [-v] [-run re]` · `sero pkg init|add|remove|sync|update|list` · `sero install <target>` · `sero uninstall <name>`.
 
 ---
 

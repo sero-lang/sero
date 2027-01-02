@@ -538,19 +538,23 @@ func coreModuleKeyForDir(dir, coreDir string) (string, bool) {
 	return "core/" + filepath.ToSlash(rel), true
 }
 
-// isManifestPkgDir determines the canonical module key and package context for a
-// non-test `.sr` directory module.
+// moduleIdentityForDir determines the canonical module key and package context for a
+// non-test `.sr` directory module inside core/ or <pkgRoot>/src/.
 func moduleIdentityForDir(dir string, graph *pkgmgr.PackageGraph, pkgRoot, coreDir string) (moduleKey, displayName, packageID, preloadKey string, isCore bool) {
 	cDir := cleanPath(dir)
 	if coreKey, ok := coreModuleKeyForDir(cDir, coreDir); ok {
 		return coreKey, coreKey, "core", coreKey, true
 	}
 	if graph != nil && graph.Root != nil && pkgRoot != "" {
-		cRoot := cleanPath(pkgRoot)
-		if rel, err := filepath.Rel(cRoot, cDir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		srcRoot := cleanPath(pkgmgr.PackageSrcDir(pkgRoot))
+		if rel, err := filepath.Rel(srcRoot, cDir); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			slash := filepath.ToSlash(rel)
 			if slash == "." || slash == "" {
-				return "pkg:" + graph.Root.CanonicalPath + "@local", graph.Root.CanonicalPath, graph.Root.CanonicalPath, "", false
+				display := graph.Root.CanonicalPath
+				if graph.Root.Manifest != nil && graph.Root.Manifest.Name != "" {
+					display = graph.Root.Manifest.Name
+				}
+				return "pkg:" + graph.Root.CanonicalPath + "@local", display, graph.Root.CanonicalPath, "", false
 			}
 			return "pkg:" + graph.Root.CanonicalPath + "@local/" + slash, slash, graph.Root.CanonicalPath, "", false
 		}

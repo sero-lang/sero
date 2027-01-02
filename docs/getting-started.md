@@ -72,8 +72,8 @@ cd /tmp && sero --version && sero --help
 ```bash
 sero                              # start the interactive multi-line REPL
 sero script.sr arg1 arg2          # execute a script directly (supports #!/usr/bin/env sero)
-sero run [file.sr] [args...]      # execute a file, or pkg.xdn's `main` entrypoint
-sero run -- --port 8080           # pass flags directly to pkg.xdn's `main` entrypoint
+sero run [file.sr|alias] [args...] # execute a file, pkg.xdn dep tool, or root main.sr
+sero run -- --port 8080           # pass flags directly to root main.sr
 sero test [-v] [-run re] [paths]  # discover and run *_test.sr suites
 sero pkg <cmd> [args...]          # init | add | remove | sync | update | list
 sero install <target> [--name c]  # install a Sero package executable into ~/.local/bin
@@ -117,7 +117,7 @@ mkdir my_app && cd my_app
 sero pkg init my_app --uri https://github.com/alice/my_app
 ```
 
-Add a `main "main.sr"` line to `pkg.xdn`, write `main.sr` and `main_test.sr`, then run or install it into `~/.local/bin`:
+Put library modules in `src/` and add a root `main.sr` entrypoint (plus `*_test.sr` tests), then run or install it into `~/.local/bin`:
 
 ```bash
 sero run

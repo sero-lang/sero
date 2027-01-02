@@ -21,7 +21,6 @@ const (
 type AppManifest struct {
 	Version       int
 	Name          string
-	Main          string
 	SourceKind    string // AppSourceGit or AppSourceLocal
 	CanonicalPath string
 	Git           string // git source only: normalized fetch URL
@@ -86,16 +85,6 @@ func ParseAppManifest(src, filePath string) (*AppManifest, error) {
 			}
 			app.Name = strNode.Value
 
-		case "main":
-			if len(list.Value) != 2 {
-				return nil, xdnErr(filePath, list, "`main` expects exactly 1 string argument")
-			}
-			strNode, ok := list.Value[1].(*ast.String)
-			if !ok {
-				return nil, xdnErr(filePath, list.Value[1], "`main` must be a string")
-			}
-			app.Main = strNode.Value
-
 		case "source":
 			if len(list.Value) != 2 {
 				return nil, xdnErr(filePath, list, "`source` expects exactly 1 struct literal `{...}`")
@@ -109,7 +98,7 @@ func ParseAppManifest(src, filePath string) (*AppManifest, error) {
 			}
 
 		default:
-			return nil, xdnErr(filePath, head, "unknown app manifest section %q (allowed: app_version, name, main, source)", head.Value)
+			return nil, xdnErr(filePath, head, "unknown app manifest section %q (allowed: app_version, name, source)", head.Value)
 		}
 	}
 
@@ -165,9 +154,6 @@ func ValidateAppManifest(app *AppManifest) error {
 	if err := ValidatePackageName(app.Name); err != nil {
 		return err
 	}
-	if err := ValidateMainPath(app.Main); err != nil {
-		return err
-	}
 	if err := ValidatePackagePath(app.CanonicalPath); err != nil {
 		return fmt.Errorf("source :canonical: %w", err)
 	}
@@ -201,9 +187,6 @@ func FormatAppManifest(app *AppManifest) string {
 	fmt.Fprintf(&b, "app_version %d\n", app.Version)
 	b.WriteString("name ")
 	b.WriteString(formatXDNString(app.Name))
-	b.WriteByte('\n')
-	b.WriteString("main ")
-	b.WriteString(formatXDNString(app.Main))
 	b.WriteByte('\n')
 	b.WriteString("source {\n")
 	fmt.Fprintf(&b, "    :kind %s\n", formatXDNString(app.SourceKind))
@@ -305,10 +288,10 @@ func LoadInstalledAppOffline(appDir, cacheDir string) (string, *PackageGraph, er
 		return "", nil, err
 	}
 
-	mainFile := filepath.Join(pkgDir, filepath.FromSlash(app.Main))
+	mainFile := PackageMainFile(pkgDir)
 	info, err := os.Stat(mainFile)
 	if err != nil || info.IsDir() {
-		return "", nil, fmt.Errorf("installed app %q main entrypoint %q not found", app.Name, app.Main)
+		return "", nil, fmt.Errorf("installed app %q root entrypoint %q not found", app.Name, MainFile)
 	}
 
 	return mainFile, graph, nil

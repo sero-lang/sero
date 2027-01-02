@@ -11,7 +11,7 @@
 // File map:
 //
 //	doc.go            package overview and file map
-//	root.go           FindPackageRoot, FindCoreDiskDir, CacheRoot, BinDir, AppsRoot, name/URI/git URL validation & canonical path helpers
+//	root.go           FindPackageRoot, FindCoreDiskDir, PackageSrcDir/MainFile/IsDevScopeFile layout helpers, CacheRoot, BinDir, AppsRoot, name/URI/git URL validation & canonical path helpers
 //	semver.go         Semver parsing/comparison, commit rev & SHA-256 validation
 //	xdn.go            shared XDN parser wrapper, location errors, and string formatting helpers
 //	manifest.go       Manifest/DepSpec/ReplaceRule types, XDN parser, validator, canonical formatter

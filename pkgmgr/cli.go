@@ -522,9 +522,6 @@ func runPkgList(startDir string, args []string, stdout, stderr io.Writer) int {
 	if manifest.URI != "" {
 		fmt.Fprintf(stdout, "uri %s\n", manifest.URI)
 	}
-	if manifest.Main != "" {
-		fmt.Fprintf(stdout, "main %s\n", manifest.Main)
-	}
 
 	if len(graph.Order) == 0 {
 		fmt.Fprintln(stdout, "(no dependencies)")

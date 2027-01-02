@@ -13,7 +13,6 @@ func TestParseAndFormatManifest(t *testing.T) {
 	src := `; Example Sero manifest in XDN
 name "my_web_app"
 uri "https://github.com/alice/my_web_app"
-main "cmd/app.sr"
 
 deps
     web  {:git "github.com/bob/sero-web" :version "v0.2.1"}
@@ -38,7 +37,6 @@ replace
 	assert.Equal(t, "my_web_app", m.Name)
 	assert.Equal(t, "https://github.com/alice/my_web_app", m.URI)
 	assert.Equal(t, "github.com/alice/my_web_app", m.CanonicalID())
-	assert.Equal(t, "cmd/app.sr", m.Main)
 	require.Len(t, m.Deps, 3)
 	assert.Equal(t, DepSpec{Alias: "web", Kind: DepGitVersion, Git: "github.com/bob/sero-web", Version: "v0.2.1"}, m.Deps[0])
 	assert.Equal(t, DepSpec{Alias: "pg", Kind: DepGitRev, Git: "github.com/carol/sero-pg", Rev: "a1b2c3d4e5f6"}, m.Deps[1])
@@ -59,7 +57,6 @@ replace
 	assert.Equal(t, formatted, FormatManifest(reparsed))
 	assert.Equal(t, m.Name, reparsed.Name)
 	assert.Equal(t, m.URI, reparsed.URI)
-	assert.Equal(t, m.Main, reparsed.Main)
 	assert.Len(t, reparsed.Deps, 3)
 	assert.Equal(t, "pg", reparsed.Deps[0].Alias)
 	assert.Equal(t, "util", reparsed.Deps[1].Alias)
@@ -82,7 +79,7 @@ func TestParseManifestValidationErrors(t *testing.T) {
 	}{
 		{
 			name:    "missing name declaration",
-			src:     "main \"app.sr\"\n",
+			src:     "uri \"https://github.com/alice/app\"\n",
 			wantErr: "missing required `name` declaration",
 		},
 		{
@@ -131,14 +128,9 @@ func TestParseManifestValidationErrors(t *testing.T) {
 			wantErr: "duplicate \"deps\" section",
 		},
 		{
-			name:    "absolute main entrypoint rejected",
-			src:     "name \"app\"\nmain \"/etc/passwd\"\n",
-			wantErr: "must be a relative path",
-		},
-		{
-			name:    "escaping main entrypoint rejected",
-			src:     "name \"app\"\nmain \"../outside.sr\"\n",
-			wantErr: "must stay within the package root",
+			name:    "removed main section rejected",
+			src:     "name \"app\"\nmain \"main.sr\"\n",
+			wantErr: "unknown manifest section \"main\"",
 		},
 		{
 			name:    "reserved core alias rejected",
@@ -220,15 +212,25 @@ func TestValidateManifestOnDir(t *testing.T) {
 		require.NoError(t, ValidateManifestOnDir(m, "", true, false))
 	})
 
-	t.Run("rejects alias colliding with local directory", func(t *testing.T) {
+	t.Run("rejects alias colliding with local src directory", func(t *testing.T) {
 		dir := t.TempDir()
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "web"), 0o755))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, SrcDir, "web"), 0o755))
 
 		m, err := ParseManifest("name \"my_app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"v0.1.0\"}\n", "")
 		require.NoError(t, err)
 
 		err = ValidateManifestOnDir(m, dir, true, false)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "collides with local directory \"web\"")
+		assert.Contains(t, err.Error(), "collides with local directory \"src/web\"")
+	})
+
+	t.Run("allows non-src root directory matching dep alias", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "web"), 0o755))
+
+		m, err := ParseManifest("name \"my_app\"\ndeps\n    web {:git \"github.com/org/web\" :version \"v0.1.0\"}\n", "")
+		require.NoError(t, err)
+
+		require.NoError(t, ValidateManifestOnDir(m, dir, true, false))
 	})
 }

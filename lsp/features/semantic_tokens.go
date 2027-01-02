@@ -74,7 +74,6 @@ const (
 var xdnSectionKeywords = map[string]bool{
 	"name":         true,
 	"uri":          true,
-	"main":         true,
 	"deps":         true,
 	"dev_deps":     true,
 	"replace":      true,

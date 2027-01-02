@@ -34,6 +34,7 @@ type ProcessContext struct {
 	SubscribeSignals func(sigs []os.Signal, ch chan<- os.Signal) func()
 	ScriptDir        string
 	PackageGraph     *pkgmgr.PackageGraph
+	ToolPkg          string
 }
 
 var (
@@ -100,6 +101,13 @@ func currentPackageGraph() *pkgmgr.PackageGraph {
 	g := processCtx.PackageGraph
 	processCtxMu.RUnlock()
 	return g
+}
+
+func currentToolPkg() string {
+	processCtxMu.RLock()
+	tp := processCtx.ToolPkg
+	processCtxMu.RUnlock()
+	return tp
 }
 
 func lookupProcessEnv(key string) (string, bool) {

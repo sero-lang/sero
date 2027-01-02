@@ -206,3 +206,43 @@ func TestBinDirAndAppsRoot(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(home, ".local", "share", "sero", "apps"), appsRoot)
 }
+
+func TestPackageLayoutHelpers(t *testing.T) {
+	pkgRoot := t.TempDir()
+	srcSub := filepath.Join(pkgRoot, SrcDir, "web")
+	scriptsDir := filepath.Join(pkgRoot, "scripts")
+	require.NoError(t, os.MkdirAll(srcSub, 0o755))
+	require.NoError(t, os.MkdirAll(scriptsDir, 0o755))
+
+	mainFile := filepath.Join(pkgRoot, MainFile)
+	choresFile := filepath.Join(pkgRoot, "chores.sr")
+	scriptFile := filepath.Join(scriptsDir, "release.sr")
+	srcRootFile := filepath.Join(pkgRoot, SrcDir, "lib.sr")
+	srcSubFile := filepath.Join(srcSub, "router.sr")
+	srcSubMainFile := filepath.Join(srcSub, "main.sr")
+	srcTestFile := filepath.Join(srcSub, "router_test.sr")
+	rootTestFile := filepath.Join(pkgRoot, "smoke_test.sr")
+
+	assert.True(t, IsPackageMainFile(mainFile, pkgRoot))
+	assert.False(t, IsPackageMainFile(srcSubMainFile, pkgRoot))
+	assert.False(t, IsPackageMainFile(choresFile, pkgRoot))
+
+	assert.True(t, IsWithinSrc(srcRootFile, pkgRoot))
+	assert.True(t, IsWithinSrc(srcSubFile, pkgRoot))
+	assert.True(t, IsWithinSrc(srcSubMainFile, pkgRoot))
+	assert.False(t, IsWithinSrc(mainFile, pkgRoot))
+	assert.False(t, IsWithinSrc(choresFile, pkgRoot))
+	assert.False(t, IsWithinSrc(scriptFile, pkgRoot))
+
+	// Dev-scope rules: root main.sr and non-test files inside src/ are runtime-only;
+	// *_test.sr anywhere and any other .sr outside src/ have dev_deps enabled.
+	assert.False(t, IsDevScopeFile(mainFile, pkgRoot))
+	assert.False(t, IsDevScopeFile(srcRootFile, pkgRoot))
+	assert.False(t, IsDevScopeFile(srcSubFile, pkgRoot))
+	assert.False(t, IsDevScopeFile(srcSubMainFile, pkgRoot))
+
+	assert.True(t, IsDevScopeFile(choresFile, pkgRoot))
+	assert.True(t, IsDevScopeFile(scriptFile, pkgRoot))
+	assert.True(t, IsDevScopeFile(srcTestFile, pkgRoot))
+	assert.True(t, IsDevScopeFile(rootTestFile, pkgRoot))
+}

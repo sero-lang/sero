@@ -37,10 +37,11 @@ Inside a cached remote dependency, relative imports cannot escape that dependenc
 
 Imports resolve relative to the importing file's package:
 
-1. **`core` / `core/...`** — standard library (loaded from local `core/` when developing Sero, otherwise from embedded `core.FS`).
-2. **Dependency alias** — first segment matching `deps` (or `dev_deps` in root tests/REPL) in the package's `pkg.xdn`.
-3. **Local package module** — path relative to the nearest `pkg.xdn` directory.
-4. **Standalone scripts (no `pkg.xdn`)** — script's symlink-resolved directory, then `cwd`.
+1. **`core` / `core/...`** — standard library (loaded from embedded `core.FS`; `sero lsp` checks on-disk `core/embed.go` inside the Sero workspace for editable Go-to-Definition).
+2. **Dependency alias** — first segment matching `deps` (or `dev_deps` in tests, REPL, and dev files outside `src/`) in the package's `pkg.xdn`. Resolves to `<dep>/src/` (or `<dep>/src/<subpath>/`).
+3. **Self-package import** — `<name>` (matching `pkg.xdn`'s `name`) resolves to `<pkgRoot>/src/`; `<name>/<subpath>` resolves to `<pkgRoot>/src/<subpath>/`.
+4. **Local library module** — `<subpath>` resolves to `<pkgRoot>/src/<subpath>/`.
+5. **Standalone scripts (no `pkg.xdn`)** — script's symlink-resolved directory, then `cwd`.
 
 Import cycles (`a -> b -> a`) are rejected at compile time.
 
@@ -48,13 +49,24 @@ Import cycles (`a -> b -> a`) are rejected at compile time.
 
 ## Packages (`pkg.xdn` & `pkg.lock.xdn`)
 
-Packages use **XDN** (*Expressive Data Notation*, `.xdn`) manifests parsed as pure AST data (never evaluated):
+Packages use a Rust-inspired directory layout with **XDN** (*Expressive Data Notation*, `.xdn`) manifests parsed as pure AST data (never evaluated):
+
+```text
+my_app/
+  pkg.xdn               # package manifest
+  pkg.lock.xdn          # deterministic lockfile (remote git deps)
+  main.sr               # optional CLI/app entrypoint (`sero run`, `sero install`; runtime deps only)
+  chores.sr             # dev scripts outside src/ (isolated; deps + dev_deps + own src/)
+  src/
+    *.sr                # root library module (`import my_app`; runtime deps only)
+    web/*.sr            # library submodules (`import web` / `import my_app/web`; runtime deps only)
+    *_test.sr           # tests anywhere (`sero test`; deps + dev_deps + own src/)
+```
 
 <!-- doc:skip -->
 ```sero
 name "my_web_app"
 uri "https://github.com/alice/my_web_app"
-main "cmd/app.sr"
 
 deps
     web  {:git "github.com/bob/sero-web" :version "v0.2.1"}
@@ -62,7 +74,8 @@ deps
     util {:path "../util"}
 
 dev_deps
-    mock {:git "github.com/dave/sero-mock" :version "v0.1.0"}
+    mock  {:git "github.com/dave/sero-mock" :version "v0.1.0"}
+    chore {:git "github.com/sero-lang/chore" :version "v0.1.0"}
 
 replace
     web "../sero-web"
@@ -71,12 +84,17 @@ replace
 
 | Field | Purpose |
 |---|---|
-| `name` *(required)* | Package name (`[a-zA-Z_][a-zA-Z0-9_-]*`, excluding `core`/`Nil`/`true`/`false`); default dependency alias and installed executable name |
+| `name` *(required)* | Package name (`[a-zA-Z_][a-zA-Z0-9_-]*`, excluding `core`/`Nil`/`true`/`false`); default dependency alias, self-import name for `src/`, and installed executable name |
 | `uri` *(optional)* | Canonical `https://` web URL for published packages (omit for local-only packages, which default to `name`) |
-| `main` *(optional)* | Default entrypoint for `sero run` / `sero run -- [args...]` and `sero install` |
 | `deps` *(optional)* | Runtime dependencies: `:version` (semver tag), `:rev` (commit SHA), or local `:path` (local packages only) |
-| `dev_deps` *(optional)* | Root-only dependencies available in `sero test` and the REPL (never transitive) |
+| `dev_deps` *(optional)* | Root-only dependencies available in `*_test.sr`, the REPL, and dev files outside `src/` (other than root `main.sr`); never transitive |
 | `replace` *(optional)* | Root-only override by alias symbol, canonical package path string, or `https://` URI string |
+
+### Running Entrypoints & Project Tools (`sero run`)
+
+- `sero run` / `sero run -- [args...]` executes `<pkgRoot>/main.sr` (runtime `deps` + own `src/` only).
+- `sero run <alias> [args...]` executes `<dep>/main.sr` for a direct `deps`/`dev_deps` alias (e.g. `sero run chore build`) within the project's `PackageGraph` (including `dev_deps`).
+- `sero run <file.sr> [args...]` executes `<file.sr>` directly (`dev_deps` enabled automatically for `*_test.sr` and dev files outside `src/` other than root `main.sr`).
 
 ### MVS, Lockfile & Strictly Offline Execution
 
@@ -97,7 +115,7 @@ replace
 
 ### Installing Executables (`sero install` / `sero uninstall`)
 
-Packages declaring a `main` entrypoint can be installed globally into `~/.local/bin`:
+Packages with a root `main.sr` entrypoint can be installed globally into `~/.local/bin`:
 
 ```bash
 sero install https://github.com/alice/sero-chore@v0.1.0  # install tagged release
@@ -110,6 +128,7 @@ sero uninstall chore                                     # remove Sero-managed e
 - Command name defaults to the package's `name` in `pkg.xdn` (overridable with `--name`).
 - Remote installs resolve MVS transitive dependencies into `$SERO_CACHE/pkg` and store verified metadata + `pkg.lock.xdn` under `~/.local/share/sero/apps/<name>/`.
 - Local installs (`sero install .`) snapshot the package (and any local `:path`/`replace` dependencies) into `~/.local/share/sero/apps/<name>/` so installed commands stay self-contained and strictly offline from any directory.
+- When an installed command is run inside a project whose `pkg.xdn` declares the same canonical package (in `deps`, `dev_deps`, or as the root package), it automatically delegates to the project's pinned version and `PackageGraph` (including `dev_deps`); otherwise it runs the globally installed bundle.
 - `sero uninstall <name>` verifies the Sero-managed launcher header before deleting anything so it cannot remove unrelated executables in `~/.local/bin`.
 
 ---

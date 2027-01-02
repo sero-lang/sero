@@ -32,18 +32,18 @@ func TestPackageScopedModulesAliasesAndVisibility(t *testing.T) {
 		// Shared package providing a nominal Token struct.
 		sharedDir := filepath.Join(ws, "shared")
 		writeFileIn(t, filepath.Join(sharedDir, pkgmgr.ManifestFile), "name \"shared\"\nuri \"https://github.com/org/shared\"\n")
-		writeFileIn(t, filepath.Join(sharedDir, "token.sr"), "struct Token {:val Str}\n")
+		writeFileIn(t, filepath.Join(sharedDir, "src", "token.sr"), "struct Token {:val Str}\n")
 
 		// Two distinct helper packages that pkgA and pkgB will both alias as `helper`.
 		dep1Dir := filepath.Join(ws, "dep1")
 		writeFileIn(t, filepath.Join(dep1Dir, pkgmgr.ManifestFile), "name \"dep1\"\nuri \"https://github.com/org/dep1\"\n")
-		writeFileIn(t, filepath.Join(dep1Dir, "h.sr"), "def tag \"from-dep1\"\n")
+		writeFileIn(t, filepath.Join(dep1Dir, "src", "h.sr"), "def tag \"from-dep1\"\n")
 
 		dep2Dir := filepath.Join(ws, "dep2")
 		writeFileIn(t, filepath.Join(dep2Dir, pkgmgr.ManifestFile), "name \"dep2\"\nuri \"https://github.com/org/dep2\"\n")
-		writeFileIn(t, filepath.Join(dep2Dir, "h.sr"), "def tag \"from-dep2\"\n")
+		writeFileIn(t, filepath.Join(dep2Dir, "src", "h.sr"), "def tag \"from-dep2\"\n")
 
-		// pkgA imports shared as `s1` and dep1 as `helper`, plus uses its own internal/ module.
+		// pkgA imports shared as `s1` and dep1 as `helper`, plus uses its own src/internal/ module.
 		pkgADir := filepath.Join(ws, "pkgA")
 		writeFileIn(t, filepath.Join(pkgADir, pkgmgr.ManifestFile), `name "pkgA"
 uri "https://github.com/org/pkgA"
@@ -51,8 +51,8 @@ deps
     s1     {:path "../shared"}
     helper {:path "../dep1"}
 `)
-		writeFileIn(t, filepath.Join(pkgADir, "internal", "secret", "s.sr"), "def secret_prefix \"sec:\"\n")
-		writeFileIn(t, filepath.Join(pkgADir, "api.sr"), `import s1
+		writeFileIn(t, filepath.Join(pkgADir, "src", "internal", "secret", "s.sr"), "def secret_prefix \"sec:\"\n")
+		writeFileIn(t, filepath.Join(pkgADir, "src", "api.sr"), `import s1
 import helper
 import internal/secret
 
@@ -69,7 +69,7 @@ deps
     s2     {:path "../shared"}
     helper {:path "../dep2"}
 `)
-		writeFileIn(t, filepath.Join(pkgBDir, "api.sr"), `import s2
+		writeFileIn(t, filepath.Join(pkgBDir, "src", "api.sr"), `import s2
 import helper
 
 anno read_token [s2/Token] Str
@@ -111,15 +111,21 @@ b/read_token tok
 		})
 	})
 
-	t.Run("quoted relative imports share canonical cache identity with package-root imports", func(t *testing.T) {
+	t.Run("quoted relative imports and self-package imports share canonical cache identity with src/ imports", func(t *testing.T) {
 		appDir := t.TempDir()
 		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "name \"my_app\"\n")
-		writeFileIn(t, filepath.Join(appDir, "sub", "item", "item.sr"), "struct Item {:n Int}\n")
-		writeFileIn(t, filepath.Join(appDir, "sub", "maker", "maker.sr"), `import "../item"
+		writeFileIn(t, filepath.Join(appDir, "src", "root.sr"), "struct RootVal {:v Int}\n")
+		writeFileIn(t, filepath.Join(appDir, "src", "sub", "item", "item.sr"), "struct Item {:n Int}\n")
+		writeFileIn(t, filepath.Join(appDir, "src", "sub", "maker", "maker.sr"), `import "../item"
+import my_app
 
 anno mk [Int] item/Item
 defn mk [n]
     item/Item {:n n}
+
+anno mk_root [Int] my_app/RootVal
+defn mk_root [v]
+    my_app/RootVal {:v v}
 `)
 
 		graph, _, err := LoadProjectGraph(appDir, false)
@@ -129,29 +135,30 @@ defn mk [n]
 			WithProcessContext(ProcessContext{ScriptDir: appDir, PackageGraph: graph}, func() {
 				env := setupTestEnv(t)
 				val, err := evalTestCode(t, env, nil, `
-import sub/item
-import "./sub/maker"
+import my_app
+import my_app/sub/item
+import "./src/sub/maker"
 
-anno read [item/Item] Int
-defn read [x]
-    :n x
+anno read [item/Item my_app/RootVal] Int
+defn read [x r]
+    (:n x).+ (:v r)
 
-read (maker/mk 99)
+read (maker/mk 99) (maker/mk_root 1)
 `)
 				require.NoError(t, err)
-				assert.Equal(t, "99", val.String())
+				assert.Equal(t, "100", val.String())
 			})
 		})
 	})
 
-	t.Run("relative import escaping remote package root is rejected", func(t *testing.T) {
+	t.Run("relative import escaping remote package src/ root is rejected", func(t *testing.T) {
 		ws := t.TempDir()
 		escapeDir := filepath.Join(ws, "host_secret")
 		writeFileIn(t, filepath.Join(escapeDir, "s.sr"), "def leaked \"nope\"\n")
 
 		remoteDir := filepath.Join(ws, "cached_remote")
 		writeFileIn(t, filepath.Join(remoteDir, pkgmgr.ManifestFile), "name \"lib\"\nuri \"https://github.com/evil/lib\"\n")
-		writeFileIn(t, filepath.Join(remoteDir, "bad.sr"), "import \"../host_secret\"\ndef x host_secret/leaked\n")
+		writeFileIn(t, filepath.Join(remoteDir, "src", "bad.sr"), "import \"../../host_secret\"\ndef x host_secret/leaked\n")
 
 		appDir := filepath.Join(ws, "app")
 		writeFileIn(t, filepath.Join(appDir, pkgmgr.ManifestFile), "name \"my_app\"\n")
