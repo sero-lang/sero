@@ -16,8 +16,7 @@ derive [Eq ToStr]
 anno describe [Shape] Str
 defn describe [s]
     match s
-        Point
-            "point"
+        Point "point"
         (Circle r)
             format "circle(r={})" r
         (Rect w h)

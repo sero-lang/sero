@@ -27,54 +27,10 @@ function stripComment(line: string): string {
   return line
 }
 
-function hasMultipleTokens(trimmed: string): boolean {
-  let inString = false
-  let escaped = false
-  let depth = 0
-  let inToken = false
-  let tokens = 0
-
-  for (let i = 0; i < trimmed.length; i++) {
-    const ch = trimmed[i]
-    if (inString) {
-      if (escaped) {
-        escaped = false
-      } else if (ch === '\\') {
-        escaped = true
-      } else if (ch === '"') {
-        inString = false
-      }
-      continue
-    }
-
-    if (depth === 0) {
-      if (ch === ' ' || ch === '\t') {
-        inToken = false
-        continue
-      }
-      if (!inToken) {
-        tokens++
-        if (tokens >= 2) return true
-        inToken = true
-      }
-    }
-
-    if (ch === '"') {
-      inString = true
-    } else if (ch === '(' || ch === '[' || ch === '{') {
-      depth++
-    } else if (ch === ')' || ch === ']' || ch === '}') {
-      if (depth > 0) depth--
-    }
-  }
-
-  return false
-}
-
 /**
- * Computes idiomatic Lisp outer parentheses for each line of a Sero snippet.
- * Single-atom leaf lines (e.g. `Point`, `"point"`) stay bare; every block and
- * multi-token line gets balanced `(` and stacked `)` annotations.
+ * Computes outer parentheses for each line of a Sero snippet.
+ * Every non-continuation code line opens a list `(...)` (matching Sero's
+ * parser where each indent level is a list), with stacked `)` closing annotations.
  */
 export function computeOuterParens(source: string): LineParenMeta[] {
   const lines = source.split(/\r?\n/)
@@ -83,7 +39,6 @@ export function computeOuterParens(source: string): LineParenMeta[] {
   interface CodeLine {
     index: number
     indent: number
-    trimmed: string
     isContinuation: boolean
   }
 
@@ -96,7 +51,6 @@ export function computeOuterParens(source: string): LineParenMeta[] {
     codeLines.push({
       index: i,
       indent,
-      trimmed,
       isContinuation: trimmed.startsWith(',')
     })
   }
@@ -104,8 +58,7 @@ export function computeOuterParens(source: string): LineParenMeta[] {
   const stack: number[] = []
   let lastCodeLine = -1
 
-  for (let k = 0; k < codeLines.length; k++) {
-    const cur = codeLines[k]
+  for (const cur of codeLines) {
     if (cur.isContinuation) {
       lastCodeLine = cur.index
       continue
@@ -118,20 +71,8 @@ export function computeOuterParens(source: string): LineParenMeta[] {
       }
     }
 
-    let nextIndent = -1
-    for (let j = k + 1; j < codeLines.length; j++) {
-      if (!codeLines[j].isContinuation) {
-        nextIndent = codeLines[j].indent
-        break
-      }
-    }
-
-    const hasChildren = nextIndent > cur.indent
-    if (hasChildren || hasMultipleTokens(cur.trimmed)) {
-      result[cur.index].openCol = cur.indent
-      stack.push(cur.indent)
-    }
-
+    result[cur.index].openCol = cur.indent
+    stack.push(cur.indent)
     lastCodeLine = cur.index
   }
 
