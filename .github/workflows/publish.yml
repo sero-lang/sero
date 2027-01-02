@@ -35,7 +35,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -86,12 +86,12 @@ jobs:
         working-directory: editors/vscode
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 'lts/*'
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
 
@@ -116,7 +116,7 @@ jobs:
 
       - name: Upload VSIX artifact (dry run)
         if: inputs.dry_run == true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sero-${{ needs.check.outputs.version }}-vsix
           path: ${{ runner.temp }}/sero-${{ needs.check.outputs.version }}.vsix
