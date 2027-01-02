@@ -2,6 +2,12 @@
 
 All notable changes to the Sero VS Code extension will be documented in this file.
 
+## [0.1.1]
+
+### Changed
+- Updated XDN TextMate grammar (`pkg.xdn`) to remove the deprecated `main` section keyword.
+- Added website, GitHub, Getting Started, and Issues links to the extension README.
+
 ## [0.1.0]
 
 ### Added
